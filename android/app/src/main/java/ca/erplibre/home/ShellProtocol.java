@@ -27,12 +27,14 @@ final class ShellProtocol {
     /** The code Shizuku sends a user service that is not AIDL before it replaces or removes it. */
     static final int TX_DESTROY = 16777115;
     /** The version of the shell service: Shizuku replaces a running service of another version. */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     /** The open sockets of the phone; argument bit {@link #FLAG_PACKAGES}. */
     static final int OP_PORTS = 1;
     /** With {@link #OP_PORTS}: the package list is read too, to name the app of each uid. */
     static final int FLAG_PACKAGES = 1;
+    /** The memory and processor of every process; argument ignored. */
+    static final int OP_TOP = 2;
 
     /** How long one command may run. */
     static final long TIMEOUT_MS = 30_000;
@@ -52,6 +54,10 @@ final class ShellProtocol {
             switch (op) {
                 case OP_PORTS:
                     out = PortsMath.toJson(PortsMath.read(run, (arg & FLAG_PACKAGES) != 0)).toString();
+                    break;
+                case OP_TOP:
+                    // Every rank: the app masks the hidden apps first, then keeps TopMath.TOP_N
+                    out = TopMath.toJson(TopMath.read(run, Integer.MAX_VALUE)).toString();
                     break;
                 default:
                     return error("bad_op");

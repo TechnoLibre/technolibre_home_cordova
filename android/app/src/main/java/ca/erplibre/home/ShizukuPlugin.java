@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 /**
  * The Shizuku access, for Options › Sécurité › Accès étendu par Shizuku
@@ -60,6 +61,12 @@ import java.util.concurrent.TimeUnit;
  * no app is named and the process name of an app's socket is blanked.
  * The interfaces that decide the exposure of a link-local socket are read
  * in this process ({@link NetworkLinks}).
+ *
+ * readTop resolves the memory and processor of every app and system
+ * process ({@link TopMath}). The shell answers every rank; here, with the
+ * option off, the ranks of the apps the package visibility gate hides
+ * merge into one nameless rank before the first {@link TopMath#TOP_N} are
+ * kept, so that no hidden app is named nor pushes a visible one out.
  */
 @CapacitorPlugin(name = "ShizukuPlugin")
 public class ShizukuPlugin extends Plugin {
@@ -183,6 +190,43 @@ public class ShizukuPlugin extends Plugin {
                 PortsMath.Reading r = PortsMath.fromJson(reply);
                 PortsMath.View v = PortsMath.view(r, NetworkLinks.read(), names);
                 page = PortsMath.pageJson(r, v, pkg -> PackageVisibility.label(ctx, pkg), System.currentTimeMillis());
+            } catch (JSONException | RuntimeException e) {
+                call.reject("Shizuku reading unreadable", ShizukuMath.STATUS_READ_FAILED);
+                return;
+            }
+            call.resolve(js(page));
+        });
+    }
+
+    @PluginMethod
+    public void readTop(PluginCall call) {
+        Context ctx = getContext();
+        onRead(call, () -> {
+            boolean names = PackageVisibility.optionOn(ctx);
+            String out;
+            try {
+                out = ShizukuBridge.call(ctx, ShellProtocol.OP_TOP, 0);
+            } catch (ShizukuMath.Failure e) {
+                call.reject("Shizuku reading failed", e.code);
+                return;
+            }
+            JSONObject page;
+            try {
+                JSONObject reply = new JSONObject(out);
+                if (reply.has("error")) throw new JSONException("shell error");
+                TopMath.Reading r = TopMath.fromJson(reply);
+                List<TopMath.Rank> cpu;
+                List<TopMath.Rank> ram;
+                if (names) {
+                    cpu = TopMath.limit(r.cpu, TopMath.TOP_N);
+                    ram = TopMath.limit(r.ram, TopMath.TOP_N);
+                } else {
+                    Predicate<String> shown = name -> PackageVisibility.visible(ctx, name);
+                    cpu = TopMath.maskHidden(r.cpu, shown, TopMath.TOP_N);
+                    ram = TopMath.maskHidden(r.ram, shown, TopMath.TOP_N);
+                }
+                page = TopMath.pageJson(r, cpu, ram, names, name -> PackageVisibility.label(ctx, name),
+                    System.currentTimeMillis());
             } catch (JSONException | RuntimeException e) {
                 call.reject("Shizuku reading unreadable", ShizukuMath.STATUS_READ_FAILED);
                 return;

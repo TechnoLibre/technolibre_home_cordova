@@ -1354,7 +1354,8 @@ Every method but `getStatus` rejects `removed` in a build made with
   `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
 - The port reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/PortsMath.java`;
   the interfaces: `NetworkLinks.java`
-- Callers: Options › Security › Extended access through Shizuku, Phone ports
+- The memory and processor reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/TopMath.java`
+- Callers: Options › Security › Extended access through Shizuku, Phone ports; Options › Resources › Rankings
 
 **Registration name:** `ShizukuPlugin`.
 
@@ -1371,6 +1372,7 @@ build picks.
 | `requestShizuku()` | Resolves the state at once when `granted`; otherwise opens Shizuku's permission dialog and resolves the state read after the answer, after Shizuku stops, or after 60 s. Rejects `removed`, `not_running` or `unsupported`. |
 | `openShizuku()` | Starts the Shizuku app. Rejects `not_installed` (hidden by the package visibility gate, or absent) or `open_failed`. |
 | `readPorts()` | Resolves `ShellPorts`: `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, each listening socket with its owner (`package`, `system`, `removed`, `tethering`, `unknown`), exposure and TCP risk rule, and one row per owner with its connections. `names` is `read`, `option_off` (« See every installed app » off: no package list read, no app named) or `unread`. Rejects a status other than `granted`, `bind_failed` or `read_failed`. |
+| `readTop()` | Resolves `ShellTop`: `{ cpuSource, cpuCapacity, cpu, ramKind, ram, totalRamKb, usedRamKb, ramSumKb, error, names, readAt }`, the first 15 ranks `{ name, label, value, processes }` of the processor (percent of one core) and of the memory (kB), each process folded into its package. `cpuSource` is `top`, `cpuinfo` or null, `ramKind` `PSS`, `RSS` or null. With `names` `option_off` (« See every installed app » off), the apps the package visibility gate hides merge into one rank named `""` before the 15 are kept. Rejects as `readPorts()`. |
 | `addListener("shizukuState", fn)` | `fn` receives the state each time Shizuku's binder comes or dies and each time the user answers the dialog. |
 
 ### The shell service
@@ -1380,13 +1382,14 @@ in a process of its own under the shell's uid (2000), started by
 `ShizukuBridge.call` (tag `erplibre-shell`, `daemon(false)`, version
 `ShellProtocol.VERSION`) and ended by `release`. It is a hand-written
 `Binder`, no AIDL: a transaction carries the interface token and two ints,
-an op (`OP_PORTS`) and its argument (`FLAG_PACKAGES`); the reply carries no
+an op (`OP_PORTS`, `OP_TOP`) and its argument (`FLAG_PACKAGES`); the reply carries no
 exception and one JSON string. The service reads no string from the app:
 each op runs only the fixed commands of its parser.
 
 | Op | Commands, in order |
 |----|--------------------|
 | `OP_PORTS` | `ss -tuanpe`, else `netstat -tuanWep`, else `cat /proc/net/{tcp,tcp6,udp,udp6}`; with `FLAG_PACKAGES`, `cmd package list packages -U`, else `pm list packages -U`; then `ps -A -o UID,PID,USER,NAME` |
+| `OP_TOP` | `top -b -n 1 -o PID,USER,%CPU,%MEM,RES,NAME`, else `dumpsys cpuinfo`; then `dumpsys meminfo` (60 s); then `ps -A -o UID,PID,USER,NAME` when an entry was read |
 
 ss is skipped when it says netlink is refused; ss and netstat serve only
 with code 0 and at least one socket; /proc/net serves even empty, once one
@@ -1404,6 +1407,15 @@ VPN, and of unknown exposure, never local, on another link or when the
 interfaces are unread) and applies the option « See every installed
 app ». ss output splits on "\n" only, and its owner's uid is read after
 the `users:((…))` section, whose process names ss prints unescaped.
+
+For `OP_TOP` (`TopMath`, the port of TODO › Mobile [18]), cpuinfo serves
+when top refuses its options or lists no process; meminfo is skipped when
+neither top nor cpuinfo answers, and reads its PSS section before its RSS
+one. The shell answers every rank: the app process merges the hidden apps
+first, then keeps 15, so that a hidden app never pushes a visible rank
+out. ps gives each entry its uid by pid, when it lists the pid under the
+same name: an app id of 10000 or more is an app's process; an unknown uid
+falls back to a dotted name, the side that hides.
 
 ### States
 

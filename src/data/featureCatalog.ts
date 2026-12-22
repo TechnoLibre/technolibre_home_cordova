@@ -5474,8 +5474,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "system.device-resources-top",
                 label: { en: "App rankings", fr: "Classements des applis" },
                 description: {
-                    en: "Options › Resources › Rankings: the top apps by network data and by screen time over 1 h, 24 h or 7 d, and ERPLibre's own processes.",
-                    fr: "Options › Ressources › Classements : les applis en tête par données réseau et par temps d'écran sur 1 h, 24 h ou 7 j, et les processus d'ERPLibre.",
+                    en: "Options › Resources › Rankings: the top apps by network data and by screen time over 1 h, 24 h or 7 d, the memory and processor of every app and system process through Shizuku, and ERPLibre's own processes.",
+                    fr: "Options › Ressources › Classements : les applis en tête par données réseau et par temps d'écran sur 1 h, 24 h ou 7 j, la mémoire et le processeur de chaque appli et processus système par Shizuku, et les processus d'ERPLibre.",
                 },
                 permissions: ["usage_stats", "phone_state"],
                 dependsOn: ["system.device-measures", "system.device-resources"],
@@ -5491,7 +5491,18 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "setting, never a ranking. Below Android 10 the mobile bytes need "
                         + "READ_PHONE_STATE, asked from a line of the network ranking; until then "
                         + "they read « — », not 0. The page states that Android 7+ hides other "
-                        + "apps' processes, and how the WebView renderer is counted.",
+                        + "apps' processes, and how the WebView renderer is counted. With Shizuku "
+                        + "granted, « Memory and processor per app » reads at each refresh, on a list "
+                        + "of its own that the other lists never wait for: ShizukuPlugin.readTop has "
+                        + "the shell service run the fixed commands of TopMath, ported from ERPLibre's "
+                        + "TODO › Mobile [18] with its fixtures: top -b -n 1, else dumpsys cpuinfo "
+                        + "when top refuses its options or lists no process, then dumpsys meminfo "
+                        + "(60 s, PSS before RSS, skipped when neither top nor cpuinfo answers), "
+                        + "then ps, whose uid by pid tells an app's process from a system one. "
+                        + "Processes fold into their package; 100 % is one core. With « See every "
+                        + "installed app » off, the apps the gate hides merge into one nameless rank "
+                        + "before the first 15 are kept. Without Shizuku the section shows its card, "
+                        + "which points to TODO › Mobile [18].",
                     fr: "La page lit à l'ouverture, par le bouton Actualiser, au changement de "
                         + "période et à la reprise de l'application tant que l'accès aux données "
                         + "d'utilisation manque ; aucune minuterie ne tourne entre deux lectures. "
@@ -5504,17 +5515,38 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "Android 10, les octets mobiles exigent READ_PHONE_STATE, demandée depuis "
                         + "une ligne du classement réseau ; d'ici là ils se lisent « — », pas 0. "
                         + "La page dit qu'Android 7+ cache les processus des autres applis, et "
-                        + "comment le moteur de rendu de la WebView est compté.",
+                        + "comment le moteur de rendu de la WebView est compté. Shizuku autorisé, "
+                        + "« Mémoire et processeur par appli » se lit à chaque actualisation, dans une "
+                        + "liste à part que les autres n'attendent jamais : ShizukuPlugin.readTop fait "
+                        + "lancer au service shell les commandes fixes de TopMath, porté depuis "
+                        + "TODO › Mobile [18] d'ERPLibre avec ses jeux d'essai : top -b -n 1, sinon "
+                        + "dumpsys cpuinfo quand top refuse ses options ou ne liste aucun processus, "
+                        + "puis dumpsys meminfo (60 s, PSS avant RSS, sauté quand ni top ni cpuinfo "
+                        + "ne répond), puis ps, dont l'uid par pid distingue le processus d'une appli "
+                        + "d'un processus système. Les processus se replient sur leur paquet ; "
+                        + "100 % vaut un cœur. « Voir toutes les applis installées » coupée, les "
+                        + "applis que le filtre cache se fondent en un rang sans nom avant que les 15 "
+                        + "premiers soient gardés. Sans Shizuku, la section montre sa carte, qui "
+                        + "renvoie à TODO › Mobile [18].",
                 },
                 demo: { kind: "route", url: "/options/resources/top" },
                 files: [
                     "src/components/options/resources/options_resources_top_component.ts",
                     "src/components/options/resources/options_resources_top_component.scss",
                     "src/components/options/resources/resources_top_view.ts",
+                    "src/plugins/shizukuPlugin.ts",
+                    "android/app/src/main/java/ca/erplibre/home/TopMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShellProtocol.java",
                 ],
                 tests: [
                     "src/__tests__/optionsResourcesTopComponent.test.ts",
                     "src/__tests__/resourcesTopView.test.ts",
+                    "src/__tests__/shizukuTop.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/TopMathTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShellProtocolTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShizukuPluginSourceTest.java",
+                    "test-uiautomator/scenarios/resources.py",
                 ],
             },
             {

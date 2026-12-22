@@ -53,8 +53,9 @@ public class ShellProtocolTest {
         assertEquals("ca.erplibre.home.ShellService", ShellProtocol.DESCRIPTOR);
         assertEquals(1, ShellProtocol.TX_READ);
         assertEquals(16777115, ShellProtocol.TX_DESTROY);
-        assertEquals(1, ShellProtocol.VERSION);
+        assertEquals(2, ShellProtocol.VERSION);
         assertEquals(1, ShellProtocol.OP_PORTS);
+        assertEquals(2, ShellProtocol.OP_TOP);
         assertEquals(1, ShellProtocol.FLAG_PACKAGES);
         assertEquals(30_000, ShellProtocol.TIMEOUT_MS);
         assertEquals(200_000, ShellProtocol.MAX_REPLY_CHARS);
@@ -76,6 +77,27 @@ public class ShellProtocolTest {
             FakeShell.key(PortsMath.PROCESS_ARGS)), sh.commands());
         assertEquals("ss", out.getString("source"));
         assertFalse(out.has("error"));
+    }
+
+    @Test
+    public void top_op_runs_the_fixed_commands() throws JSONException {
+        // Twenty processes: the shell answers every rank, the app keeps TOP_N
+        StringBuilder meminfo = new StringBuilder("Total PSS by process:\n");
+        for (int i = 0; i < 20; i++) {
+            meminfo.append("    ").append(1_000 + i).append("K: com.exemple.app").append(i).append(" (pid ").append(5_000 + i)
+                .append(")\n");
+        }
+        FakeShell sh = new FakeShell().on(TopMath.TOP_ARGS, 0, fx("top.txt")).on(TopMath.MEMINFO_ARGS, 0, meminfo.toString())
+            .on(PortsMath.PROCESS_ARGS, 0, fx("ps.txt"));
+        // The argument is ignored
+        JSONObject out = new JSONObject(ShellProtocol.handle(ShellProtocol.OP_TOP, 7, sh));
+        assertEquals(Arrays.asList(FakeShell.key(TopMath.TOP_ARGS), FakeShell.key(TopMath.MEMINFO_ARGS),
+            FakeShell.key(PortsMath.PROCESS_ARGS)), sh.commands());
+        assertFalse(out.has("error"));
+        TopMath.Reading r = TopMath.fromJson(out);
+        assertEquals("top", r.cpuSource);
+        assertEquals(20, r.ram.size());
+        assertTrue(r.ram.size() > TopMath.TOP_N);
     }
 
     @Test
@@ -113,6 +135,7 @@ public class ShellProtocolTest {
             throw new StackOverflowError();
         };
         assertEquals("{\"error\":\"failed\"}", ShellProtocol.handle(ShellProtocol.OP_PORTS, 0, erring));
+        assertEquals("{\"error\":\"failed\"}", ShellProtocol.handle(ShellProtocol.OP_TOP, 0, throwing));
     }
 
     /** The parsers that run commands: those of later readings join when they exist. */

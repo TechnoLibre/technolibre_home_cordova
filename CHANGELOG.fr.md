@@ -1560,6 +1560,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   n'est nommée. Une lecture qui échoue ou est tronquée ne dit jamais
   qu'aucune appli n'écoute ; sans Shizuku, la section renvoie à TODO ›
   Mobile [19]
+- **Mémoire et processeur par appli** — Shizuku autorisé, Options ›
+  Ressources › Classements a une section « Mémoire et processeur par
+  appli », lue à chaque actualisation sans retenir les autres listes : le
+  processeur (100 % vaut un cœur) et la mémoire (PSS, sinon RSS) de chaque
+  appli et processus système, chaque processus replié sur son appli.
+  « Voir toutes les applis installées » coupée, les applis cachées sont
+  additionnées en une ligne sans nom. Sans Shizuku, la section renvoie à
+  TODO › Mobile [18]
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

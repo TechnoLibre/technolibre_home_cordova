@@ -1393,6 +1393,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   app » off, no app is named. A reading that fails or is cut short never
   says that no app listens; without Shizuku the section points to TODO ›
   Mobile [19]
+- **Memory and CPU per app** — with Shizuku granted, Options › Resources ›
+  Rankings has a section « Memory and processor per app », read at each
+  refresh without holding up the other lists: the processor (100 % is one
+  core) and the memory (PSS, else RSS) of every app and system process,
+  each process folded into its app. With « See every installed app » off,
+  the hidden apps are summed in one nameless line. Without Shizuku the
+  section points to TODO › Mobile [18]
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3798,6 +3805,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   n'est nommée. Une lecture qui échoue ou est tronquée ne dit jamais
   qu'aucune appli n'écoute ; sans Shizuku, la section renvoie à TODO ›
   Mobile [19]
+- **Mémoire et processeur par appli** — Shizuku autorisé, Options ›
+  Ressources › Classements a une section « Mémoire et processeur par
+  appli », lue à chaque actualisation sans retenir les autres listes : le
+  processeur (100 % vaut un cœur) et la mémoire (PSS, sinon RSS) de chaque
+  appli et processus système, chaque processus replié sur son appli.
+  « Voir toutes les applis installées » coupée, les applis cachées sont
+  additionnées en une ligne sans nom. Sans Shizuku, la section renvoie à
+  TODO › Mobile [18]
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

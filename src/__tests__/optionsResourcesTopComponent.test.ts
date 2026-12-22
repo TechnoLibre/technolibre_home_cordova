@@ -33,6 +33,8 @@ import type {
     TopPeriod,
     TopScreenTimeResult,
 } from "../plugins/deviceStatsPlugin";
+import type { ShellTop, ShizukuState, ShizukuStatus } from "../plugins/shizukuPlugin";
+import { fmtCpuShare } from "../components/options/resources/resources_top_view";
 import { t } from "../i18n";
 import { Events } from "../constants/events";
 
@@ -80,6 +82,48 @@ function own(over: Partial<OwnProcessesResult> = {}): OwnProcessesResult {
 
 let native: Record<string, ReturnType<typeof vi.fn>>;
 
+function shizukuState(status: ShizukuStatus): ShizukuState {
+    return { inBuild: status !== "removed", status, uid: status === "granted" ? 2000 : null, version: null };
+}
+
+function shellTop(over: Partial<ShellTop> = {}): ShellTop {
+    return {
+        cpuSource: "top", cpuCapacity: 800,
+        cpu: [
+            { name: "com.exemple.notes", label: "Notes", value: 30, processes: 2 },
+            { name: "system_server", label: null, value: 12.5, processes: 1 },
+        ],
+        ramKind: "PSS",
+        ram: [{ name: "system", label: null, value: 250_880, processes: 1 }],
+        totalRamKb: 3_145_728, usedRamKb: 2_097_152, ramSumKb: 610_304,
+        error: null, names: "read", readAt: 1_000,
+        ...over,
+    };
+}
+
+let shizuku: {
+    getShizuku: ReturnType<typeof vi.fn>;
+    readTop: ReturnType<typeof vi.fn>;
+    addListener: ReturnType<typeof vi.fn>;
+};
+/** The shizukuState listener the page registered, and its removal. */
+let shizukuListener: ((s: ShizukuState) => void) | null;
+let shizukuRemoved: ReturnType<typeof vi.fn>;
+
+function makeShizuku(status: ShizukuStatus = "not_installed") {
+    shizukuListener = null;
+    shizukuRemoved = vi.fn(async () => undefined);
+    shizuku = {
+        getShizuku: vi.fn(async () => shizukuState(status)),
+        readTop: vi.fn(async () => shellTop()),
+        addListener: vi.fn(async (_event: string, fn: (s: ShizukuState) => void) => {
+            shizukuListener = fn;
+            return { remove: shizukuRemoved };
+        }),
+    };
+    __setPluginMock("ShizukuPlugin", shizuku);
+}
+
 function makeNative() {
     native = {
         getUsageAccess: vi.fn(async () => ({ granted: true })),
@@ -112,6 +156,13 @@ function section(key: string): HTMLElement {
 const NET = "resources.top.section.network";
 const SCREEN = "resources.top.section.screen";
 const OWN = "resources.top.section.own";
+const SHELL = "resources.top.section.shell";
+
+const squash = (e: Element | null) => e!.textContent!.replace(/\s+/g, " ").trim();
+/** Each row of a Shizuku list as « name value count ». */
+const shellRows = (list: "cpu" | "ram") =>
+    [...section(SHELL).querySelectorAll(`[data-shell-${list}] .devtop__row`)].map((row) =>
+        [".devtop__name", ".devtop__value", ".devtop__note"].map((c) => squash(row.querySelector(c))).join(" "));
 
 function buttonByText(root: HTMLElement, text: string): HTMLButtonElement {
     const b = [...root.querySelectorAll<HTMLButtonElement>("button")].find((e) => e.textContent!.trim() === text);
@@ -129,6 +180,7 @@ function rowValue(root: HTMLElement, label: string): HTMLElement {
 
 beforeEach(() => {
     makeNative();
+    makeShizuku();
     appListeners.clear();
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
     host = document.createElement("div");
@@ -289,6 +341,139 @@ describe("Options › Ressources › Classements page", () => {
         expect(net.querySelectorAll(".devtop__icon--none").length).toBe(1);
     });
 
+    it("without Shizuku, the section shows the card with TODO [18], and no read", async () => {
+        await mountPage();
+        const shell = section(SHELL);
+        const card = shell.querySelector("[data-shizuku-card]");
+        expect(card).not.toBeNull();
+        expect(squash(card)).toContain(t("security.shizuku.status.not_installed"));
+        expect(squash(card)).toContain(t("security.shizuku.card.todo", { todo: "18" }));
+        expect(shizuku.readTop).not.toHaveBeenCalled();
+        // The section comes before ERPLibre's processes
+        const titles = [...host.querySelectorAll(".devtop__section-title")].map(squash);
+        expect(titles.indexOf(t(SHELL))).toBe(titles.indexOf(t(OWN)) - 1);
+        host.querySelector<HTMLButtonElement>(".devtop__refresh")!.click();
+        await settle();
+        expect(shizuku.readTop).not.toHaveBeenCalled();
+    });
+
+    it("granted reads memory and CPU at each refresh, apart from the rankings", async () => {
+        makeShizuku("granted");
+        await mountPage();
+        expect(shizuku.readTop).toHaveBeenCalledTimes(1);
+        const shell = section(SHELL);
+        expect(shell.querySelector("[data-shizuku-card]")).toBeNull();
+        expect(squash(shell.querySelector("[data-shell-cpu-source]"))).toBe(t("resources.top.shell.source.top"));
+        expect(shellRows("cpu")).toEqual([
+            `Notes ${fmtCpuShare(30)} ${t("resources.top.shell.processes", { count: 2 })}`,
+            `system_server ${fmtCpuShare(12.5)} ${t("resources.top.shell.processes", { count: 1 })}`,
+        ]);
+        expect(squash(shell.querySelector("[data-shell-ram-kind]"))).toBe(t("resources.top.shell.ram_kind.PSS"));
+        expect(squash(shell.querySelector("[data-shell-ram-total]"))).toBe(t("resources.top.shell.ram_total", {
+            used: fmtBytes(2_097_152 * 1024), total: fmtBytes(3_145_728 * 1024),
+        }));
+        expect(shellRows("ram")).toEqual([`system ${fmtBytes(250_880 * 1024)} ${t("resources.top.shell.processes", { count: 1 })}`]);
+
+        host.querySelector<HTMLButtonElement>(".devtop__refresh")!.click();
+        await settle();
+        expect(shizuku.readTop).toHaveBeenCalledTimes(2);
+        app?.destroy();
+
+        // A reading that never answers leaves the other lists shown
+        makeShizuku("granted");
+        shizuku.readTop.mockImplementation(() => new Promise(() => undefined));
+        await mountPage();
+        expect(section(NET).textContent).toContain("Cartes");
+        expect(section(SCREEN).textContent).toContain("Cartes");
+        expect(section(OWN).textContent).toContain("ca.erplibre.home (4242)");
+        expect(section(SHELL).textContent).toContain(t("resources.top.loading"));
+    });
+
+    it("a late answer of an older read is dropped", async () => {
+        makeShizuku("granted");
+        const first = deferred<ShellTop>();
+        shizuku.readTop.mockImplementationOnce(() => first.promise);
+        shizuku.readTop.mockImplementationOnce(async () => shellTop({ cpu: [{ name: "nouveau", label: null, value: 5, processes: 1 }] }));
+        await mountPage();
+        host.querySelector<HTMLButtonElement>(".devtop__refresh")!.click();
+        await settle();
+        expect(shizuku.readTop).toHaveBeenCalledTimes(2);
+        first.resolve(shellTop({ cpu: [{ name: "ancien", label: null, value: 5, processes: 1 }] }));
+        await settle();
+        const cpu = shellRows("cpu").join(" ");
+        expect(cpu).toContain("nouveau");
+        expect(cpu).not.toContain("ancien");
+    });
+
+    it("the hidden apps row and the capacity line", async () => {
+        makeShizuku("granted");
+        shizuku.readTop.mockResolvedValue(shellTop({
+            names: "option_off",
+            cpu: [{ name: "", label: null, value: 30, processes: 3 }, { name: "system_server", label: null, value: 12.5, processes: 1 }],
+        }));
+        await mountPage();
+        const shell = section(SHELL);
+        expect(shellRows("cpu")[0]).toBe(
+            `${t("resources.top.shell.hidden")} ${fmtCpuShare(30)} ${t("resources.top.shell.processes", { count: 3 })}`);
+        expect(squash(shell.querySelector("[data-shell-capacity]"))).toBe(t("resources.top.shell.capacity", { cores: 8 }));
+        // With the option off, the page's partial line opens the option
+        expect(host.querySelector(".devtop__partial")?.textContent).toContain(t("resources.top.option_off"));
+    });
+
+    it("a reading without source says it is unread", async () => {
+        makeShizuku("granted");
+        shizuku.readTop.mockResolvedValue(shellTop({
+            cpuSource: null, cpuCapacity: null, cpu: [], ramKind: null, ram: [], totalRamKb: null, usedRamKb: null,
+            ramSumKb: 0, error: "Can't find service: meminfo",
+        }));
+        await mountPage();
+        const shell = section(SHELL);
+        expect([...shell.querySelectorAll("[data-shell-unread]")].map(squash))
+            .toEqual([t("resources.top.shell.unread"), t("resources.top.shell.unread")]);
+        expect(shell.querySelector("[data-shell-capacity]")).toBeNull();
+        expect(shell.querySelector("[data-shell-ram-total]")).toBeNull();
+
+        // A source that lists nothing says so, not « unread »
+        app?.destroy();
+        makeShizuku("granted");
+        shizuku.readTop.mockResolvedValue(shellTop({ cpuSource: "cpuinfo", cpuCapacity: null, cpu: [], ram: [] }));
+        await mountPage();
+        expect(squash(section(SHELL).querySelector("[data-shell-cpu-source]"))).toBe(t("resources.top.shell.source.cpuinfo"));
+        expect(squash(section(SHELL).querySelector("[data-shell-cpu-none]"))).toBe(t("resources.top.shell.cpu_none"));
+        expect(squash(section(SHELL).querySelector("[data-shell-ram-none]"))).toBe(t("resources.top.shell.ram_none"));
+        expect(section(SHELL).querySelector("[data-shell-unread]")).toBeNull();
+    });
+
+    it("a rejected Shizuku reading says so", async () => {
+        makeShizuku("granted");
+        shizuku.readTop.mockRejectedValue(Object.assign(new Error("read_failed"), { code: "read_failed" }));
+        await mountPage();
+        expect(section(SHELL).textContent).toContain(t("resources.top.error", { message: "read_failed" }));
+        expect(section(NET).textContent).toContain("Cartes");
+    });
+
+    it("follows the Shizuku state while mounted, and reads once it is granted", async () => {
+        makeShizuku("not_running");
+        await mountPage();
+        expect(shizuku.readTop).not.toHaveBeenCalled();
+        shizukuListener!(shizukuState("granted"));
+        await settle();
+        expect(shizuku.readTop).toHaveBeenCalledTimes(1);
+        expect(section(SHELL).querySelector("[data-shizuku-card]")).toBeNull();
+        expect(shellRows("cpu").length).toBe(2);
+        // Granted again: no second reading
+        shizukuListener!(shizukuState("granted"));
+        await settle();
+        expect(shizuku.readTop).toHaveBeenCalledTimes(1);
+        shizukuListener!(shizukuState("not_running"));
+        await settle();
+        expect(section(SHELL).querySelector("[data-shizuku-card]")).not.toBeNull();
+        app!.destroy();
+        app = null;
+        await settle();
+        expect(shizukuRemoved).toHaveBeenCalledTimes(1);
+    });
+
     it("states that third-party processes are hidden and how the renderer is counted", async () => {
         native.getOwnProcesses.mockResolvedValueOnce(own({
             renderer: "separate",
@@ -344,6 +529,7 @@ describe("Options › Ressources › Classements page", () => {
         await mountPage();
         expect(host.textContent).toContain(t("resources.native_only"));
         for (const fn of Object.values(native)) expect(fn).not.toHaveBeenCalled();
+        for (const fn of Object.values(shizuku)) expect(fn).not.toHaveBeenCalled();
         expect(appListeners.size).toBe(0);
     });
 });

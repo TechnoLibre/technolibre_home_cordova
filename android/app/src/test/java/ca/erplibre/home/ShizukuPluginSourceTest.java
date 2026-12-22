@@ -54,6 +54,31 @@ public class ShizukuPluginSourceTest {
     }
 
     @Test
+    public void top_masks_names_with_the_option_off() throws IOException {
+        String top = body(read(PLUGIN), "public void readTop(PluginCall call)");
+        assertTrue(top.contains("onRead(call, () -> {"));
+        int option = top.indexOf("boolean names = PackageVisibility.optionOn(ctx);");
+        assertTrue("the option is read", option > 0);
+        assertTrue(option < top.indexOf("ShizukuBridge.call(ctx, ShellProtocol.OP_TOP, 0)"));
+        assertFalse(top.contains("ShizukuBridge.state("));
+        // Option on: the first TOP_N ranks; option off: the hidden apps merged first, then TOP_N
+        int on = top.indexOf("if (names) {");
+        int off = top.indexOf("} else {", on);
+        assertTrue(on > 0 && off > on);
+        String onBranch = top.substring(on, off);
+        String offBranch = top.substring(off, top.indexOf("\n                }", off));
+        assertEquals(2, count(onBranch, "TopMath.limit("));
+        assertFalse(onBranch.contains("maskHidden"));
+        assertEquals(2, count(offBranch, "TopMath.maskHidden("));
+        assertTrue(offBranch.contains("PackageVisibility.visible(ctx, "));
+        assertFalse(offBranch.contains("TopMath.limit("));
+        for (String b : new String[] {onBranch, offBranch}) assertEquals(2, count(b, "TopMath.TOP_N"));
+        assertTrue(top.contains("TopMath.pageJson(r, cpu, ram, names, "));
+        // The shell answers every rank: TOP_N applies in the app, after the masking
+        assertTrue(read("src/main/java/ca/erplibre/home/ShellProtocol.java").contains("TopMath.read(run, Integer.MAX_VALUE)"));
+    }
+
+    @Test
     public void read_runs_off_the_main_thread() throws IOException {
         String plugin = read(PLUGIN);
         assertTrue(body(plugin, "public void readPorts(PluginCall call)").contains("onRead(call, () -> {"));

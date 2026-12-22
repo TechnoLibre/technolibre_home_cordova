@@ -2785,7 +2785,8 @@ comme un `TransferFailure` (`no_activity`, `no_settings`, `no_picker` et
   `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
 - The port reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/PortsMath.java`;
   the interfaces: `NetworkLinks.java`
-- Callers: Options › Security › Extended access through Shizuku, Phone ports
+- The memory and processor reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/TopMath.java`
+- Callers: Options › Security › Extended access through Shizuku, Phone ports; Options › Resources › Rankings
 
 **Registration name:** `ShizukuPlugin`.
 
@@ -2802,6 +2803,7 @@ build picks.
 | `requestShizuku()` | Resolves the state at once when `granted`; otherwise opens Shizuku's permission dialog and resolves the state read after the answer, after Shizuku stops, or after 60 s. Rejects `removed`, `not_running` or `unsupported`. |
 | `openShizuku()` | Starts the Shizuku app. Rejects `not_installed` (hidden by the package visibility gate, or absent) or `open_failed`. |
 | `readPorts()` | Resolves `ShellPorts`: `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, each listening socket with its owner (`package`, `system`, `removed`, `tethering`, `unknown`), exposure and TCP risk rule, and one row per owner with its connections. `names` is `read`, `option_off` (« See every installed app » off: no package list read, no app named) or `unread`. Rejects a status other than `granted`, `bind_failed` or `read_failed`. |
+| `readTop()` | Resolves `ShellTop`: `{ cpuSource, cpuCapacity, cpu, ramKind, ram, totalRamKb, usedRamKb, ramSumKb, error, names, readAt }`, the first 15 ranks `{ name, label, value, processes }` of the processor (percent of one core) and of the memory (kB), each process folded into its package. `cpuSource` is `top`, `cpuinfo` or null, `ramKind` `PSS`, `RSS` or null. With `names` `option_off` (« See every installed app » off), the apps the package visibility gate hides merge into one rank named `""` before the 15 are kept. Rejects as `readPorts()`. |
 | `addListener("shizukuState", fn)` | `fn` receives the state each time Shizuku's binder comes or dies and each time the user answers the dialog. |
 
 ### The shell service
@@ -2811,13 +2813,14 @@ in a process of its own under the shell's uid (2000), started by
 `ShizukuBridge.call` (tag `erplibre-shell`, `daemon(false)`, version
 `ShellProtocol.VERSION`) and ended by `release`. It is a hand-written
 `Binder`, no AIDL: a transaction carries the interface token and two ints,
-an op (`OP_PORTS`) and its argument (`FLAG_PACKAGES`); the reply carries no
+an op (`OP_PORTS`, `OP_TOP`) and its argument (`FLAG_PACKAGES`); the reply carries no
 exception and one JSON string. The service reads no string from the app:
 each op runs only the fixed commands of its parser.
 
 | Op | Commands, in order |
 |----|--------------------|
 | `OP_PORTS` | `ss -tuanpe`, else `netstat -tuanWep`, else `cat /proc/net/{tcp,tcp6,udp,udp6}`; with `FLAG_PACKAGES`, `cmd package list packages -U`, else `pm list packages -U`; then `ps -A -o UID,PID,USER,NAME` |
+| `OP_TOP` | `top -b -n 1 -o PID,USER,%CPU,%MEM,RES,NAME`, else `dumpsys cpuinfo`; then `dumpsys meminfo` (60 s); then `ps -A -o UID,PID,USER,NAME` when an entry was read |
 
 ss is skipped when it says netlink is refused; ss and netstat serve only
 with code 0 and at least one socket; /proc/net serves even empty, once one
@@ -2835,6 +2838,15 @@ VPN, and of unknown exposure, never local, on another link or when the
 interfaces are unread) and applies the option « See every installed
 app ». ss output splits on "\n" only, and its owner's uid is read after
 the `users:((…))` section, whose process names ss prints unescaped.
+
+For `OP_TOP` (`TopMath`, the port of TODO › Mobile [18]), cpuinfo serves
+when top refuses its options or lists no process; meminfo is skipped when
+neither top nor cpuinfo answers, and reads its PSS section before its RSS
+one. The shell answers every rank: the app process merges the hidden apps
+first, then keeps 15, so that a hidden app never pushes a visible rank
+out. ps gives each entry its uid by pid, when it lists the pid under the
+same name: an app id of 10000 or more is an app's process; an unknown uid
+falls back to a dotted name, the side that hides.
 
 ### States
 
@@ -2879,7 +2891,8 @@ still reads as running.
   `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
 - La lecture des ports, pure et testable : `android/app/src/main/java/ca/erplibre/home/PortsMath.java` ;
   les interfaces : `NetworkLinks.java`
-- Appelants : Options › Sécurité › Accès étendu par Shizuku, Ports du téléphone
+- La lecture de la mémoire et du processeur, pure et testable : `android/app/src/main/java/ca/erplibre/home/TopMath.java`
+- Appelants : Options › Sécurité › Accès étendu par Shizuku, Ports du téléphone ; Options › Ressources › Classements
 
 **Nom d'enregistrement :** `ShizukuPlugin`.
 
@@ -2896,6 +2909,7 @@ n'appelle jamais la bibliothèque Shizuku lui-même, seulement
 | `requestShizuku()` | Rend l'état aussitôt s'il vaut `granted` ; sinon ouvre le dialogue d'autorisation de Shizuku et rend l'état lu après la réponse, après l'arrêt de Shizuku, ou après 60 s. Rejette `removed`, `not_running` ou `unsupported`. |
 | `openShizuku()` | Lance l'appli Shizuku. Rejette `not_installed` (cachée par la visibilité des paquets, ou absente) ou `open_failed`. |
 | `readPorts()` | Rend `ShellPorts` : `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, chaque socket à l'écoute avec son propriétaire (`package`, `system`, `removed`, `tethering`, `unknown`), son exposition et sa règle de risque TCP, et une ligne par propriétaire avec ses connexions. `names` vaut `read`, `option_off` (« Voir toutes les applis installées » coupée : aucune liste de paquets lue, aucune appli nommée) ou `unread`. Rejette un état autre que `granted`, `bind_failed` ou `read_failed`. |
+| `readTop()` | Rend `ShellTop` : `{ cpuSource, cpuCapacity, cpu, ramKind, ram, totalRamKb, usedRamKb, ramSumKb, error, names, readAt }`, les 15 premiers rangs `{ name, label, value, processes }` du processeur (pour cent d'un cœur) et de la mémoire (Ko), chaque processus replié sur son paquet. `cpuSource` vaut `top`, `cpuinfo` ou null, `ramKind` `PSS`, `RSS` ou null. Avec `names` à `option_off` (« Voir toutes les applis installées » coupée), les applis que la visibilité des paquets cache se fondent en un rang nommé `""` avant que les 15 soient gardés. Rejette comme `readPorts()`. |
 | `addListener("shizukuState", fn)` | `fn` reçoit l'état chaque fois que le binder de Shizuku arrive ou meurt, et chaque fois que l'utilisateur répond au dialogue. |
 
 ### Le service shell
@@ -2905,7 +2919,7 @@ le code de l'APK dans un processus à lui sous l'uid du shell (2000),
 démarré par `ShizukuBridge.call` (étiquette `erplibre-shell`,
 `daemon(false)`, version `ShellProtocol.VERSION`) et terminé par
 `release`. C'est un `Binder` écrit à la main, sans AIDL : une transaction
-porte le jeton d'interface et deux entiers, une opération (`OP_PORTS`) et
+porte le jeton d'interface et deux entiers, une opération (`OP_PORTS`, `OP_TOP`) et
 son argument (`FLAG_PACKAGES`) ; la réponse porte l'absence d'exception et
 une chaîne JSON. Le service ne lit aucune chaîne de l'appli : chaque
 opération ne lance que les commandes fixes de son analyseur.
@@ -2913,6 +2927,7 @@ opération ne lance que les commandes fixes de son analyseur.
 | Opération | Commandes, dans l'ordre |
 |-----------|-------------------------|
 | `OP_PORTS` | `ss -tuanpe`, sinon `netstat -tuanWep`, sinon `cat /proc/net/{tcp,tcp6,udp,udp6}` ; avec `FLAG_PACKAGES`, `cmd package list packages -U`, sinon `pm list packages -U` ; puis `ps -A -o UID,PID,USER,NAME` |
+| `OP_TOP` | `top -b -n 1 -o PID,USER,%CPU,%MEM,RES,NAME`, sinon `dumpsys cpuinfo` ; puis `dumpsys meminfo` (60 s) ; puis `ps -A -o UID,PID,USER,NAME` quand une entrée a été lue |
 
 ss est écarté quand il dit que netlink est refusé ; ss et netstat ne servent
 qu'avec le code 0 et au moins une socket ; /proc/net sert même vide, dès
@@ -2932,6 +2947,16 @@ quand les interfaces ne se lisent pas) et applique l'option « Voir toutes
 les applis installées ». La sortie de ss se coupe sur « \n » seulement, et
 l'uid du propriétaire se lit après la section `users:((…))`, dont ss écrit
 les noms de processus sans rien échapper.
+
+Pour `OP_TOP` (`TopMath`, le portage de TODO › Mobile [18]), cpuinfo sert
+quand top refuse ses options ou ne liste aucun processus ; meminfo est
+sauté quand ni top ni cpuinfo ne répond, et lit sa section PSS avant sa
+section RSS. Le shell rend tous les rangs : le processus de l'appli fond
+d'abord les applis cachées, puis en garde 15, si bien qu'une appli cachée
+ne pousse jamais un rang visible hors de la liste. ps donne à chaque
+entrée son uid par pid, quand il liste ce pid sous le même nom : un app id
+de 10000 ou plus est le processus d'une appli ; un uid inconnu se rabat sur
+un nom à point, le côté qui cache.
 
 ### États
 

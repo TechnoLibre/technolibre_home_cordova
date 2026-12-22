@@ -700,15 +700,16 @@ et le champ de recherche. Le mode développeur reste tel que trouvé.
 | `tout_fermer` | « Tout fermer » replie toutes les sections : aucun de ces sept textes ne reste, et les treize titres de section sont toujours là |
 | `niveau_batterie` | la section Batterie et charge, ouverte si elle est repliée, montre une ligne « Niveau » dont la valeur se lit « N % » (0 à 100) ; « Non disponible » est consigné et passe |
 | `port_usb` | la section Port USB, ouverte si elle est repliée, répond par sa carte « Courant et charge » : sa ligne « Charge » se lit « En charge », « Se décharge », « Branché, ne charge pas », « Pleine » ou « Inconnue » (attendue 15 s tant que la carte lit « … ») ; « Non disponible » fait échouer ; la charge, le courant et la ligne « Débogage USB » sont consignés, « Ouvrir les options pour les développeurs » n'est jamais touché |
-| `classements` | le bouton Classement des applis de Système ouvre l'écran à trois sections ; la mémoire PSS de chaque processus d'ERPLibre se lit « N Mo » ou « Non disponible » ; l'accès aux données d'utilisation manquant est consigné et passe, jamais accordé |
+| `classements` | le bouton Classement des applis de Système ouvre l'écran à quatre sections, dont « Mémoire et processeur par appli (Shizuku) », montrée avec ou sans Shizuku ; la mémoire PSS de chaque processus d'ERPLibre se lit « N Mo » ou « Non disponible » ; l'accès aux données d'utilisation manquant est consigné et passe, jamais accordé |
 
 Les valeurs des capteurs en direct et la liste des satellites demandent une
 main qui bouge le téléphone et un ciel dégagé ; les classements qui se
 remplissent au retour du réglage, une fois l'accès aux données
-d'utilisation accordé, demandent une main dans ce réglage ; le port USB
-avec un câble, un ordinateur ou un appareil OTG branché demande une main
-qui branche ; ce que TalkBack lit après un bouton de « Sur cette page »
-demande une oreille : sept lignes `À LA MAIN :`. Rien n'est modifié ni
+d'utilisation accordé, demandent une main dans ce réglage ; les
+classements lus par Shizuku demandent l'appli Shizuku et son autorisation ;
+le port USB avec un câble, un ordinateur ou un appareil OTG branché demande
+une main qui branche ; ce que TalkBack lit après un bouton de « Sur cette
+page » demande une oreille : huit lignes `À LA MAIN :`. Rien n'est modifié ni
 accordé. La page garde les sections ouvertes : elles restent comme les
 vérifications les laissent, toutes repliées après `tout_fermer`, puis
 celles que les suivantes ouvrent.
@@ -1463,11 +1464,13 @@ Python standard library only, nothing installed on the phone.
   « Charge » row reads a charge status (the charge, the current and the
   « Débogage USB » row logged, the developer options button never
   touched); the « Classement des
-  applis » button of System opens the rankings screen with its three
-  sections, and the PSS memory of each ERPLibre process reads « N Mo » or
+  applis » button of System opens the rankings screen with its four
+  sections, « Mémoire et processeur par appli (Shizuku) » shown with or
+  without Shizuku, and the PSS memory of each ERPLibre process reads « N Mo » or
   « Non disponible »; a missing usage access is logged and passes, never
   granted. Live sensor values, GNSS satellites, the rankings filling
-  in on returning from the granted usage access setting, the USB port
+  in on returning from the granted usage access setting, the Shizuku
+  rankings, which need the Shizuku app, the USB port
   with a cable, a computer or an OTG device plugged in and what TalkBack
   reads after a « Sur cette page » button are MANUAL lines.
 - `data_map`: Options › Synchronisation & Odoo › « Où sont mes

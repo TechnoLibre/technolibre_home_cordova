@@ -24,6 +24,11 @@ import type { ScanRule } from "./securityPlugin";
  * `bind_failed` or `read_failed` when the shell service does not answer.
  * With « See every installed app » off, native reads no package list and
  * names no app.
+ *
+ * readTop reads the memory and processor of every app and system process,
+ * the first TOP_N of each list; it rejects as readPorts. With « See every
+ * installed app » off, the apps the package visibility gate hides merge
+ * into one rank named "".
  */
 
 /**
@@ -126,11 +131,44 @@ export interface ShellPorts {
     readAt: number;
 }
 
+/** One line of a Shizuku ranking: a package or a native process, its value summed over its processes. */
+export interface ShellRank {
+    /** The package, or the native process; "" for the apps « See every installed app » off hides. */
+    name: string;
+    /** The label Android shows for a visible package, else null. */
+    label: string | null;
+    /** kB for the memory, percent of one core for the processor. */
+    value: number;
+    processes: number;
+}
+
+/** A reading of the memory and processor of every app and system process through Shizuku. */
+export interface ShellTop {
+    /** `top`, `cpuinfo` (top refused its options), or null when neither gave a process. */
+    cpuSource: "top" | "cpuinfo" | null;
+    /** The whole phone in percent, 100 per core, when top gives it; else null. */
+    cpuCapacity: number | null;
+    cpu: ShellRank[];
+    /** The meminfo section read, PSS before RSS; null when none read. */
+    ramKind: "PSS" | "RSS" | null;
+    ram: ShellRank[];
+    totalRamKb: number | null;
+    usedRamKb: number | null;
+    /** Every process read, beyond the ranking. */
+    ramSumKb: number;
+    /** The last output of a command that gave nothing, else null. */
+    error: string | null;
+    /** `option_off`: « See every installed app » is off, the hidden apps are merged nameless. */
+    names: "read" | "option_off";
+    readAt: number;
+}
+
 export interface ShizukuPluginInterface {
     getShizuku(): Promise<ShizukuState>;
     requestShizuku(): Promise<ShizukuState>;
     openShizuku(): Promise<void>;
     readPorts(): Promise<ShellPorts>;
+    readTop(): Promise<ShellTop>;
     addListener(event: "shizukuState", fn: (s: ShizukuState) => void): Promise<PluginListenerHandle>;
 }
 

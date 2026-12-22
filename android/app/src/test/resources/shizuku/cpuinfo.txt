@@ -1,0 +1,7 @@
+Load: 2.5 / 2.1 / 1.9
+CPU usage from 60000ms to 0ms ago (2026-01-01 10:00:00.000 to 2026-01-01 10:01:00.000):
+  18% 4100/com.exemple.notes: 12% user + 6% kernel / faults: 1200 minor
+  9.5% 1500/system_server: 6% user + 3.5% kernel
+  +2% 4130/com.exemple.notes:remote: 1% user + 1% kernel
+  -0.5% 4300/org.exemple.cartes: 0.3% user + 0.2% kernel
+31% TOTAL: 20% user + 10% kernel + 1% iowait
