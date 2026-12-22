@@ -67,6 +67,14 @@ import java.util.function.Predicate;
  * option off, the ranks of the apps the package visibility gate hides
  * merge into one nameless rank before the first {@link TopMath#TOP_N} are
  * kept, so that no hidden app is named nor pushes a visible one out.
+ *
+ * readPackages resolves what the package visibility gate hides from the
+ * app audit ({@link PackageDumpMath}): the packages of this app's Android
+ * user that the gate hides, that are hidden on the phone, or that hold a
+ * sensitive permission granted by default. With the option « See every
+ * installed app » off it rejects {@code option_off} before the shell is
+ * called, as every row names an app. A dump that lacks this app reads
+ * {@code read: false}.
  */
 @CapacitorPlugin(name = "ShizukuPlugin")
 public class ShizukuPlugin extends Plugin {
@@ -227,6 +235,39 @@ public class ShizukuPlugin extends Plugin {
                 }
                 page = TopMath.pageJson(r, cpu, ram, names, name -> PackageVisibility.label(ctx, name),
                     System.currentTimeMillis());
+            } catch (JSONException | RuntimeException e) {
+                call.reject("Shizuku reading unreadable", ShizukuMath.STATUS_READ_FAILED);
+                return;
+            }
+            call.resolve(js(page));
+        });
+    }
+
+    @PluginMethod
+    public void readPackages(PluginCall call) {
+        Context ctx = getContext();
+        onRead(call, () -> {
+            if (!PackageVisibility.optionOn(ctx)) {
+                call.reject("See every installed app is off", "option_off");
+                return;
+            }
+            int user = android.os.Process.myUid() / PortsMath.PER_USER_RANGE;
+            String out;
+            try {
+                out = ShizukuBridge.call(ctx, ShellProtocol.OP_PACKAGES, user);
+            } catch (ShizukuMath.Failure e) {
+                call.reject("Shizuku reading failed", e.code);
+                return;
+            }
+            JSONObject page;
+            try {
+                JSONObject reply = new JSONObject(out);
+                if (reply.has("error") && !reply.has("read")) throw new JSONException("shell error");
+                PackageDumpMath.Reading r = PackageDumpMath.fromJson(reply);
+                List<PackageDumpMath.Row> rows =
+                    PackageDumpMath.interesting(r.packages, PackageVisibility.visiblePredicate(ctx));
+                page = PackageDumpMath.pageJson(r, PackageDumpMath.complete(r, ctx.getPackageName()), rows,
+                    pkg -> PackageVisibility.label(ctx, pkg), System.currentTimeMillis());
             } catch (JSONException | RuntimeException e) {
                 call.reject("Shizuku reading unreadable", ShizukuMath.STATUS_READ_FAILED);
                 return;

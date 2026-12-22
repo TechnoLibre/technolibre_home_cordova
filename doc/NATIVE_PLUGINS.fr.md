@@ -1427,7 +1427,8 @@ comme un `TransferFailure` (`no_activity`, `no_settings`, `no_picker` et
 - La lecture des ports, pure et testable : `android/app/src/main/java/ca/erplibre/home/PortsMath.java` ;
   les interfaces : `NetworkLinks.java`
 - La lecture de la mémoire et du processeur, pure et testable : `android/app/src/main/java/ca/erplibre/home/TopMath.java`
-- Appelants : Options › Sécurité › Accès étendu par Shizuku, Ports du téléphone ; Options › Ressources › Classements
+- La lecture du vidage des paquets, pure et testable : `android/app/src/main/java/ca/erplibre/home/PackageDumpMath.java`
+- Appelants : Options › Sécurité › Accès étendu par Shizuku, Ports du téléphone, Audit des applis ; Options › Ressources › Classements
 
 **Nom d'enregistrement :** `ShizukuPlugin`.
 
@@ -1445,6 +1446,7 @@ n'appelle jamais la bibliothèque Shizuku lui-même, seulement
 | `openShizuku()` | Lance l'appli Shizuku. Rejette `not_installed` (cachée par la visibilité des paquets, ou absente) ou `open_failed`. |
 | `readPorts()` | Rend `ShellPorts` : `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, chaque socket à l'écoute avec son propriétaire (`package`, `system`, `removed`, `tethering`, `unknown`), son exposition et sa règle de risque TCP, et une ligne par propriétaire avec ses connexions. `names` vaut `read`, `option_off` (« Voir toutes les applis installées » coupée : aucune liste de paquets lue, aucune appli nommée) ou `unread`. Rejette un état autre que `granted`, `bind_failed` ou `read_failed`. |
 | `readTop()` | Rend `ShellTop` : `{ cpuSource, cpuCapacity, cpu, ramKind, ram, totalRamKb, usedRamKb, ramSumKb, error, names, readAt }`, les 15 premiers rangs `{ name, label, value, processes }` du processeur (pour cent d'un cœur) et de la mémoire (Ko), chaque processus replié sur son paquet. `cpuSource` vaut `top`, `cpuinfo` ou null, `ramKind` `PSS`, `RSS` ou null. Avec `names` à `option_off` (« Voir toutes les applis installées » coupée), les applis que la visibilité des paquets cache se fondent en un rang nommé `""` avant que les 15 soient gardés. Rejette comme `readPorts()`. |
+| `readPackages()` | Rend `ShellPackages` : `{ read, error, apps, readAt }`, les paquets de l'utilisateur Android de l'appli que la visibilité des paquets cache, qui sont masqués sur le téléphone ou qui ont une permission sensible accordée d'office, chacun `{ packageName, label, uid, system, source, installer, hiddenByGate, hiddenOnPhone, sharedUser, defaultGranted }` avec des groupes de permissions ; un paquet masqué sur le téléphone n'est jamais `hiddenByGate`. `read` vaut false quand le vidage n'a pas sa section, échoue ou ne liste pas l'appli elle-même. Rejette `option_off` quand « Voir toutes les applis installées » est coupée, avant d'appeler Shizuku, puis comme `readPorts()`. |
 | `addListener("shizukuState", fn)` | `fn` reçoit l'état chaque fois que le binder de Shizuku arrive ou meurt, et chaque fois que l'utilisateur répond au dialogue. |
 
 ### Le service shell
@@ -1454,8 +1456,8 @@ le code de l'APK dans un processus à lui sous l'uid du shell (2000),
 démarré par `ShizukuBridge.call` (étiquette `erplibre-shell`,
 `daemon(false)`, version `ShellProtocol.VERSION`) et terminé par
 `release`. C'est un `Binder` écrit à la main, sans AIDL : une transaction
-porte le jeton d'interface et deux entiers, une opération (`OP_PORTS`, `OP_TOP`) et
-son argument (`FLAG_PACKAGES`) ; la réponse porte l'absence d'exception et
+porte le jeton d'interface et deux entiers, une opération (`OP_PORTS`, `OP_TOP`, `OP_PACKAGES`) et
+son argument (`FLAG_PACKAGES`, un numéro d'utilisateur) ; la réponse porte l'absence d'exception et
 une chaîne JSON. Le service ne lit aucune chaîne de l'appli : chaque
 opération ne lance que les commandes fixes de son analyseur.
 
@@ -1463,6 +1465,7 @@ opération ne lance que les commandes fixes de son analyseur.
 |-----------|-------------------------|
 | `OP_PORTS` | `ss -tuanpe`, sinon `netstat -tuanWep`, sinon `cat /proc/net/{tcp,tcp6,udp,udp6}` ; avec `FLAG_PACKAGES`, `cmd package list packages -U`, sinon `pm list packages -U` ; puis `ps -A -o UID,PID,USER,NAME` |
 | `OP_TOP` | `top -b -n 1 -o PID,USER,%CPU,%MEM,RES,NAME`, sinon `dumpsys cpuinfo` ; puis `dumpsys meminfo` (60 s) ; puis `ps -A -o UID,PID,USER,NAME` quand une entrée a été lue |
+| `OP_PACKAGES` | `dumpsys -t 55 package packages` (60 s), sinon, quand il finit par 0 sans son en-tête `Packages:`, `dumpsys -t 55 package` (60 s) ; puis `cmd package list packages -i -U --user N`, sinon `pm`, sinon les deux sans `-i` ; puis `cmd package list packages --apex-only -U --user N`, sinon `pm` ; puis `cmd package list packages -s -u -U --user N`, sinon `pm` |
 
 ss est écarté quand il dit que netlink est refusé ; ss et netstat ne servent
 qu'avec le code 0 et au moins une socket ; /proc/net sert même vide, dès
@@ -1492,6 +1495,50 @@ ne pousse jamais un rang visible hors de la liste. ps donne à chaque
 entrée son uid par pid, quand il liste ce pid sous le même nom : un app id
 de 10000 ou plus est le processus d'une appli ; un uid inconnu se rabat sur
 un nom à point, le côté qui cache.
+
+Pour `OP_PACKAGES` (`PackageDumpMath`), le vidage de plusieurs mégaoctets
+se lit ligne à ligne (`ShellRunner.lines`, un fil de lecture qui ne garde
+aucune ligne) jusqu'à sa fin, et seule sa section `Packages:` donne des
+paquets. dumpsys écrit le nom de version d'une appli tel quel, si bien
+qu'une appli peut écrire des lignes dans le vidage, un en-tête de section
+compris : dumpsys imprime `pkgFlags=` et les lignes `User N:` après le nom
+de version, si bien que la vraie fin du bloc de l'appli suit un en-tête
+qu'elle écrit. Toute ligne non indentée autre que
+`Hidden system packages:` (puis `Shared users:` dans le vidage complet,
+après lequel le reste ne s'analyse pas), un en-tête connu deux fois ou
+non suivi de son premier bloc (`  Package [` ou `  SharedUser [`), un bloc
+système caché dont `pkgFlags=` n'a pas `SYSTEM`, une ligne `*** SERVICE`,
+un paquet deux fois, un bloc sans sa ligne `User N:`, un champ donné deux
+fois avec deux valeurs ou une ligne `sharedUser=` après la ligne
+`versionName=` du bloc (dumpsys l'imprime avant) rend la lecture
+`dump_malformed`. Les paquets doivent ensuite concorder avec
+`pm list packages -i -U --user N` : un paquet listé absent du vidage ou
+masqué dans celui-ci, un paquet du vidage que la liste ne connaît pas
+(sauf masqué sur le téléphone, ce que la liste omet, ou module APEX) ou un
+autre app id la rend `list_mismatch`. dumpsys n'imprime
+`installerPackageName=` que s'il est défini, si bien qu'une appli peut en
+écrire un : l'installateur gardé est celui que la liste et le vidage
+nomment tous deux, sinon aucun, et la source se lit alors `unknown`,
+jamais un magasin que la liste n'a pas confirmé ; un téléphone qui refuse
+`-i` liste sans lui, et aucun installateur n'est confirmé. De même, un
+paquet ne se lit `system` que si son `pkgFlags=` et
+`pm list packages -s -u -U --user N` le disent tous deux : un paquet listé
+pour lequel ils divergent rend la lecture `list_mismatch`, et sans cette
+liste aucun paquet ne se lit `system`. Pour
+l'utilisateur donné,
+chaque paquet garde ses drapeaux, son installateur, s'il est installé et
+masqué, s'il partage son identifiant d'utilisateur (`sharedUser=`), et ses
+permissions sensibles accordées marquées `GRANTED_BY_DEFAULT`,
+`SYSTEM_FIXED` ou `POLICY_FIXED`, en groupes ; un paquet non installé pour
+cet utilisateur est écarté. La section imprime les permissions d'un paquet
+à identifiant partagé sous son utilisateur partagé, qu'elle n'imprime pas :
+un tel paquet se lit `sharedUser`, sans accord d'office, affiché « non
+lues ». Le JSON du shell omet tout champ à sa valeur par défaut, environ
+70 caractères par paquet, si bien que deux mille paquets tiennent sous
+`MAX_REPLY_CHARS`. Le processus de l'appli
+garde ensuite les paquets que le filtre cache, ceux masqués sur le
+téléphone et ceux accordés d'office ; une appli que l'audit liste déjà
+reçoit ses accords d'office sur sa propre ligne, pas une seconde.
 
 ### États
 

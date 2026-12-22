@@ -3,12 +3,31 @@ import { useState, xml } from "@odoo/owl";
 import { HeadingComponent } from "../../heading/heading_component";
 import { SecurityPlugin } from "../../../plugins/securityPlugin";
 import type { PackageVisibilityMode } from "../../../plugins/securityPlugin";
-import { AUDIT_SECTIONS, SYSTEM_SECTION, auditTitle, buildAuditFindings, sectionOf, visibilityLine } from "./audit_check";
+import { ShizukuPlugin } from "../../../plugins/shizukuPlugin";
+import {
+    AUDIT_SECTIONS,
+    SHELL_SECTION,
+    SYSTEM_SECTION,
+    auditTitle,
+    buildAuditFindings,
+    sectionOf,
+    visibilityLine,
+} from "./audit_check";
 import type { AuditSection } from "./audit_check";
 import { countFindings, countReview } from "./findings";
 import type { Finding } from "./findings";
 import { SecurityFindingCard } from "./security_finding_card";
 import { SecurityFindingsPage } from "./security_findings_page";
+import { gateOnlySystem, shellAuditTitle, withShellFindings } from "./shell_audit_check";
+import type { GateOnlyPackage, ShellAuditInput } from "./shell_audit_check";
+import { ShizukuCard } from "./shizuku_card";
+import { readShizuku } from "./shizuku_check";
+import type { ShizukuView } from "./shizuku_check";
+
+/** The code of a plugin rejection, or null. */
+function errorCode(e: unknown): string | null {
+    return typeof e === "object" && e !== null && "code" in e && typeof e.code === "string" ? e.code : null;
+}
 
 /**
  * Options › Sécurité › Audit des applis: the installed apps and their
@@ -18,11 +37,26 @@ import { SecurityFindingsPage } from "./security_findings_page";
  * Under the lead come the line that says the list is partial, with a
  * button to the option « See every installed app » when it is the cause,
  * then the score and the count « To review », then the four sections of
- * the installed apps, each with its heading and its cards, then the
- * system apps in a fold whose heading gives their count, opened at once
- * when one of them is to fix. « Corriger › » opens the app's settings
- * page, or the usage access screen. Each audit read goes to the security
- * log (ScanJournal.recordAudit), when the app has one.
+ * the installed apps, each with its heading and its cards, then « Vu par
+ * Shizuku » (shell_audit_check.ts), then the system apps in a fold whose
+ * heading gives their count, opened at once when one of them is to fix.
+ * « Corriger › » opens the app's settings page, or the usage access
+ * screen. Each audit read goes to the security log
+ * (ScanJournal.recordAudit), when the app has one.
+ *
+ * Each read also reads the state of Shizuku and, only when it is
+ * granted, the packages the shell sees (ShizukuPlugin.readPackages),
+ * alongside the audit and without holding it back: the audit's cards
+ * show as soon as it answers, and the section says it is reading until
+ * the shell answers too; a re-read keeps the section of the last reading
+ * until then. Its findings join the score, the system apps among them
+ * the fold, and the default grants of an app the audit already lists
+ * join that app's line (withShellFindings). The system packages that
+ * only the gate hides are one folded line of the section, listing their
+ * names, outside the score (gateOnlySystem). Until Shizuku is granted,
+ * the section shows the Shizuku card, which points to TODO › Mobile
+ * [19]; a build without Shizuku shows its removed line and adds nothing
+ * to the score.
  */
 export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
     static template = xml`
@@ -52,6 +86,27 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
                                    level="3" scope="section" fixFailed="state.fixFailed === f.id" onFix.bind="fix"/>
             </ul>
           </section>
+          <section class="guide__section security__shell" t-att-data-section="shellSection"
+                   aria-labelledby="security-audit-shell">
+            <h2 id="security-audit-shell" t-esc="t('security.audit.shell.title')"/>
+            <p t-if="shellReading" class="guide__muted security__reading" data-shell-reading=""
+               t-esc="t('security.audit.shell.reading')"/>
+            <ul t-if="inSection(shellSection).length" class="guide__checks security__findings">
+              <SecurityFindingCard t-foreach="inSection(shellSection)" t-as="f" t-key="f.id" finding="f" title="title(f)"
+                                   level="3" scope="shellSection" fixFailed="state.fixFailed === f.id" onFix.bind="fix"/>
+            </ul>
+            <t t-set="gateOnly" t-value="shellSystemOnly"/>
+            <details t-if="gateOnly.length" class="security__shell-system" data-shell-system="">
+              <summary t-esc="gateOnly.length === 1 ? t('security.audit.shell.system_only_one')
+                              : t('security.audit.shell.system_only_other', { count: gateOnly.length })"/>
+              <p class="guide__muted security__shell-system-note" t-esc="t('security.audit.shell.system_only_note')"/>
+              <ul class="security__shell-system-list">
+                <li t-foreach="gateOnly" t-as="pkg" t-key="pkg.packageName"><code t-esc="pkg.packageName"/><t t-if="pkg.sharedUser"> — <span
+                    class="security__shell-system-shared" t-esc="t('security.audit.shell.system_only_shared')"/></t></li>
+              </ul>
+            </details>
+            <ShizukuCard t-if="shizuku !== undefined" state="shizuku" todo="'19'"/>
+          </section>
           <details class="guide__section security__system" t-att-data-section="systemSection" t-att-open="systemFix">
             <summary>
               <h2 id="security-audit-system" t-esc="t('security.audit.system.title', { count: systemCount })"/>
@@ -67,14 +122,32 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
     </div>
   `;
 
-    static components = { HeadingComponent, SecurityFindingCard };
+    static components = { HeadingComponent, SecurityFindingCard, ShizukuCard };
 
-    /** The visibility of the last audit read; null until one is. */
-    private audit!: { visibility: PackageVisibilityMode | null };
+    /**
+     * The visibility of the last audit read, null until one is; the state
+     * of Shizuku and the shell's last reading, undefined until the first
+     * one answers.
+     */
+    private audit!: {
+        visibility: PackageVisibilityMode | null;
+        shizuku: ShizukuView | undefined;
+        shell: ShellAuditInput | undefined;
+    };
+
+    /** The findings of the last audit read, without the Shizuku lines; null until one is. */
+    private auditFindings: Finding[] | null = null;
+
+    /** The number of the latest read: an older read's shell answer is dropped. */
+    private readSeq = 0;
 
     setup(): void {
         super.setup();
-        this.audit = useState({ visibility: null as PackageVisibilityMode | null });
+        this.audit = useState({
+            visibility: null as PackageVisibilityMode | null,
+            shizuku: undefined as ShizukuView | undefined,
+            shell: undefined as ShellAuditInput | undefined,
+        });
     }
 
     get prefix(): string {
@@ -91,6 +164,28 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
 
     get systemSection(): string {
         return SYSTEM_SECTION;
+    }
+
+    get shellSection(): string {
+        return SHELL_SECTION;
+    }
+
+    get shizuku(): ShizukuView | undefined {
+        return this.audit.shizuku;
+    }
+
+    /**
+     * The system packages that only the shell sees (gateOnlySystem), for
+     * the section's folded line: no card each, outside the score; one
+     * with a shared user id carries the « permissions not read » mark.
+     */
+    get shellSystemOnly(): GateOnlyPackage[] {
+        return this.audit.shell ? gateOnlySystem(this.audit.shell) : [];
+    }
+
+    /** True until the first reading of the shell answers. */
+    get shellReading(): boolean {
+        return this.audit.shell === undefined;
     }
 
     get visibility(): { key: string; link?: string } | null {
@@ -117,19 +212,56 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
     }
 
     title(f: Finding): string {
-        return auditTitle(f, (key, params) => this.t(key, params));
+        const t = (key: string, params?: Record<string, string | number>) => this.t(key, params);
+        return sectionOf(f.id) === SHELL_SECTION ? shellAuditTitle(f, t) : auditTitle(f, t);
+    }
+
+    /**
+     * The state of Shizuku and, when it is granted, its reading of the
+     * packages; a rejection reads `option_off` or `failed`, never throws.
+     */
+    private async readShell(): Promise<ShellAuditInput> {
+        const state = await readShizuku();
+        if (state?.status !== "granted") return { state, read: null };
+        try {
+            return { state, read: await ShizukuPlugin.readPackages() };
+        } catch (e) {
+            const code = errorCode(e);
+            if (code === "option_off") return { state, read: "option_off" };
+            console.warn("[security] Shizuku packages unread:", code ?? (e instanceof Error ? e.name : typeof e));
+            return { state, read: "failed" };
+        }
+    }
+
+    /**
+     * Reads the audit and the shell together: the audit's findings show
+     * when it answers (SecurityFindingsPage.read), then the shell's lines
+     * join them when it answers, unless a newer read started meanwhile.
+     */
+    async read(first: boolean): Promise<void> {
+        const seq = ++this.readSeq;
+        const shell = this.readShell();
+        await super.read(first);
+        const s = await shell;
+        if (this.unmounted || seq !== this.readSeq) return;
+        this.audit.shizuku = s.state;
+        this.audit.shell = s;
+        if (this.auditFindings) this.state.findings = withShellFindings(this.auditFindings, s, (k, p) => this.t(k, p));
     }
 
     protected async readOnce(): Promise<Finding[] | null> {
         try {
             const audit = await SecurityPlugin.getAppAudit();
             if (!this.unmounted) this.audit.visibility = audit.visibility;
-            const found = buildAuditFindings(audit, new Date(), (key, params) => this.t(key, params));
+            const t = (key: string, params?: Record<string, string | number>) => this.t(key, params);
+            const found = buildAuditFindings(audit, new Date(), t);
             const all = [...AUDIT_SECTIONS.flatMap((s) => found[s]), ...found[SYSTEM_SECTION]];
             // The journal writes an audit unless the last one, younger than a day,
             // saw the same accesses and fix count (auditEntry)
             void this.scanJournal?.recordAudit(audit, countFindings(all).fix);
-            return all;
+            this.auditFindings = all;
+            // Until the shell answers, the last shell reading keeps its lines (none on the first read)
+            return this.audit.shell ? withShellFindings(all, this.audit.shell, t) : all;
         } catch (e) {
             console.warn("[security] app audit unreadable:", e);
             return null;

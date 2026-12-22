@@ -937,7 +937,7 @@ regardent à l'œil : le scénario ne lit pas les couleurs.
 | `ports_telephone` | l'outil « Ports du téléphone » ouvre le balayage des ports ; « Balayer les ports » balaie les ports TCP du téléphone lui-même jusqu'à « Balayage terminé », puis la page montre la ligne qui dit qu'ERPLibre n'ouvre aucun port et un état en mots, et la section « Qui écoute sur le téléphone (Shizuku) » plus bas, dont « Lire avec Shizuku » n'est pas touché ; rien ne sort du téléphone. Sur Android 13 et plus, la demande d'autorisation des notifications du premier balayage est écartée par retour, ce qui ne refuse rien |
 | `reseau_local` | l'outil « Réseau local » ouvre le balayage du réseau local, qui montre ses deux modes « Appareils et services à risque » et « Appareils et tous les ports » ; aucun n'est touché, rien ne contacte le réseau |
 | `option_applis` | la ligne « Permissions » des Options s'ouvre sur la case « Voir toutes les applis installées » ; la case n'est jamais touchée, rien n'est écrit |
-| `audit_applis` | l'outil « Audit des applis » ouvre l'audit des applis installées, qui montre son premier volet « Accès puissants » et sa ligne « OK : n · À corriger : n · Inconnu : n » ; aucun « Corriger › » n'est touché |
+| `audit_applis` | l'outil « Audit des applis » ouvre l'audit des applis installées, qui montre son premier volet « Accès puissants » et sa ligne « OK : n · À corriger : n · Inconnu : n », puis sa section « Vu par Shizuku » plus bas, montrée avec ou sans Shizuku ; aucun « Corriger › » n'est touché |
 | `shizuku` | l'outil « Accès étendu par Shizuku » ouvre le guide de Shizuku, qui montre sa section « État de Shizuku » et l'une de ses lignes d'état, notée au journal ; aucun bouton n'est touché : « Autoriser ERPLibre dans Shizuku » ouvrirait le dialogue de Shizuku, « Ouvrir Shizuku » quitterait l'appli |
 | `journal_securite` | l'outil « Journal de sécurité » ouvre le journal de sécurité, qui montre sa ligne sur les 90 jours gardés ; ni « Exporter » ni « Vider le journal » ne sont touchés |
 | `mot_de_passe_divulgue` | l'outil « Mot de passe divulgué » ouvre la vérification des mots de passe divulgués, qui montre sa section « Vérifier un mot de passe » ; aucun bouton n'est touché, chaque vérification contactant Have I Been Pwned |
@@ -959,8 +959,8 @@ alerte, notifications refusées), comme le déverrouillage biométrique
 refusé au démarrage, qui demande un doigt, la vérification d'un mot de
 passe divulgué (saisi, proposé à l'enregistrement, option décochée, APK
 `-PnoHibp`), qui contacte un tiers, et le chemin de Shizuku (l'autoriser,
-lire les ports par lui, couper le débogage sans fil ou les options pour
-développeurs), qui demande
+lire les ports et l'audit par lui, couper le débogage sans fil ou les
+options pour développeurs), qui demande
 l'appli Shizuku. N'écrit rien d'autre que ce que l'appli
 note elle-même : le journal de sécurité garde le balayage des ports et
 l'audit que lisent les vérifications, et l'appli garde les réglages du
@@ -1646,7 +1646,8 @@ Python standard library only, nothing installed on the phone.
   the network; the Options row « Permissions » opens on its switch « Voir
   toutes les applis installées », never touched; the « Audit des applis »
   tool opens the app audit, which shows its first section « Accès
-  puissants » and its score line; the « Accès étendu par Shizuku » tool
+  puissants » and its score line, then its section « Vu par Shizuku »
+  further down; the « Accès étendu par Shizuku » tool
   opens the Shizuku guide, which shows its section « État de Shizuku » and
   one of its status lines, logged, no button touched; the « Journal de
   sécurité » tool opens
@@ -1667,8 +1668,8 @@ Python standard library only, nothing installed on the phone.
   and the biometric unlock refused at start, which needs a finger, and
   the leaked password checks (typed, offered at save, option off, a
   `-PnoHibp` APK), which contact a third party, and the Shizuku path
-  (granting it, reading the ports through it, turning wireless debugging
-  or developer options off),
+  (granting it, reading the ports and the audit through it, turning
+  wireless debugging or developer options off),
   which needs the Shizuku app. Writes nothing but what the app logs itself: the security log keeps
   the port scan and the audit the checks read, and the app keeps the
   phone's settings it compares at the next check.

@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The one gate through which the app's readers see other installed
@@ -99,6 +100,18 @@ final class PackageVisibility {
         if (pkg == null) return false;
         if (SecurityMath.VIS_FULL.equals(mode(ctx))) return true;
         return limitedSet(ctx).contains(pkg);
+    }
+
+    /**
+     * {@link #visible} for many packages in a row: the mode and, outside
+     * mode {@code full}, the launcher set are read once, when it is built,
+     * so each test is a lookup with no call to the package manager. A
+     * package installed after it is built reads as hidden.
+     */
+    static Predicate<String> visiblePredicate(Context ctx) {
+        boolean full = SecurityMath.VIS_FULL.equals(mode(ctx));
+        Set<String> shown = full ? Collections.emptySet() : limitedSet(ctx);
+        return pkg -> pkg != null && (full || shown.contains(pkg));
     }
 
     /** PackageInfo of {@code pkg}; null when hidden by the gate or not installed. */

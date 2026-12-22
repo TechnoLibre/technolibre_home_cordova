@@ -267,6 +267,14 @@ class AuditReadyTest(unittest.TestCase):
         self.assertRegex(title, security.AUDIT_TOOL_RE)
         self.assertRegex(f"{title} {fr_value('security.tools.audit')}", security.AUDIT_TOOL_RE)
         self.assertEqual(security.AUDIT_FIRST_SECTION, fr_value("security.audit.access.title"))
+        self.assertEqual(security.AUDIT_SHELL_SECTION, fr_value("security.audit.shell.title"))
+
+    def test_check_reaches_the_shizuku_section(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_audit("):source.index("def check_all_apps_option(")]
+        at = body.index("scroll_to(text=AUDIT_SHELL_SECTION)")
+        # Nothing is tapped in the section: its lines are MANUAL
+        self.assertNotIn("tap", body[at:])
 
     def test_first_section_and_score(self):
         self.assertTrue(security.audit_ready(page("Audit des applis", "OK : 1 · À corriger : 0 · Inconnu : 0", "Accès puissants")))

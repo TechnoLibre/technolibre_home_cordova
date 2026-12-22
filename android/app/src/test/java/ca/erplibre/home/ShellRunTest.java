@@ -13,14 +13,19 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
  * The runner of the shell service, on the host's /bin/sh: the two streams
  * apart, the exit code, a timeout that returns at the deadline even when a
  * grandchild keeps the pipe open, a missing program, invalid UTF-8 and
- * the output cap; and a source check that it calls no {@link Process}
- * method newer than the app's minSdk.
+ * the output cap; the line by line reading, its timeout and a sink that
+ * stops it; and a source check that it calls no {@link Process} method
+ * newer than the app's minSdk.
  */
 public class ShellRunTest {
 
@@ -98,6 +103,70 @@ public class ShellRunTest {
         assertEquals(0, r.code);
         assertEquals(1000, r.out.length());
         assertTrue(r.truncated);
+    }
+
+    private static int lines(String script, long timeoutMs, List<String> into, int keep) {
+        return new ShellRun().lines(new String[] {SH, "-c", script}, timeoutMs, line -> {
+            into.add(line);
+            return into.size() < keep;
+        });
+    }
+
+    @Test
+    public void lines_stream_and_time_out() {
+        List<String> got = new ArrayList<>();
+        long start = System.nanoTime();
+        int code = lines("echo a; echo b; sleep 5", 500, got, Integer.MAX_VALUE);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        assertEquals(124, code);
+        assertEquals(Arrays.asList("a", "b"), got);
+        assertTrue(ms + " ms", ms < 3_000);
+
+        got.clear();
+        start = System.nanoTime();
+        code = lines("echo a; sleep 5 & wait", 500, got, Integer.MAX_VALUE);
+        ms = (System.nanoTime() - start) / 1_000_000;
+        assertEquals(124, code);
+        assertEquals(Collections.singletonList("a"), got);
+        assertTrue(ms + " ms", ms < 3_000);
+    }
+
+    @Test
+    public void lines_split_on_newline_only_and_keep_the_last_line() {
+        List<String> got = new ArrayList<>();
+        int code = lines("printf 'a\\rb\\nc\\377\\n\\nlast'; echo err >&2; exit 2", 5_000, got, Integer.MAX_VALUE);
+        assertEquals(2, code);
+        assertEquals(Arrays.asList("a\rb", "c\uFFFD", "", "last"), got);
+    }
+
+    @Test
+    public void lines_end_when_the_sink_stops() {
+        List<String> got = new ArrayList<>();
+        long start = System.nanoTime();
+        // yes never ends by itself: the stop destroys it
+        int code = new ShellRun().lines(new String[] {"yes"}, 10_000, line -> {
+            got.add(line);
+            return got.size() < 3;
+        });
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        assertEquals(0, code);
+        assertEquals(Arrays.asList("y", "y", "y"), got);
+        assertTrue(ms + " ms", ms < 3_000);
+    }
+
+    @Test
+    public void lines_of_a_missing_program_read_127() {
+        List<String> got = new ArrayList<>();
+        int code = new ShellRun().lines(new String[] {"/nonexistent/erplibre-shell-none"}, 5_000, got::add);
+        assertEquals(127, code);
+        assertTrue(got.isEmpty());
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void lines_rethrow_what_the_sink_throws() {
+        new ShellRun().lines(new String[] {"yes"}, 10_000, line -> {
+            throw new IllegalArgumentException("sink");
+        });
     }
 
     @Test

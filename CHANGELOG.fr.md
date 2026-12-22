@@ -1568,6 +1568,22 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   « Voir toutes les applis installées » coupée, les applis cachées sont
   additionnées en une ligne sans nom. Sans Shizuku, la section renvoie à
   TODO › Mobile [18]
+- **Ce que l'audit ne voyait pas** — Shizuku autorisé, Options ›
+  Sécurité › Audit des applis a une section « Vu par Shizuku », lue avec
+  l'audit : les applis que la visibilité des paquets lui cache, avec leur
+  source, les applis masquées sur le téléphone (pm hide ou administrateur)
+  et les permissions sensibles que le système a accordées d'office. Une
+  appli système rejoint le volet replié des applis système ; une appli que
+  l'audit liste déjà les reçoit sur sa propre ligne. Les paquets système
+  que seule la visibilité des paquets cache se replient en une ligne,
+  « N paquets système visibles seulement par Shizuku », qui liste leurs
+  noms hors du bilan, un identifiant partagé marqué permissions non
+  lues. « Voir toutes les
+  applis installées » coupée, rien n'est listé et la section le dit ; une
+  lecture qui échoue, est tronquée ou ne concorde pas avec la liste des
+  paquets de `pm` ne dit jamais que rien n'est caché, et aucune ligne
+  qu'une appli écrit dans le vidage par son nom de version n'est crue. Sans Shizuku, la section renvoie à TODO › Mobile [19] ; une
+  construction `-PnoShizuku` n'ajoute rien au bilan
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

@@ -79,6 +79,38 @@ public class ShizukuPluginSourceTest {
     }
 
     @Test
+    public void packages_refused_with_the_option_off() throws IOException {
+        String packages = body(read(PLUGIN), "public void readPackages(PluginCall call)");
+        assertTrue(packages.contains("onRead(call, () -> {"));
+        int option = packages.indexOf("PackageVisibility.optionOn(");
+        int refused = packages.indexOf("\"option_off\"");
+        int call = packages.indexOf("ShizukuBridge.call(");
+        assertTrue("the option is read", option > 0);
+        assertTrue("option off is refused", refused > option);
+        assertTrue("before the shell is called", call > refused);
+        assertTrue(packages.contains("ShizukuBridge.call(ctx, ShellProtocol.OP_PACKAGES, user)"));
+        assertTrue(packages.contains("android.os.Process.myUid() / PortsMath.PER_USER_RANGE"));
+        // The gate is read once per reading, not once per dumped package
+        assertTrue(packages.contains("PackageVisibility.visiblePredicate(ctx)"));
+        assertFalse(packages.contains("PackageVisibility.visible(ctx, "));
+        assertTrue(packages.contains("PackageDumpMath.complete(r, ctx.getPackageName())"));
+        assertFalse(packages.contains("ShizukuBridge.state("));
+    }
+
+    @Test
+    public void visible_predicate_reads_the_gate_once() throws IOException {
+        String vis = read("src/main/java/ca/erplibre/home/PackageVisibility.java");
+        String predicate = body(vis, "static Predicate<String> visiblePredicate(Context ctx)");
+        int mode = predicate.indexOf("mode(ctx)");
+        int set = predicate.indexOf("limitedSet(ctx)");
+        int lambda = predicate.indexOf("->");
+        assertTrue("the mode is read", mode > 0);
+        assertTrue("the launcher set is built", set > mode);
+        assertTrue("both before the predicate", lambda > set);
+        assertFalse(predicate.substring(lambda).contains("(ctx)"));
+    }
+
+    @Test
     public void read_runs_off_the_main_thread() throws IOException {
         String plugin = read(PLUGIN);
         assertTrue(body(plugin, "public void readPorts(PluginCall call)").contains("onRead(call, () -> {"));

@@ -188,6 +188,19 @@
 	margin: 0;
 }
 
+// The system packages that only Shizuku sees fold into one line of « Vu
+// par Shizuku »: a 48 px summary over a note and the package names.
+
+.security__shell-system > summary {
+	cursor: pointer;
+	min-height: 48px;
+	padding-block: 0.75rem;
+}
+
+.security__shell-system-list code {
+	overflow-wrap: anywhere;
+}
+
 // ─── The security log ───────────────────────────────────────────────────
 //
 // The filters as a row of radio buttons that wraps; then one section per

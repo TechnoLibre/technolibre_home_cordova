@@ -1,0 +1,65 @@
+Database versions:
+  Internal:
+    sdkVersion=34 databaseVersion=3
+
+Packages:
+  Package [com.exemple.notes] (5a1b2c3):
+    appId=10123
+    pkg=Package{9d8e7f6 com.exemple.notes}
+    versionName=2.1
+    pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ALLOW_BACKUP ]
+    installerPackageName=com.android.vending
+    User 0: ceDataInode=4001 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      runtime permissions:
+        android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED ]
+        android.permission.CAMERA: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED ]
+    User 10: ceDataInode=0 installed=false hidden=false suspended=false stopped=true notLaunched=true enabled=0 instant=false virtual=false
+  Package [com.exemple.cache] (6b2c3d4):
+    appId=10124
+    versionName=1.0
+    pkgFlags=[ HAS_CODE ]
+    installerPackageName=null
+    User 0: ceDataInode=4002 installed=true hidden=true suspended=false stopped=true notLaunched=false enabled=0 instant=false virtual=false
+    User 10: ceDataInode=0 installed=false hidden=false suspended=false stopped=true notLaunched=true enabled=0 instant=false virtual=false
+  Package [com.exemple.systeme] (7c3d4e5):
+    appId=10050
+    pkgFlags=[ SYSTEM HAS_CODE PERSISTENT ]
+    installerPackageName=null
+    install permissions:
+      android.permission.INTERNET: granted=true
+    User 0: ceDataInode=4003 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      runtime permissions:
+        android.permission.ACCESS_FINE_LOCATION: granted=true, flags=[ GRANTED_BY_DEFAULT|USER_SENSITIVE_WHEN_GRANTED ]
+        android.permission.RECORD_AUDIO: granted=true, flags=[ SYSTEM_FIXED|GRANTED_BY_DEFAULT ]
+        android.permission.READ_CONTACTS: granted=false, flags=[ GRANTED_BY_DEFAULT ]
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ GRANTED_BY_DEFAULT ]
+    User 10: ceDataInode=0 installed=false hidden=false suspended=false stopped=true notLaunched=true enabled=0 instant=false virtual=false
+  Package [com.exemple.outil] (0a6b7c8):
+    appId=10052
+    pkgFlags=[ SYSTEM HAS_CODE ]
+    installerPackageName=null
+    User 0: ceDataInode=4005 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      runtime permissions:
+        android.permission.CAMERA: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED ]
+    User 10: ceDataInode=0 installed=false hidden=false suspended=false stopped=true notLaunched=true enabled=0 instant=false virtual=false
+  Package [com.exemple.agenda] (1f2a3b4):
+    appId=10060
+    sharedUser=SharedUserSetting{2b3c4d5 com.exemple.uid.agenda/10060}
+    versionName=3.0
+    pkgFlags=[ SYSTEM HAS_CODE ]
+    installerPackageName=null
+    User 0: ceDataInode=4006 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0 instant=false virtual=false
+    User 10: ceDataInode=0 installed=false hidden=false suspended=false stopped=true notLaunched=true enabled=0 instant=false virtual=false
+  Package [com.exemple.travail] (8d4e5f6):
+    appId=10125
+    pkgFlags=[ HAS_CODE ]
+    installerPackageName=com.android.vending
+    User 0: ceDataInode=0 installed=false hidden=false suspended=false stopped=true notLaunched=true enabled=0 instant=false virtual=false
+    User 10: ceDataInode=4004 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      runtime permissions:
+        android.permission.CAMERA: granted=true, flags=[ POLICY_FIXED ]
+
+Hidden system packages:
+  Package [com.exemple.ancien] (9e5f6a7):
+    appId=10051
+    pkgFlags=[ SYSTEM ]

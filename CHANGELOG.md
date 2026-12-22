@@ -1394,6 +1394,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   each process folded into its app. With « See every installed app » off,
   the hidden apps are summed in one nameless line. Without Shizuku the
   section points to TODO › Mobile [18]
+- **What the audit could not see** — with Shizuku granted, Options ›
+  Security › App audit has a section « Seen through Shizuku », read with
+  the audit: the apps package visibility hides from it, with their source,
+  the apps hidden on the phone (pm hide or an administrator), and the
+  sensitive permissions the system granted by default. A system app joins
+  the folded system apps; an app the audit already lists gets them on its
+  own line. The system packages that only package visibility hides fold
+  into one line, « N system packages visible only through Shizuku », that
+  lists their names outside the score, a shared user id marked as
+  permissions not read. With « See every installed app »
+  off, nothing is listed and
+  the section says so; a reading that fails, is cut short, or does not
+  match the package list of `pm` never says that nothing is hidden, and
+  no line an app writes into the dump through its version name is
+  trusted. Without Shizuku the section points to
+  TODO › Mobile [19]; a `-PnoShizuku` build adds nothing to the score
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

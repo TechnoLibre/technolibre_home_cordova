@@ -42,9 +42,9 @@ Each check starts from the home screen, the Options page opened:
   « Voir toutes les applis installées ». The box is never touched: the
   check writes nothing.
 - ``audit_applis``: the tool « Audit des applis » opens the app audit,
-  which shows its first section « Accès puissants » and its score line.
-  No « Corriger › » is touched: each would leave the app for the
-  settings.
+  which shows its first section « Accès puissants » and its score line,
+  then its section « Vu par Shizuku » further down. No « Corriger › » is
+  touched: each would leave the app for the settings.
 - ``shizuku``: the tool « Accès étendu par Shizuku » opens the Shizuku
   guide, which shows its section « État de Shizuku » and one of its status
   lines, logged. No button is touched: « Autoriser ERPLibre dans
@@ -152,6 +152,8 @@ WAIT = 15
 #: The app audit's tool: its title, alone or followed by its line (security.audit.title, security.tools.audit).
 AUDIT_TOOL_RE = re.compile(r"^\s*Audit des applis(\s|$)")
 AUDIT_FIRST_SECTION = "Accès puissants"  # security.audit.access.title
+#: The audit's Shizuku section, before the system fold: shown with or without Shizuku.
+AUDIT_SHELL_SECTION = "Vu par Shizuku"  # security.audit.shell.title
 
 #: The Shizuku guide's tool: its title, alone or followed by its line (security.shizuku.title, security.tools.shizuku).
 SHIZUKU_TOOL_RE = re.compile(r"^\s*Accès étendu par Shizuku(\s|$)")
@@ -301,6 +303,14 @@ MANUAL = (
     (
         "avec Shizuku autorisé, « Lire avec Shizuku » nomme l'appli ou le service de chaque port ouvert, puis les connexions par appli",
         "with Shizuku granted, « Read with Shizuku » names the app or service of each open port, then the connections per app",
+    ),
+    (
+        "avec Shizuku autorisé, Audit des applis › Vu par Shizuku liste les applis cachées et les permissions accordées d'office ; option désactivée, la section le dit",
+        "with Shizuku granted, App audit › Seen through Shizuku lists hidden apps and permissions granted by default; with the option off, the section says so",
+    ),
+    (
+        "avec Shizuku autorisé, adb shell dumpsys package packages : noter si une appli système à sharedUser= (le fournisseur de contacts, par exemple) a des « runtime permissions: » sous sa ligne User 0 ; sinon, Audit des applis dit ses accords d'office « non lues »",
+        "with Shizuku granted, adb shell dumpsys package packages: note whether a system app with sharedUser= (the contacts provider, for example) has « runtime permissions: » under its User 0 line; if not, App audit reads its default grants « not read »",
     ),
     (
         "Shizuku autorisé, couper le seul débogage sans fil puis rouvrir la page : noter si elle dit encore « Shizuku tourne… » ou « …ne tourne pas » ; couper les options pour développeurs : la page dit « …ne tourne pas »",
@@ -604,13 +614,19 @@ def audit_ready(nodes: list[Node]) -> bool:
 
 
 def check_audit(ctx) -> None:
-    """Opens Audit des applis from its tool; asserts its first section and its score line, touching no button."""
+    """Opens Audit des applis from its tool; asserts its first section and its score line, touching no button.
+
+    Then scrolls to « Vu par Shizuku », which shows with or without
+    Shizuku; scroll_to fails when the section is absent. Its lines are
+    MANUAL: they need the Shizuku app.
+    """
     d = ctx.device
     nodes = open_security(d)
     app.tap_in_view(d, nodes=nodes, regex=AUDIT_TOOL_RE)
     nodes = d.wait_dump(timeout=WAIT, text=AUDIT_FIRST_SECTION)
     if not audit_ready(nodes):
         raise UiError(tr("Audit des applis n'affiche pas son premier volet et son bilan chiffré", "App audit lacks its first section and its score"))
+    d.scroll_to(text=AUDIT_SHELL_SECTION)
 
 
 def check_all_apps_option(ctx) -> None:

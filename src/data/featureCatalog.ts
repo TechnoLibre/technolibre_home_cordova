@@ -4635,8 +4635,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "security.audit",
                 label: { en: "App audit", fr: "Audit des applis" },
                 description: {
-                    en: "Options › Security › App audit: the installed apps that hold a powerful access (accessibility service, notification access, device admin, display over other apps, default SMS or phone app, VPN), where each comes from, the sensitive permissions each keeps, and those unused for 90 days that still keep one. Only an app installed from outside a known store with accessibility, notification access, device admin or overlay is to fix; every other app listed is to review. The system apps holding a sensitive permission or a powerful access sit in a fold of their own. « Fix › » opens the app's page in the Android settings. A partial list (option off, permission removed or refused) says so and never reads OK.",
-                    fr: "Options › Sécurité › Audit des applis : les applis installées qui détiennent un accès puissant (service d'accessibilité, lecture des notifications, administration de l'appareil, superposition, appli SMS ou téléphone par défaut, VPN), d'où vient chacune, les permissions sensibles que chacune garde, et celles qui, inutilisées depuis 90 jours, en gardent encore une. Seule une appli installée hors d'un magasin connu avec accessibilité, lecture des notifications, administration ou superposition est à corriger ; toute autre appli listée est à examiner. Les applis système qui détiennent une permission sensible ou un accès puissant ont leur propre volet replié. « Corriger › » ouvre la page de l'appli dans les réglages d'Android. Une liste partielle (option coupée, permission retirée ou refusée) le dit et ne se lit jamais OK.",
+                    en: "Options › Security › App audit: the installed apps that hold a powerful access (accessibility service, notification access, device admin, display over other apps, default SMS or phone app, VPN), where each comes from, the sensitive permissions each keeps, and those unused for 90 days that still keep one. Only an app installed from outside a known store with accessibility, notification access, device admin or overlay is to fix; every other app listed is to review. The system apps holding a sensitive permission or a powerful access sit in a fold of their own. « Fix › » opens the app's page in the Android settings. A partial list (option off, permission removed or refused) says so and never reads OK. With Shizuku granted, « Seen through Shizuku » lists the apps package visibility hides, those hidden on the phone and the permissions granted by default.",
+                    fr: "Options › Sécurité › Audit des applis : les applis installées qui détiennent un accès puissant (service d'accessibilité, lecture des notifications, administration de l'appareil, superposition, appli SMS ou téléphone par défaut, VPN), d'où vient chacune, les permissions sensibles que chacune garde, et celles qui, inutilisées depuis 90 jours, en gardent encore une. Seule une appli installée hors d'un magasin connu avec accessibilité, lecture des notifications, administration ou superposition est à corriger ; toute autre appli listée est à examiner. Les applis système qui détiennent une permission sensible ou un accès puissant ont leur propre volet replié. « Corriger › » ouvre la page de l'appli dans les réglages d'Android. Une liste partielle (option coupée, permission retirée ou refusée) le dit et ne se lit jamais OK. Shizuku autorisé, « Vu par Shizuku » liste les applis que la visibilité des paquets cache, celles masquées sur le téléphone et les permissions accordées d'office.",
                 },
                 dependsOn: ["security.page", "system.all-packages"],
                 permissions: ["all_packages", "usage_stats"],
@@ -4655,7 +4655,31 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "install, no entry at all means unreadable) and the one risk rule, "
                         + "sideload_powerful. audit_check.ts turns the audit into the findings of four "
                         + "sections and of the system apps; « Corriger › » opens the app_details screen with "
-                        + "a package: URI, started on a system app only.",
+                        + "a package: URI, started on a system app only. With Shizuku granted, each read "
+                        + "also calls ShizukuPlugin.readPackages, refused option_off when « See every "
+                        + "installed app » is off: the shell service reads dumpsys package packages (else "
+                        + "the whole dump) line by line, its Packages: section only, for this app's Android "
+                        + "user (PackageDumpMath): flags, installer, pm hide, a shared user id, and the "
+                        + "granted sensitive permissions flagged GRANTED_BY_DEFAULT, SYSTEM_FIXED or "
+                        + "POLICY_FIXED, as groups; the section does not detail the permissions of a package "
+                        + "with a shared user id, which read not read. The app process keeps the packages "
+                        + "the gate hides, those hidden on the phone and those granted by default; a dump "
+                        + "without its header, failed, or without this app reads unread. The dump, read to "
+                        + "its end, trusts no free text an app can write into it (a line not indented other "
+                        + "than a known header, a known header twice or not followed by its first block, a "
+                        + "hidden system block without SYSTEM, a *** SERVICE line, a package twice, a block "
+                        + "without its User line, a field given twice or a sharedUser= line after the "
+                        + "version name breaks it), and its packages must match pm list packages -i -U "
+                        + "--user N, else it reads unread; the installer kept is the one the list and the "
+                        + "dump both name, else the source reads unknown, and a package is system only when "
+                        + "its pkgFlags= and pm list packages -s -u -U --user N both say so. "
+                        + "shell_audit_check.ts lists them in « Vu par Shizuku », the system apps in the "
+                        + "fold; an app the audit already lists gets its default grants on its own line. "
+                        + "The system packages only the gate hides fold into one line of package names "
+                        + "(gateOnlySystem), outside the score; one with a shared user id is marked "
+                        + "permissions not read. "
+                        + "The audit's cards show without waiting for the shell; a -PnoShizuku build adds "
+                        + "nothing to the score.",
                     fr: "SecurityPlugin.getAppAudit lance AppAuditReader sur un fil à part. Le lecteur liste les "
                         + "applis par PackageVisibility, dont il donne le mode, et lit les accès sans aucune "
                         + "permission : Settings.Secure pour les services d'accessibilité et les lecteurs de "
@@ -4669,21 +4693,53 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "installation, aucune entrée du tout veut dire illisible) et l'unique règle de "
                         + "risque, sideload_powerful. audit_check.ts fait de l'audit les constats de quatre "
                         + "volets et des applis système ; « Corriger › » ouvre l'écran app_details avec une URI "
-                        + "package:, lancé par une appli système seulement.",
+                        + "package:, lancé par une appli système seulement. Shizuku autorisé, chaque lecture "
+                        + "appelle aussi ShizukuPlugin.readPackages, refusé option_off quand « Voir toutes "
+                        + "les applis installées » est coupée : le service shell lit dumpsys package packages "
+                        + "(sinon le vidage entier) ligne à ligne, sa seule section Packages:, pour "
+                        + "l'utilisateur Android de l'appli (PackageDumpMath) : drapeaux, installateur, pm "
+                        + "hide, un identifiant d'utilisateur partagé, et les permissions sensibles accordées "
+                        + "marquées GRANTED_BY_DEFAULT, SYSTEM_FIXED ou POLICY_FIXED, en groupes ; la section "
+                        + "ne détaille pas les permissions d'un paquet à identifiant partagé, qui se lisent "
+                        + "non lues. Le processus de l'appli garde les paquets que le filtre cache, ceux "
+                        + "masqués sur le téléphone et ceux accordés d'office ; un vidage sans en-tête, en "
+                        + "échec ou sans l'appli elle-même se lit non lu. Le vidage, lu jusqu'à sa fin, ne "
+                        + "croit aucun texte libre qu'une appli peut y écrire (une ligne non indentée autre "
+                        + "qu'un en-tête connu, un en-tête connu deux fois ou non suivi de son premier bloc, "
+                        + "un bloc système caché sans SYSTEM, une ligne *** SERVICE, un paquet deux fois, un "
+                        + "bloc sans sa ligne User, un champ donné deux fois ou une ligne sharedUser= après "
+                        + "le nom de version le casse), et ses paquets doivent concorder avec pm list "
+                        + "packages -i -U --user N, sinon il se lit non lu ; l'installateur gardé est celui "
+                        + "que la liste et le vidage nomment tous deux, sinon la source se lit inconnue, et "
+                        + "un paquet n'est système que si son pkgFlags= et pm list packages -s -u -U --user "
+                        + "N le disent tous deux. shell_audit_check.ts les liste dans "
+                        + "« Vu par Shizuku », les applis système dans le volet replié ; une appli que l'audit "
+                        + "liste déjà reçoit ses accords d'office sur sa propre ligne. Les paquets système que "
+                        + "seule la visibilité cache se replient en une ligne de noms de paquets "
+                        + "(gateOnlySystem), hors du bilan ; un identifiant partagé y est marqué "
+                        + "permissions non lues. Les cartes de l'audit "
+                        + "s'affichent sans attendre le shell ; une construction -PnoShizuku n'ajoute rien "
+                        + "au bilan.",
                 },
                 demo: { kind: "route", url: "/options/security/audit" },
                 files: [
                     "src/components/options/security/options_security_audit_component.ts",
                     "src/components/options/security/audit_check.ts",
+                    "src/components/options/security/shell_audit_check.ts",
                     "src/plugins/securityPlugin.ts",
+                    "src/plugins/shizukuPlugin.ts",
                     "android/app/src/main/java/ca/erplibre/home/AppAuditReader.java",
                     "android/app/src/main/java/ca/erplibre/home/AppAuditMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/PackageDumpMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityMath.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityPlugin.java",
                 ],
                 tests: [
                     "src/__tests__/securityAudit.test.ts",
+                    "src/__tests__/shizukuAudit.test.ts",
                     "android/app/src/test/java/ca/erplibre/home/AppAuditMathTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/PackageDumpMathTest.java",
                     "android/app/src/test/java/ca/erplibre/home/SecurityMathTest.java",
                     "test-uiautomator/scenarios/security.py",
                 ],

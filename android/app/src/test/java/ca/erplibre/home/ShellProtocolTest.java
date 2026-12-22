@@ -4,6 +4,7 @@ import static ca.erplibre.home.FakeShell.fx;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,7 +37,14 @@ public class ShellProtocolTest {
 
     /** A first argument that names a command constant, maybe of another class, maybe indexed. */
     private static final Pattern CONSTANT_ARG = Pattern.compile("(\\w+\\.)?[A-Z_]+_ARGS(\\[\\w+\\])?");
-    private static final Pattern PACKAGES_LOOP = Pattern.compile("for \\(String\\[\\] (\\w+) : PACKAGES_ARGS\\)");
+    /**
+     * A loop over command constants: {@code for (String[] cmd : A_ARGS)}, or
+     * one chosen by conditions, {@code : a ? A_ARGS : b == C ? B_ARGS : C_ARGS}.
+     */
+    private static final Pattern PACKAGES_LOOP =
+        Pattern.compile("for \\(String\\[\\] (\\w+) : (?:[\\w =]+? \\? [A-Z_]+_ARGS : )*[A-Z_]+_ARGS\\)");
+    /** A command template with the user id written in from an int. */
+    private static final String FOR_USER = "ShellProtocol.forUser(";
 
     private static String read(String path) throws IOException {
         return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
@@ -53,9 +62,10 @@ public class ShellProtocolTest {
         assertEquals("ca.erplibre.home.ShellService", ShellProtocol.DESCRIPTOR);
         assertEquals(1, ShellProtocol.TX_READ);
         assertEquals(16777115, ShellProtocol.TX_DESTROY);
-        assertEquals(2, ShellProtocol.VERSION);
+        assertEquals(3, ShellProtocol.VERSION);
         assertEquals(1, ShellProtocol.OP_PORTS);
         assertEquals(2, ShellProtocol.OP_TOP);
+        assertEquals(3, ShellProtocol.OP_PACKAGES);
         assertEquals(1, ShellProtocol.FLAG_PACKAGES);
         assertEquals(30_000, ShellProtocol.TIMEOUT_MS);
         assertEquals(200_000, ShellProtocol.MAX_REPLY_CHARS);
@@ -136,6 +146,84 @@ public class ShellProtocolTest {
         };
         assertEquals("{\"error\":\"failed\"}", ShellProtocol.handle(ShellProtocol.OP_PORTS, 0, erring));
         assertEquals("{\"error\":\"failed\"}", ShellProtocol.handle(ShellProtocol.OP_TOP, 0, throwing));
+        assertEquals("{\"error\":\"failed\"}", ShellProtocol.handle(ShellProtocol.OP_PACKAGES, 0, throwing));
+    }
+
+    @Test
+    public void packages_op_falls_back_and_reports_unread() throws JSONException {
+        // The packages section did not come: the whole dump is read
+        FakeShell sh = new FakeShell().on(PackageDumpMath.PACKAGE_DUMP_ARGS, 0, "nothing here\n")
+            .on(PackageDumpMath.PACKAGE_DUMP_FALLBACK_ARGS, 0, fx("dumpsys_package.txt"))
+            .on(ShellProtocol.forUser(PackageDumpMath.LIST_ARGS[0], 0), 0, fx("pm_list_user_0.txt"));
+        JSONObject out = new JSONObject(ShellProtocol.handle(ShellProtocol.OP_PACKAGES, 0, sh));
+        // Then the package list, the APEX list and the system list, which cmd then pm do not answer here
+        assertEquals(Arrays.asList(FakeShell.key(PackageDumpMath.PACKAGE_DUMP_ARGS),
+            FakeShell.key(PackageDumpMath.PACKAGE_DUMP_FALLBACK_ARGS),
+            FakeShell.key(ShellProtocol.forUser(PackageDumpMath.LIST_ARGS[0], 0)),
+            FakeShell.key(ShellProtocol.forUser(PackageDumpMath.APEX_LIST_ARGS[0], 0)),
+            FakeShell.key(ShellProtocol.forUser(PackageDumpMath.APEX_LIST_ARGS[1], 0)),
+            FakeShell.key(ShellProtocol.forUser(PackageDumpMath.SYSTEM_LIST_ARGS[0], 0)),
+            FakeShell.key(ShellProtocol.forUser(PackageDumpMath.SYSTEM_LIST_ARGS[1], 0))), sh.commands());
+        for (int i = 0; i < sh.calls.size(); i++) {
+            FakeShell.Call c = sh.calls.get(i);
+            assertEquals(i < 2 ? PackageDumpMath.TIMEOUT_MS : ShellProtocol.TIMEOUT_MS, c.timeoutMs);
+            assertFalse(c.withStderr);
+        }
+        assertTrue(out.getBoolean("read"));
+        assertEquals(5, out.getJSONArray("packages").length());
+
+        // Both refused: unread, with what the shell said
+        FakeShell refused = new FakeShell().on(PackageDumpMath.PACKAGE_DUMP_ARGS, 0, fx("dumpsys_package_refused.txt"))
+            .on(PackageDumpMath.PACKAGE_DUMP_FALLBACK_ARGS, 0, fx("dumpsys_package_refused.txt"));
+        out = new JSONObject(ShellProtocol.handle(ShellProtocol.OP_PACKAGES, 0, refused));
+        assertFalse(out.getBoolean("read"));
+        assertTrue(out.getString("error").startsWith("Permission Denial"));
+        assertEquals(0, out.getJSONArray("packages").length());
+
+        // A failing first dump is not retried: its code says it did not read
+        FakeShell failing = new FakeShell().on(PackageDumpMath.PACKAGE_DUMP_ARGS, 124, "timeout");
+        out = new JSONObject(ShellProtocol.handle(ShellProtocol.OP_PACKAGES, 0, failing));
+        assertEquals(Collections.singletonList(FakeShell.key(PackageDumpMath.PACKAGE_DUMP_ARGS)), failing.commands());
+        assertFalse(out.getBoolean("read"));
+        assertEquals("timeout", out.getString("error"));
+
+        // The section came but the dump failed after it: unread
+        FakeShell cut = new FakeShell().on(PackageDumpMath.PACKAGE_DUMP_ARGS, 1, "Packages:\n  Package [com.exemple.notes] (1):\n");
+        out = new JSONObject(ShellProtocol.handle(ShellProtocol.OP_PACKAGES, 0, cut));
+        assertFalse(out.getBoolean("read"));
+        assertEquals("Packages:", out.getString("error"));
+    }
+
+    @Test
+    public void packages_op_reads_the_given_user() throws JSONException {
+        FakeShell sh = new FakeShell().on(PackageDumpMath.PACKAGE_DUMP_ARGS, 0, fx("dumpsys_package.txt"))
+            .on(ShellProtocol.forUser(PackageDumpMath.LIST_ARGS[0], 10), 0, fx("pm_list_user_10.txt"));
+        JSONObject out = new JSONObject(ShellProtocol.handle(ShellProtocol.OP_PACKAGES, 10, sh));
+        assertTrue(out.getBoolean("read"));
+        assertTrue(sh.commands().contains("cmd package list packages -i -U --user 10"));
+        assertEquals(10, out.getInt("user"));
+        assertEquals(1, out.getJSONArray("packages").length());
+        assertEquals("com.exemple.travail", out.getJSONArray("packages").getJSONObject(0).getString("name"));
+        // A negative user names nobody: the shell refuses it and runs nothing
+        FakeShell none = new FakeShell();
+        assertEquals("{\"error\":\"bad_op\"}", ShellProtocol.handle(ShellProtocol.OP_PACKAGES, -1, none));
+        assertTrue(none.calls.isEmpty());
+    }
+
+    @Test
+    public void for_user_writes_only_the_digits_of_an_int() {
+        String[] template = {"pm", "list", ShellProtocol.USER, "--user", ShellProtocol.USER};
+        assertEquals(Arrays.asList("pm", "list", "150", "--user", "150"),
+            Arrays.asList(ShellProtocol.forUser(template, 150)));
+        // The template itself is left as it is
+        assertEquals(ShellProtocol.USER, template[4]);
+        assertEquals(Arrays.asList("a", "b"), Arrays.asList(ShellProtocol.forUser(new String[] {"a", "b"}, 0)));
+        try {
+            ShellProtocol.forUser(template, -1);
+            fail("a negative user names nobody");
+        } catch (IllegalArgumentException expected) {
+            // refused
+        }
     }
 
     /** The parsers that run commands: those of later readings join when they exist. */
@@ -161,6 +249,11 @@ public class ShellProtocolTest {
                     int start = at + call.length();
                     int comma = src.indexOf(',', start);
                     String first = src.substring(start, comma < 0 ? src.length() : comma).trim();
+                    if (first.startsWith(FOR_USER)) {
+                        // forUser(<constant or loop>, user): the second argument is the int of the transaction
+                        assertTrue(p + ": " + call + first, src.startsWith(", user)", comma));
+                        first = first.substring(FOR_USER.length());
+                    }
                     assertTrue(p + ": " + call + first, CONSTANT_ARG.matcher(first).matches() || loops.contains(first));
                     runs++;
                 }

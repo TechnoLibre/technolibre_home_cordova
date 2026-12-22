@@ -1,0 +1,4 @@
+package:com.exemple.systeme uid:10050
+package:com.exemple.outil uid:10052
+package:com.exemple.agenda uid:10060
+package:com.exemple.retire uid:10070

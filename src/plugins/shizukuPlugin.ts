@@ -1,7 +1,7 @@
 import { registerPlugin } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
 
-import type { ScanRule } from "./securityPlugin";
+import type { AuditSource, ScanRule } from "./securityPlugin";
 
 /**
  * Bridge to the native ShizukuPlugin: the state of Shizuku, a free app
@@ -29,6 +29,12 @@ import type { ScanRule } from "./securityPlugin";
  * the first TOP_N of each list; it rejects as readPorts. With « See every
  * installed app » off, the apps the package visibility gate hides merge
  * into one rank named "".
+ *
+ * readPackages reads what the package visibility gate hides from the app
+ * audit: the packages of this app's Android user that the gate hides,
+ * that are hidden on the phone, or that hold a sensitive permission
+ * granted by default. It rejects `option_off` when « See every installed
+ * app » is off, before Shizuku is called, then as readPorts.
  */
 
 /**
@@ -163,12 +169,45 @@ export interface ShellTop {
     readAt: number;
 }
 
+/** One package the shell sees and the audit lists: hidden by the gate, hidden on the phone, or granted by default. */
+export interface ShellPackage {
+    packageName: string;
+    /** The label Android shows when the gate shows the package, else null. */
+    label: string | null;
+    /** The Android uid of the package for this app's user; -1 when the dump gives no app id. */
+    uid: number;
+    system: boolean;
+    /** As the audit reads it, from the installer the shell sees: never `hidden`. */
+    source: AuditSource;
+    installer: string | null;
+    /** The package visibility gate hides it from the app, and the phone does not. */
+    hiddenByGate: boolean;
+    /** Hidden on the phone itself, by pm hide or an administrator; never hidden by the gate then. */
+    hiddenOnPhone: boolean;
+    /** It shares its user id with other packages: the dump does not detail its permissions. */
+    sharedUser: boolean;
+    /** The groups of its sensitive permissions the system granted by default, in the audit's order. */
+    defaultGranted: string[];
+}
+
+/** A reading of the packages through Shizuku. */
+export interface ShellPackages {
+    /** False when the dump did not come whole: no list is then complete. */
+    read: boolean;
+    /** Why the dump did not read, else null. */
+    error: string | null;
+    /** The packages the audit lists, by name. */
+    apps: ShellPackage[];
+    readAt: number;
+}
+
 export interface ShizukuPluginInterface {
     getShizuku(): Promise<ShizukuState>;
     requestShizuku(): Promise<ShizukuState>;
     openShizuku(): Promise<void>;
     readPorts(): Promise<ShellPorts>;
     readTop(): Promise<ShellTop>;
+    readPackages(): Promise<ShellPackages>;
     addListener(event: "shizukuState", fn: (s: ShizukuState) => void): Promise<PluginListenerHandle>;
 }
 

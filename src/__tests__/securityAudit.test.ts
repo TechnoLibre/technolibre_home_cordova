@@ -27,6 +27,7 @@ import { __clearPluginMocks, __setPluginMock } from "../__mocks__/@capacitor/cor
 import {
     AUDIT_SECTIONS,
     DORMANT_DAYS,
+    SHELL_SECTION,
     SYSTEM_SECTION,
     auditRule,
     auditTitle,
@@ -38,6 +39,7 @@ import type { AuditFindings } from "../components/options/security/audit_check";
 import { countFindings, countReview } from "../components/options/security/findings";
 import type { Finding } from "../components/options/security/findings";
 import { OptionsSecurityAuditComponent } from "../components/options/security/options_security_audit_component";
+import { buildShellAuditFindings, withShellFindings } from "../components/options/security/shell_audit_check";
 import { SECURITY_AUDIT_ROUTE, SECURITY_TOOLS } from "../components/options/security/options_security_component";
 import { PERMISSIONS_OPTIONS_ROUTE } from "../components/options/security/device_check";
 import type {
@@ -47,6 +49,7 @@ import type {
     AuditSource,
     PackageVisibilityMode,
 } from "../plugins/securityPlugin";
+import type { ShellPackage, ShellPackages, ShizukuState, ShizukuStatus } from "../plugins/shizukuPlugin";
 import { FEATURE_TREE, type FeatureNode } from "../data/featureCatalog";
 import { translations as fr } from "../i18n/fr";
 import { translations as en } from "../i18n/en";
@@ -323,6 +326,7 @@ describe("app audit texts", () => {
 // ── The page ─────────────────────────────────────────────────────────────────
 
 let sec: { getAppAudit: ReturnType<typeof vi.fn>; openSettings: ReturnType<typeof vi.fn> };
+let shz: { getShizuku: ReturnType<typeof vi.fn>; readPackages: ReturnType<typeof vi.fn> };
 let host: HTMLElement;
 let urls: string[];
 let owlApp: { destroy(): void } | null = null;
@@ -337,6 +341,13 @@ async function mountPage(native = true, env: Record<string, unknown> = {}): Prom
     await settle();
 }
 
+/** Ends the mounted page, so that a test can mount it again with other mocks. */
+function unmount(): void {
+    owlApp?.destroy();
+    owlApp = null;
+    host.innerHTML = "";
+}
+
 const text = (el: Element | null) => el!.textContent!.replace(/\s+/g, " ").trim();
 const ids = (root: ParentNode = host) => [...root.querySelectorAll<HTMLElement>("[data-finding]")].map((c) => c.dataset.finding);
 
@@ -346,6 +357,20 @@ const SAMPLE = audit([
     appOf("org.example.sysmic", { system: true, source: "system", installer: null, sensitive: ["microphone"] }),
 ]);
 
+const shizukuState = (status: ShizukuStatus): ShizukuState => ({
+    inBuild: status !== "removed", status, uid: status === "granted" ? 2000 : null, version: status === "granted" ? 13 : null,
+});
+const shellPkg = (over: Partial<ShellPackage> = {}): ShellPackage => ({
+    packageName: "com.exemple.cache", label: null, uid: 10124, system: false, source: "unknown", installer: null,
+    hiddenByGate: true, hiddenOnPhone: false, sharedUser: false, defaultGranted: [], ...over,
+});
+const shellPackages = (apps: ShellPackage[], over: Partial<ShellPackages> = {}): ShellPackages => ({
+    read: true, error: null, apps, readAt: 1_000, ...over,
+});
+/** The findings the page shows for SAMPLE with Shizuku `status` and its reading `read`. */
+const pageFindings = (status: ShizukuStatus, read: Parameters<typeof buildShellAuditFindings>[0]["read"]): Finding[] =>
+    withShellFindings(all(build(SAMPLE)), { state: shizukuState(status), read }, tr);
+
 beforeEach(() => {
     urls = [];
     app.listeners.clear();
@@ -354,6 +379,11 @@ beforeEach(() => {
         openSettings: vi.fn(async () => undefined),
     };
     __setPluginMock("SecurityPlugin", sec);
+    shz = {
+        getShizuku: vi.fn(async () => shizukuState("not_installed")),
+        readPackages: vi.fn(async () => shellPackages([])),
+    };
+    __setPluginMock("ShizukuPlugin", shz);
     host = document.createElement("div");
     document.body.appendChild(host);
 });
@@ -372,7 +402,7 @@ describe("OptionsSecurityAuditComponent", () => {
         expect(host.querySelector("#options-security-audit-component")).not.toBeNull();
         expect(sec.getAppAudit).toHaveBeenCalledTimes(1);
         const sections = [...host.querySelectorAll<HTMLElement>("section[data-section]")].map((s) => s.dataset.section);
-        expect(sections).toEqual([...AUDIT_SECTIONS]);
+        expect(sections).toEqual([...AUDIT_SECTIONS, SHELL_SECTION]);
         for (const s of AUDIT_SECTIONS) {
             expect(text(host.querySelector(`section[data-section="${s}"] h2`))).toBe(t(`security.audit.${s}.title`));
         }
@@ -386,9 +416,10 @@ describe("OptionsSecurityAuditComponent", () => {
 
     it("the score skips review and shows its own count", async () => {
         await mountPage();
-        const fs = all(build(SAMPLE));
+        const fs = pageFindings("not_installed", null);
         expect(text(host.querySelector(".security__score"))).toBe(t("security.score", { ...countFindings(fs) }));
-        expect(countFindings(fs)).toEqual({ ok: 1, fix: 1, unknown: 0 });
+        // Shizuku not installed: its section is one unknown line
+        expect(countFindings(fs)).toEqual({ ok: 1, fix: 1, unknown: 1 });
         expect(text(host.querySelector(".security__review-count"))).toBe(t("security.review_count", { review: countReview(fs) }));
         expect(countReview(fs)).toBe(3);
     });
@@ -489,9 +520,208 @@ describe("OptionsSecurityAuditComponent", () => {
         expect(recordAudit).not.toHaveBeenCalled();
     });
 
+    it("the Shizuku section is unknown, never OK, without a complete reading", async () => {
+        const shell = () => host.querySelector<HTMLElement>(`section[data-section="${SHELL_SECTION}"]`)!;
+        await mountPage();
+        expect(ids(shell())).toEqual(["shell_unavailable"]);
+        expect(shell().querySelector("[data-shizuku-card]")).not.toBeNull();
+        expect(text(shell().querySelector(".security__shizuku-status"))).toBe(t("security.shizuku.status.not_installed"));
+        expect(shz.readPackages).not.toHaveBeenCalled();
+        unmount();
+
+        for (const status of ["not_running", "not_granted", "denied"] as const) {
+            shz.getShizuku.mockResolvedValue(shizukuState(status));
+            await mountPage();
+            expect(ids(shell()), status).toEqual(["shell_unavailable"]);
+            expect(shz.readPackages, status).not.toHaveBeenCalled();
+            unmount();
+        }
+
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        shz.readPackages.mockRejectedValue({ code: "read_failed", message: "x" });
+        await mountPage();
+        expect(shz.readPackages).toHaveBeenCalledTimes(1);
+        expect(ids(shell())).toEqual(["shell_unread"]);
+        expect(shell().querySelector("[data-shizuku-card]")).toBeNull();
+        expect(shell().querySelector('[data-status="ok"]')).toBeNull();
+        unmount();
+
+        shz.readPackages.mockResolvedValue(shellPackages([shellPkg()], { read: false, error: "incomplete" }));
+        await mountPage();
+        expect(ids(shell())).toEqual(["shell_unread"]);
+        unmount();
+
+        shz.readPackages.mockRejectedValue({ code: "option_off", message: "x" });
+        await mountPage();
+        expect(ids(shell())).toEqual(["shell_option_off"]);
+        shell().querySelector<HTMLButtonElement>('[data-link="shell_option_off"]')!.click();
+        expect(urls).toEqual([PERMISSIONS_OPTIONS_ROUTE]);
+    });
+
+    it("an unreadable Shizuku state is unavailable and shows the card", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        shz.getShizuku.mockRejectedValue(new Error("x"));
+        await mountPage();
+        const shell = host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        expect(ids(shell)).toEqual(["shell_unavailable"]);
+        expect(text(shell.querySelector(".security__shizuku-status"))).toBe(t("security.shizuku.status.unread"));
+        expect(shz.readPackages).not.toHaveBeenCalled();
+    });
+
+    it("the section comes after Dormant and before the system fold", async () => {
+        await mountPage();
+        const dormant = host.querySelector('section[data-section="dormant"]')!;
+        const shell = host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        const system = host.querySelector(`details[data-section="${SYSTEM_SECTION}"]`)!;
+        expect(dormant.compareDocumentPosition(shell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(shell.compareDocumentPosition(system) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(text(shell.querySelector("h2"))).toBe(t("security.audit.shell.title"));
+        expect(shell.querySelector("h2")!.id).toBe("security-audit-shell");
+        expect(shell.getAttribute("aria-labelledby")).toBe("security-audit-shell");
+    });
+
+    it("its findings count in the score", async () => {
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        const read = shellPackages([
+            shellPkg({ label: "Cache" }),
+            shellPkg({ packageName: "com.exemple.systeme", system: true, source: "system", defaultGranted: ["microphone"] }),
+        ]);
+        shz.readPackages.mockResolvedValue(read);
+        await mountPage();
+        const fs = pageFindings("granted", read);
+        expect(text(host.querySelector(".security__score"))).toBe(t("security.score", { ...countFindings(fs) }));
+        expect(text(host.querySelector(".security__review-count"))).toBe(t("security.review_count", { review: countReview(fs) }));
+        // The reminder, the hidden app and the system app granted by default are three more to review
+        expect(countReview(fs)).toBe(countReview(all(build(SAMPLE))) + 3);
+        const shell = host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        expect(ids(shell)).toEqual(["shell_shizuku", "shell_com_exemple_cache"]);
+        expect(text(shell.querySelector('[data-finding="shell_com_exemple_cache"] h3'))).toBe("Cache");
+        expect(text(shell.querySelector('[data-finding="shell_shizuku"] h3'))).toBe(t("security.audit.shell.heading.shizuku"));
+        // The system app joins the fold, counted in its heading
+        const system = host.querySelector(`details[data-section="${SYSTEM_SECTION}"]`)!;
+        expect(ids(system)).toEqual(["system_org_example_sysmic", "system_shell_com_exemple_systeme"]);
+        expect(text(system.querySelector("summary"))).toBe(t("security.audit.system.title", { count: 2 }));
+        host.querySelector<HTMLButtonElement>('[data-fix="shell_com_exemple_cache"]')!.click();
+        await settle();
+        expect(sec.openSettings).toHaveBeenCalledWith({ screen: "app_details", packageName: "com.exemple.cache" });
+    });
+
+    it("an app the audit lists is listed and counted once, its default grants on its line", async () => {
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        // Both shown by the gate: the audit lists them already
+        const read = shellPackages([
+            shellPkg({ packageName: "org.example.cam", hiddenByGate: false, source: "store", defaultGranted: ["camera"] }),
+            shellPkg({ packageName: "org.example.sysmic", system: true, source: "system", hiddenByGate: false,
+                defaultGranted: ["microphone"] }),
+        ]);
+        shz.readPackages.mockResolvedValue(read);
+        await mountPage();
+        const system = host.querySelector(`details[data-section="${SYSTEM_SECTION}"]`)!;
+        expect(ids(system)).toEqual(["system_org_example_sysmic"]);
+        expect(text(system.querySelector("summary"))).toBe(t("security.audit.system.title", { count: 1 }));
+        expect(text(system.querySelector('[data-finding="system_org_example_sysmic"] .security__finding-text')))
+            .toContain(t("security.audit.permissions.group.microphone"));
+        expect(text(host.querySelector('[data-finding="permissions_org_example_cam"] .security__finding-text'))).toBe(
+            t("security.audit.shell.with_default", {
+                text: t("security.audit.permissions.line", { groups: t("security.audit.permissions.group.camera") }),
+                defaults: t("security.audit.permissions.group.camera"),
+            }),
+        );
+        const shell = host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        expect(ids(shell)).toEqual(["shell_shizuku", "shell_none"]);
+        expect(ids().filter((id) => id?.endsWith("org_example_cam"))).toEqual(["permissions_org_example_cam"]);
+        // Only the Shizuku reminder adds to « To review »
+        expect(text(host.querySelector(".security__review-count")))
+            .toBe(t("security.review_count", { review: countReview(all(build(SAMPLE))) + 1 }));
+    });
+
+    it("the audit shows before the shell answers, then the section fills", async () => {
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        let answer: (r: ShellPackages) => void = () => undefined;
+        shz.readPackages.mockReturnValue(new Promise<ShellPackages>((resolve) => { answer = resolve; }));
+        await mountPage();
+        const shell = () => host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        expect(ids(host.querySelector(`details[data-section="${SYSTEM_SECTION}"]`)!)).toEqual(["system_org_example_sysmic"]);
+        expect(ids(shell())).toEqual([]);
+        expect(text(shell().querySelector("[data-shell-reading]"))).toBe(t("security.audit.shell.reading"));
+        expect(text(host.querySelector(".security__score"))).toBe(t("security.score", { ...countFindings(all(build(SAMPLE))) }));
+        answer(shellPackages([shellPkg({ label: "Cache" })]));
+        await settle();
+        expect(shell().querySelector("[data-shell-reading]")).toBeNull();
+        expect(ids(shell())).toEqual(["shell_shizuku", "shell_com_exemple_cache"]);
+    });
+
+    it("a complete reading with nothing hidden reads OK", async () => {
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        await mountPage();
+        expect(ids(host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!)).toEqual(["shell_shizuku", "shell_none"]);
+        const fs = pageFindings("granted", shellPackages([]));
+        expect(countFindings(fs).ok).toBe(countFindings(all(build(SAMPLE))).ok + 1);
+        expect(text(host.querySelector(".security__score"))).toBe(t("security.score", { ...countFindings(fs) }));
+    });
+
+    it("system packages hidden by the gate only fold into one line, outside the score", async () => {
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        const sys = { system: true, source: "system" as const, hiddenByGate: true };
+        const read = shellPackages([
+            shellPkg({ packageName: "com.exemple.outil", ...sys }),
+            shellPkg({ packageName: "com.exemple.agenda", ...sys, sharedUser: true }),
+        ]);
+        shz.readPackages.mockResolvedValue(read);
+        await mountPage();
+        const shell = host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        // No card per package: the section reads as with nothing hidden
+        expect(ids(shell)).toEqual(["shell_shizuku", "shell_none"]);
+        const fold = shell.querySelector<HTMLDetailsElement>("details[data-shell-system]")!;
+        expect(fold.open).toBe(false);
+        expect(text(fold.querySelector("summary"))).toBe(t("security.audit.shell.system_only_other", { count: 2 }));
+        // A shared user id is marked: the dump leaves its permissions unread
+        expect([...fold.querySelectorAll("li")].map(text)).toEqual([
+            `com.exemple.agenda — ${t("security.audit.shell.system_only_shared")}`,
+            "com.exemple.outil",
+        ]);
+        expect([...fold.querySelectorAll("li code")].map(text)).toEqual(["com.exemple.agenda", "com.exemple.outil"]);
+        expect(fold.querySelectorAll(".security__shell-system-shared")).toHaveLength(1);
+        expect(text(fold.querySelector(".security__shell-system-note"))).toBe(t("security.audit.shell.system_only_note"));
+        const none = pageFindings("granted", shellPackages([]));
+        expect(text(host.querySelector(".security__score"))).toBe(t("security.score", { ...countFindings(none) }));
+        expect(text(host.querySelector(".security__review-count"))).toBe(t("security.review_count", { review: countReview(none) }));
+        // Neither the system fold nor its count takes them
+        const system = host.querySelector(`details[data-section="${SYSTEM_SECTION}"]`)!;
+        expect(ids(system)).toEqual(["system_org_example_sysmic"]);
+        expect(text(system.querySelector("summary"))).toBe(t("security.audit.system.title", { count: 1 }));
+        unmount();
+
+        shz.readPackages.mockResolvedValue(shellPackages([shellPkg({ packageName: "com.exemple.outil", ...sys })]));
+        await mountPage();
+        expect(text(host.querySelector("details[data-shell-system] summary"))).toBe(t("security.audit.shell.system_only_one"));
+        unmount();
+
+        // Without a complete reading there is no line
+        shz.readPackages.mockResolvedValue({ ...read, read: false, error: "incomplete" });
+        await mountPage();
+        expect(host.querySelector("[data-shell-system]")).toBeNull();
+    });
+
+    it("a build without Shizuku adds nothing to the score", async () => {
+        shz.getShizuku.mockResolvedValue(shizukuState("removed"));
+        await mountPage();
+        const fs = all(build(SAMPLE));
+        expect(text(host.querySelector(".security__score"))).toBe(t("security.score", { ...countFindings(fs) }));
+        expect(text(host.querySelector(".security__review-count"))).toBe(t("security.review_count", { review: countReview(fs) }));
+        const shell = host.querySelector(`section[data-section="${SHELL_SECTION}"]`)!;
+        expect(ids(shell)).toEqual([]);
+        expect(text(shell.querySelector(".security__shizuku-status"))).toBe(t("security.shizuku.status.removed"));
+        expect(shell.querySelector("[data-shizuku-guide]")).toBeNull();
+        expect(shell.querySelector("[data-shell-system]")).toBeNull();
+        expect(shz.readPackages).not.toHaveBeenCalled();
+    });
+
     it("off Android reads nothing", async () => {
         await mountPage(false);
         expect(sec.getAppAudit).not.toHaveBeenCalled();
+        expect(shz.getShizuku).not.toHaveBeenCalled();
         expect(text(host.querySelector(".security__native-only"))).toBe(t("security.audit.native_only"));
     });
 });
