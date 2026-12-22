@@ -51,6 +51,9 @@ declare module "*/emojiData.json" {
 /** True in a build run with CALL_SPIKE=1, the call probe's bench build (vite.config.ts). */
 declare const __CALL_SPIKE__: boolean;
 
+/** True in a build run with CALL_VOICE=1, the m5 bench build that turns voice calls on (vite.config.ts). */
+declare const __CALL_VOICE__: boolean;
+
 // `@call-probe/<module>`: src/call_probe/<module> with CALL_SPIKE=1,
 // src/call_probe_off/<module> otherwise (vite.config.ts). Both sides export
 // these names.

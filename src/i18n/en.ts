@@ -213,6 +213,7 @@ export const translations: Record<string, string> = {
   "developer.turn_off_failed": "Developer mode could not be turned off: {error}",
   "developer.tool_off_failed": "Developer mode is off, but turning off « {title} » failed: {error}",
   "developer.build_always_on": "This build is made for development: developer mode is always on in it and cannot be turned off.",
+  "developer.bench_call_voice": "Bench: calls on. This build is made to measure voice calls (CALL_VOICE=1); it is not a release build.",
   "developer.inactive": "Developer mode is off. To turn it on, tap « Enable dev mode » ten times in Options › About & maintenance.",
 
   // Developer page of the realtime buses (/options/chat-buses)

@@ -73,7 +73,7 @@ import { launchPathOf, openOnStartPage } from "./startPage";
 import { SyncService } from "../services/syncService";
 import { ChatLifecycle } from "../services/chat/chatLifecycle";
 import { CALL_BUILD } from "../services/chat/call/callKinds";
-import { callLog, createCallService, voiceCallable } from "../services/chat/call/callWiring";
+import { callDev, callLog, createCallService, voiceCallable } from "../services/chat/call/callWiring";
 import { launchAnswer, noticesAfterMount } from "../services/chat/call/callEntry";
 import { REAL_TIMERS } from "../services/chat/call/callProtocol";
 import type { CallNotice, CallService } from "../services/chat/call/callService";
@@ -250,7 +250,8 @@ async function startApp() {
 	} // end if (isNative)
 
 	const syncService = new SyncService(db);
-	const devBuild = import.meta.env.MODE === "development";
+	// The call service's dev form: its `[call]` timing lines and peer stats, in a development or bench build
+	const callDevForm = callDev(import.meta.env.MODE);
 	// A build that ships voice calls hands the call-capable accounts' calls to the call service, attached before
 	// the lifecycle, which follows each call's end. Made once the database is unlocked (biometry first): by the
 	// launch answer's join below, or with the other services. An answer given in a notification while no page
@@ -259,7 +260,7 @@ async function startApp() {
 	let callService: CallService | null = null;
 	const calls = (): CallService => {
 		if (!callService) {
-			const made = createCallService({ chat: syncService.chat, rpc: syncService.rpc, native: callNative, dev: devBuild });
+			const made = createCallService({ chat: syncService.chat, rpc: syncService.rpc, native: callNative, dev: callDevForm });
 			syncService.chat.attachCalls(made, (configId) => voiceCallable(syncService.chat, configId));
 			// The call screens follow the call through the event bus
 			made.onChange = () => eventBus.trigger(Events.CALL_CHANGED);
@@ -280,7 +281,7 @@ async function startApp() {
 					console.warn("[boot] realtime of the call's account failed:", e));
 			},
 			navigate: (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url }),
-			log: callLog(devBuild),
+			log: callLog(callDevForm),
 			timers: REAL_TIMERS,
 		});
 	}

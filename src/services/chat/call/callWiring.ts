@@ -16,7 +16,7 @@ import type { OdooRpcClient } from "../../odoo/odooRpcClient";
 import { displayNameOf } from "../chatNames";
 import type { ChatService } from "../chatService";
 import { chatSettings } from "../chatSettings";
-import { CALL_BUILD, chatCallKinds, type CallKinds } from "./callKinds";
+import { CALL_BUILD, callVoiceBench, chatCallKinds, type CallKinds } from "./callKinds";
 import { CallMedia } from "./callMedia";
 import { CallMesh } from "./callMesh";
 import { REAL_TIMERS } from "./callProtocol";
@@ -140,8 +140,19 @@ async function microphoneGranted(): Promise<boolean> {
 }
 
 /**
- * The `[call]` timing lines of a development build on the console, one JSON
- * object per line with its kind and the time in ms; a no-op otherwise.
+ * Whether the call service runs in its dev form (CallServiceDeps.dev, the
+ * `[call]` timing lines of callLog): in a development build (`mode`, Vite's
+ * MODE) and in the m5 bench build (callVoiceBench), whatever its mode, so a
+ * `CALL_VOICE=1 npm run build` APK gives first_audio and the other lines.
+ */
+export function callDev(mode: string, bench: boolean = callVoiceBench()): boolean {
+    return mode === "development" || bench;
+}
+
+/**
+ * The `[call]` timing lines of a dev call service (callDev) on the console,
+ * one JSON object per line with its kind and the time in ms; a no-op
+ * otherwise.
  */
 export function callLog(dev: boolean): (kind: string, data?: Record<string, unknown>) => void {
     return dev

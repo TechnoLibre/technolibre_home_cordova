@@ -2,6 +2,7 @@ import { useState, xml } from "@odoo/owl";
 import { Dialog } from "@capacitor/dialog";
 import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { isDevBuild, lockDevMode } from "../../../services/options/devMode";
+import { callVoiceBench } from "../../../services/chat/call/callKinds";
 import { HeadingComponent } from "../../heading/heading_component";
 import { DEVELOPER_ROW_ID, OPTIONS_ROWS, OptionsRow } from "../optionsRegistry";
 import { OptionsIconComponent } from "../optionsIcons";
@@ -52,6 +53,10 @@ export function toolUrl(row: OptionsRow): string {
  * each one's icon, title and one-line purpose (the row's purposeKey), and a
  * button that opens it (toolUrl), named after the tool for a screen reader.
  *
+ * A bench build that turns voice calls on (CALL_VOICE=1, callVoiceBench)
+ * opens the page with the note « Banc : appels activés », shown whatever the
+ * mode, so such a build is not taken for a release.
+ *
  * Below the list, « Désactiver le mode développeur » asks for a native
  * confirmation, then calls lockDevMode and returns to `/options#dev-unlock`,
  * where the unlock row is back and focused; a removal that fails leaves the
@@ -75,6 +80,7 @@ export class OptionsDeveloperComponent extends EnhancedComponent {
       <HeadingComponent title="t('heading.developer')" breadcrumbs="breadcrumbs" />
 
       <div class="developer__body">
+        <p t-if="benchVoice" class="developer__bench" role="note" t-esc="t('developer.bench_call_voice')" />
         <p class="developer__intro" t-esc="t('developer.intro')" />
         <p t-if="devBuild" class="developer__build" role="note" t-esc="t('developer.build_always_on')" />
         <p t-if="mode.read and !mode.on" class="developer__inactive" t-esc="t('developer.inactive')" />
@@ -121,6 +127,8 @@ export class OptionsDeveloperComponent extends EnhancedComponent {
 	tools: OptionsRow[] = developerTools();
 
 	devBuild = isDevBuild();
+
+	benchVoice = callVoiceBench();
 
 	mode!: DevModeState;
 

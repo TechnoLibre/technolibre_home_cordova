@@ -168,11 +168,12 @@ export interface CallServiceDeps {
      * for nothing.
      */
     busReady?(configId: string): Promise<void>;
-    /** One timing line of the call (join_start, joined, first_audio); a no-op in production builds. */
+    /** One timing line of the call (join_start, joined, first_audio); a no-op unless the dev form is on (callDev). */
     log(kind: string, data?: Record<string, unknown>): void;
     /**
-     * Development builds: exposes `globalThis.__erplibreCallStats` for the
-     * device tests, and logs each call's first inbound audio packet.
+     * The dev form (callDev: a development build or the m5 bench build):
+     * exposes `globalThis.__erplibreCallStats` for the device tests, and logs
+     * each call's first inbound audio packet.
      */
     dev?: boolean;
 }

@@ -1062,6 +1062,22 @@ function featureTouchedPlugin({ withCallProbe }: { withCallProbe: boolean }): Pl
  */
 const CALL_SPIKE = process.env["CALL_SPIKE"] === "1";
 
+/**
+ * Whether this build turns voice calls on for the m5 bench: true only with
+ * CALL_VOICE=1 (`CALL_VOICE=1 npm run build`), false for any other value or
+ * none. It becomes the define `__CALL_VOICE__`, which sets CALL_BUILD.voice
+ * (src/services/chat/call/callKinds.ts), turns on the `[call]` timing lines
+ * in any mode (callDev, src/services/chat/call/callWiring.ts) and shows
+ * « Banc : appels activés » in Options › Développeur; the config prints a
+ * `[call-voice]` line so the build log names the switch.
+ */
+export function callVoiceBuild(env: NodeJS.ProcessEnv = process.env): boolean {
+    return env["CALL_VOICE"] === "1";
+}
+
+const CALL_VOICE = callVoiceBuild();
+if (CALL_VOICE) console.log("[call-voice] CALL_VOICE=1: bench build, voice calls and [call] timing lines on, never a release");
+
 /** The id of the call probe's node in featureCatalog.ts (CALL_PROBE_FEATURE). */
 const CALL_PROBE_FEATURE_ID = "chat.call-spike";
 
@@ -1085,6 +1101,7 @@ export default defineConfig(({ mode }) => ({
     },
     define: {
         __CALL_SPIKE__: JSON.stringify(CALL_SPIKE),
+        __CALL_VOICE__: JSON.stringify(CALL_VOICE),
     },
     build: {
         outDir: "../dist",

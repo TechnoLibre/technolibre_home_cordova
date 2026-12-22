@@ -213,6 +213,7 @@ export const translations: Record<string, string> = {
   "developer.turn_off_failed": "Le mode développeur n'a pas pu être désactivé : {error}",
   "developer.tool_off_failed": "Le mode développeur est désactivé, mais l'arrêt de « {title} » a échoué : {error}",
   "developer.build_always_on": "Cette version est construite pour le développement : le mode développeur y est toujours actif et ne peut pas être désactivé.",
+  "developer.bench_call_voice": "Banc : appels activés. Cette version est construite pour mesurer les appels vocaux (CALL_VOICE=1) ; ce n'est pas une version de diffusion.",
   "developer.inactive": "Le mode développeur est désactivé. Pour l'activer, touchez dix fois « Activer mode dev » dans Options › À propos & maintenance.",
 
   // Developer page of the realtime buses (/options/chat-buses)

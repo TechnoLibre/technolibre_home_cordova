@@ -11,8 +11,21 @@ export interface CallKinds {
     video: boolean;
 }
 
-/** The kinds of call this build ships; while a kind is false, nothing of it shows. */
-export const CALL_BUILD: Readonly<CallKinds> = { voice: false, video: false };
+/**
+ * True in the m5 bench build, run with CALL_VOICE=1 (the define
+ * `__CALL_VOICE__`, vite.config.ts); false in any other build. Read on each
+ * call, so a test can stub the define.
+ */
+export function callVoiceBench(): boolean {
+    return __CALL_VOICE__;
+}
+
+/**
+ * The kinds of call this build ships; while a kind is false, nothing of it
+ * shows. Voice is on only in the bench build (callVoiceBench), read once at
+ * load; video is off in every build.
+ */
+export const CALL_BUILD: Readonly<CallKinds> = { voice: callVoiceBench(), video: false };
 
 /** The only server major whose call protocol the app speaks. */
 const CALL_MAJOR = 18;

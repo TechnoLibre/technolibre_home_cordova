@@ -190,6 +190,22 @@ describe("turning developer mode off", () => {
         expect(tools()).toHaveLength(2);
     });
 
+    it("has no bench note in a normal build", async () => {
+        await mountPage();
+        expect(host.querySelector(".developer__bench")).toBeNull();
+    });
+
+    it("names the bench build that turns voice calls on, whatever the mode", async () => {
+        vi.stubGlobal("__CALL_VOICE__", true);
+        await SecureStoragePlugin.remove({ key: StorageConstants.DEV_MODE_UNLOCKED_KEY });
+        await mountPage();
+        const note = host.querySelector<HTMLElement>(".developer__bench")!;
+        expect(note.getAttribute("role")).toBe("note");
+        expect(note.textContent).toBe(fr["developer.bench_call_voice"]);
+        expect(note.textContent).toMatch(/^Banc : appels activés/);
+        expect(host.querySelector(".developer__inactive")).not.toBeNull();
+    });
+
     it("shows how to turn the mode on, and neither tools nor button, while it is off", async () => {
         (SecureStoragePlugin as any)._store.clear();
         await mountPage();
