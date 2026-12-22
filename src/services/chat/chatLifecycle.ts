@@ -37,13 +37,15 @@ export class ChatLifecycle {
    * `callBuild`: the kinds of call the build ships (CALL_BUILD). The call
    * service, when one is attached (ChatService.attachCalls) before this
    * constructor runs, reports each call's end here
-   * (CallService.addEndedListener).
+   * (CallService.addEndedListener). The chat reads isActive() and
+   * callKeep() through its appState, which this constructor sets.
    */
   constructor(
     private chat: ChatService,
     private callBuild: Readonly<CallKinds> = CALL_BUILD,
   ) {
     chat.calls?.addEndedListener((configId) => this.callEnded(configId));
+    chat.appState = this;
   }
 
   /** Whether the app is in the foreground, as last known. */
@@ -101,8 +103,10 @@ export class ChatLifecycle {
     if (!reported) this.follow(isActive);
   }
 
+  /** Each transition is first written in the history of every bus (ChatService.noteAppState), then acted on. */
   private follow(isActive: boolean): void {
     this.active = isActive;
+    this.chat.noteAppState(isActive);
     if (isActive) {
       this.chat.push.newSession();
       this.startRealtime().finally(() => this.drainActions());

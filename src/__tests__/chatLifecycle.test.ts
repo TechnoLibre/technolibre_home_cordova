@@ -11,6 +11,7 @@ function fake(maybePurge: any = vi.fn().mockResolvedValue(null)) {
         push: { newSession: vi.fn(), dropSession: vi.fn().mockResolvedValue(undefined) },
         needsPassword: vi.fn().mockResolvedValue(false),
         pushActions: { start: vi.fn(), drain: vi.fn().mockResolvedValue({ applied: [], kept: [] }) },
+        noteAppState: vi.fn(),
     } as any;
 }
 
@@ -124,6 +125,28 @@ describe("ChatLifecycle purge schedule", () => {
         expect(chat.push.dropSession).toHaveBeenCalledWith("keyed");
         await lifecycle.applicationsChanged({ kind: "add", configId: "added", realtimeRelevant: true });
         expect(chat.push.dropSession).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("ChatLifecycle bus diagnostics", () => {
+    it("each transition is written on the buses before they stop or start", () => {
+        const chat = fake();
+        const order: string[] = [];
+        chat.noteAppState.mockImplementation((active: boolean) => order.push(active ? "note foreground" : "note background"));
+        chat.stopRealtime.mockImplementation(() => order.push("stop"));
+        chat.startRealtime.mockImplementation(async () => { order.push("start"); });
+        const lifecycle = new ChatLifecycle(chat);
+        (lifecycle as unknown as { follow(isActive: boolean): void }).follow(false);
+        (lifecycle as unknown as { follow(isActive: boolean): void }).follow(true);
+        expect(order).toEqual(["note background", "stop", "note foreground", "start"]);
+    });
+
+    it("hands the chat its app state: foreground and the kept accounts", () => {
+        const chat = fake();
+        const lifecycle = new ChatLifecycle(chat);
+        expect(chat.appState).toBe(lifecycle);
+        (lifecycle as unknown as { follow(isActive: boolean): void }).follow(true);
+        expect(chat.appState.isActive()).toBe(true);
     });
 });
 

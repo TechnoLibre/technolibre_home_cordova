@@ -10,6 +10,11 @@ export interface ChatSocketPlugin {
     }): Promise<void>;
     send(options: { id: string; text: string }): Promise<void>;
     close(options: { id: string }): Promise<void>;
+    /**
+     * The sockets the plugin holds, by id in order: whether OkHttp reported
+     * each open, and the bytes it still has to send.
+     */
+    status(): Promise<{ sockets: { id: string; open: boolean; queueSize: number }[] }>;
     addListener(
         event: "chatSocketOpen",
         fn: (ev: { id: string }) => void
@@ -33,10 +38,13 @@ export const ChatSocket = registerPlugin<ChatSocketPlugin>("ChatSocket");
 /** Live transports by socket id; the three shared listeners route into it. */
 const routes = new Map<string, NativeTransport>();
 let listenersReady: Promise<unknown> | null = null;
+/** Where the registration of the three listeners stands, for nativeSocketState. */
+let listeners: "none" | "pending" | "ready" = "none";
 
 /** Registers the three plugin listeners once, for every transport. */
 function ensureListeners(): Promise<unknown> {
     if (!listenersReady) {
+        listeners = "pending";
         listenersReady = Promise.all([
             ChatSocket.addListener("chatSocketOpen", (ev) =>
                 routes.get(ev.id)?.onOpen()
@@ -50,11 +58,18 @@ function ensureListeners(): Promise<unknown> {
                 routes.delete(ev.id);
                 t.onClose(ev.code, ev.reason);
             }),
-        ]).catch((e) => {
-            // A failed registration is retried by the next open().
-            listenersReady = null;
-            throw e;
-        });
+        ]).then(
+            (handles) => {
+                listeners = "ready";
+                return handles;
+            },
+            (e) => {
+                // A failed registration is retried by the next open().
+                listenersReady = null;
+                listeners = "none";
+                throw e;
+            },
+        );
     }
     return listenersReady;
 }
@@ -98,4 +113,27 @@ class NativeTransport implements BusTransport {
 /** BusTransport over the native socket `id` (the account's configId). */
 export function nativeTransport(id: string): BusTransport {
     return new NativeTransport(id);
+}
+
+/**
+ * The native transport as the developer view of the buses shows it: the
+ * registration of the plugin's listeners, the socket ids the adapter
+ * routes events to, and the sockets the plugin itself holds (status());
+ * `native` is null when the plugin cannot answer (off a device).
+ */
+export interface NativeSocketState {
+    listeners: "none" | "pending" | "ready";
+    routed: string[];
+    native: { id: string; open: boolean; queueSize: number }[] | null;
+}
+
+/** Reads NativeSocketState; never rejects. */
+export async function nativeSocketState(): Promise<NativeSocketState> {
+    let native: NativeSocketState["native"] = null;
+    try {
+        native = (await ChatSocket.status()).sockets;
+    } catch {
+        // No native plugin, or one without status(): unreadable
+    }
+    return { listeners, routed: [...routes.keys()].sort(), native };
 }

@@ -1,13 +1,16 @@
 package ca.erplibre.home;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
@@ -27,7 +30,8 @@ import okhttp3.WebSocketListener;
  * chatSocketClose {id, code, reason}. A socket replaced or closed by the
  * app, or cancelled when the activity is destroyed, emits nothing further:
  * every callback first checks that its socket is still the one registered
- * under its id.
+ * under its id. status() lists the registered sockets for the developer
+ * view of the buses: id, whether OkHttp reported it open, unsent bytes.
  */
 @CapacitorPlugin(name = "ChatSocket")
 public class ChatSocketPlugin extends Plugin {
@@ -44,6 +48,9 @@ public class ChatSocketPlugin extends Plugin {
         .build();
 
     private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
+
+    /** The registered sockets whose onOpen ran, by identity; a socket leaves it when it leaves sockets. */
+    private final Set<WebSocket> opened = Collections.newSetFromMap(new ConcurrentHashMap<WebSocket, Boolean>());
 
     /**
      * Registration invariant: OkHttp connects on its own thread as soon as
@@ -66,7 +73,10 @@ public class ChatSocketPlugin extends Plugin {
         JSObject headers = call.getObject("headers", new JSObject());
 
         WebSocket previous = sockets.remove(id);
-        if (previous != null) previous.cancel();
+        if (previous != null) {
+            opened.remove(previous);
+            previous.cancel();
+        }
 
         Request.Builder rb;
         try {
@@ -99,6 +109,7 @@ public class ChatSocketPlugin extends Plugin {
             public void onOpen(WebSocket webSocket, Response response) {
                 synchronized (lock) {
                     if (sockets.get(id) == webSocket) {
+                        opened.add(webSocket);
                         notifyListeners("chatSocketOpen", idOnly(id));
                     }
                 }
@@ -135,6 +146,7 @@ public class ChatSocketPlugin extends Plugin {
     private void finish(String id, WebSocket ws, int code, String reason) {
         synchronized (lock) {
             if (!sockets.remove(id, ws)) return;
+            opened.remove(ws);
             JSObject data = idOnly(id);
             data.put("code", code);
             data.put("reason", reason);
@@ -168,8 +180,26 @@ public class ChatSocketPlugin extends Plugin {
     public void close(PluginCall call) {
         String id = call.getString("id");
         WebSocket ws = id == null ? null : sockets.remove(id);
-        if (ws != null) ws.close(1000, "");
+        if (ws != null) {
+            opened.remove(ws);
+            ws.close(1000, "");
+        }
         call.resolve();
+    }
+
+    /** Resolves {sockets: [{id, open, queueSize}]}, sorted by id (ChatSockets.snapshot). */
+    @PluginMethod
+    public void status(PluginCall call) {
+        JSArray list = new JSArray();
+        for (ChatSockets.Entry e : ChatSockets.snapshot(sockets, opened, lock)) {
+            JSObject o = idOnly(e.id);
+            o.put("open", e.open);
+            o.put("queueSize", e.queueSize);
+            list.put(o);
+        }
+        JSObject result = new JSObject();
+        result.put("sockets", list);
+        call.resolve(result);
     }
 
     /**
@@ -180,7 +210,7 @@ public class ChatSocketPlugin extends Plugin {
      */
     @Override
     protected void handleOnDestroy() {
-        ChatSockets.cancelAll(sockets, lock);
+        ChatSockets.cancelAll(sockets, opened, lock);
         super.handleOnDestroy();
     }
 }

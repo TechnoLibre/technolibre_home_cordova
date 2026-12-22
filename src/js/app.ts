@@ -436,6 +436,10 @@ async function startApp() {
 	const chatLifecycle = new ChatLifecycle(syncService.chat);
 	chatLifecycle.followApplications(appService);
 	void chatLifecycle.start();
+	if (import.meta.env.MODE === "development") {
+		// The device tests read each account's bus diagnostics through it; absent from a production build
+		(globalThis as { __erplibreBusDiagnostics?: unknown }).__erplibreBusDiagnostics = () => syncService.chat.busDiagnostics();
+	}
 
 	// Re-schedule any reminders whose notification batch is expiring
 	reminderService.rebatchExpiring().catch((e) =>

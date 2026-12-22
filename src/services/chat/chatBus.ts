@@ -15,6 +15,68 @@ export const KEEPALIVE_MS = 60000;
 export const BUS_FIRST_POLL_MS = 50000;
 /** A connection open this long counts as healthy: the backoff restarts. */
 const STABLE_OPEN_MS = 60000;
+/** How many events each bus keeps for its diagnostics, the oldest dropped first. */
+export const BUS_EVENTS_MAX = 50;
+
+/**
+ * What a bus is doing: stopped (by the app), connecting (a session read or
+ * a socket opening, until subscribe is sent), open (subscribed), backoff
+ * (waiting for its next attempt), refused (stopped for good: the server
+ * refused the client's version, or the url is insecure).
+ */
+export type BusState = "stopped" | "connecting" | "open" | "backoff" | "refused";
+
+/**
+ * One entry of a bus's history. `close` carries "code reason"; `frame_gap`
+ * marks an open socket that received no frame for KEEPALIVE_MS; `reauth`
+ * carries "failed" when the new login failed; `stop` carries the reason of
+ * a stop for good; `foreground` and `background` are the app's transitions
+ * (ChatBus.note).
+ */
+export interface BusEvent {
+  at: number;
+  kind: "connect" | "open" | "close" | "frame_gap" | "reauth" | "stop" | "foreground" | "background";
+  detail?: string;
+}
+
+/**
+ * A bus as the developer view of the buses shows it. Times are epoch ms.
+ * `url` is the websocket url of the last attempt (scheme, host,
+ * /websocket?version=), "" before the first; it never carries a header,
+ * a cookie or a session id. `reconnects` counts every scheduled reconnect,
+ * `frames` every valid frame received, `lastFrameId` the highest id of the
+ * last one. `events` is oldest first, at most BUS_EVENTS_MAX.
+ */
+export interface BusDiagnostics {
+  state: BusState;
+  url: string;
+  openedAt: number | null;
+  lastFrameAt: number | null;
+  lastFrameId: number;
+  frames: number;
+  reconnects: number;
+  lastClose: { code: number; reason: string; at: number } | null;
+  nextAttemptAt: number | null;
+  stoppedReason: string | null;
+  events: BusEvent[];
+}
+
+/** The diagnostics of an account without a bus: stopped, nothing recorded. */
+export function idleDiagnostics(): BusDiagnostics {
+  return {
+    state: "stopped",
+    url: "",
+    openedAt: null,
+    lastFrameAt: null,
+    lastFrameId: 0,
+    frames: 0,
+    reconnects: 0,
+    lastClose: null,
+    nextAttemptAt: null,
+    stoppedReason: null,
+    events: [],
+  };
+}
 
 /**
  * One websocket, as the bus client sees it. The native plugin implements it
@@ -51,6 +113,8 @@ export interface ChatBusDeps {
  * deliver() then persists its highest id, and reconnects by close code:
  * 1000 "OUTDATED_VERSION" stops for good, 4001 re-authenticates first,
  * 4002 reconnects at once, anything else backs off exponentially.
+ * It records what it does for diagnostics(): counters, the last close and
+ * a bounded history of events, kept in memory only.
  */
 export class ChatBus {
   /** Set when the server refused this client's version; nothing reconnects after it. */
@@ -70,6 +134,18 @@ export class ChatBus {
   private reloadedAt: number | null = null;
   /** Frames are applied one after the other so the saved id never goes backwards. */
   private queue: Promise<void> = Promise.resolve();
+  /** What diagnostics() reports besides the state; see BusDiagnostics. */
+  private url = "";
+  private openedAt: number | null = null;
+  private lastFrameAt: number | null = null;
+  private lastFrameId = 0;
+  private frames = 0;
+  private reconnects = 0;
+  private lastClose: BusDiagnostics["lastClose"] = null;
+  private nextAttemptAt: number | null = null;
+  private events: BusEvent[] = [];
+  /** Fires once when the open socket stays without a frame for KEEPALIVE_MS; re-armed by each frame. */
+  private gapTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private src: ChatSource,
@@ -78,6 +154,65 @@ export class ChatBus {
 
   get connected(): boolean {
     return this.isConnected;
+  }
+
+  /** The short label of the account (ChatSource.label). */
+  get label(): string {
+    return this.src.label;
+  }
+
+  /** The bus as it is now, with a copy of its events; see BusDiagnostics. */
+  diagnostics(): BusDiagnostics {
+    return {
+      state: this.state(),
+      url: this.url,
+      openedAt: this.openedAt,
+      lastFrameAt: this.lastFrameAt,
+      lastFrameId: this.lastFrameId,
+      frames: this.frames,
+      reconnects: this.reconnects,
+      lastClose: this.lastClose ? { ...this.lastClose } : null,
+      nextAttemptAt: this.nextAttemptAt,
+      stoppedReason: this.stoppedReason,
+      events: this.events.map((e) => ({ ...e })),
+    };
+  }
+
+  private state(): BusState {
+    if (this.stoppedReason !== null) return "refused";
+    if (this.stopped) return "stopped";
+    if (this.isConnected) return "open";
+    if (this.timer !== null) return "backoff";
+    return "connecting";
+  }
+
+  /** Adds an app transition to the history (ChatLifecycle, through ChatService.noteAppState). */
+  note(kind: "foreground" | "background"): void {
+    this.record(kind);
+  }
+
+  /** Starts this bus's history with the events of the bus it replaces for the same account. */
+  inherit(previous: ChatBus): void {
+    this.events = [...previous.events, ...this.events].slice(-BUS_EVENTS_MAX);
+  }
+
+  private record(kind: BusEvent["kind"], detail?: string): void {
+    this.events.push(detail ? { at: Date.now(), kind, detail } : { at: Date.now(), kind });
+    if (this.events.length > BUS_EVENTS_MAX) this.events.splice(0, this.events.length - BUS_EVENTS_MAX);
+  }
+
+  /** Arms the silence check of the open socket `t`, replacing the previous one. */
+  private armGap(t: BusTransport): void {
+    this.clearGap();
+    this.gapTimer = setTimeout(() => {
+      this.gapTimer = null;
+      if (this.transport === t && this.openedAt !== null) this.record("frame_gap");
+    }, KEEPALIVE_MS);
+  }
+
+  private clearGap(): void {
+    if (this.gapTimer) clearTimeout(this.gapTimer);
+    this.gapTimer = null;
   }
 
   /** Whether the bus waits for its next attempt (a backoff): neither connected nor opening a socket. */
@@ -94,13 +229,16 @@ export class ChatBus {
     void this.connect();
   }
 
-  /** Clears every timer and closes the socket; nothing reconnects afterwards. */
+  /** Clears every timer and closes the socket; nothing reconnects afterwards. Records a stop once. */
   stop(): void {
+    if (!this.stopped) this.record("stop");
     this.stopped = true;
     this.generation++;
     this.clearTimers();
     this.detach();
     this.isConnected = false;
+    this.openedAt = null;
+    this.nextAttemptAt = null;
   }
 
   /**
@@ -147,7 +285,10 @@ export class ChatBus {
     const gen = ++this.generation;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    this.nextAttemptAt = null;
     this.detach();
+    this.openedAt = null;
+    this.clearGap();
     try {
       // Re-checked on every attempt: the http option may have been turned off since start().
       this.assertSecure();
@@ -155,6 +296,7 @@ export class ChatBus {
       console.warn("chat bus: insecure url refused", e);
       this.stopped = true;
       this.stoppedReason = "insecure";
+      this.record("stop", "insecure");
       return;
     }
     try {
@@ -166,19 +308,25 @@ export class ChatBus {
       t.onOpen = () => void this.handleOpen(t);
       t.onMessage = (text) => this.handleMessage(t, text);
       t.onClose = (code, reason) => void this.handleClose(t, code, reason);
-      t.open(this.wsUrl(version), {
+      this.url = this.wsUrl(version);
+      this.record("connect");
+      t.open(this.url, {
         Origin: new URL(this.baseUrl()).origin,
         Cookie: "session_id=" + sessionId,
       });
     } catch (e) {
       console.warn("chat bus: connect failed", e);
       if (gen !== this.generation) return;
+      this.record("connect", ("failed: " + (e instanceof Error ? e.message : String(e))).slice(0, 200));
       this.scheduleReconnect(this.backoffDelay());
     }
   }
 
   private async handleOpen(t: BusTransport): Promise<void> {
     if (this.transport !== t || this.stopped) return;
+    this.openedAt = Date.now();
+    this.record("open");
+    this.armGap(t);
     try {
       const state = await this.deps.state();
       let last = state.lastBusId;
@@ -240,6 +388,10 @@ export class ChatBus {
       return;
     }
     const notifications = frame as BusNotification[];
+    this.frames++;
+    this.lastFrameAt = Date.now();
+    this.lastFrameId = Math.max(...notifications.map((n) => n.id));
+    if (this.openedAt !== null) this.armGap(t);
     this.queue = this.queue.then(async () => {
       if (this.transport !== t) return;
       try {
@@ -262,12 +414,17 @@ export class ChatBus {
     if (this.transport !== t) return;
     this.transport = null;
     this.isConnected = false;
+    this.openedAt = null;
+    this.clearGap();
+    this.lastClose = { code, reason, at: Date.now() };
+    this.record("close", `${code} ${reason}`.trim());
     if (this.stableTimer) clearTimeout(this.stableTimer);
     this.stableTimer = null;
     if (this.stopped) return;
     if (code === 1000 && reason === "OUTDATED_VERSION") {
       this.stopped = true;
       this.stoppedReason = reason;
+      this.record("stop", reason);
       return;
     }
     if (code === 4002) {
@@ -278,8 +435,10 @@ export class ChatBus {
       const gen = this.generation;
       try {
         await this.deps.reauth();
+        this.record("reauth");
       } catch (e) {
         console.warn("chat bus: re-authentication failed", e);
+        this.record("reauth", "failed");
       }
       if (this.stopped || gen !== this.generation) return;
     }
@@ -296,8 +455,11 @@ export class ChatBus {
   private scheduleReconnect(delay: number): void {
     if (this.stopped) return;
     if (this.timer) clearTimeout(this.timer);
+    this.reconnects++;
+    this.nextAttemptAt = Date.now() + delay;
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.nextAttemptAt = null;
       void this.connect();
     }, delay);
   }
@@ -307,6 +469,7 @@ export class ChatBus {
     if (this.stableTimer) clearTimeout(this.stableTimer);
     this.timer = null;
     this.stableTimer = null;
+    this.clearGap();
   }
 
   private detach(): void {

@@ -210,13 +210,13 @@ describe("turning developer mode off", () => {
 
 describe("developer tools of the real registry", () => {
     // The suite's build has no CALL_SPIKE: the call probe row is absent, and
-    // the database page is the one tool.
-    it("lists the database page alone, without the call probe", async () => {
+    // the database page and the realtime buses page are the tools.
+    it("lists the database and realtime buses pages, without the call probe", async () => {
         const real = await vi.importActual<typeof import("../components/options/optionsRegistry")>(
             "../components/options/optionsRegistry",
         );
         const ids = developerTools(real.OPTIONS_ROWS).map((r) => r.id);
-        expect(ids).toEqual(["database"]);
+        expect(ids).toEqual(["database", "chat-buses"]);
         expect(ids).not.toContain("call-probe");
     });
 });

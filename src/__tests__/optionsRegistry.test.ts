@@ -78,9 +78,9 @@ describe("options registry", () => {
             communication: ["chat", "chat-notifications", "reminders"],
             display: ["language", "graphic", "home-layout", "code-style", "keep-awake"],
             "security-device": ["security", "biometry", "permissions", "device-info", "resources", "repair-guide", "free-os-guide"],
-            about: ["changelog", "features", "licenses", "migration-history", "clear-cache", "developer", "database"],
+            about: ["changelog", "features", "licenses", "migration-history", "clear-cache", "developer", "database", "chat-buses"],
         });
-        expect(OPTIONS_ROWS).toHaveLength(37);
+        expect(OPTIONS_ROWS).toHaveLength(38);
     });
 
     it("keeps the rows of one section together, so the array order is the display order", () => {
@@ -96,7 +96,7 @@ describe("options registry", () => {
     });
 
     it("hides only the developer row and its tools outside developer mode", () => {
-        expect(OPTIONS_ROWS.filter((r) => r.debugOnly).map((r) => r.id)).toEqual([DEVELOPER_ROW_ID, "database"]);
+        expect(OPTIONS_ROWS.filter((r) => r.debugOnly).map((r) => r.id)).toEqual([DEVELOPER_ROW_ID, "database", "chat-buses"]);
     });
 
     it.each(DICTS)("gives each developer tool a purpose in %s, the developer row none", (_lang, dict) => {

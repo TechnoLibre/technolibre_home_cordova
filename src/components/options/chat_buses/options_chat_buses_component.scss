@@ -1,0 +1,119 @@
+// The realtime buses page is laid out like the developer page: one
+// scrolling column of cards. Each account is a card: its label, then its
+// facts as a two-column list (term, value) that stacks on a narrow
+// screen, then its events, newest first, in a small monospace type. The
+// native transport and the push service close the page, as cards too.
+
+#options-chat-buses-component {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.chat-buses__body {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	line-height: 1.45;
+	overflow-y: auto;
+	padding: 1rem;
+}
+
+.chat-buses__intro,
+.chat-buses__app {
+	margin: 0;
+}
+
+.chat-buses__app {
+	font-weight: 600;
+}
+
+.chat-buses__copy-row {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 0.75rem;
+}
+
+.chat-buses__copy {
+	background: var(--surface-btn);
+	border: 1px solid var(--text-greyed-out);
+	border-radius: 0.5rem;
+	color: var(--text);
+	cursor: pointer;
+	font: inherit;
+	min-height: 3rem;
+	min-width: 3rem;
+	padding: 0 1rem;
+}
+
+.chat-buses__hint,
+.chat-buses__empty {
+	color: var(--text-greyed-out);
+	font-size: 0.875rem;
+	margin: 0;
+}
+
+.chat-buses__copied {
+	font-size: 0.875rem;
+}
+
+.chat-buses__account,
+.chat-buses__native,
+.chat-buses__push {
+	background: var(--card-bg);
+	border: 1px solid var(--section-border-color);
+	border-radius: 0.75rem;
+	padding: 0.75rem 0.875rem;
+}
+
+.chat-buses__label {
+	font-size: 1.05rem;
+	margin: 0 0 0.5rem;
+	overflow-wrap: anywhere;
+}
+
+.chat-buses__facts {
+	display: grid;
+	gap: 0.25rem 0.75rem;
+	grid-template-columns: minmax(7rem, max-content) 1fr;
+	margin: 0;
+
+	dt {
+		color: var(--text-greyed-out);
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	@media (max-width: 22rem) {
+		grid-template-columns: 1fr;
+	}
+}
+
+.chat-buses__events-title {
+	font-size: 0.95rem;
+	margin: 0.75rem 0 0.25rem;
+}
+
+.chat-buses__events,
+.chat-buses__lines {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.chat-buses__events li {
+	font-family: monospace;
+	font-size: 0.8rem;
+	overflow-wrap: anywhere;
+}
+
+.chat-buses__lines li {
+	overflow-wrap: anywhere;
+}

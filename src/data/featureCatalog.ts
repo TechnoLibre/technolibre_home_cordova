@@ -9855,13 +9855,60 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/services/chat/chatBus.ts",
                 ],
+                tests: ["src/__tests__/chatBus.test.ts"],
+                children: [
+                    {
+                        id: "chat.bus.diagnostics",
+                        label: { en: "Realtime buses (developer)", fr: "Bus temps réel (développeur)" },
+                        description: {
+                            en: "Developer page of each account's bus: state, url, last frame, reconnects, last close, why it stays open in the background, its events, the native sockets and the push service, with a copy of the diagnostic, server addresses masked.",
+                            fr: "Page développeur du bus de chaque compte : état, adresse, dernière trame, reconnexions, dernière fermeture, raison de le garder en arrière-plan, ses événements, les sockets natifs et le service push, avec une copie du diagnostic, adresses de serveur masquées.",
+                        },
+                        howItWorks: {
+                            en: "Each ChatBus records, in memory only, its counters, its last close and its newest 50 events "
+                                + "(connect, open, close, a silence of 60 s on an open socket, re-authentication, stop, and the "
+                                + "app's foreground and background, written by ChatLifecycle before any bus starts or stops); "
+                                + "the next bus of an account carries on the events of the one it replaces. "
+                                + "ChatService.busDiagnostics lists every source, reading no server. The page reads it every "
+                                + "second while shown, relisting the sources (which decrypts the credentials) only every "
+                                + "five seconds, and every five seconds also the native sockets (ChatSocket.status: which "
+                                + "sockets OkHttp holds, open or opening, bytes waiting) and the push service health. The copy "
+                                + "names each account « account N », replaces each server host, and masks any other email, url, "
+                                + "address or host name. Development builds expose globalThis.__erplibreBusDiagnostics.",
+                            fr: "Chaque ChatBus garde, en mémoire seulement, ses compteurs, sa dernière fermeture et ses 50 "
+                                + "événements les plus récents (connexion, ouverture, fermeture, silence de 60 s d'un socket "
+                                + "ouvert, nouvelle connexion au compte, arrêt, et le passage de l'application au premier plan "
+                                + "ou en arrière-plan, écrit par ChatLifecycle avant tout démarrage ou arrêt de bus) ; le bus "
+                                + "suivant d'un compte reprend les événements de celui qu'il remplace. "
+                                + "ChatService.busDiagnostics liste chaque source sans interroger de serveur. La page le lit "
+                                + "chaque seconde tant qu'elle est affichée, ne relisant la liste des sources (qui déchiffre "
+                                + "les identifiants) que toutes les cinq secondes, et toutes les cinq secondes aussi les sockets natifs "
+                                + "(ChatSocket.status : les sockets qu'OkHttp tient, ouverts ou en ouverture, octets en "
+                                + "attente) et la santé du service push. La copie nomme chaque compte « account N », remplace "
+                                + "chaque hôte de serveur et masque tout autre courriel, adresse, URL ou nom d'hôte. Les builds de "
+                                + "développement exposent globalThis.__erplibreBusDiagnostics.",
+                        },
+                        status: "experimental",
+                        demo: { kind: "route", url: "/options/chat-buses" },
+                        dependsOn: ["chat.socket", "chat.notifications.native", "security.dev-mode"],
+                        files: [
+                            "src/services/chat/chatBusReport.ts",
+                            "src/components/options/chat_buses/options_chat_buses_component.ts",
+                            "src/components/options/chat_buses/options_chat_buses_component.scss",
+                        ],
+                        tests: [
+                            "src/__tests__/chatBusDiagnostics.test.ts",
+                            "src/__tests__/optionsChatBuses.test.ts",
+                        ],
+                    },
+                ],
             },
             {
                 id: "chat.socket",
                 label: { en: "Native websocket", fr: "Websocket natif" },
                 description: {
-                    en: "OkHttp websocket plugin carrying the session cookie and the server's own Origin, with a transport adapter for the bus client; the activity's destroy cancels every socket, so none outlives the app's screen.",
-                    fr: "Plugin websocket OkHttp portant le cookie de session et l'Origin propre du serveur, avec un adaptateur de transport pour le client du bus ; la destruction de l'activité annule chaque socket, pour qu'aucun ne survive à l'écran de l'app.",
+                    en: "OkHttp websocket plugin carrying the session cookie and the server's own Origin, with a transport adapter for the bus client; the activity's destroy cancels every socket, so none outlives the app's screen; status() lists the sockets it holds.",
+                    fr: "Plugin websocket OkHttp portant le cookie de session et l'Origin propre du serveur, avec un adaptateur de transport pour le client du bus ; la destruction de l'activité annule chaque socket, pour qu'aucun ne survive à l'écran de l'app ; status() liste les sockets qu'il tient.",
                 },
                 status: "experimental",
                 demo: NONE_PLUMBING,

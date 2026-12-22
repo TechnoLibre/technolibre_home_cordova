@@ -13,7 +13,7 @@ import { credentialsOf, OdooRpcError, RequestNotSentError, SessionRequiredError,
 import type { OutboxService } from "../outboxService";
 import { nativeChatHttp } from "../../plugins/chatFilePlugin";
 import type { ChatPushNative } from "../../plugins/chatPushPlugin";
-import { BUS_VERSION_FALLBACK, ChatBus, type BusTransport } from "./chatBus";
+import { BUS_VERSION_FALLBACK, ChatBus, idleDiagnostics, type BusDiagnostics, type BusTransport } from "./chatBus";
 import { parseRtcStore } from "./call/callProtocol";
 import { CALL_BUS_TYPES, type CallService } from "./call/callService";
 import { ChatAttachmentCache } from "./chatAttachmentCache";
@@ -138,6 +138,28 @@ const draftThread = (thread: RecordThread): DraftThread => ({ model: thread.mode
 const recordSendKey = (configId: string, thread: RecordThread): string => `${configId}#${thread.model}#${thread.resId}`;
 
 /**
+ * What the chat knows of the app state, from the object that follows it
+ * (ChatLifecycle): whether the app is in the foreground, and the accounts
+ * whose bus stays open in the background.
+ */
+export interface ChatAppState {
+  isActive(): boolean;
+  callKeep(): Set<string>;
+}
+
+/**
+ * One account in the developer view of the buses (ChatService.busDiagnostics):
+ * `kept` says why its bus stays open in the background: the live call's
+ * account, a call-capable account (ChatLifecycle.callKeep), or not kept.
+ */
+export interface BusDiagnosticsRow {
+  configId: string;
+  label: string;
+  kept: "call" | "call_capable" | null;
+  diag: BusDiagnostics;
+}
+
+/**
  * The chat as the screens and the app lifecycle use it, over the cache
  * (repo) and the chat outbox (queue). Every server call goes through the
  * shared OdooRpcClient; nothing here starts a timer or a listener at
@@ -177,6 +199,8 @@ export class ChatService {
 
   /** The call service the bus and the loads feed (attachCalls); null while none is attached. */
   calls: CallService | null = null;
+  /** The app state as ChatLifecycle follows it, set by its constructor; null without one. */
+  appState: ChatAppState | null = null;
   /** Whether the call service hears of an account's calls (attachCalls). */
   private callable: (configId: string) => boolean = () => false;
   /**
@@ -194,6 +218,14 @@ export class ChatService {
 
   /** The running bus of each account, and the counter that voids a start overtaken by a stop. */
   private buses = new Map<string, ChatBus>();
+  /**
+   * Per account, the bus stopSourceRealtime last stopped: busDiagnostics
+   * reports it, and the account's next bus carries on its events
+   * (ChatBus.inherit). forgetSource drops it.
+   */
+  private retired = new Map<string, ChatBus>();
+  /** The sources' config ids and labels as busDiagnostics last listed them; null before its first call and after forgetSource. */
+  private busListing: { configId: string; label: string }[] | null = null;
   private realtimeRun = 0;
   /** Per account, the ticket of the bus start in progress (load, then bus), until its bus runs or it gives up. */
   private starting = new Map<string, object>();
@@ -2131,6 +2163,8 @@ export class ChatService {
    */
   async forgetSource(configId: string): Promise<void> {
     this.stopSourceRealtime(configId);
+    this.retired.delete(configId);
+    this.busListing = null;
     this.unknownReloadAt.delete(configId);
     this.majors.delete(configId);
     this.callFloors.delete(configId);
@@ -2265,7 +2299,11 @@ export class ChatService {
     this.unknownReloadOwed.delete(configId);
     this.sourceRuns.set(configId, (this.sourceRuns.get(configId) ?? 0) + 1);
     this.starting.delete(configId);
-    this.buses.get(configId)?.stop();
+    const bus = this.buses.get(configId);
+    if (bus) {
+      bus.stop();
+      this.retired.set(configId, bus);
+    }
     this.buses.delete(configId);
   }
 
@@ -2309,6 +2347,8 @@ export class ChatService {
         deliver: (n) => this.applyBus(configId, n),
         reload: () => this.load(src),
       });
+      const previous = this.buses.get(configId) ?? this.retired.get(configId);
+      if (previous) bus.inherit(previous);
       try {
         bus.start();
       } catch (e) {
@@ -2318,6 +2358,7 @@ export class ChatService {
       }
       this.buses.get(configId)?.stop();
       this.buses.set(configId, bus);
+      this.retired.delete(configId);
     } finally {
       if (this.starting.get(configId) === ticket) this.starting.delete(configId);
     }
@@ -2385,6 +2426,45 @@ export class ChatService {
       .sort((a, b) => (a.dt === b.dt ? b.id - a.id : a.dt < b.dt ? 1 : -1))
       .slice(0, PRESENCE_CAP)
       .map((p) => `odoo-presence-res.partner_${p.id}`);
+  }
+
+  /**
+   * Adds the app's transition to the history of every bus, running or
+   * last stopped (ChatBus.note); ChatLifecycle calls it before it starts
+   * or stops any bus.
+   */
+  noteAppState(active: boolean): void {
+    for (const bus of [...this.buses.values(), ...this.retired.values()]) bus.note(active ? "foreground" : "background");
+  }
+
+  /**
+   * One row per source (sources, offline: no request is made), in their
+   * order, then one per running bus of an account no longer a source. A
+   * source without a running bus reports its last stopped bus, else idle
+   * diagnostics; one whose start is loading reports "connecting". Read by
+   * the developer view of the buses, and in development builds by
+   * globalThis.__erplibreBusDiagnostics. Listing the sources decrypts
+   * every account's credentials: `relist: false` reuses the list of the
+   * previous call (busListing) when there is one.
+   */
+  async busDiagnostics(opts: { relist?: boolean } = {}): Promise<BusDiagnosticsRow[]> {
+    if (opts.relist !== false || !this.busListing) {
+      this.busListing = (await this.sources({ online: false })).map(({ configId, label }) => ({ configId, label }));
+    }
+    const sources = this.busListing;
+    const live = this.calls?.liveConfigId() ?? null;
+    const keep = this.appState?.callKeep() ?? new Set<string>();
+    const row = (configId: string, label: string): BusDiagnosticsRow => {
+      const bus = this.buses.get(configId);
+      const diag = (bus ?? this.retired.get(configId))?.diagnostics() ?? idleDiagnostics();
+      if (!bus && this.starting.has(configId)) diag.state = "connecting";
+      const kept = configId === live ? "call" : keep.has(configId) ? "call_capable" : null;
+      return { configId, label, kept, diag };
+    };
+    const rows = sources.map((src) => row(src.configId, src.label));
+    const listed = new Set(sources.map((src) => src.configId));
+    for (const [configId, bus] of this.buses) if (!listed.has(configId)) rows.push(row(configId, bus.label));
+    return rows;
   }
 
   /** The network is back: every bus not connected tries at once (ChatBus.reconnectNow). */
