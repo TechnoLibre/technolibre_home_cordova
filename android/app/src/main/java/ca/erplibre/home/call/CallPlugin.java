@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -33,6 +35,12 @@ import java.util.List;
  * page listens, the plugin not loaded yet included; route, mute and silence
  * events are only sent to current listeners.
  *
+ * An incoming call rings CallRingTimeout.RING_MS at most, and an answer
+ * no page has taken waits CallRingTimeout.FOLLOW_MS: at the end, unless the
+ * page that reported the call or received the answer still listens, it
+ * ends natively as missed, its missed-call notification posted by the
+ * backend.
+ *
  * BLUETOOTH_CONNECT (Android 12+) is asked when the user first chooses a
  * Bluetooth route (CallRoutes.asksBluetooth), never before: on Android 12
  * and 13 it names the headset in the route list, from Android 14 Telecom
@@ -55,19 +63,28 @@ public class CallPlugin extends Plugin {
     static final String EVENT = "callEvent";
 
     private static volatile CallPlugin loaded;
+    /** The application context, set by the first load: the ring timer ends a call through it. */
+    private static volatile Context appContext;
     /** The Answer that created the activity, for the page's boot (takeLaunchAnswer). */
     private static final CallLaunchAnswer launchAnswer = new CallLaunchAnswer();
+    /** The ring of the incoming call, or the wait of its answer, ended as missed when no page follows it. */
+    private static final CallRingTimeout ringTimeout = new CallRingTimeout();
     /** Kept events emitted while no plugin is loaded, in order. */
     private static final List<JSObject> waiting = new ArrayList<>();
 
     @Override
     public void load() {
         CallNotifier.ensureChannels(getContext());
+        appContext = getContext().getApplicationContext();
         List<JSObject> pending;
         synchronized (waiting) {
             loaded = this;
             pending = new ArrayList<>(waiting);
             waiting.clear();
+            // A kept answer is this page's from here: its wait is left to it while it listens
+            for (JSObject ev : pending) {
+                if ("answer".equals(ev.getString("type"))) ringTimeout.handTo(ev.getString("callId"), this);
+            }
         }
         for (JSObject ev : pending) notifyListeners(EVENT, ev, true);
     }
@@ -87,11 +104,19 @@ public class CallPlugin extends Plugin {
         return ev;
     }
 
-    /** Sends ev to the page; keep holds it until the page listens. */
+    /**
+     * Sends ev to the page; keep holds it until the page listens. An answer
+     * turns its call's ring into the wait for a page to take it
+     * (CallRingTimeout.FOLLOW_MS), owned by the plugin loaded now.
+     */
     public static void emit(JSObject ev, boolean keep) {
         CallPlugin p;
         synchronized (waiting) {
             p = loaded;
+            if ("answer".equals(ev.getString("type"))) {
+                String callId = ev.getString("callId");
+                endUnfollowed(ringTimeout.answer(callId, p), callId, CallRingTimeout.FOLLOW_MS);
+            }
             if (p == null) {
                 if (keep) waiting.add(ev);
                 return;
@@ -102,8 +127,13 @@ public class CallPlugin extends Plugin {
 
     /** Whether a loaded plugin has a page listening to its events. */
     static boolean listening() {
+        return listener() != null;
+    }
+
+    /** The loaded plugin when a page listens to its events, else null. */
+    private static CallPlugin listener() {
         CallPlugin p = loaded;
-        return p != null && p.hasListeners(EVENT);
+        return p != null && p.hasListeners(EVENT) ? p : null;
     }
 
     /**
@@ -125,12 +155,14 @@ public class CallPlugin extends Plugin {
 
     /**
      * {callId}: the Answer that created the activity, when its call is the
-     * one held now; null otherwise. Given once.
+     * one held now; null otherwise. Given once. The page that takes it
+     * follows the call from here: its wait stops.
      */
     @PluginMethod
     public void takeLaunchAnswer(PluginCall call) {
         JSObject ret = new JSObject();
         String callId = launchAnswer.take(CallSession.currentId());
+        if (callId != null) ringTimeout.stop(callId);
         ret.put("callId", callId == null ? JSObject.NULL : callId);
         call.resolve(ret);
     }
@@ -168,7 +200,8 @@ public class CallPlugin extends Plugin {
      * the line (a page reloaded while it rings or runs) answers {ok: true}
      * and touches neither its session nor the backend: Telecom refuses a
      * second ringing call, and a refusal would roll back the live one.
-     * Only a begin that claimed the line rolls it back.
+     * Only a begin that claimed the line rolls it back. A page that reports
+     * the ringing call again owns its ring from then on.
      */
     private void begin(PluginCall call, boolean incoming) {
         String callId = call.getString("callId");
@@ -179,7 +212,9 @@ public class CallPlugin extends Plugin {
         CallBackend b = backend();
         JSObject ret = new JSObject();
         if (b == null || !CallRegistry.get().begin(callId)) {
-            ret.put("ok", b != null && callId.equals(CallRegistry.get().current()));
+            boolean same = b != null && callId.equals(CallRegistry.get().current());
+            if (same && incoming) endUnfollowed(ringTimeout.ringAgain(callId, this), callId, CallRingTimeout.RING_MS);
+            ret.put("ok", same);
             call.resolve(ret);
             return;
         }
@@ -199,9 +234,26 @@ public class CallPlugin extends Plugin {
         if (!ok) {
             CallSession.drop(callId);
             CallRegistry.get().end(callId);
+        } else if (incoming) {
+            endUnfollowed(ringTimeout.ring(callId, this), callId, CallRingTimeout.RING_MS);
         }
         ret.put("ok", ok);
         call.resolve(ret);
+    }
+
+    /**
+     * After ms, ends callId as missed through the backend when its ring or
+     * wait `token` (0: none armed) still runs, the call is still held, and
+     * its owner is not the page listening then (CallRingTimeout.expire).
+     */
+    private static void endUnfollowed(long token, String callId, long ms) {
+        if (token == 0) return;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!ringTimeout.expire(token, CallSession.currentId(), listener())) return;
+            Context app = appContext;
+            CallBackend b = app == null ? null : CallBackend.shared(app);
+            if (b != null) b.end(callId, "missed");
+        }, ms);
     }
 
     @PluginMethod
@@ -212,6 +264,8 @@ public class CallPlugin extends Plugin {
             call.reject("bad state");
             return;
         }
+        // The page follows the call from here: it rings no more, or its own timer ends it
+        ringTimeout.stop(callId);
         CallBackend b = backend();
         if (b != null) b.setState(callId, state, Boolean.TRUE.equals(call.getBoolean("micLive", false)));
         call.resolve();
@@ -264,6 +318,7 @@ public class CallPlugin extends Plugin {
             return;
         }
         String cause = call.getString("cause");
+        ringTimeout.stop(callId);
         CallBackend b = backend();
         if (b != null) b.end(callId, CallCauses.isKnown(cause) ? cause : "error");
         else {

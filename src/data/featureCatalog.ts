@@ -9181,7 +9181,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "focus itself, offers the earpiece and the speaker, and has no hold. The "
                                 + "account session of the call stays in memory (CallSession): swiping the app away "
                                 + "from Recents sends leave_call natively, and Decline with no page left ends the "
-                                + "invitation natively. Telecom knows a call by a random token, never by its account. "
+                                + "invitation natively; unanswered after 30 s, or answered and not taken by a page after 60 s, with "
+                                + "no page left that follows it, it ends as missed. "
+                                + "Telecom knows a call by a random token, never by its account. "
                                 + "On Android 12+, BLUETOOTH_CONNECT is asked "
                                 + "when the user first chooses a Bluetooth route: it names the headset on Android 12 "
                                 + "and 13, Telecom names it from Android 14; refused, the routes still work. "
@@ -9210,7 +9212,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "l'écouteur et le haut-parleur, sans mise en attente. "
                                 + "La session du compte reste en mémoire "
                                 + "(CallSession) : balayer l'app des Récents envoie leave_call en natif, et Refuser "
-                                + "sans page restante termine l'invitation en natif. Telecom connaît un appel par un "
+                                + "sans page restante termine l'invitation en natif ; sans réponse après 30 s, ou répondue et "
+                                + "non prise par une page après 60 s, sans page restante qui la suit, elle finit comme "
+                                + "manquée. Telecom connaît un appel par un "
                                 + "jeton aléatoire, jamais par son compte. Dès Android 12, BLUETOOTH_CONNECT est "
                                 + "demandée au premier choix d'une route Bluetooth : elle "
                                 + "nomme le casque sur Android 12 et 13, Telecom le nomme dès Android 14 ; refusée, "
@@ -9239,6 +9243,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/main/java/ca/erplibre/home/call/CallActionReceiver.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallSession.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallLabels.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallRingTimeout.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallSpeakerHost.java",
                             "android/app/src/main/java/ca/erplibre/home/chatpush/OdooActions.java",
                             "android/app/src/main/java/ca/erplibre/home/chatpush/ChatPushRuntime.java",
@@ -9258,6 +9263,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/test/java/ca/erplibre/home/call/CallNotifierAnswerTest.java",
                             "android/app/src/test/java/ca/erplibre/home/call/CallSessionTokenTest.java",
                             "android/app/src/test/java/ca/erplibre/home/call/CallLegacyBackendTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallRingTimeoutTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/CallSessionHoldTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/OdooActionsTest.java",
                         ],
