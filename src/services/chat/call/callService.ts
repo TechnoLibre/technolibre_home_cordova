@@ -44,7 +44,7 @@ import {
     type CallTimerName,
 } from "./callMachine";
 import { CallMediaError, type CallMedia } from "./callMedia";
-import type { CallMesh, MeshDeps, PeerState } from "./callMesh";
+import type { CallMesh, MeshDeps, PeerState, PeerStats } from "./callMesh";
 import {
     decodeMessage,
     encodeMessage,
@@ -159,7 +159,7 @@ export interface CallServiceDeps {
 
 type NoticeWhat = Extract<CallEffect, { kind: "notice" }>["what"];
 
-/** A message for the user; a busy invitation names the caller and the conversation. */
+/** A message for the user; a busy invitation names the caller and the conversation, any other one its call when known. */
 export interface CallNotice {
     what: NoticeWhat;
     name?: string;
@@ -444,6 +444,16 @@ export class CallService {
         return this.wanted ? parseCallId(this.wanted)?.configId ?? null : null;
     }
 
+    /**
+     * Whether the page carries a call: one is being placed, answered or
+     * joined, or runs. An invitation that only rings does not count: native
+     * code rings it and takes its answer without the page.
+     */
+    carriesCall(): boolean {
+        if (this.wanted !== null) return true;
+        return !isIdlePhase(this.state) && this.state.phase !== "ringing";
+    }
+
     /** The channel's rtc sessions and inviting session, as the last deltas left them. */
     roster(configId: string, channelId: number): { sessionIds: number[]; invitingSessionId: number | null } {
         const r = this.rosterOf(configId, channelId);
@@ -458,6 +468,11 @@ export class CallService {
     /** The server's ICE rows of the running call; null without a call or when Odoo's default is used. */
     iceServersInUse(): RTCIceServer[] | null {
         return this.run?.iceRows ?? null;
+    }
+
+    /** Each peer's audio counters of the running call (CallMesh.stats); empty without a call or a peer. */
+    peerStats(): Promise<Map<number, PeerStats>> {
+        return this.run?.mesh?.stats() ?? Promise.resolve(new Map());
     }
 
     /** The invitation that arrived during the running call, until it is answered, declined or withdrawn. */
@@ -504,7 +519,7 @@ export class CallService {
             ]);
             if (!this.superseded(request) && isIdlePhase(this.state)) {
                 if (still !== "live") {
-                    await this.answerGone(key, still);
+                    await this.answerGone(key, still, ch?.name ?? "");
                 } else if (ch || answered) {
                     const info: CallChannelInfo = ch ?? { channelType: "group", name: "", muteUntilDt: null };
                     await this.runEffects(this.apply({
@@ -546,11 +561,15 @@ export class CallService {
         return others.length > 0 ? "live" : "over";
     }
 
-    /** An answer whose call is over (`missed`) or could not be read (`error`): Telecom's call ends, nothing joins. */
-    private async answerGone(key: string, still: "over" | "failed"): Promise<void> {
+    /**
+     * An answer whose call is over (`missed`) or could not be read
+     * (`error`): Telecom's call ends, nothing joins. The notice names the
+     * conversation, `name` ("" when it is unknown).
+     */
+    private async answerGone(key: string, still: "over" | "failed", name: string): Promise<void> {
         const missed = still === "over";
         await this.d.native?.end({ callId: key, cause: missed ? "missed" : "error" }).catch(() => this.d.log("end_failed"));
-        this.notice(missed ? "missed" : "error");
+        this.notice(missed ? "missed" : "error", name);
     }
 
     /** True while the call `key` rings. */
@@ -699,7 +718,8 @@ export class CallService {
                 }
                 return;
             case "notice":
-                this.notice(eff.what);
+                // The call's name: an ending step carries the snapshot the end was applied to
+                this.notice(eff.what, step.snap.name);
                 return;
         }
     }
@@ -1059,7 +1079,8 @@ export class CallService {
     }
 
     /**
-     * Applies one channel's delta to the roster. With `events`, the live
+     * Applies one channel's delta to the roster; a session added or removed
+     * is reported (onChange) whatever the call. With `events`, the live
      * call hears of it: the invitation cleared, sessions added or removed
      * (not while joining: join_call's answer gives them), the invitations
      * withdrawn; and an inviting session is considered for ringing.
@@ -1077,6 +1098,8 @@ export class CallService {
         if (ch.inviting !== undefined) r.inviting = ch.inviting === false ? null : ch.inviting.sessionId;
         const added = [...r.sessions.keys()].filter((id) => !before.has(id));
         const removed = [...before].filter((id) => !r.sessions.has(id));
+        // The screens mark a conversation holding a call (the list's badge, « Rejoindre »), the user's or not
+        if (added.length > 0 || removed.length > 0) this.changed();
         if (!events) return;
 
         const k = this.kept;
@@ -1232,9 +1255,16 @@ export class CallService {
         }
     }
 
-    private notice(what: NoticeWhat): void {
+    /**
+     * Reports a message to the user (onNotice): a busy invitation names the
+     * kept invitation's caller and conversation, any other message the
+     * call's `name` when it is not empty.
+     */
+    private notice(what: NoticeWhat, name = ""): void {
         const k = this.kept;
-        const n: CallNotice = what === "busy_invite" && k ? { what, name: k.event.name, channel: k.channelName } : { what };
+        const n: CallNotice = what === "busy_invite" && k
+            ? { what, name: k.event.name, channel: k.channelName }
+            : name ? { what, name } : { what };
         this.onNotice?.(n);
         this.changed();
     }

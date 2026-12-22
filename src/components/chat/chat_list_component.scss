@@ -110,6 +110,12 @@
 	margin-right: 0.25rem;
 }
 
+// 📞: a call runs in the conversation (its rtc sessions)
+.chat-list__call {
+	font-size: 0.8rem;
+	margin-right: 0.25rem;
+}
+
 .chat-list__time {
 	font-size: 0.72rem;
 	color: var(--text-greyed-out);

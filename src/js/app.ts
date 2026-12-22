@@ -432,6 +432,9 @@ async function startApp() {
 			dev: import.meta.env.MODE === "development",
 		});
 		syncService.chat.attachCalls(calls, (configId) => voiceCallable(syncService.chat, configId));
+		// The call screens follow the call through the event bus
+		calls.onChange = () => eventBus.trigger(Events.CALL_CHANGED);
+		calls.onNotice = (notice) => eventBus.trigger(Events.CALL_NOTICE, notice);
 	}
 	const chatLifecycle = new ChatLifecycle(syncService.chat);
 	chatLifecycle.followApplications(appService);

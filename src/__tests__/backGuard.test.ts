@@ -26,6 +26,20 @@ describe("backGuard", () => {
         expect(b.back).not.toHaveBeenCalled();
     });
 
+    it("with no history, back minimizes while keep answers true, and exits otherwise", () => {
+        let keep = true;
+        const n = { ...nav(), minimize: vi.fn(), keep: () => keep };
+        guard.androidBack({ canGoBack: false }, n);
+        expect(n.minimize).toHaveBeenCalledTimes(1);
+        expect(n.exit).not.toHaveBeenCalled();
+        guard.androidBack({ canGoBack: true }, n);
+        expect(n.back).toHaveBeenCalledTimes(1);
+        keep = false;
+        guard.androidBack({ canGoBack: false }, n);
+        expect(n.exit).toHaveBeenCalledTimes(1);
+        expect(n.minimize).toHaveBeenCalledTimes(1);
+    });
+
     it("blocked back does nothing", () => {
         guard.blockBack();
         expect(guard.isBackBlocked()).toBe(true);

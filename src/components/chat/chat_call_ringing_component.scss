@@ -1,0 +1,77 @@
+// The ringing overlay: a shade over the whole window and a panel with the
+// caller, then Decline (red) and Answer (green) side by side, each taking a
+// tap on 48 × 48 px at least, Android's 48 dp for call controls.
+.chat-call-ringing {
+	align-items: center;
+	background: rgba(0, 0, 0, 0.6);
+	display: flex;
+	inset: 0;
+	justify-content: center;
+	position: fixed;
+	z-index: 1100;
+}
+
+.chat-call-ringing__panel {
+	align-items: center;
+	background: var(--background, #fff);
+	border-radius: 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	max-width: 22rem;
+	padding: 1.5rem 1rem 1rem;
+	width: calc(100% - 2rem);
+}
+
+.chat-call-ringing__avatar {
+	align-items: center;
+	background: #2e9e4f;
+	border-radius: 50%;
+	color: #fff;
+	display: inline-flex;
+	font-size: 1.6rem;
+	font-weight: 700;
+	height: 4.5rem;
+	justify-content: center;
+	width: 4.5rem;
+}
+
+.chat-call-ringing__text {
+	font-size: 1.15rem;
+	margin: 0;
+	text-align: center;
+}
+
+.chat-call-ringing__silent {
+	font-size: 0.85rem;
+	margin: 0;
+	opacity: 0.75;
+}
+
+.chat-call-ringing__actions {
+	display: flex;
+	gap: 1rem;
+	justify-content: center;
+	margin-top: 0.75rem;
+	width: 100%;
+}
+
+.chat-call-ringing__answer,
+.chat-call-ringing__decline {
+	border: none;
+	border-radius: 999px;
+	color: #fff;
+	flex: 1;
+	font: inherit;
+	font-weight: 700;
+	min-height: 48px;
+	min-width: 48px;
+}
+
+.chat-call-ringing__answer {
+	background: #2e9e4f;
+}
+
+.chat-call-ringing__decline {
+	background: #d93025;
+}

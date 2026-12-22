@@ -32,6 +32,7 @@ export function xml(_strings: TemplateStringsArray, ..._values: any[]): string {
 export function onMounted(_cb: () => void): void {}
 export function onWillStart(_cb: () => Promise<void> | void): void {}
 export function onPatched(_cb: () => void): void {}
+export function onWillRender(_cb: () => void): void {}
 export function onWillDestroy(_cb: () => void): void {}
 export function onWillUnmount(_cb: () => void): void {}
 export function onWillUpdateProps(_cb: (nextProps: any) => Promise<void> | void): void {}

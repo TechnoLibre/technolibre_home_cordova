@@ -11,6 +11,9 @@ import { resolveRoute } from "../../services/note/noteConflict";
 import { PULLED_RUN_MS } from "../../services/note/pullChanges";
 import { BiometryUtils } from "../../utils/biometryUtils";
 
+import { ChatCallBarComponent } from "../chat/chat_call_bar_component";
+import { callsOf } from "../chat/chatCallView";
+import { ChatCallRingingComponent } from "../chat/chat_call_ringing_component";
 import { ContentComponent } from "../content/content_component";
 import { MediaMiniPlayerComponent } from "../media/mini_player/media_mini_player_component";
 import { NavbarComponent } from "../navbar/navbar_component";
@@ -37,6 +40,8 @@ export class RootComponent extends EnhancedComponent {
 			<MediaMiniPlayerComponent />
 			<NavbarComponent />
 		</main>
+		<ChatCallBarComponent />
+		<ChatCallRingingComponent />
 		<t t-if="state.isLoadingApps or state.isSaving">
 			<div class="app-status-overlay" role="status" aria-live="polite" aria-atomic="true">
 				<div class="app-status-spinner" aria-hidden="true"></div>
@@ -59,7 +64,10 @@ export class RootComponent extends EnhancedComponent {
 		<PairingPromptComponent />
 	`;
 
-	static components = { ContentComponent, MediaMiniPlayerComponent, NavbarComponent, NfcReceivedNoticeComponent, PairingPromptComponent, VideoCameraComponent };
+	static components = {
+		ContentComponent, MediaMiniPlayerComponent, NavbarComponent, NfcReceivedNoticeComponent, PairingPromptComponent,
+		VideoCameraComponent, ChatCallBarComponent, ChatCallRingingComponent,
+	};
 
 	setup() {
 		this.state = useState({
@@ -197,8 +205,15 @@ export class RootComponent extends EnhancedComponent {
 	private setupAndroidBackButton() {
 		if (!Capacitor.isNativePlatform()) return;
 		// Back goes back, or leaves the app at the first screen; nothing while a screen blocks it (backGuard).
+		// While the page carries a call, the first screen's back sends the app to the background instead:
+		// leaving would end the page that holds the call's microphone and peers.
 		App.addListener("backButton", data => {
-			androidBack(data, { back: () => window.history.back(), exit: () => void App.exitApp() });
+			androidBack(data, {
+				back: () => window.history.back(),
+				exit: () => void App.exitApp(),
+				minimize: () => void App.minimizeApp(),
+				keep: () => callsOf(this.env)?.carriesCall() === true,
+			});
 		});
 	}
 

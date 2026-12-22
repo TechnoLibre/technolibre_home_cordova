@@ -1,14 +1,16 @@
 // @vitest-environment node
-// The chat's small controls take a tap on at least 44×44 CSS px. The sheets are
-// compiled as the app builds them (mixins resolved), then each control's rules
-// are read: either the control itself is at least 44 px each way, or its
-// ::after, absolutely placed against it, is.
+// The chat's small controls take a tap on at least 44×44 CSS px, the call's
+// controls (the call bar, the ringing overlay, the call screen) on 48×48,
+// Android's 48 dp. The sheets are compiled as the app builds them (mixins
+// resolved), then each control's rules are read: either the control itself is
+// at least that size each way, or its ::after, absolutely placed against it, is.
 import { describe, expect, it } from "vitest";
 import { compile } from "sass-embedded";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MIN = 44;
+const MIN_CALL = 48;
 const src = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const sheets = new Map<string, string>();
@@ -44,11 +46,11 @@ function px(value: string | undefined): number {
 const side = (d: Record<string, string>, axis: "width" | "height") =>
     Math.max(px(d[`min-${axis}`]) || 0, px(d[axis]) || 0);
 
-function tapArea(file: string, selector: string): { width: number; height: number; how: string } {
+function tapArea(file: string, selector: string, min = MIN): { width: number; height: number; how: string } {
     const sheet = css(file);
     const own = decls(sheet, selector);
     const self = { width: side(own, "width"), height: side(own, "height"), how: "itself" };
-    if (self.width >= MIN && self.height >= MIN) return self;
+    if (self.width >= min && self.height >= min) return self;
     const after = decls(sheet, `${selector}::after`);
     if (own.position === "relative" && after.position === "absolute" && "content" in after) {
         return { width: side(after, "width"), height: side(after, "height"), how: "::after" };
@@ -70,12 +72,42 @@ describe("chat touch targets", () => {
         ["chat_attachments_component.scss", ".chat-att__play"],
         ["chat_composer_attach_component.scss", ".chat-attach__chip-remove"],
         ["chat_composer_attach_component.scss", ".chat-attach__voice-discard"],
+        ["chat_thread_component.scss", ".chat-thread__action--join_call"],
+        ["chat_call_settings_component.scss", ".chat-call-settings__route"],
     ];
 
     it.each(targets)("%s %s takes a tap on 44×44 px at least", (file, selector) => {
         const area = tapArea(file, selector);
         expect(area.width, `${selector} width (${area.how})`).toBeGreaterThanOrEqual(MIN);
         expect(area.height, `${selector} height (${area.how})`).toBeGreaterThanOrEqual(MIN);
+    });
+
+    const callTargets: [string, string][] = [
+        ["chat_call_bar_component.scss", ".chat-call-bar__open"],
+        ["chat_call_bar_component.scss", ".chat-call-bar__mute"],
+        ["chat_call_bar_component.scss", ".chat-call-bar__hangup"],
+        ["chat_call_bar_component.scss", ".chat-call-notice__close"],
+        ["chat_call_ringing_component.scss", ".chat-call-ringing__answer"],
+        ["chat_call_ringing_component.scss", ".chat-call-ringing__decline"],
+        ["chat_call_component.scss", ".chat-call__mute"],
+        ["chat_call_component.scss", ".chat-call__route"],
+        ["chat_call_component.scss", ".chat-call__hangup"],
+        ["chat_call_component.scss", ".chat-call__back"],
+    ];
+
+    it.each(callTargets)("%s %s takes a tap on 48×48 px at least", (file, selector) => {
+        const area = tapArea(file, selector, MIN_CALL);
+        expect(area.width, `${selector} width (${area.how})`).toBeGreaterThanOrEqual(MIN_CALL);
+        expect(area.height, `${selector} height (${area.how})`).toBeGreaterThanOrEqual(MIN_CALL);
+    });
+
+    it("the call bar's band is as high as its controls, and the screen and messages start below it", () => {
+        const bar = css("chat_call_bar_component.scss");
+        expect(decls(bar, "body.chat-call-bar-shown")["--call-bar-height"]).toBe("48px");
+        expect(decls(bar, ".chat-call-bar").height).toBe("48px");
+        expect(decls(bar, ".chat-call-notice").top).toBe("var(--call-bar-height, 0px)");
+        const root = compile(resolve(src, "components", "root", "root_component.scss"), { loadPaths: [src] }).css;
+        expect(decls(root, "main#main")["padding-top"]).toBe("var(--call-bar-height, 0px)");
     });
 
     it("a widened tap area is centred on the control, so the control keeps its size and place", () => {

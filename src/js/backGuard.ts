@@ -27,10 +27,16 @@ export function isBackBlocked(): boolean {
 
 /**
  * What the Android back button does: nothing while blocked, else one step
- * back in the history, or leaving the app when there is none.
+ * back in the history; with none, the app goes to the background
+ * (`minimize`) while `keep` answers true, and leaves otherwise. Leaving
+ * destroys the page and everything it runs, a call included.
  */
-export function androidBack(data: { canGoBack: boolean }, nav: { back(): void; exit(): void }): void {
+export function androidBack(
+    data: { canGoBack: boolean },
+    nav: { back(): void; exit(): void; minimize?(): void; keep?(): boolean },
+): void {
     if (isBackBlocked()) return;
     if (data.canGoBack) nav.back();
+    else if (nav.minimize && nav.keep?.()) nav.minimize();
     else nav.exit();
 }

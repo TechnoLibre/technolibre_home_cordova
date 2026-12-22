@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { EventBus } from "@odoo/owl";
 
 import { ChatInfoComponent, MUTE_CHOICES } from "../components/chat/chat_info_component";
+import { fakeCalls } from "./setup/fakeCallService";
 
 function stubLocale() {
     const store: Record<string, string> = { app_lang: "en" };
@@ -546,6 +547,31 @@ describe("ChatInfoComponent member card", () => {
         await c.onProfileWrite();
         expect(c.state.profile).not.toBeNull();
         expect(c.state.error).toBe("Could not do it. Try again.");
+    });
+
+    it("Appeler starts a voice call after the direct chat opens", async () => {
+        const chat = withProfiles(fakeChat());
+        let opens!: (r: { configId: string; channelId: number }) => void;
+        chat.startDirect = vi.fn(() => new Promise((r) => { opens = r; }));
+        const calls = fakeCalls();
+        chat.calls = calls;
+        const c = await opened(chat);
+        c.openProfile(c.state.members.find((m: { partnerId: number }) => m.partnerId === 8));
+        const done = c.onProfileCall();
+        await Promise.resolve();
+        expect(chat.startDirect).toHaveBeenCalledWith(expect.objectContaining({ configId: "a" }), 8, { background: true });
+        expect(calls.start).not.toHaveBeenCalled();
+        opens({ configId: "a", channelId: 40 });
+        await done;
+        expect(calls.start).toHaveBeenCalledWith("a", 40);
+        expect(c.navigate).toHaveBeenCalledWith("/chat/call");
+        expect(c.state.profile).toBeNull();
+        // A direct chat not on the server yet has no call: its conversation opens
+        chat.startDirect = vi.fn(async () => ({ configId: "a", channelId: -3 }));
+        c.openProfile(c.state.members.find((m: { partnerId: number }) => m.partnerId === 8));
+        await c.onProfileCall();
+        expect(calls.start).toHaveBeenCalledTimes(1);
+        expect(c.navigate).toHaveBeenLastCalledWith("/chat/a/-3");
     });
 });
 

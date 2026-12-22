@@ -9170,7 +9170,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "Telecom call (CallTelecomBackend, CallConnectionService): an invitation rings with a "
                                 + "plain notification with Answer and Decline, a muted one shows without ringing; a "
                                 + "foreground service of type phoneCall, plus microphone while it is live, carries the "
-                                + "call with its ongoing notification (CallForegroundService, CallNotifier). Below "
+                                + "call with its ongoing notification, whose tap opens the call screen /chat/call "
+                                + "(CallForegroundService, CallNotifier). Below "
                                 + "Android 8 there is no Telecom (CallLegacyBackend): the same notifications and "
                                 + "service carry the call, the app takes the communication audio mode and the audio "
                                 + "focus itself, offers the earpiece and the speaker, and has no hold. The "
@@ -9198,6 +9199,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "notification simple avec Répondre et Refuser, une invitation en sourdine s'affiche "
                                 + "sans sonner ; un service de premier plan de type phoneCall, plus microphone tant "
                                 + "qu'il est ouvert, porte l'appel avec sa notification d'appel en cours "
+                                + "qu'un toucher ouvre sur l'écran d'appel /chat/call "
                                 + "(CallForegroundService, CallNotifier). Avant Android 8, sans Telecom "
                                 + "(CallLegacyBackend), les mêmes notifications et le même service portent l'appel, "
                                 + "l'app prend elle-même le mode audio de communication et le focus audio, offre "
@@ -9254,6 +9256,74 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/test/java/ca/erplibre/home/call/CallLegacyBackendTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/CallSessionHoldTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/OdooActionsTest.java",
+                        ],
+                    },
+                    {
+                        id: "chat.calls.ui",
+                        label: { en: "Call screens", fr: "Écrans d'appel" },
+                        description: {
+                            en: "The call screen, the call bar over every screen, the ringing overlay, the call settings, « Rejoindre » in a conversation's header, « Appeler » on a card and 📞 in the list.",
+                            fr: "L'écran d'appel, la barre d'appel sur chaque écran, l'écran de sonnerie, les paramètres de l'appel, « Rejoindre » dans l'en-tête d'une conversation, « Appeler » sur une fiche et 📞 dans la liste.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.call-service", "chat.call-chat", "chat.calls.voice"],
+                        demo: { kind: "route", url: "/chat" },
+                        howItWorks: {
+                            en: "Only in a build that ships voice calls, for an account whose server reported Odoo 18 "
+                                + "itself. The screens follow the call service through two app events: each change of "
+                                + "the call, and each message for the user. « Démarrer un appel » starts the "
+                                + "conversation's call and opens the call screen (/chat/call); while the conversation "
+                                + "holds a call without the user, « Rejoindre » takes the place of the start buttons and "
+                                + "joins it, and the list marks the conversation with 📞. « Appeler » on a person's card "
+                                + "finds or creates the direct chat first. The call screen shows the name, the status or "
+                                + "the duration, a banner while the call reconnects, the other participants with their "
+                                + "mute and their link's quality (audio packets received every 2 s: 80 or more is "
+                                + "good), then mute, audio output and hang up. Outside it, a bar at the top names the "
+                                + "call, with mute and hang up; a tap opens the call screen; the screen starts below "
+                                + "the bar while it shows. While another conversation's call runs, starting or joining "
+                                + "a call opens nothing and the bar says a call is already running, unless that "
+                                + "conversation's invitation waits: « Rejoindre » then answers it. While a call rings, "
+                                + "or an invitation waits during another call, an overlay offers Answer and Decline; "
+                                + "it takes the focus and Android's back does nothing until it goes. The call "
+                                + "settings list Telecom's audio outputs during a call, the ICE servers of the call, and "
+                                + "the « Toujours sonner pour les appels » switch.",
+                            fr: "Seulement dans une version qui livre les appels vocaux, pour un compte dont le serveur "
+                                + "a lui-même annoncé Odoo 18. Les écrans suivent le service d'appel par deux événements "
+                                + "de l'app : chaque changement de l'appel, et chaque message pour l'utilisateur. "
+                                + "« Démarrer un appel » lance l'appel de la conversation et ouvre l'écran d'appel "
+                                + "(/chat/call) ; quand la conversation porte un appel sans l'utilisateur, « Rejoindre » "
+                                + "remplace les boutons d'appel et y entre, et la liste marque la conversation de 📞. "
+                                + "« Appeler » sur la fiche d'une personne trouve ou crée d'abord la conversation "
+                                + "directe. L'écran d'appel montre le nom, l'état ou la durée, un bandeau pendant la "
+                                + "reconnexion, les autres participants avec leur micro et la qualité de leur liaison "
+                                + "(paquets audio reçus toutes les 2 s : 80 ou plus est bon), puis couper le micro, la "
+                                + "sortie audio et raccrocher. Ailleurs, une barre en haut nomme l'appel, avec le micro "
+                                + "et raccrocher ; un toucher ouvre l'écran d'appel ; l'écran commence sous la barre "
+                                + "tant qu'elle s'affiche. Pendant l'appel d'une autre conversation, lancer ou "
+                                + "rejoindre un appel n'ouvre rien et la barre dit qu'un appel est déjà en cours, sauf "
+                                + "si l'invitation de cette conversation attend : « Rejoindre » y répond alors. Quand "
+                                + "un appel sonne, ou qu'une invitation attend pendant un autre appel, un écran offre "
+                                + "Répondre et Refuser ; il prend le focus et le retour d'Android ne fait rien tant "
+                                + "qu'il est là. Les "
+                                + "paramètres de l'appel listent les sorties audio de Telecom pendant un appel, les "
+                                + "serveurs ICE de l'appel et l'interrupteur « Toujours sonner pour les appels ».",
+                        },
+                        files: [
+                            "src/components/chat/chat_call_component.ts",
+                            "src/components/chat/chat_call_bar_component.ts",
+                            "src/components/chat/chat_call_ringing_component.ts",
+                            "src/components/chat/chat_call_settings_component.ts",
+                            "src/components/chat/chatCallView.ts",
+                        ],
+                        tests: [
+                            "src/__tests__/chatCallComponent.test.ts",
+                            "src/__tests__/chatCallBar.test.ts",
+                            "src/__tests__/chatCallRinging.test.ts",
+                            "src/__tests__/chatCallSettings.test.ts",
+                            "src/__tests__/chatThreadHeader.test.ts",
+                            "src/__tests__/chatListComponent.test.ts",
+                            "src/__tests__/chatInfoComponent.test.ts",
+                            "src/__tests__/chatTouchTargets.test.ts",
                         ],
                     },
                 ],

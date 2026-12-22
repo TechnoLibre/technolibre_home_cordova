@@ -14,6 +14,7 @@ import { t } from "../../i18n";
 const SEGMENT = "((?:[A-Za-z0-9._~!'()*-]|%[0-9A-Fa-f]{2})+)";
 const MODEL = "[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*";
 const LIST = /^\/chat$/;
+const CALL = /^\/chat\/call$/;
 const INBOX = new RegExp(`^/chat/inbox\\?s=${SEGMENT}&thread=${MODEL},[0-9]+$`);
 const CHANNEL = new RegExp(`^/chat/${SEGMENT}/([0-9]+)$`);
 /** The id of a phone change, "<at>:<kind>:<package or empty>" (DeviceWatchMath.Change). */
@@ -64,6 +65,7 @@ function configIdOf(segment: string): string | null {
 
 /**
  * Whether url is one of the app paths a notification opens: "/chat",
+ * "/chat/call" (the ongoing call's notification),
  * "/chat/inbox?s=<configId>&thread=<model>,<resId>" or
  * "/chat/<configId>/<channelId>", the configId written by
  * encodeURIComponent; or the security log of a security alert,
@@ -74,7 +76,7 @@ function configIdOf(segment: string): string | null {
  */
 export function allowedOpenUrl(url: string | null | undefined): boolean {
   if (typeof url !== "string") return false;
-  if (LIST.test(url) || SECURITY.test(url)) return true;
+  if (LIST.test(url) || SECURITY.test(url) || CALL.test(url)) return true;
   const m = INBOX.exec(url) ?? CHANNEL.exec(url);
   return m !== null ? configIdOf(m[1]) !== null : MAP.test(url);
 }

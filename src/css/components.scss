@@ -137,6 +137,10 @@
 @use "../components/chat/chat_search_results_component.scss";
 @use "../components/chat/chat_mailbox_component.scss";
 @use "../components/chat/chat_record_reply_component.scss";
+@use "../components/chat/chat_call_component.scss";
+@use "../components/chat/chat_call_bar_component.scss";
+@use "../components/chat/chat_call_ringing_component.scss";
+@use "../components/chat/chat_call_settings_component.scss";
 
 @use "../components/hold_button/hold_button_component.scss";
 @use "../components/action_sheet/action_sheet_component.scss";

@@ -13,6 +13,7 @@ import type { ChatSource } from "../../services/chat/chatSources";
 import type { ChatChannel, ChatMember, ChatPartner, OdooNotify } from "../../models/chat";
 import { SEARCH_DEBOUNCE_MS } from "./chat_new_component";
 import { BackEntry } from "./chatBackEntry";
+import { placeCall } from "./chatCallView";
 import { ChatProfileComponent, openProfileInOdoo, profileSheetOf, type ProfilePerson, type ProfileSheet } from "./chat_profile_component";
 
 export { MUTE_CHOICES };
@@ -205,7 +206,7 @@ export class ChatInfoComponent extends EnhancedComponent {
         </section>
       </t>
       <ChatProfileComponent t-if="state.profile" t-key="state.profile.partnerId" person="state.profile" sheet="profileSheet"
-                            calls="callKinds().voice" fixed="true" onWrite.bind="onProfileWrite" onCall.bind="onProfileWrite"
+                            calls="callKinds().voice" fixed="true" onWrite.bind="onProfileWrite" onCall.bind="onProfileCall"
                             onOdoo.bind="onProfileOdoo" onClose.bind="closeProfile"/>
     </div>`;
 
@@ -376,12 +377,31 @@ export class ChatInfoComponent extends EnhancedComponent {
     }
 
     /**
-     * « Écrire un message » of a card, and its « Appeler » (shown only while
-     * calls are on, placed from the direct chat's header): the person's
-     * direct chat, found or created (ChatService.startDirect), opened in
-     * place of the card's history entry (BackEntry.leaveAll).
+     * « Écrire un message » of a card: the person's direct chat, found or
+     * created (ChatService.startDirect), opened in place of the card's
+     * history entry (BackEntry.leaveAll).
      */
     async onProfileWrite(): Promise<void> {
+        await this.openDirect((r) => this.navigate("/chat/" + encodeURIComponent(r.configId) + "/" + r.channelId));
+    }
+
+    /**
+     * « Appeler » of a card (shown only while calls are on): the person's
+     * direct chat, found or created, then in place of the card's history
+     * entry its call starts and the call screen opens (placeCall). A direct
+     * chat not on the server yet has no call: it opens instead.
+     */
+    async onProfileCall(): Promise<void> {
+        await this.openDirect((r) => {
+            const path = "/chat/" + encodeURIComponent(r.configId) + "/" + r.channelId;
+            if (!placeCall(this.chatService.calls ?? null, r.configId, r.channelId, (url) => this.navigate(url), this.eventBus)) {
+                this.navigate(path);
+            }
+        });
+    }
+
+    /** The card's person's direct chat, found or created; the card closes, then `then` runs in place of its history entry. */
+    private async openDirect(then: (r: { configId: string; channelId: number }) => void): Promise<void> {
         const p = this.state.profile;
         const source = this.source;
         if (!p || !source || p.self) return;
@@ -389,7 +409,7 @@ export class ChatInfoComponent extends EnhancedComponent {
             const r = await this.chatService.startDirect(source, p.partnerId, { background: true });
             if (this.destroyed) return;
             this.state.profile = null;
-            BackEntry.leaveAll(() => this.navigate("/chat/" + encodeURIComponent(r.configId) + "/" + r.channelId));
+            BackEntry.leaveAll(() => then(r));
         } catch (e) {
             this.fail(e);
         }

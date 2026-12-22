@@ -1,0 +1,102 @@
+// The call bar: during a call, a green band at the top of the window over
+// every screen but the call screen; its name opens the call screen, its two
+// buttons mute and hang up. Under it, the call's messages (.chat-call-notice).
+// Its controls take a tap on 48 × 48 px, Android's 48 dp for call controls.
+//
+// While the bar shows, the component puts .chat-call-bar-shown on <body>,
+// which sets --call-bar-height: #main (root_component.scss) pads its top by
+// it, so the screen starts below the bar, and the messages sit right under
+// the bar, or at the top of the window while it is hidden.
+$call-bar-height: 48px;
+
+body.chat-call-bar-shown {
+	--call-bar-height: #{$call-bar-height};
+}
+
+.chat-call-bar {
+	align-items: center;
+	background: #2e9e4f;
+	color: #fff;
+	display: flex;
+	gap: 0.25rem;
+	height: $call-bar-height;
+	left: 0;
+	padding: 0 0.25rem 0 0.5rem;
+	position: fixed;
+	right: 0;
+	top: 0;
+	z-index: 90;
+}
+
+.chat-call-bar__open {
+	align-items: center;
+	background: transparent;
+	border: none;
+	color: inherit;
+	display: flex;
+	flex: 1;
+	font: inherit;
+	gap: 0.5rem;
+	min-height: 48px;
+	min-width: 48px;
+	overflow: hidden;
+	padding: 0;
+	text-align: left;
+}
+
+.chat-call-bar__name {
+	font-weight: 700;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chat-call-bar__status {
+	font-variant-numeric: tabular-nums;
+	opacity: 0.9;
+	white-space: nowrap;
+}
+
+.chat-call-bar__mute,
+.chat-call-bar__hangup {
+	background: transparent;
+	border: none;
+	border-radius: 50%;
+	color: inherit;
+	font-size: 1.15rem;
+	min-height: 48px;
+	min-width: 48px;
+}
+
+.chat-call-bar__hangup {
+	background: #d93025;
+}
+
+.chat-call-notice {
+	align-items: center;
+	background: var(--background, #fff);
+	border-bottom: 4px solid #d93025;
+	color: var(--text, inherit);
+	display: flex;
+	font-size: 0.9rem;
+	gap: 0.5rem;
+	left: 0;
+	padding: 0 0.25rem 0 1rem;
+	position: fixed;
+	right: 0;
+	top: var(--call-bar-height, 0px);
+	z-index: 90;
+}
+
+.chat-call-notice__text {
+	flex: 1;
+}
+
+.chat-call-notice__close {
+	background: transparent;
+	border: none;
+	color: inherit;
+	font-size: 1rem;
+	min-height: 48px;
+	min-width: 48px;
+}

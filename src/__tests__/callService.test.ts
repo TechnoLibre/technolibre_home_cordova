@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeCallNative } from "../__mocks__/callNative";
 import type { CallLabels } from "../plugins/callPlugin";
 import { CallMediaError } from "../services/chat/call/callMedia";
@@ -949,7 +949,8 @@ describe("CallService", () => {
         await h.ring();
         await h.tick(RING_MS);
         expect(h.routes()).toEqual(["cancel_call_invitation"]);
-        expect(h.notices.map((n) => n.what)).toEqual(["missed"]);
+        // The notice names the call that rang: the call is over when it comes
+        expect(h.notices).toEqual([{ what: "missed", name: "Alice" }]);
         expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "missed" }]);
     });
 
@@ -995,7 +996,8 @@ describe("CallService", () => {
         expect(h.routes()).toEqual(["info"]);
         expect(h.media.starts).toBe(0);
         expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "missed" }]);
-        expect(h.notices.map((n) => n.what)).toEqual(["missed"]);
+        // No call ran in the app: the notice names the conversation the channel read gave
+        expect(h.notices).toEqual([{ what: "missed", name: "Alice" }]);
         expect(h.service.snapshot.phase).toBe("idle");
         expect(h.service.liveConfigId()).toBeNull();
     });
@@ -1096,6 +1098,18 @@ describe("CallService", () => {
         expect(h.service.roster(CFG, 999)).toEqual({ sessionIds: [], invitingSessionId: null });
     });
 
+    it("a change of a channel's sessions is reported without a call, a delta that changes none is not", async () => {
+        const h = setup();
+        const changes = vi.fn();
+        h.service.onChange = changes;
+        h.service.onStoreRtc(CFG, sessionsAdd(GROUP, [41]));
+        expect(changes).toHaveBeenCalledTimes(1);
+        h.service.onStoreRtc(CFG, sessionsAdd(GROUP, [41]));
+        expect(changes).toHaveBeenCalledTimes(1);
+        h.service.onStoreRtc(CFG, sessionsDelete(GROUP, [41]));
+        expect(changes).toHaveBeenCalledTimes(2);
+    });
+
     it("update_and_broadcast of a session updates its flags and keeps its name", async () => {
         const h = setup();
         h.service.onStoreRtc(CFG, sessionsAdd(GROUP, [41]));
@@ -1126,6 +1140,22 @@ describe("CallService", () => {
         void rows.service.start(CFG, GROUP);
         await settle();
         expect(rows.service.iceServersInUse()).toEqual([{ urls: "stun:192.0.2.1:3478" }]);
+    });
+
+    it("carriesCall is true from a start or an answer to the end, not while an invitation only rings", async () => {
+        const h = setup();
+        expect(h.service.carriesCall()).toBe(false);
+        await h.ring();
+        expect(h.service.snapshot.phase).toBe("ringing");
+        expect(h.service.carriesCall()).toBe(false);
+        void h.service.answer();
+        expect(h.service.carriesCall()).toBe(true);
+        await settle();
+        void h.service.hangup();
+        await settle();
+        expect(h.service.carriesCall()).toBe(false);
+        await h.startIn(GROUP, [41]);
+        expect(h.service.carriesCall()).toBe(true);
     });
 
     it("liveConfigId names the account of the call while it runs", async () => {
