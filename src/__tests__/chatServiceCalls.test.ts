@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeCallNative } from "../__mocks__/callNative";
 import type { BusNotification } from "../models/chat";
+import type { MeshDeps } from "../services/chat/call/callMesh";
 import { parseRtcStore, type RtcStoreDelta, type Timers } from "../services/chat/call/callProtocol";
 import { CALL_BUS_TYPES, CallService, type CallMediaLike, type CallMeshLike } from "../services/chat/call/callService";
 import { callLabels, chatCallDeps, voiceCallable } from "../services/chat/call/callWiring";
@@ -246,6 +247,67 @@ describe("ChatService calls", () => {
         expect(chat.realtimeSources()).toEqual([config]);
     });
 
+    it("busReady resolves once the account's bus has subscribed", async () => {
+        fakeServer();
+        const { made, transportFor } = transports();
+        const config = env.configIds[0];
+        let ready = false;
+        // Asked as the start begins: the start registers before its first await
+        const starting = chat.startSourceRealtime(config, transportFor);
+        const waiting = chat.busReady(config).then(() => (ready = true));
+        await starting;
+        await new Promise((r) => setTimeout(r, 20));
+        expect(ready).toBe(false);
+        await connect(made, config);
+        await waiting;
+        expect(ready).toBe(true);
+        // Subscribed: at once
+        await chat.busReady(config);
+    });
+
+    it("busReady is at once for an account without a bus, and a stop releases its waiters", async () => {
+        fakeServer();
+        const { transportFor } = transports();
+        const config = env.configIds[0];
+        await chat.busReady(config);
+        await chat.startRealtime(transportFor);
+        const waiting = chat.busReady(config);
+        chat.stopSourceRealtime(config);
+        await waiting;
+    });
+
+    it("busReady is at once for a bus stopped for good, and that stop releases its waiters", async () => {
+        fakeServer();
+        const { made, transportFor } = transports();
+        const config = env.configIds[0];
+        await chat.startSourceRealtime(config, transportFor);
+        await vi.waitFor(() => expect(made[config]?.[0]?.open).toHaveBeenCalledTimes(1));
+        let released = false;
+        const waiting = chat.busReady(config).then(() => (released = true));
+        await new Promise((r) => setTimeout(r, 20));
+        expect(released).toBe(false);
+        // The server refuses this client's version before the subscription: the bus never subscribes
+        made[config][0].onClose(1000, "OUTDATED_VERSION");
+        await waiting;
+        let atOnce = false;
+        void chat.busReady(config).then(() => (atOnce = true));
+        await Promise.resolve();
+        expect(atOnce).toBe(true);
+    });
+
+    it("startSourceRealtime with a transport starts the account before startRealtime, which keeps it", async () => {
+        fakeServer();
+        const { made, transportFor } = transports();
+        const config = env.configIds[0];
+        await chat.startSourceRealtime(config, transportFor);
+        expect(chat.realtimeSources()).toEqual([config]);
+        await connect(made, config);
+        await chat.startRealtime(transportFor);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(made[config]).toHaveLength(1);
+        expect(made[config][0].close).not.toHaveBeenCalled();
+    });
+
     it("a foreground return registers a kept account in the new push session, without a load", async () => {
         const server = fakeServer();
         const { made, transportFor } = transports();
@@ -262,6 +324,47 @@ describe("ChatService calls", () => {
         expect(reconciled).toHaveBeenCalledTimes(2);
         expect(server.loads()).toBe(1);
         expect(made[config]).toHaveLength(1);
+    });
+
+    it("a bus close during an active call turns it reconnecting; its next subscription makes it active, no leave_call", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const server = fakeServer();
+        const { made, transportFor } = transports();
+        const config = env.configIds[0];
+        const offline = offlineCallDeps();
+        let peers!: Omit<MeshDeps, "createPc">;
+        const calls = new CallService({
+            ...offline,
+            mesh: (d) => {
+                peers = d;
+                return offline.mesh();
+            },
+            route: async (_configId, path) => path.endsWith("/join_call")
+                ? {
+                    Rtc: { iceServers: false, selfSession: 40, serverInfo: null },
+                    "discuss.channel": [{ id: 6, rtcSessions: [["ADD", [41, 40]]] }],
+                }
+                : {},
+            channel: async () => ({ channelType: "group", name: "Team", muteUntilDt: null }),
+            selfMemberId: async () => 11,
+            selfPartnerId: async () => SELF,
+            globalMute: async () => null,
+            quiet: async () => ({ on: false, from: 0, to: 0 }),
+            session: async () => null,
+        });
+        chat.attachCalls(calls);
+        await chat.startRealtime(transportFor);
+        await connect(made, config);
+        await calls.start(config, 6);
+        peers.onPeerState(41, "up");
+        await vi.waitFor(() => expect(calls.snapshot.phase).toBe("active"));
+        made[config][0].onClose(1006, "");
+        await vi.waitFor(() => expect(calls.snapshot.phase).toBe("reconnecting"));
+        chat.reconnectNow();
+        await connect(made, config, 1);
+        await vi.waitFor(() => expect(calls.snapshot.phase).toBe("active"));
+        expect(server.posts.some((p) => p.path.includes("leave_call"))).toBe(false);
+        calls.dispose();
     });
 
     it("a kept bus the server stopped for good starts again at the next foreground, after a load", async () => {

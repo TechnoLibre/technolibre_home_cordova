@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { PluginListenerHandle } from "@capacitor/core";
-import { callId, callNative, createCallNative } from "../plugins/callPlugin";
+import { callId, callNative, createCallNative, parseCallId } from "../plugins/callPlugin";
 import type { CallLabels, CallNative, CallNativeEvent, CallPluginApi } from "../plugins/callPlugin";
 import { fakeCallNative } from "../__mocks__/callNative";
 
@@ -18,7 +18,7 @@ const labels: CallLabels = {
 const session = { odooUrl: "https://odoo.example.com", database: "base", sessionId: "s" };
 
 /** Every bridge method but onEvent: its argument, what the native side answers, and what the bridge returns. */
-const CASES: [Exclude<keyof CallNative, "onEvent">, unknown, unknown, unknown][] = [
+const CASES: [Exclude<keyof CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall">, unknown, unknown, unknown][] = [
     ["startOutgoing", { callId: "a/7", name: "Bruno Tremblay", labels, session }, { ok: true }, { ok: true }],
     ["reportIncoming", { callId: "a/7", name: "Bruno Tremblay", silent: true, labels, session }, { ok: false }, { ok: false }],
     ["setState", { callId: "a/7", state: "active", micLive: true }, {}, undefined],
@@ -42,6 +42,8 @@ function fakePlugin() {
         setMuted: vi.fn(),
         requestEndpoint: vi.fn(),
         end: vi.fn(),
+        takeLaunchAnswer: vi.fn(),
+        heldCall: vi.fn(),
         addListener: vi.fn(async (event: "callEvent", fn: Listener): Promise<PluginListenerHandle> => {
             expect(event).toBe("callEvent");
             await ready;
@@ -62,6 +64,17 @@ describe("callId", () => {
     });
 });
 
+describe("parseCallId", () => {
+    it("splits at the last slash, the account keeping its own", () => {
+        expect(parseCallId("https://odoo.example.com|base|2/41")).toEqual({ configId: "https://odoo.example.com|base|2", channelId: 41 });
+        expect(parseCallId(callId("x", 7))).toEqual({ configId: "x", channelId: 7 });
+    });
+
+    it("is null without an account or a whole channel number", () => {
+        for (const id of ["", "7", "/7", "x/", "x/7.5", "x/seven"]) expect(parseCallId(id), id).toBeNull();
+    });
+});
+
 describe("callPlugin bridge", () => {
     it("is null off a native platform", () => {
         expect(callNative).toBeNull();
@@ -76,6 +89,32 @@ describe("callPlugin bridge", () => {
             await expect(call, name).resolves.toEqual(bridged);
             expect(plugin[name], name).toHaveBeenCalledWith(args);
         }
+    });
+
+    it("takeLaunchAnswer gives the launch's call id, null without one", async () => {
+        const { plugin } = fakePlugin();
+        const bridge = createCallNative(plugin as CallPluginApi);
+        plugin.takeLaunchAnswer.mockResolvedValueOnce({ callId: "a/7" });
+        await expect(bridge.takeLaunchAnswer()).resolves.toBe("a/7");
+        for (const answer of [{ callId: null }, {}, { callId: "" }]) {
+            plugin.takeLaunchAnswer.mockResolvedValueOnce(answer);
+            await expect(bridge.takeLaunchAnswer()).resolves.toBeNull();
+        }
+        plugin.takeLaunchAnswer.mockRejectedValueOnce(new Error("not implemented"));
+        await expect(bridge.takeLaunchAnswer()).rejects.toThrow("ErplibreCall.takeLaunchAnswer: not implemented");
+    });
+
+    it("heldCall gives the call native code holds, null without one", async () => {
+        const { plugin } = fakePlugin();
+        const bridge = createCallNative(plugin as CallPluginApi);
+        plugin.heldCall.mockResolvedValueOnce({ callId: "a/7" });
+        await expect(bridge.heldCall()).resolves.toBe("a/7");
+        for (const answer of [{ callId: null }, {}, { callId: "" }]) {
+            plugin.heldCall.mockResolvedValueOnce(answer);
+            await expect(bridge.heldCall()).resolves.toBeNull();
+        }
+        plugin.heldCall.mockRejectedValueOnce(new Error("not implemented"));
+        await expect(bridge.heldCall()).rejects.toThrow("ErplibreCall.heldCall: not implemented");
     });
 
     it("names the method in a rejection and keeps the native code", async () => {
@@ -167,6 +206,25 @@ describe("fakeCallNative", () => {
         fake.emit({ callId: "a/7", type: "unhold" });
         expect(seen).toEqual([{ callId: "a/7", type: "hold" }]);
         expect(fake.listenerCount()).toBe(0);
+    });
+
+    it("gives its launch answer once", async () => {
+        const fake = fakeCallNative();
+        await expect(fake.takeLaunchAnswer()).resolves.toBeNull();
+        fake.launchAnswer = "a/7";
+        await expect(fake.takeLaunchAnswer()).resolves.toBe("a/7");
+        await expect(fake.takeLaunchAnswer()).resolves.toBeNull();
+    });
+
+    it("holds the call it began until its end", async () => {
+        const fake = fakeCallNative();
+        await expect(fake.heldCall()).resolves.toBeNull();
+        await fake.reportIncoming({ callId: "a/7", name: "", silent: false, labels });
+        await expect(fake.heldCall()).resolves.toBe("a/7");
+        await fake.end({ callId: "a/8", cause: "local" });
+        await expect(fake.heldCall()).resolves.toBe("a/7");
+        await fake.end({ callId: "a/7", cause: "local" });
+        await expect(fake.heldCall()).resolves.toBeNull();
     });
 
     it("rejects the next call of a method the way the bridge does", async () => {

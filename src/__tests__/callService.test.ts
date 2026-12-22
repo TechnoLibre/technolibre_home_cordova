@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fakeCallNative } from "../__mocks__/callNative";
 import type { CallLabels } from "../plugins/callPlugin";
 import { CallMediaError } from "../services/chat/call/callMedia";
-import type { MeshDeps } from "../services/chat/call/callMesh";
+import type { MeshDeps, PeerStats } from "../services/chat/call/callMesh";
 import { RING_MS, WAIT_MS, WITHDRAWN_MS } from "../services/chat/call/callMachine";
 import {
     decodeMessage,
@@ -15,9 +15,11 @@ import {
     type Timers,
 } from "../services/chat/call/callProtocol";
 import {
+    BUS_READY_MS,
     CALL_BUS_TYPES,
     CALL_ROUTES,
     CallService,
+    FIRST_AUDIO_POLL_MS,
     isSilenced,
     PING_MS,
     UPDATE_DEBOUNCE_MS,
@@ -113,6 +115,8 @@ class FakeMesh {
     infos = 0;
     audio: (MediaStreamTrack | null)[] = [];
     closed = false;
+    /** What stats() answers. */
+    peerStats = new Map<number, PeerStats>();
 
     constructor(readonly d: Omit<MeshDeps, "createPc">) {}
 
@@ -137,7 +141,7 @@ class FakeMesh {
     }
 
     async stats() {
-        return new Map();
+        return new Map(this.peerStats);
     }
 
     close(): void {
@@ -193,6 +197,9 @@ interface SetupOptions {
     globalMute?: string | null;
     channels?: Record<number, ChannelRow>;
     now?: Date;
+    /** CallServiceDeps.busReady; absent by default. */
+    busReady?: (configId: string) => Promise<void>;
+    dev?: boolean;
 }
 
 /**
@@ -252,9 +259,12 @@ function setup(o: SetupOptions = {}) {
     const results = new Map<string, (params: JoinParams) => unknown>();
     const notices: CallNotice[] = [];
     const ended: string[] = [];
+    const logs: string[] = [];
     const settings = { alwaysRingCalls: o.alwaysRing ?? false };
     const channels = { ...CHANNELS, ...o.channels };
     let mic = o.mic ?? true;
+    /** Holds the RECORD_AUDIO check while set. */
+    let micGate: Promise<void> | null = null;
     results.set(CALL_ROUTES.join_call, (p) => joinResult(p.channel_id, [], { check: p.check_rtc_session_ids }));
     const service = new CallService({
         route: async (configId, path, params) => {
@@ -274,7 +284,10 @@ function setup(o: SetupOptions = {}) {
             meshes.push(m);
             return m;
         },
-        microphone: async () => mic,
+        microphone: async () => {
+            if (micGate) await micGate;
+            return mic;
+        },
         channel: async (_configId, channelId) => channels[channelId] ?? null,
         selfMemberId: async () => SELF_MEMBER,
         selfPartnerId: async () => SELF_PARTNER,
@@ -285,7 +298,9 @@ function setup(o: SetupOptions = {}) {
         labels: () => LABELS,
         now: () => o.now ?? new Date(2026, 5, 1, 12, 0),
         timers: clock.timers,
-        log: () => undefined,
+        log: (kind) => logs.push(kind),
+        ...(o.busReady ? { busReady: o.busReady } : {}),
+        ...(o.dev ? { dev: true } : {}),
     });
     service.onNotice = (n) => notices.push(n);
     service.addEndedListener((configId) => ended.push(configId));
@@ -329,6 +344,7 @@ function setup(o: SetupOptions = {}) {
         results,
         notices,
         ended,
+        logs,
         settings,
         hold,
         ring,
@@ -338,6 +354,15 @@ function setup(o: SetupOptions = {}) {
             await settle();
         },
         setMic: (v: boolean) => (mic = v),
+        /** Holds the next RECORD_AUDIO checks until the returned function runs. */
+        holdMic: (): (() => void) => {
+            let release!: () => void;
+            micGate = new Promise<void>((r) => (release = r));
+            return () => {
+                micGate = null;
+                release();
+            };
+        },
     };
 }
 
@@ -716,14 +741,28 @@ describe("CallService", () => {
         expect(h.service.snapshot.cause).toBe("busy");
     });
 
-    it("native events of another call are ignored", async () => {
+    it("native events of another call leave the live call alone; a hangup or reject ends that call natively", async () => {
         const h = setup();
         await h.startIn(GROUP, [41]);
         h.native.emit({ callId: `${CFG}/${CHAT}`, type: "hangup" });
         h.native.emit({ callId: `other/${GROUP}`, type: "reject" });
+        h.native.emit({ callId: `${CFG}/${CHAT}`, type: "hold" });
         await settle();
         expect(h.routes()).toEqual(["join_call"]);
         expect(h.service.snapshot.phase).toBe("connecting");
+        expect(h.native.callsOf("end")).toEqual([
+            { callId: `${CFG}/${CHAT}`, cause: "local" },
+            { callId: `other/${GROUP}`, cause: "rejected" },
+        ]);
+    });
+
+    it("a hangup of a call native code holds and no page owns ends it natively", async () => {
+        const h = setup();
+        h.native.emit({ callId: `${CFG}/${CHAT}`, type: "hangup" });
+        await settle();
+        expect(h.rpc).toEqual([]);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "local" }]);
+        expect(h.service.snapshot.phase).toBe("idle");
     });
 
     it("own session ended → kicked notice, no leave_call", async () => {
@@ -994,7 +1033,8 @@ describe("CallService", () => {
         await h.service.answerChannel(CFG, CHAT);
         await settle();
         expect(h.routes()).toEqual(["info"]);
-        expect(h.media.starts).toBe(0);
+        // The microphone opened beside the read is closed again
+        expect([h.media.starts, h.media.stops]).toEqual([1, 1]);
         expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "missed" }]);
         // No call ran in the app: the notice names the conversation the channel read gave
         expect(h.notices).toEqual([{ what: "missed", name: "Alice" }]);
@@ -1027,8 +1067,156 @@ describe("CallService", () => {
         expect(h.notices.map((n) => n.what)).toEqual(["error"]);
     });
 
+    /** Sets the channel info and join_call answers of an answer in the chat CHAT, its caller in the call. */
+    function callerInChat(h: ReturnType<typeof setup>) {
+        h.results.set(CALL_ROUTES.channel_info, () => sessionsStore(CHAT, [CALLER]));
+        h.results.set(CALL_ROUTES.join_call, (p) => joinResult(p.channel_id, [CALLER], { check: p.check_rtc_session_ids }));
+    }
+
+    it("answerChannel starts getUserMedia and join_call together", async () => {
+        const h = setup();
+        callerInChat(h);
+        let open!: () => void;
+        h.media.gate = new Promise<void>((r) => (open = r));
+        const releaseJoin = h.hold(CALL_ROUTES.join_call);
+        void h.service.answerChannel(CFG, CHAT);
+        await settle();
+        // Both requested, neither answered yet
+        expect(h.media.starts).toBe(1);
+        expect(h.routes()).toEqual(["info", "join_call"]);
+        releaseJoin();
+        await settle();
+        // Joined on the server, the microphone still opening: no offer yet
+        expect(h.meshes).toHaveLength(0);
+        expect(h.service.snapshot.phase).toBe("joining");
+        open();
+        await settle();
+        expect(h.mesh().offers).toEqual([{ ids: [CALLER], sequence: 1 }]);
+        expect(h.mesh().d.audioTrack()).toBe(h.media.track);
+        expect(h.service.snapshot.phase).toBe("connecting");
+    });
+
+    it("a refused microphone sends no join_call", async () => {
+        const h = setup({ mic: false });
+        callerInChat(h);
+        await h.service.answerChannel(CFG, CHAT);
+        await settle();
+        expect(h.rpc).toEqual([]);
+        expect(h.media.starts).toBe(0);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "error" }]);
+        expect(h.notices.map((n) => n.what)).toEqual(["mic_denied"]);
+        expect(h.service.snapshot.phase).toBe("idle");
+        expect(h.service.liveConfigId()).toBeNull();
+    });
+
+    it("a mic failure after join_call leaves the call", async () => {
+        const h = setup();
+        callerInChat(h);
+        let open!: () => void;
+        h.media.gate = new Promise<void>((r) => (open = r));
+        h.media.fail = "denied";
+        void h.service.answerChannel(CFG, CHAT);
+        await settle();
+        expect(h.routes()).toEqual(["info", "join_call"]);
+        open();
+        await settle();
+        expect(h.routes()).toEqual(["info", "join_call", "leave_call"]);
+        expect(h.callsOf(CALL_ROUTES.leave_call)).toEqual([{ channel_id: CHAT }]);
+        expect(h.meshes).toHaveLength(0);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "error" }]);
+        expect(h.notices.map((n) => n.what)).toEqual(["mic_denied"]);
+        expect(h.service.snapshot.phase).toBe("idle");
+    });
+
+    it("a microphone failing before join_call is sent ends the answer without it", async () => {
+        const h = setup();
+        callerInChat(h);
+        h.media.fail = "unavailable";
+        const releaseInfo = h.hold(CALL_ROUTES.channel_info);
+        void h.service.answerChannel(CFG, CHAT);
+        await settle();
+        releaseInfo();
+        await settle();
+        expect(h.routes()).toEqual(["info"]);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "error" }]);
+        expect(h.notices.map((n) => n.what)).toEqual(["error"]);
+        expect(h.service.snapshot.phase).toBe("idle");
+    });
+
+    it("a hangup during an answer's join leaves once the microphone and join_call are done", async () => {
+        const h = setup();
+        callerInChat(h);
+        let open!: () => void;
+        h.media.gate = new Promise<void>((r) => (open = r));
+        void h.service.answerChannel(CFG, CHAT);
+        await settle();
+        void h.service.hangup();
+        await settle();
+        expect(h.routes()).toEqual(["info", "join_call"]);
+        open();
+        await settle();
+        expect(h.routes()).toEqual(["info", "join_call", "leave_call"]);
+        expect(h.meshes).toHaveLength(0);
+        expect(h.media.stops).toBe(1);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "local" }]);
+        expect(h.service.snapshot.phase).toBe("idle");
+    });
+
+    it("the offers wait for the account's bus to subscribe", async () => {
+        let up!: () => void;
+        const asked: string[] = [];
+        const h = setup({
+            busReady: (configId) => {
+                asked.push(configId);
+                return new Promise<void>((r) => (up = r));
+            },
+        });
+        await h.startIn(GROUP, [41]);
+        expect(asked).toEqual([CFG]);
+        expect(h.routes()).toEqual(["join_call"]);
+        expect(h.meshes).toHaveLength(0);
+        expect(h.service.snapshot.phase).toBe("joining");
+        expect(h.logs).not.toContain("bus_ready");
+        up();
+        await settle();
+        expect(h.mesh().offers).toEqual([{ ids: [41], sequence: 1 }]);
+        expect(h.service.snapshot.phase).toBe("connecting");
+        // The cold-start measure reads the account's load and subscription from join_start to bus_ready
+        expect(h.logs.filter((k) => k === "join_start" || k === "bus_ready")).toEqual(["join_start", "bus_ready"]);
+    });
+
+    it("a bus that never subscribes holds the offers BUS_READY_MS at most", async () => {
+        const h = setup({ busReady: () => new Promise<void>(() => undefined) });
+        await h.startIn(GROUP, [41]);
+        await h.tick(BUS_READY_MS - 1);
+        expect(h.meshes).toHaveLength(0);
+        await h.tick(1);
+        expect(h.mesh().offers).toEqual([{ ids: [41], sequence: 1 }]);
+        expect(h.logs.filter((k) => k === "bus_ready")).toEqual(["bus_ready"]);
+    });
+
+    it("a development build logs first_audio once, at the first inbound audio packet", async () => {
+        const h = setup({ dev: true });
+        await h.startIn(GROUP, [41]);
+        await h.tick(FIRST_AUDIO_POLL_MS);
+        expect(h.logs.filter((k) => k === "first_audio")).toEqual([]);
+        h.mesh().peerStats.set(41, { ice: "connected", inPackets: 3, inEnergy: 0, outPackets: 1, lost: 0 });
+        await h.tick(FIRST_AUDIO_POLL_MS);
+        await h.tick(FIRST_AUDIO_POLL_MS * 4);
+        expect(h.logs.filter((k) => k === "first_audio")).toEqual(["first_audio"]);
+    });
+
+    it("a production build never looks for first_audio", async () => {
+        const h = setup();
+        await h.startIn(GROUP, [41]);
+        h.mesh().peerStats.set(41, { ice: "connected", inPackets: 3, inEnergy: 0, outPackets: 1, lost: 0 });
+        await h.tick(FIRST_AUDIO_POLL_MS * 4);
+        expect(h.logs).not.toContain("first_audio");
+    });
+
     it("a kept answer of a call still running joins its channel", async () => {
         const h = setup();
+        h.native.held = `${CFG}/${CHAT}`;
         h.results.set(CALL_ROUTES.channel_info, () => sessionsStore(CHAT, [CALLER]));
         h.results.set(CALL_ROUTES.join_call, (p) => joinResult(p.channel_id, [CALLER], { check: p.check_rtc_session_ids }));
         h.native.emit({ callId: `${CFG}/${CHAT}`, type: "answer" });
@@ -1039,10 +1227,53 @@ describe("CallService", () => {
 
     it("a kept answer of a call that is over sends no join_call and ends native", async () => {
         const h = setup();
+        h.native.held = `${CFG}/${CHAT}`;
         h.native.emit({ callId: `${CFG}/${CHAT}`, type: "answer" });
         await settle();
         expect(h.routes()).toEqual(["info"]);
         expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "missed" }]);
+        expect(h.service.snapshot.phase).toBe("idle");
+    });
+
+    it("a kept answer of a call native code no longer holds joins nothing", async () => {
+        const h = setup();
+        h.results.set(CALL_ROUTES.channel_info, () => sessionsStore(GROUP, [CALLER]));
+        h.native.emit({ callId: `${CFG}/${GROUP}`, type: "answer" });
+        await settle();
+        expect(h.rpc).toEqual([]);
+        expect(h.nativeOps()).toEqual(["heldCall"]);
+        expect(h.media.starts).toBe(0);
+        expect(h.service.snapshot.phase).toBe("idle");
+    });
+
+    it("a hangup during an answer's channel read ends the native call, nothing joins", async () => {
+        const h = setup();
+        callerInChat(h);
+        const release = h.hold(CALL_ROUTES.channel_info);
+        void h.service.answerChannel(CFG, CHAT);
+        await settle();
+        h.native.emit({ callId: `${CFG}/${CHAT}`, type: "hangup" });
+        await settle();
+        release();
+        await settle();
+        expect(h.routes()).toEqual(["info"]);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "local" }]);
+        expect(h.media.stops).toBe(1);
+        expect(h.service.snapshot.phase).toBe("idle");
+    });
+
+    it("a hangup during an answer's microphone check ends the native call, nothing is sent", async () => {
+        const h = setup();
+        callerInChat(h);
+        const release = h.holdMic();
+        void h.service.answerChannel(CFG, CHAT);
+        await settle();
+        void h.service.hangup();
+        release();
+        await settle();
+        expect(h.rpc).toEqual([]);
+        expect(h.media.starts).toBe(0);
+        expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "local" }]);
         expect(h.service.snapshot.phase).toBe("idle");
     });
 

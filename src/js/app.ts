@@ -73,8 +73,12 @@ import { launchPathOf, openOnStartPage } from "./startPage";
 import { SyncService } from "../services/syncService";
 import { ChatLifecycle } from "../services/chat/chatLifecycle";
 import { CALL_BUILD } from "../services/chat/call/callKinds";
-import { createCallService, voiceCallable } from "../services/chat/call/callWiring";
+import { callLog, createCallService, voiceCallable } from "../services/chat/call/callWiring";
+import { launchAnswer, noticesAfterMount } from "../services/chat/call/callEntry";
+import { REAL_TIMERS } from "../services/chat/call/callProtocol";
+import type { CallNotice, CallService } from "../services/chat/call/callService";
 import { callNative } from "../plugins/callPlugin";
+import { nativeTransport } from "../plugins/chatSocketPlugin";
 import { NotificationService } from "../services/notificationService";
 import { ReminderService } from "../services/reminderService";
 import { BiometryUtils } from "../utils/biometryUtils";
@@ -245,6 +249,42 @@ async function startApp() {
 
 	} // end if (isNative)
 
+	const syncService = new SyncService(db);
+	const devBuild = import.meta.env.MODE === "development";
+	// A build that ships voice calls hands the call-capable accounts' calls to the call service, attached before
+	// the lifecycle, which follows each call's end. Made once the database is unlocked (biometry first): by the
+	// launch answer's join below, or with the other services. An answer given in a notification while no page
+	// listened, kept by native code, reaches it as soon as it listens. Its notices are held until the root is mounted.
+	const callNotices = noticesAfterMount<CallNotice>((notice) => eventBus.trigger(Events.CALL_NOTICE, notice));
+	let callService: CallService | null = null;
+	const calls = (): CallService => {
+		if (!callService) {
+			const made = createCallService({ chat: syncService.chat, rpc: syncService.rpc, native: callNative, dev: devBuild });
+			syncService.chat.attachCalls(made, (configId) => voiceCallable(syncService.chat, configId));
+			// The call screens follow the call through the event bus
+			made.onChange = () => eventBus.trigger(Events.CALL_CHANGED);
+			made.onNotice = (notice) => callNotices.notice(notice);
+			callService = made;
+		}
+		return callService;
+	};
+	// The Answer of a call notification that created the activity joins its call before the rest of the boot
+	const native = callNative;
+	if (isNative && CALL_BUILD.voice && native) {
+		await launchAnswer({
+			takeLaunchAnswer: () => native.takeLaunchAnswer(),
+			calls,
+			showJoining: () => setBootStep(t("boot.joining_call")),
+			startAccount: (configId) => {
+				syncService.chat.startSourceRealtime(configId, nativeTransport).catch((e) =>
+					console.warn("[boot] realtime of the call's account failed:", e));
+			},
+			navigate: (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url }),
+			log: callLog(devBuild),
+			timers: REAL_TIMERS,
+		});
+	}
+
 	setBootStep(t("boot.initializing_services"));
 	const appService = new AppService(db);
 	const tagService = new TagService(db);
@@ -260,7 +300,6 @@ async function startApp() {
 		}).catch((e) => console.warn("[boot] releaseUnusedGrants failed:", e));
 	}
 	const intentService = new IntentService(eventBus);
-	const syncService = new SyncService(db);
 	syncService.onNotePulled = (noteId) => eventBus.trigger(Events.NOTE_PULLED, { noteId });
 	if (isNative) {
 		await syncService.outbox.recoverInterrupted().catch((e) =>
@@ -421,21 +460,7 @@ async function startApp() {
 	notificationService.start();
 	syncService.chat.onChange = (configId, channelId) =>
 		eventBus.trigger(Events.CHAT_CHANGED, { configId, channelId });
-	// A build that ships voice calls hands the call-capable accounts' calls to the call service, attached before
-	// the lifecycle, which follows each call's end. Built once the database is unlocked (biometry first): an answer
-	// given in a notification while no page listened, kept by native code, reaches it as soon as it listens.
-	if (CALL_BUILD.voice) {
-		const calls = createCallService({
-			chat: syncService.chat,
-			rpc: syncService.rpc,
-			native: callNative,
-			dev: import.meta.env.MODE === "development",
-		});
-		syncService.chat.attachCalls(calls, (configId) => voiceCallable(syncService.chat, configId));
-		// The call screens follow the call through the event bus
-		calls.onChange = () => eventBus.trigger(Events.CALL_CHANGED);
-		calls.onNotice = (notice) => eventBus.trigger(Events.CALL_NOTICE, notice);
-	}
+	if (CALL_BUILD.voice) calls();
 	const chatLifecycle = new ChatLifecycle(syncService.chat);
 	chatLifecycle.followApplications(appService);
 	void chatLifecycle.start();
@@ -508,6 +533,8 @@ async function startApp() {
 
 	setBootStep(t("boot.mounting_interface"));
 	await mount(RootComponent, document.body, { env });
+	// The call bar listens from here: a notice of the launch answer's join, such as a refused microphone, shows now
+	callNotices.mounted();
 	bootCallProbe(syncService.rpc, syncService.chat, (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url })).catch((e) =>
 		console.warn("[boot] call probe not started:", e));
 	// The tap that launched the app, and those that follow, once the routes are mounted

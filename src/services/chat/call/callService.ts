@@ -16,6 +16,12 @@
  * the leave_call it asks for is sent, so the server's `ended` echo of that
  * session matches no live call.
  *
+ * The joiner offers once three things are done: join_call, the
+ * microphone, and the subscription of the account's bus (busReady), so the
+ * answers to its offers are newer than what the bus drops as a replay.
+ * answerChannel checks RECORD_AUDIO first, then opens the microphone while
+ * the channel info and join_call run.
+ *
  * Per channel, the roster keeps the rtc sessions, the invited members and
  * the inviting session the Store deltas give, in memory only: a cold start
  * reads them again from `/mail/data`. An invitation rings only when its
@@ -25,7 +31,7 @@
  * is kept, and answering it hangs that call up first. An invitation of the
  * channel the app is joining is dropped: join_call answers it.
  */
-import { callId as callIdOf } from "../../../plugins/callPlugin";
+import { callId as callIdOf, parseCallId } from "../../../plugins/callPlugin";
 import type {
     CallEndpoint,
     CallLabels,
@@ -82,6 +88,10 @@ export const CALL_BUS_TYPES = [
 export const PING_MS = 30_000;
 /** The wait before mute and hold reach the server's session, so a run of toggles sends one update. */
 export const UPDATE_DEBOUNCE_MS = 3_000;
+/** The longest the offers wait for the account's bus to subscribe (busReady); they go out then anyway. */
+export const BUS_READY_MS = 5_000;
+/** Development builds: the period of the peer stats read that logs a call's first inbound audio packet. */
+export const FIRST_AUDIO_POLL_MS = 250;
 
 /**
  * Whether a minute of the day (0..1439) is inside quiet hours: from
@@ -151,9 +161,19 @@ export interface CallServiceDeps {
     labels(): CallLabels;
     now(): Date;
     timers: Timers;
-    /** One timing line of the call (join_start, joined); a no-op in production builds. */
+    /**
+     * Resolves once the account's bus has subscribed, so a notification
+     * sent from then on reaches the service (ChatService.busReady). The
+     * joiner's offers wait for it, BUS_READY_MS at most. Absent: they wait
+     * for nothing.
+     */
+    busReady?(configId: string): Promise<void>;
+    /** One timing line of the call (join_start, joined, first_audio); a no-op in production builds. */
     log(kind: string, data?: Record<string, unknown>): void;
-    /** Development builds: exposes `globalThis.__erplibreCallStats` for the device tests. */
+    /**
+     * Development builds: exposes `globalThis.__erplibreCallStats` for the
+     * device tests, and logs each call's first inbound audio packet.
+     */
     dev?: boolean;
 }
 
@@ -188,7 +208,16 @@ interface ChannelRoster {
     inviting: number | null;
 }
 
-type HandleName = CallTimerName | "ping" | "update";
+type HandleName = CallTimerName | "ping" | "update" | "firstAudio";
+
+/** How a microphone opened ahead of the call's effects (answerChannel) came out. */
+type MicOutcome = { track: MediaStreamTrack } | { failed: "denied" | "unavailable" };
+
+/** A microphone opened ahead of the call's effects; `outcome` is null until it settles. */
+interface MicStart {
+    readonly promise: Promise<MicOutcome>;
+    outcome: MicOutcome | null;
+}
 
 /** What one call holds, from its first event to its end. */
 interface Run {
@@ -199,6 +228,8 @@ interface Run {
     /** True once Telecom was told of the call: only then is `end` sent. */
     nativeBegun: boolean;
     track: MediaStreamTrack | null;
+    /** The microphone answerChannel opened before the call began; null: the media effect opens it. */
+    mic: MicStart | null;
     mesh: CallMeshLike | null;
     batcher: NotifyBatcher | null;
     readonly sequences: SequenceCounter;
@@ -233,14 +264,6 @@ const TIMER_EVENTS: Record<CallTimerName, CallEvent> = {
 };
 
 const isIdlePhase = (s: CallSnapshot): boolean => s.phase === "idle" || s.phase === "ended";
-
-/** The account and channel of a call id "<configId>/<channelId>", or null. */
-function parseCallId(id: string): { configId: string; channelId: number } | null {
-    const at = id.lastIndexOf("/");
-    if (at <= 0) return null;
-    const channelId = Number(id.slice(at + 1));
-    return Number.isInteger(channelId) ? { configId: id.slice(0, at), channelId } : null;
-}
 
 /** The ids of the `discuss.channel.rtc.session` rows of a Store result. */
 function sessionRowIds(data: Record<string, unknown> | undefined): number[] {
@@ -326,13 +349,18 @@ export class CallService {
     /**
      * Joins the channel's call without an invitation in memory: an answer
      * given before the page knew of the call (the notification of a call
-     * that rang with the app closed). It joins only while the channel's
-     * info lists a session of another member: on a channel without one,
-     * join_call would start a new call, which posts « started a live
-     * conference » and rings the members of a chat or group. A call that is
-     * over ends the native call `missed`, with nothing sent but the read.
-     * A channel the repository does not know is joined as a group, which
-     * only a hangup ends.
+     * that rang with the app closed). RECORD_AUDIO comes first: refused, the
+     * native call ends `error` with the mic notice and nothing reaches the
+     * server. The microphone then opens while the channel info is read and
+     * join_call runs. It joins only while the channel's info lists a
+     * session of another member: on a channel without one, join_call would
+     * start a new call, which posts « started a live conference » and rings
+     * the members of a chat or group. A call that is over ends the native
+     * call `missed`, with nothing sent but the read. A microphone that fails
+     * once join_call made the session leaves the call. A hangup before the
+     * call begins (during the microphone check or the channel read) ends
+     * the native call `local`. A channel the repository does not know is
+     * joined as a group, which only a hangup ends.
      */
     answerChannel(configId: string, channelId: number): Promise<void> {
         return this.join(configId, channelId, true);
@@ -417,7 +445,7 @@ export class CallService {
         for (const ch of delta.channels) this.applyChannel(configId, ch, true);
     }
 
-    /** The account's bus went down (`up` false) or came back. */
+    /** The account's bus went down (`up` false) or subscribed again (ChatBusDeps.link, through ChatService). */
     onBusLink(configId: string, up: boolean): void {
         if (!isIdlePhase(this.state) && this.state.configId === configId) this.fire({ type: up ? "busBack" : "busLost" });
     }
@@ -513,27 +541,104 @@ export class CallService {
         if (this.wanted !== null) return Promise.resolve();
         const request = this.request(key);
         this.pending = this.enqueue(async () => {
+            const open = () => !this.superseded(request) && isIdlePhase(this.state);
+            let mic: MicStart | null = null;
+            if (answered) {
+                const allowed = await this.d.microphone().catch(() => false);
+                if (!open()) {
+                    await this.dropAnswer(key);
+                    this.settleWanted(key);
+                    return;
+                }
+                if (!allowed) {
+                    await this.d.native?.end({ callId: key, cause: "error" }).catch(() => this.d.log("end_failed"));
+                    this.notice("mic_denied");
+                    this.settleWanted(key);
+                    return;
+                }
+                mic = this.openMic();
+            }
             const [ch, still] = await Promise.all([
                 this.d.channel(configId, channelId).catch(() => null),
                 answered ? this.callStillRuns(configId, channelId) : Promise.resolve("live" as const),
             ]);
-            if (!this.superseded(request) && isIdlePhase(this.state)) {
-                if (still !== "live") {
-                    await this.answerGone(key, still, ch?.name ?? "");
-                } else if (ch || answered) {
-                    const info: CallChannelInfo = ch ?? { channelType: "group", name: "", muteUntilDt: null };
-                    await this.runEffects(this.apply({
-                        type: "start",
-                        configId,
-                        channelId,
-                        channelType: info.channelType,
-                        name: info.name,
-                    }), request);
-                }
+            let began = false;
+            if (!open()) {
+                if (answered) await this.dropAnswer(key);
+            } else if (still !== "live") {
+                await this.answerGone(key, still, ch?.name ?? "");
+            } else if (ch || answered) {
+                const info: CallChannelInfo = ch ?? { channelType: "group", name: "", muteUntilDt: null };
+                began = true;
+                await this.runEffects(this.apply({
+                    type: "start",
+                    configId,
+                    channelId,
+                    channelType: info.channelType,
+                    name: info.name,
+                }, (run) => (run.mic = mic)), request);
             }
+            // A microphone opened for a call that did not begin; once begun, the call's end stops it.
+            if (mic && !began && isIdlePhase(this.state)) this.media.stop();
             this.settleWanted(key);
         });
         return this.pending;
+    }
+
+    /**
+     * Ends natively the answered call `key` that a newer request superseded
+     * before it began (a hangup or Telecom's disconnect during the
+     * microphone check or the channel read): native code holds it, and
+     * nothing else would end it. A call `key` already running is left to
+     * its own end.
+     */
+    private async dropAnswer(key: string): Promise<void> {
+        if (!isIdlePhase(this.state) && callIdOf(this.state.configId!, this.state.channelId!) === key) return;
+        await this.d.native?.end({ callId: key, cause: "local" }).catch(() => this.d.log("end_failed"));
+    }
+
+    /** Opens the microphone now, for a call whose effects begin later (answerChannel). */
+    private openMic(): MicStart {
+        let mic!: MicStart;
+        const promise = this.media.startAudio().then(
+            (track): MicOutcome => ({ track }),
+            (err: unknown): MicOutcome => ({
+                failed: err instanceof CallMediaError && err.reason === "denied" ? "denied" : "unavailable",
+            }),
+        ).then((outcome) => {
+            mic.outcome = outcome;
+            return outcome;
+        });
+        mic = { promise, outcome: null };
+        return mic;
+    }
+
+    /** The end event of a microphone that failed. */
+    private static micFailure(o: { failed: "denied" | "unavailable" }): CallEvent {
+        return { type: o.failed === "denied" ? "permissionDenied" : "joinFailed" };
+    }
+
+    /**
+     * Resolves once the account's bus subscribed (busReady), or after
+     * BUS_READY_MS. Logs `bus_ready` when it resolves (`timedOut` after
+     * BUS_READY_MS): at a cold start, the time from `join_start` to it is
+     * the account's load and its socket's subscription.
+     */
+    private busReady(configId: string): Promise<void> {
+        const ready = this.d.busReady?.(configId);
+        if (!ready) return Promise.resolve();
+        return new Promise<void>((resolve) => {
+            let done = false;
+            const settle = (timedOut: boolean) => {
+                if (done) return;
+                done = true;
+                this.d.timers.clearTimeout(h);
+                this.d.log("bus_ready", timedOut ? { timedOut } : undefined);
+                resolve();
+            };
+            const h = this.d.timers.setTimeout(() => settle(true), BUS_READY_MS);
+            ready.catch(() => undefined).then(() => settle(false));
+        });
     }
 
     /**
@@ -655,6 +760,7 @@ export class CallService {
             this.run = null;
             this.clearHandle(run, "ping");
             this.clearHandle(run, "update");
+            this.clearHandle(run, "firstAudio");
             if (this.wanted === run.callId) this.wanted = null;
         }
         this.state = r.state;
@@ -751,14 +857,24 @@ export class CallService {
 
     /**
      * join_call, then `joined` with the sessions it gives: the joiner offers
-     * to those. Sessions the roster holds beyond them joined meanwhile and
-     * offer to the app themselves: they follow as `sessionsAdded`. A
-     * join_call that returns after its call ended leaves the session it made.
-     * When `request` was superseded meanwhile, `joined` only records the own
-     * session: no mesh, offer, ping nor native state, and the queued end
-     * sends leave_call. A kept invitation of the joined channel is dropped.
+     * to those. `joined` waits, beside join_call, for the account's bus to
+     * subscribe and for a microphone opened ahead (run.mic); one that failed
+     * before join_call is sent ends the call without it, one that fails
+     * after leaves the session join_call made. Sessions the roster holds
+     * beyond them joined meanwhile and offer to the app themselves: they
+     * follow as `sessionsAdded`. A join_call that returns after its call
+     * ended leaves the session it made. When `request` was superseded
+     * meanwhile, `joined` only records the own session: no mesh, offer,
+     * ping nor native state, and the queued end sends leave_call. A kept
+     * invitation of the joined channel is dropped.
      */
     private async joinCall(run: Run, request?: number): Promise<void> {
+        const early = run.mic?.outcome;
+        if (early && "failed" in early) {
+            await this.inline(CallService.micFailure(early), request);
+            return;
+        }
+        const ready = this.busReady(run.configId);
         this.d.log("join_start", { channelId: run.channelId });
         let result: unknown;
         try {
@@ -773,14 +889,28 @@ export class CallService {
         }
         const delta = parseRtcStore(result);
         const self = delta.rtc?.selfSessionId ?? null;
+        const leave = () => this.d.route(run.configId, CALL_ROUTES.leave_call, { channel_id: run.channelId });
         if (run.ended || this.run !== run) {
-            if (self !== null) await this.d.route(run.configId, CALL_ROUTES.leave_call, { channel_id: run.channelId });
+            if (self !== null) await leave();
             return;
         }
         if (self === null) {
             await this.inline({ type: "joinFailed" }, request);
             return;
         }
+        const mic = run.mic ? await run.mic.promise : null;
+        await ready;
+        if (run.ended || this.run !== run) {
+            await leave();
+            return;
+        }
+        if (mic && "failed" in mic) {
+            // The reducer has no own session yet, so its end sends no leave_call: the session goes here.
+            await leave().catch(() => this.d.log("leave_failed"));
+            await this.inline(CallService.micFailure(mic), request);
+            return;
+        }
+        if (mic) run.track = mic.track;
         const entry = delta.channels.find((c) => c.channelId === run.channelId);
         const joinedIds = (entry?.add ?? []).map((s) => s.sessionId).filter((id) => id !== self);
         for (const ch of delta.channels) this.applyChannel(run.configId, ch, false);
@@ -794,6 +924,7 @@ export class CallService {
         await this.inline({ type: "joined", selfSessionId: self, remoteIds: joinedIds, sfu: delta.rtc?.serverInfo != null }, request);
         if (run.ended || (request !== undefined && this.superseded(request))) return;
         this.d.log("joined", { channelId: run.channelId });
+        if (this.d.dev) this.watchFirstAudio(run);
         const later = this.roster(run.configId, run.channelId).sessionIds
             .filter((id) => id !== self && !joinedIds.includes(id));
         if (later.length > 0) await this.inline({ type: "sessionsAdded", ids: later }, request);
@@ -841,6 +972,8 @@ export class CallService {
     private async mediaEffect(eff: Extract<CallEffect, { kind: "media" }>, run: Run, request?: number): Promise<void> {
         switch (eff.op) {
             case "start": {
+                // Opened by answerChannel: joinCall waits for it, takes its track or ends on its failure.
+                if (run.mic) return;
                 const allowed = await this.d.microphone().catch(() => false);
                 if (run.ended) return;
                 if (!allowed) {
@@ -992,6 +1125,7 @@ export class CallService {
             ended: false,
             nativeBegun: false,
             track: null,
+            mic: null,
             mesh: null,
             batcher: null,
             sequences: new SequenceCounter(),
@@ -1045,6 +1179,26 @@ export class CallService {
             }
         }
         if (!run.ended && this.run === run) this.schedulePing(run);
+    }
+
+    /**
+     * Development builds: reads the peer stats every FIRST_AUDIO_POLL_MS
+     * and logs `first_audio` at the first inbound audio packet of the call,
+     * once; the reads stop there or at the call's end.
+     */
+    private watchFirstAudio(run: Run): void {
+        this.setHandle(run, "firstAudio", FIRST_AUDIO_POLL_MS, () => {
+            void (run.mesh?.stats() ?? Promise.resolve(new Map<number, PeerStats>())).then((stats) => {
+                if (run.ended || this.run !== run) return;
+                if ([...stats.values()].some((p) => p.inPackets > 0)) {
+                    this.d.log("first_audio", { channelId: run.channelId });
+                    return;
+                }
+                this.watchFirstAudio(run);
+            }, () => {
+                if (!run.ended && this.run === run) this.watchFirstAudio(run);
+            });
+        });
     }
 
     /** One update_and_broadcast UPDATE_DEBOUNCE_MS after the last mute or hold change, with the state then. */
@@ -1213,16 +1367,25 @@ export class CallService {
     // -- native --------------------------------------------------------------
 
     /**
-     * A native event. Only the call wanted or running hears it: a kept event
-     * of a call that is over is dropped, except an Answer while no call
-     * runs, which goes to answerChannel (the notification answered with the
-     * app closed): it joins only while that call still runs.
+     * A native event. Only the call wanted or running hears it. An event of
+     * another call is a kept event of a call that is over, or of a call
+     * native code holds that no page of this process owns (its page was
+     * destroyed): a hangup or a reject ends that call natively, `local` or
+     * `rejected`, which native code ignores for a call it no longer holds;
+     * an Answer while no call is wanted goes to answerChannel only when
+     * native code still holds that call (heldCall), so the answer of a call
+     * that ended natively (its wait for a page expired) joins nothing;
+     * every other event is dropped.
      */
     private onNative(e: CallNativeEvent): void {
         const live = isIdlePhase(this.state) ? this.wanted : callIdOf(this.state.configId!, this.state.channelId!);
         if (e.callId !== live) {
-            const target = parseCallId(e.callId);
-            if (e.type === "answer" && live === null && target) void this.answerChannel(target.configId, target.channelId);
+            if (e.type === "hangup" || e.type === "reject") {
+                const cause = e.type === "reject" ? "rejected" : "local";
+                this.d.native?.end({ callId: e.callId, cause }).catch(() => this.d.log("end_failed"));
+            } else if (e.type === "answer" && live === null) {
+                void this.answerHeld(e.callId);
+            }
             return;
         }
         switch (e.type) {
@@ -1253,6 +1416,15 @@ export class CallService {
             default:
                 return;
         }
+    }
+
+    /** Joins the call of a kept Answer when native code still holds it and no call is wanted meanwhile. */
+    private async answerHeld(callId: string): Promise<void> {
+        const target = parseCallId(callId);
+        if (!target || !this.d.native) return;
+        const held = await this.d.native.heldCall().catch(() => null);
+        if (held !== callId || this.wanted !== null || !isIdlePhase(this.state)) return;
+        await this.answerChannel(target.configId, target.channelId);
     }
 
     /**

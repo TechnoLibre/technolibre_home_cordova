@@ -25,7 +25,7 @@ import { CallService, type CallServiceDeps } from "./callService";
 /** The deps that read the chat's cache and reach the account's server. */
 export type ChatCallDeps = Pick<
     CallServiceDeps,
-    "route" | "channel" | "selfMemberId" | "selfPartnerId" | "globalMute" | "quiet" | "session"
+    "route" | "channel" | "selfMemberId" | "selfPartnerId" | "globalMute" | "quiet" | "session" | "busReady"
 >;
 
 /**
@@ -37,7 +37,8 @@ export type ChatCallDeps = Pick<
  * again once the account's queue settled (ChatService.settled) when the
  * cache holds nothing yet: an invitation reaches the call service ahead of
  * the queue, before the delivery that carries it, or the load that reads
- * it, writes a conversation joined meanwhile.
+ * it, writes a conversation joined meanwhile. `busReady` waits for the
+ * account's bus subscription (ChatService.busReady).
  */
 export function chatCallDeps(chat: ChatService, rpc: OdooRpcClient): ChatCallDeps {
     const settledRead = async <T>(configId: string, read: () => Promise<T | null>): Promise<T | null> => {
@@ -86,6 +87,7 @@ export function chatCallDeps(chat: ChatService, rpc: OdooRpcClient): ChatCallDep
             const row = await chat.repo.pushRow(configId);
             return { on: row.quietOn, from: row.quietFrom, to: row.quietTo };
         },
+        busReady: (configId) => chat.busReady(configId),
         async session(configId) {
             const src = await chat.sourceOf(configId);
             if (!src) return null;
@@ -138,6 +140,16 @@ async function microphoneGranted(): Promise<boolean> {
 }
 
 /**
+ * The `[call]` timing lines of a development build on the console, one JSON
+ * object per line with its kind and the time in ms; a no-op otherwise.
+ */
+export function callLog(dev: boolean): (kind: string, data?: Record<string, unknown>) => void {
+    return dev
+        ? (kind, data) => console.log(`[call] ${JSON.stringify({ kind, t: Date.now(), ...data })}`)
+        : () => undefined;
+}
+
+/**
  * The app's call service over `chat`, its accounts reached through `rpc`,
  * Android's side through `native`. The talking detector shares one
  * AudioContext, made at the first call; without AudioContext the call runs
@@ -172,9 +184,7 @@ export function createCallService(o: { chat: ChatService; rpc: OdooRpcClient; na
         labels: callLabels,
         now: () => new Date(),
         timers: REAL_TIMERS,
-        log: o.dev
-            ? (kind, data) => console.log(`[call] ${JSON.stringify({ kind, t: Date.now(), ...data })}`)
-            : () => undefined,
+        log: callLog(o.dev),
         dev: o.dev,
     });
 }

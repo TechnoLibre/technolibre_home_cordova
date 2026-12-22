@@ -40,10 +40,14 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // The start of the cold-start call measure (the page logs the next [call] lines); debug builds only
+        if (BuildConfig.DEBUG) {
+            Log.i(CallPlugin.TAG, "[call] {\"kind\":\"activity_create\",\"t\":" + System.currentTimeMillis() + "}");
+        }
         Intent launch = getIntent();
         applyLockScreenPolicy(launch == null ? null : launch.getAction(), isDeckWake(launch));
         // The Answer of a call notification; read after isDeckWake, the guarded first read of the extras.
-        CallPlugin.takeAnswer(this, launch);
+        CallPlugin.takeAnswer(this, launch, true);
         if (callProbe != null) {
             callProbe.onIntent(this, launch, true);
             registerPlugin(callProbe.plugin());
@@ -112,7 +116,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         boolean deckWake = isDeckWake(intent);
-        CallPlugin.takeAnswer(this, intent);
+        CallPlugin.takeAnswer(this, intent, false);
         NfcPlugin.claimSharedContact(intent);
         super.onNewIntent(intent);
         // singleTask: a USB attach or a wake-on-key-press relaunch reaches

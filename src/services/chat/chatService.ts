@@ -218,6 +218,8 @@ export class ChatService {
 
   /** The running bus of each account, and the counter that voids a start overtaken by a stop. */
   private buses = new Map<string, ChatBus>();
+  /** Per account, the callers of busReady waiting for its bus to subscribe. */
+  private readyWaiters = new Map<string, (() => void)[]>();
   /**
    * Per account, the bus stopSourceRealtime last stopped: busDiagnostics
    * reports it, and the account's next bus carries on its events
@@ -2279,18 +2281,59 @@ export class ChatService {
    * Starts one account's bus alone, after a stop of it: the account is
    * read again from the application list (its credentials may have
    * changed), loaded, and its bus started, the other buses untouched. Does
-   * nothing before startRealtime gave a transport, or for an account that
-   * is not a source.
+   * nothing without a transport (`transportFor`, or the last
+   * startRealtime's), or for an account that is not a source. The start
+   * counts as running from the call on: busReady waits for it, and a
+   * startRealtime meanwhile leaves the account to it.
    */
-  async startSourceRealtime(configId: string): Promise<void> {
-    const transportFor = this.transportFor;
+  async startSourceRealtime(
+    configId: string,
+    transportFor: ((configId: string) => BusTransport) | null = this.transportFor,
+  ): Promise<void> {
     if (!transportFor) return;
     this.stopSourceRealtime(configId);
-    const run = this.realtimeRun;
-    const token = this.sourceRuns.get(configId);
-    const src = (await this.sources({ online: true })).find((s) => s.configId === configId);
-    if (!src || run !== this.realtimeRun || token !== this.sourceRuns.get(configId)) return;
-    await this.startSource(src, transportFor);
+    const ticket = {};
+    this.starting.set(configId, ticket);
+    try {
+      const run = this.realtimeRun;
+      const token = this.sourceRuns.get(configId);
+      const src = (await this.sources({ online: true })).find((s) => s.configId === configId);
+      if (!src || run !== this.realtimeRun || token !== this.sourceRuns.get(configId)) return;
+      await this.startSource(src, transportFor);
+    } finally {
+      if (this.starting.get(configId) === ticket) this.starting.delete(configId);
+      this.settleReady(configId);
+    }
+  }
+
+  /**
+   * Resolves once the account's bus has sent its subscription: a
+   * notification the server publishes from then on reaches applyBus. At
+   * once when it already has, when its bus stopped for good (stoppedReason:
+   * it never subscribes again), and when the account has no bus starting
+   * nor running; a stop of the account, its bus stopping for good, or a
+   * start that ends without a bus, resolves it too.
+   */
+  busReady(configId: string): Promise<void> {
+    const bus = this.buses.get(configId);
+    if (bus?.connected || bus?.stoppedReason != null || (!bus && !this.starting.has(configId))) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const list = this.readyWaiters.get(configId) ?? [];
+      list.push(resolve);
+      this.readyWaiters.set(configId, list);
+    });
+  }
+
+  /** Resolves the account's busReady waiters. */
+  private releaseReady(configId: string): void {
+    const list = this.readyWaiters.get(configId);
+    this.readyWaiters.delete(configId);
+    for (const resolve of list ?? []) resolve();
+  }
+
+  /** Resolves the account's busReady waiters once nothing is left to wait for: no start, no bus. */
+  private settleReady(configId: string): void {
+    if (!this.starting.has(configId) && !this.buses.has(configId)) this.releaseReady(configId);
   }
 
   /** Stops one account's bus, its start still loading and its owed reload; the others keep running. */
@@ -2305,6 +2348,7 @@ export class ChatService {
       this.retired.set(configId, bus);
     }
     this.buses.delete(configId);
+    this.releaseReady(configId);
   }
 
   /**
@@ -2346,6 +2390,16 @@ export class ChatService {
         channels: () => this.presenceChannels(configId),
         deliver: (n) => this.applyBus(configId, n),
         reload: () => this.load(src),
+        subscribed: () => {
+          if (this.buses.get(configId) === bus) this.releaseReady(configId);
+        },
+        stopped: () => {
+          if (this.buses.get(configId) === bus) this.releaseReady(configId);
+        },
+        // A call of the account goes reconnecting while its bus is down (CallService.onBusLink)
+        link: (up) => {
+          if (this.buses.get(configId) === bus) this.callsFor(configId)?.onBusLink(configId, up);
+        },
       });
       const previous = this.buses.get(configId) ?? this.retired.get(configId);
       if (previous) bus.inherit(previous);
@@ -2361,6 +2415,7 @@ export class ChatService {
       this.retired.delete(configId);
     } finally {
       if (this.starting.get(configId) === ticket) this.starting.delete(configId);
+      this.settleReady(configId);
     }
   }
 

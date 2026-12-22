@@ -3,7 +3,10 @@
  * `calls` (method and argument, in order); startOutgoing and
  * reportIncoming answer `ok`. `failNext` makes the next call of a method
  * reject the way the bridge does; `emit` plays a native event to the
- * current listeners.
+ * current listeners. takeLaunchAnswer gives `launchAnswer` once, then null.
+ * heldCall gives `held`: the call a startOutgoing or reportIncoming
+ * answered ok, until an end of it; a test sets it for a call this page never
+ * began (a kept answer).
  */
 import type { CallNative, CallNativeEvent } from "../plugins/callPlugin";
 
@@ -13,6 +16,10 @@ export interface FakeCallNative extends CallNative {
     calls: { method: Method; args: unknown }[];
     /** What startOutgoing and reportIncoming answer; true by default. */
     ok: boolean;
+    /** The call id the next takeLaunchAnswer gives; null by default. */
+    launchAnswer: string | null;
+    /** The call id heldCall gives. */
+    held: string | null;
     /** The next call of method rejects with "ErplibreCall.<method>: <message>". */
     failNext(method: Method, message?: string): void;
     emit(e: CallNativeEvent): void;
@@ -37,6 +44,8 @@ export function fakeCallNative(): FakeCallNative {
     const fake: FakeCallNative = {
         calls: [],
         ok: true,
+        launchAnswer: null,
+        held: null,
         failNext(method, message = "refused") {
             failures.set(method, message);
         },
@@ -52,10 +61,12 @@ export function fakeCallNative(): FakeCallNative {
 
         async startOutgoing(o) {
             await record("startOutgoing", o);
+            if (fake.ok && fake.held === null) fake.held = o.callId;
             return { ok: fake.ok };
         },
         async reportIncoming(o) {
             await record("reportIncoming", o);
+            if (fake.ok && fake.held === null) fake.held = o.callId;
             return { ok: fake.ok };
         },
         async setState(o) {
@@ -69,6 +80,17 @@ export function fakeCallNative(): FakeCallNative {
         },
         async end(o) {
             await record("end", o);
+            if (fake.held === o.callId) fake.held = null;
+        },
+        async takeLaunchAnswer() {
+            await record("takeLaunchAnswer", undefined);
+            const id = fake.launchAnswer;
+            fake.launchAnswer = null;
+            return id;
+        },
+        async heldCall() {
+            await record("heldCall", undefined);
+            return fake.held;
         },
         onEvent(fn) {
             // A wrapper per subscription, so one function subscribed twice stops once per stop.

@@ -84,16 +84,41 @@ export interface CallNative {
     end(o: { callId: string; cause: EndCause }): Promise<void>;
     /** Listens to the call events; the function returned stops listening. */
     onEvent(fn: (e: CallNativeEvent) => void): () => void;
+    /**
+     * The call id of the Answer that created the app's activity (a call
+     * notification answered while no page was open), null without one.
+     * Given once: a second call is null. Only the call native code still
+     * holds counts. The same Answer also reaches onEvent as a kept
+     * "answer" event.
+     */
+    takeLaunchAnswer(): Promise<string | null>;
+    /**
+     * The id of the call native code holds now, null without one. A kept
+     * "answer" event joins only the call held when it is read: the call of
+     * an answer kept past its end is no longer held.
+     */
+    heldCall(): Promise<string | null>;
 }
 
 /** The plugin as Capacitor registers it: events come through addListener("callEvent"). */
-export type CallPluginApi = Omit<CallNative, "onEvent"> & {
+export type CallPluginApi = Omit<CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall"> & {
+    takeLaunchAnswer(): Promise<{ callId?: string | null }>;
+    heldCall(): Promise<{ callId?: string | null }>;
     addListener(event: "callEvent", fn: (e: CallNativeEvent) => void): Promise<PluginListenerHandle>;
 };
 
 /** The id of the call of a channel of an account, as native code knows it: "<configId>/<channelId>". */
 export function callId(configId: string, channelId: number): string {
     return `${configId}/${channelId}`;
+}
+
+/** The account and channel of a call id (callId's inverse), or null when it is not one. */
+export function parseCallId(id: string): { configId: string; channelId: number } | null {
+    const at = id.lastIndexOf("/");
+    if (at <= 0) return null;
+    const tail = id.slice(at + 1);
+    const channelId = Number(tail);
+    return tail !== "" && Number.isInteger(channelId) ? { configId: id.slice(0, at), channelId } : null;
 }
 
 function failure(method: string, e: unknown): Error {
@@ -128,6 +153,14 @@ export function createCallNative(p: CallPluginApi): CallNative {
         setMuted: (o) => done("setMuted", () => p.setMuted(o)),
         requestEndpoint: (o) => done("requestEndpoint", () => p.requestEndpoint(o)),
         end: (o) => done("end", () => p.end(o)),
+        takeLaunchAnswer: async () => {
+            const r = await bridged("takeLaunchAnswer", () => p.takeLaunchAnswer());
+            return typeof r?.callId === "string" && r.callId !== "" ? r.callId : null;
+        },
+        heldCall: async () => {
+            const r = await bridged("heldCall", () => p.heldCall());
+            return typeof r?.callId === "string" && r.callId !== "" ? r.callId : null;
+        },
         onEvent(fn) {
             let stopped = false;
             const handle = p.addListener("callEvent", (e) => {

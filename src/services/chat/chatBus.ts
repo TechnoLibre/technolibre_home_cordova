@@ -104,6 +104,16 @@ export interface ChatBusDeps {
   deliver: (n: BusNotification[]) => Promise<void>;
   /** Reloads the whole Discuss store after a gap the bus cannot replay. */
   reload: () => Promise<void>;
+  /** Called each time the socket has sent its subscription: from then on the server sends what it publishes. */
+  subscribed?: () => void;
+  /** Called when the bus stops for good by itself (stoppedReason set): it never subscribes again. */
+  stopped?: () => void;
+  /**
+   * The link to the server: false when a subscribed socket closes and the
+   * app did not stop the bus, true at each subscription. A bus that
+   * replaces a down one reports the link back at its first subscription.
+   */
+  link?: (up: boolean) => void;
   random?: () => number;
 }
 
@@ -297,6 +307,7 @@ export class ChatBus {
       this.stopped = true;
       this.stoppedReason = "insecure";
       this.record("stop", "insecure");
+      this.deps.stopped?.();
       return;
     }
     try {
@@ -358,6 +369,8 @@ export class ChatBus {
         }),
       );
       this.isConnected = true;
+      this.deps.subscribed?.();
+      this.deps.link?.(true);
       this.stableTimer = setTimeout(() => {
         this.attempt = 0;
       }, STABLE_OPEN_MS);
@@ -412,6 +425,7 @@ export class ChatBus {
 
   private async handleClose(t: BusTransport, code: number, reason: string): Promise<void> {
     if (this.transport !== t) return;
+    const wasSubscribed = this.isConnected;
     this.transport = null;
     this.isConnected = false;
     this.openedAt = null;
@@ -421,10 +435,12 @@ export class ChatBus {
     if (this.stableTimer) clearTimeout(this.stableTimer);
     this.stableTimer = null;
     if (this.stopped) return;
+    if (wasSubscribed) this.deps.link?.(false);
     if (code === 1000 && reason === "OUTDATED_VERSION") {
       this.stopped = true;
       this.stoppedReason = reason;
       this.record("stop", reason);
+      this.deps.stopped?.();
       return;
     }
     if (code === 4002) {

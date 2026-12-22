@@ -9107,7 +9107,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "background the bus of the live call's account and of every account that can take a "
                         + "call stays open while Android keeps the app's process; the others stop as before. Back "
                         + "in the foreground, a running bus is left as it is and only the stopped ones load and "
-                        + "start again. An invitation of a muted conversation or account, or inside the account's "
+                        + "start again. When the bus of a call's account drops, the call shows as reconnecting "
+                        + "until the bus subscribes again; the peers keep their audio meanwhile. An invitation of "
+                        + "a muted conversation or account, or inside the account's "
                         + "quiet hours, shows without sound or vibration unless « always ring » is on. The "
                         + "account's routes use its stored web session; the conversation's name, the own member, "
                         + "the mute and the quiet hours come from the phone's cache.",
@@ -9121,7 +9123,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "compte de l'appel en cours et celui de chaque compte qui peut recevoir un appel restent "
                         + "ouverts tant qu'Android garde le processus de l'app ; les autres s'arrêtent comme "
                         + "avant. De retour au premier plan, un bus qui tourne est laissé tel quel et seuls les "
-                        + "bus arrêtés se rechargent et repartent. L'invitation d'une conversation ou d'un compte "
+                        + "bus arrêtés se rechargent et repartent. Quand le bus du compte d'un appel tombe, l'appel "
+                        + "se montre en reconnexion jusqu'au prochain abonnement du bus ; les pairs gardent leur "
+                        + "audio entre-temps. L'invitation d'une conversation ou d'un compte "
                         + "en sourdine, ou pendant les heures silencieuses du compte, s'affiche sans son ni "
                         + "vibration, sauf si « toujours sonner » est activé. Les routes du compte passent par sa "
                         + "session web enregistrée ; le nom de la conversation, le membre de l'utilisateur, la "
@@ -9324,6 +9328,61 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "src/__tests__/chatListComponent.test.ts",
                             "src/__tests__/chatInfoComponent.test.ts",
                             "src/__tests__/chatTouchTargets.test.ts",
+                        ],
+                    },
+                    {
+                        id: "chat.calls.launch",
+                        label: { en: "Call answered at launch", fr: "Appel répondu au lancement" },
+                        description: {
+                            en: "Answer in a call notification while the app is closed: after the fingerprint or face unlock, the app joins the call before the rest of its start.",
+                            fr: "Répondre dans la notification d'un appel quand l'app est fermée : après le déverrouillage par empreinte ou visage, l'app entre dans l'appel avant le reste de son démarrage.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.call-service", "chat.call-chat", "chat.calls.voice"],
+                        demo: NONE_PLUMBING,
+                        howItWorks: {
+                            en: "Only in a build that ships voice calls. The Answer of a call notification that "
+                                + "starts the app is kept by Android's side until the page asks for it, once. The "
+                                + "biometric unlock, the database and its migrations come first: the protection is "
+                                + "never skipped. The call service is then made alone, the call screen opens, and the "
+                                + "call's account starts its realtime ahead of the other accounts. The microphone "
+                                + "permission is checked first: refused, nothing reaches the server. The microphone "
+                                + "then opens while the conversation's call is read and joined; the offers to the "
+                                + "other participants go out once the microphone, the join and the account's bus are "
+                                + "all ready, so their answers are not taken for replays. A call that is over ends "
+                                + "the Android call as missed. A kept answer joins only the call Android still "
+                                + "holds, and a hang up before the join begins ends the Android call. The start screen reads « Joining the call… », and the rest of "
+                                + "the start waits for the join, 10 s at most. A message of the join, such as a refused "
+                                + "microphone, is held until the screens are up, then shown under the call bar. "
+                                + "Development builds log [call] timing lines, from the activity's creation to the "
+                                + "first audio packet received.",
+                            fr: "Seulement dans une version qui livre les appels vocaux. La réponse donnée dans la "
+                                + "notification d'un appel qui lance l'app est gardée par le côté Android jusqu'à ce "
+                                + "que la page la demande, une fois. Le déverrouillage biométrique, la base et ses "
+                                + "migrations passent d'abord : la protection n'est jamais contournée. Le service "
+                                + "d'appel est alors créé seul, l'écran d'appel s'ouvre et le compte de l'appel lance "
+                                + "son temps réel avant les autres comptes. La permission du micro est vérifiée "
+                                + "d'abord : refusée, rien n'atteint le serveur. Le micro s'ouvre ensuite pendant que "
+                                + "l'appel de la conversation est lu et rejoint ; les offres aux autres participants "
+                                + "partent une fois le micro, l'entrée et le bus du compte tous prêts, si bien que "
+                                + "leurs réponses ne sont pas prises pour des reprises. Un appel déjà fini termine "
+                                + "l'appel Android comme manqué. Une réponse gardée n'entre que dans l'appel que le "
+                                + "côté Android tient encore, et raccrocher avant le début de l'entrée termine l'appel "
+                                + "Android. L'écran de démarrage affiche « Connexion à l'appel… », et le "
+                                + "reste du démarrage attend l'entrée, 10 s au plus. Un message de l'entrée, comme un "
+                                + "micro refusé, est gardé jusqu'à l'affichage des écrans, puis montré sous la barre "
+                                + "d'appel. "
+                                + "Les versions de développement écrivent des lignes de temps [call], de la création "
+                                + "de l'activité au premier paquet audio reçu.",
+                        },
+                        files: [
+                            "src/services/chat/call/callEntry.ts",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallLaunchAnswer.java",
+                            "src/js/app.ts",
+                        ],
+                        tests: [
+                            "src/__tests__/callEntry.test.ts",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallLaunchAnswerTest.java",
                         ],
                     },
                 ],

@@ -55,6 +55,8 @@ public class CallPlugin extends Plugin {
     static final String EVENT = "callEvent";
 
     private static volatile CallPlugin loaded;
+    /** The Answer that created the activity, for the page's boot (takeLaunchAnswer). */
+    private static final CallLaunchAnswer launchAnswer = new CallLaunchAnswer();
     /** Kept events emitted while no plugin is loaded, in order. */
     private static final List<JSObject> waiting = new ArrayList<>();
 
@@ -108,13 +110,41 @@ public class CallPlugin extends Plugin {
      * Turns an Answer of a call notification into the "answer" event, kept
      * until the page listens. Called by MainActivity for each launch
      * intent, after its first guarded read of the extras; an intent that is
-     * not an Answer of the call held now changes nothing.
+     * not an Answer of the call held now changes nothing. With created (the
+     * intent that created the activity), the answer is also kept for the
+     * page's boot (takeLaunchAnswer); an intent reaching a running activity
+     * finds its page listening.
      */
-    public static void takeAnswer(Context c, Intent intent) {
+    public static void takeAnswer(Context c, Intent intent, boolean created) {
         String callId = CallNotifier.takeAnswer(intent);
         if (callId == null || !callId.equals(CallSession.currentId())) return;
         CallNotifier.cancelIncoming(c);
+        if (created) launchAnswer.keep(callId);
         emit(event(callId, "answer"), true);
+    }
+
+    /**
+     * {callId}: the Answer that created the activity, when its call is the
+     * one held now; null otherwise. Given once.
+     */
+    @PluginMethod
+    public void takeLaunchAnswer(PluginCall call) {
+        JSObject ret = new JSObject();
+        String callId = launchAnswer.take(CallSession.currentId());
+        ret.put("callId", callId == null ? JSObject.NULL : callId);
+        call.resolve(ret);
+    }
+
+    /**
+     * {callId}: the call held now (CallSession), null without one. The page
+     * reads it before a kept answer joins: a kept event outlives its call.
+     */
+    @PluginMethod
+    public void heldCall(PluginCall call) {
+        JSObject ret = new JSObject();
+        String callId = CallSession.currentId();
+        ret.put("callId", callId == null ? JSObject.NULL : callId);
+        call.resolve(ret);
     }
 
     private CallBackend backend() {

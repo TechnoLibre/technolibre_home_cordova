@@ -25,6 +25,7 @@ export const translations: Record<string, string> = {
   "boot.running_migration": "Migration {current}/{total}…",
   "boot.running_migration_described": "Migration {current}/{total} — {description}",
   "boot.loading_graphic_prefs": "Loading display preferences…",
+  "boot.joining_call": "Joining the call…",
   "boot.initializing_services": "Initializing services…",
   "boot.mounting_interface": "Loading interface…",
   "boot.error": "Error: {message}",
