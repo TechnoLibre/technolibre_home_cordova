@@ -60,8 +60,9 @@ export interface CallNative {
      * Places the outgoing call; ok false when Telecom refuses it or another
      * call holds the line. The call already held under the same id answers
      * ok true and is left as it is, as for a page reloaded mid-call.
+     * Without a session, native code cannot send leave_call itself.
      */
-    startOutgoing(o: { callId: string; name: string; labels: CallLabels; session: CallSession }): Promise<{ ok: boolean }>;
+    startOutgoing(o: { callId: string; name: string; labels: CallLabels; session?: CallSession }): Promise<{ ok: boolean }>;
     /**
      * Rings for an invitation (silent: a notification without ringing);
      * ok false as for startOutgoing. The session serves the call once
@@ -72,7 +73,7 @@ export interface CallNative {
         name: string;
         silent: boolean;
         labels: CallLabels;
-        session: CallSession;
+        session?: CallSession;
     }): Promise<{ ok: boolean }>;
     /** The call's state; micLive says whether the foreground service holds the microphone. */
     setState(o: { callId: string; state: "dialing" | "connecting" | "active" | "held"; micLive: boolean }): Promise<void>;

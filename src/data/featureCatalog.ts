@@ -9046,6 +9046,48 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "chat.call-service",
+                label: { en: "Call service", fr: "Service d'appel" },
+                description: {
+                    en: "Runs a call from start to end: rings an invitation, joins, links the peers, keeps the call alive on the server and hands it to Android.",
+                    fr: "Mène un appel du début à la fin : fait sonner une invitation, entre dans l'appel, relie les pairs, garde l'appel vivant sur le serveur et le confie à Android.",
+                },
+                status: "experimental",
+                dependsOn: ["chat.call-lifecycle", "chat.call-media", "chat.call-mesh", "chat.calls.voice"],
+                demo: NONE_PLUMBING,
+                howItWorks: {
+                    en: "One queue runs every start, answer, decline and hang-up in order, with the commands the "
+                        + "call lifecycle gives: a hang-up asked during a join runs once join_call has returned and "
+                        + "leaves the session it made. The microphone is asked before join_call: refused, nothing "
+                        + "reaches the server nor Telecom. Peer messages leave batched through "
+                        + "notify_call_members; a ping every 30 s keeps the session and its answer updates the "
+                        + "sessions of the channel; mute and hold reach the peers at once and the server 3 s "
+                        + "after the last change. An invitation rings only when its session is in the channel and "
+                        + "the channel is not public; a muted conversation or account, or quiet hours, show it "
+                        + "without sound or vibration unless « always ring » is on. An invitation during another "
+                        + "call waits beside it, and answering it hangs that call up first. Each call's timers "
+                        + "die with it.",
+                    fr: "Une seule file exécute dans l'ordre chaque appel lancé, réponse, refus et raccrochage, "
+                        + "avec les commandes que donne le cycle de vie de l'appel : un raccrochage demandé pendant "
+                        + "une entrée s'exécute une fois join_call revenu et quitte la session créée. Le micro est "
+                        + "demandé avant join_call : refusé, rien n'atteint le serveur ni Telecom. Les messages "
+                        + "entre pairs partent groupés par notify_call_members ; un ping toutes les 30 s garde la "
+                        + "session et sa réponse met à jour les sessions du canal ; couper le micro et la mise en "
+                        + "attente atteignent les pairs tout de suite et le serveur 3 s après le dernier "
+                        + "changement. Une invitation ne sonne que si sa session est dans le canal et que le canal "
+                        + "n'est pas public ; une conversation ou un compte en sourdine, ou les heures "
+                        + "silencieuses, l'affichent sans son ni vibration sauf si « toujours sonner » est activé. "
+                        + "Une invitation pendant un autre appel attend à côté, et y répondre raccroche d'abord "
+                        + "cet appel. Les minuteries d'un appel meurent avec lui.",
+                },
+                files: [
+                    "src/services/chat/call/callService.ts",
+                ],
+                tests: [
+                    "src/__tests__/callService.test.ts",
+                ],
+            },
+            {
                 id: "chat.calls",
                 label: { en: "Calls", fr: "Appels" },
                 description: {
