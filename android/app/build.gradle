@@ -68,6 +68,13 @@ def hibp = !project.hasProperty('noHibp')
 // service's and the share entry's declarations and the Wi-Fi Direct
 // permissions, and BuildConfig.NFC_TRANSFER is false.
 def nfcTransfer = !project.hasProperty('noNfcTransfer')
+// `-PnoShizuku` removes Shizuku: every variant compiles src/noshizuku/java,
+// whose ShizukuBridge touches no Shizuku class, instead of
+// src/shizuku/java; src/noshizuku/AndroidManifest.xml drops the provider,
+// the permission and the meta-data; the library is not a dependency;
+// BuildConfig.SHIZUKU is false, and every Shizuku page says « Retiré de
+// cette version ».
+def shizuku = !project.hasProperty('noShizuku')
 
 android {
     namespace = "ca.erplibre.home"
@@ -94,6 +101,7 @@ android {
         buildConfigField "boolean", "QUERY_ALL_PACKAGES", "${!noQueryAllPackages}"
         buildConfigField "boolean", "HIBP", "${hibp}"
         buildConfigField "boolean", "NFC_TRANSFER", "${nfcTransfer}"
+        buildConfigField "boolean", "SHIZUKU", "${shizuku}"
 
         // `-PlanCleartext` produit un APK de DEMONSTRATION qui tolere le HTTP
         // en clair, pour joindre un Odoo du reseau local en Wi-Fi.
@@ -281,6 +289,8 @@ licensee {
     allow('MIT')
     allow('BSD-2-Clause')
     allow('EPL-1.0')
+    // Shizuku-API names its MIT licence by its GitHub URL
+    allowUrl('https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE')
     // Play services and ML Kit: listed under Google's terms.
     allowUrl('https://developer.android.com/studio/terms.html')
     allowUrl('https://developers.google.com/ml-kit/terms')
@@ -360,6 +370,20 @@ if (!nfcTransfer) {
     logger.lifecycle("noNfcTransfer : transfert de fichier par NFC retiré de l'APK (service HCE, partage, Wi-Fi Direct)")
 }
 
+// One of the two ShizukuBridge classes joins every variant's sources; the
+// removal manifest stacks on a -PnoShizuku variant only.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.java.addStaticSourceDirectory(shizuku ? 'src/shizuku/java' : 'src/noshizuku/java')
+        if (!shizuku) {
+            variant.sources.manifests.addStaticManifestFile('src/noshizuku/AndroidManifest.xml')
+        }
+    }
+}
+if (!shizuku) {
+    logger.lifecycle("noShizuku : Shizuku retiré de l'APK (bibliothèque, fournisseur, permission)")
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
@@ -403,6 +427,12 @@ dependencies {
     implementation "androidx.media3:media3-exoplayer:$media3Version"
     implementation "androidx.media3:media3-session:$media3Version"
     implementation "androidx.media3:media3-ui:$media3Version"
+    // Shizuku (MIT): the API that binds the shell service, and the provider
+    // through which the Shizuku server sends its binder. Left out by -PnoShizuku.
+    if (shizuku) {
+        implementation "dev.rikka.shizuku:api:13.1.5"
+        implementation "dev.rikka.shizuku:provider:13.1.5"
+    }
 }
 
 apply from: 'capacitor.build.gradle'

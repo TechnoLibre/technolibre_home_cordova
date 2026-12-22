@@ -4655,6 +4655,60 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "security.shizuku",
+                label: { en: "Extended access through Shizuku", fr: "Accès étendu par Shizuku" },
+                description: {
+                    en: "Options › Security › Extended access through Shizuku: with Shizuku, a free app that lends the rights of the adb shell, the app reads what Android hides from apps, through a fixed list of read commands. The page says Shizuku's status (not installed, not running, too old, not granted, refused, granted), asks for its permission or opens it, gives the six steps that enable it, from developer options to the pairing code, and why the device check still flags the wireless debugging that starts it. Without Shizuku, ERPLibre's TODO › Mobile [18] and [19] read the same over adb. A -PnoShizuku build removes the library, its provider and its permission, and says « Removed from this build ».",
+                    fr: "Options › Sécurité › Accès étendu par Shizuku : avec Shizuku, une appli libre qui prête les droits du shell adb, l'appli lit ce qu'Android cache aux applis, par une liste fixe de commandes en lecture. La page dit l'état de Shizuku (pas installé, arrêté, trop ancien, pas autorisé, refusé, autorisé), demande son accord ou l'ouvre, donne les six étapes qui l'activent, des options pour les développeurs au code d'appairage, et pourquoi le bilan de l'appareil signale encore le débogage sans fil qui le démarre. Sans Shizuku, TODO › Mobile [18] et [19] d'ERPLibre lisent la même chose par adb. Une construction -PnoShizuku retire la bibliothèque, son fournisseur et sa permission, et dit « Retiré de cette version ».",
+                },
+                dependsOn: ["security.page"],
+                permissions: ["shizuku"],
+                status: "experimental",
+                howItWorks: {
+                    en: "ShizukuPlugin goes through ShizukuBridge only. build.gradle compiles src/shizuku/java "
+                        + "(the real bridge: rikka.shizuku 13.1.5, its listeners of binder, death and "
+                        + "permission result, pingBinder polled up to 1.5 s, every Shizuku call under "
+                        + "catch (RuntimeException)) or, with -PnoShizuku, src/noshizuku/java, a stub of the "
+                        + "same static methods that names no Shizuku class and reads removed; the "
+                        + "src/noshizuku/AndroidManifest.xml removal manifest then drops the exported "
+                        + "ShizukuProvider, the API_V23 permission and the V3_SUPPORT meta-data. "
+                        + "ShizukuMath.status orders the states; the state is read on a single thread, apart "
+                        + "from the readings' pool, and each change reaches the page as shizukuState. "
+                        + "requestShizuku waits for the next change or 60 s, never longer.",
+                    fr: "ShizukuPlugin ne passe que par ShizukuBridge. build.gradle compile src/shizuku/java "
+                        + "(le vrai pont : rikka.shizuku 13.1.5, ses écouteurs du binder, de sa mort et de la "
+                        + "réponse d'autorisation, pingBinder interrogé jusqu'à 1,5 s, chaque appel à Shizuku "
+                        + "sous catch (RuntimeException)) ou, avec -PnoShizuku, src/noshizuku/java, une souche "
+                        + "aux mêmes méthodes statiques qui ne nomme aucune classe de Shizuku et lit removed ; "
+                        + "le manifeste de retrait src/noshizuku/AndroidManifest.xml retire alors le "
+                        + "ShizukuProvider exporté, la permission API_V23 et la meta-data V3_SUPPORT. "
+                        + "ShizukuMath.status ordonne les états ; l'état se lit sur un seul fil, à part du "
+                        + "groupe des relevés, et chaque changement arrive à la page en shizukuState. "
+                        + "requestShizuku attend le changement suivant ou 60 s, jamais plus.",
+                },
+                demo: { kind: "route", url: "/options/security/shizuku" },
+                files: [
+                    "src/plugins/shizukuPlugin.ts",
+                    "src/components/options/security/shizuku_check.ts",
+                    "src/components/options/security/shizuku_card.ts",
+                    "src/components/options/security/options_security_shizuku_component.ts",
+                    "src/components/options/security/options_security_component.ts",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java",
+                    "android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java",
+                    "android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java",
+                    "android/app/src/noshizuku/AndroidManifest.xml",
+                    "android/app/src/main/AndroidManifest.xml",
+                    "android/app/build.gradle",
+                ],
+                tests: [
+                    "src/__tests__/securityShizuku.test.ts",
+                    "src/__tests__/permissionsAudit.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/ShizukuMathTest.java",
+                    "test-uiautomator/scenarios/security.py",
+                ],
+            },
+            {
                 id: "security.log",
                 label: { en: "Security log", fr: "Journal de sécurité" },
                 description: {

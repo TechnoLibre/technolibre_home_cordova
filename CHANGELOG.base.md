@@ -1372,6 +1372,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   action of a tag; QR codes are read in the open app and are not
   concerned. A message of the tag screen on a locked phone shows over the
   lock screen, where Android hides a Toast
+- **Shizuku** — Options › Security › Extended access through Shizuku
+  explains Shizuku, a free app that lends the rights of the adb shell, and
+  says its status: not installed, not running, too old, not granted,
+  refused or granted, with the user it runs as. Its button asks for
+  Shizuku's permission or opens the Shizuku app; six steps tell how to
+  enable it, and a note why the device check still flags the wireless
+  debugging that starts it. Through Shizuku the app runs only a fixed list
+  of read commands. Without it, ERPLibre's TODO › Mobile [18] and [19] read
+  the same over adb. A `-PnoShizuku` build removes the library, its
+  exported provider and its permission, and says « Removed from this
+  build »
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3755,6 +3766,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   l'appli ouverte et ne sont pas concernés. Un message de l'écran des
   tags, téléphone verrouillé, s'affiche par-dessus l'écran de
   verrouillage, où Android cache un Toast
+- **Shizuku** — Options › Sécurité › Accès étendu par Shizuku explique
+  Shizuku, une appli libre qui prête les droits du shell adb, et dit son
+  état : pas installé, arrêté, trop ancien, pas autorisé, refusé ou
+  autorisé, avec l'utilisateur sous lequel il tourne. Son bouton demande
+  l'accord de Shizuku ou ouvre l'appli Shizuku ; six étapes disent
+  comment l'activer, et une note pourquoi le bilan de l'appareil signale
+  encore le débogage sans fil qui le démarre. Par Shizuku, l'appli ne lance
+  qu'une liste fixe de commandes en lecture. Sans lui, TODO › Mobile [18]
+  et [19] d'ERPLibre lisent la même chose par adb. Une construction
+  `-PnoShizuku` retire la bibliothèque, son fournisseur exporté et sa
+  permission, et dit « Retiré de cette version »
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

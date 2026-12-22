@@ -427,6 +427,19 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
+        <!-- Shizuku: the Shizuku server sends its binder to the app through
+             this provider. It is exported, the only provider of the app
+             that is, and guarded by INTERACT_ACROSS_USERS_FULL, a
+             permission only the system and the shell hold. A -PnoShizuku
+             build removes it (src/noshizuku/AndroidManifest.xml). -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- QR scan screen, started by QrScanPlugin for a result. -->
         <activity
             android:name=".QrScanActivity"
@@ -534,6 +547,9 @@
         <intent>
             <action android:name="android.net.VpnService" />
         </intent>
+        <!-- Shizuku: its app, to tell « not installed » from « not running »
+             and to open it from the Shizuku guide. -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <!-- Permissions -->
@@ -586,6 +602,11 @@
          (src/noallpackages/AndroidManifest.xml). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Shizuku: the permission of its legacy grant, which the provider's
+         library declares too. An app Shizuku grants holds the rights of the
+         adb shell while Shizuku runs; the app runs only a fixed list of read
+         commands through it. A -PnoShizuku build removes it. -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <!-- NFC card tool: reader mode; phones without NFC can still install -->
     <uses-permission android:name="android.permission.NFC" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />

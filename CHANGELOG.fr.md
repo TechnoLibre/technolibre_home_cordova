@@ -1538,6 +1538,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   l'appli ouverte et ne sont pas concernés. Un message de l'écran des
   tags, téléphone verrouillé, s'affiche par-dessus l'écran de
   verrouillage, où Android cache un Toast
+- **Shizuku** — Options › Sécurité › Accès étendu par Shizuku explique
+  Shizuku, une appli libre qui prête les droits du shell adb, et dit son
+  état : pas installé, arrêté, trop ancien, pas autorisé, refusé ou
+  autorisé, avec l'utilisateur sous lequel il tourne. Son bouton demande
+  l'accord de Shizuku ou ouvre l'appli Shizuku ; six étapes disent
+  comment l'activer, et une note pourquoi le bilan de l'appareil signale
+  encore le débogage sans fil qui le démarre. Par Shizuku, l'appli ne lance
+  qu'une liste fixe de commandes en lecture. Sans lui, TODO › Mobile [18]
+  et [19] d'ERPLibre lisent la même chose par adb. Une construction
+  `-PnoShizuku` retire la bibliothèque, son fournisseur exporté et sa
+  permission, et dit « Retiré de cette version »
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

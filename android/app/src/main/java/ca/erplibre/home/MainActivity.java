@@ -89,6 +89,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaLibraryPlugin.class);
         registerPlugin(MediaPlayerPlugin.class);
         registerPlugin(NfcTransferPlugin.class);
+        registerPlugin(ShizukuPlugin.class);
         // A shared vCard goes to the NFC plugin only; see claimSharedContact.
         NfcPlugin.claimSharedContact(getIntent());
         // An activity rebuilt from saved state gets its original intent

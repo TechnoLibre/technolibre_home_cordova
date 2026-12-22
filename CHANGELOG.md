@@ -1366,6 +1366,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   action of a tag; QR codes are read in the open app and are not
   concerned. A message of the tag screen on a locked phone shows over the
   lock screen, where Android hides a Toast
+- **Shizuku** — Options › Security › Extended access through Shizuku
+  explains Shizuku, a free app that lends the rights of the adb shell, and
+  says its status: not installed, not running, too old, not granted,
+  refused or granted, with the user it runs as. Its button asks for
+  Shizuku's permission or opens the Shizuku app; six steps tell how to
+  enable it, and a note why the device check still flags the wireless
+  debugging that starts it. Through Shizuku the app runs only a fixed list
+  of read commands. Without it, ERPLibre's TODO › Mobile [18] and [19] read
+  the same over adb. A `-PnoShizuku` build removes the library, its
+  exported provider and its permission, and says « Removed from this
+  build »
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

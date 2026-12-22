@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged only into a -PnoShizuku build (app/build.gradle): the APK then
+     declares neither Shizuku's provider, whose class the build leaves out
+     (a provider entry without its class stops the app at launch), nor its
+     permission and meta-data (BuildConfig.SHIZUKU false). The <queries>
+     entry of the Shizuku package stays: it grants nothing. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="moe.shizuku.manager.permission.API_V23"
+        tools:node="remove" />
+
+    <application>
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            tools:node="remove" />
+        <meta-data
+            android:name="moe.shizuku.client.V3_SUPPORT"
+            tools:node="remove" />
+    </application>
+</manifest>

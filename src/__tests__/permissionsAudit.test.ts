@@ -10,6 +10,8 @@ const MANIFEST = resolve(ROOT, "android/app/src/main/AndroidManifest.xml");
 const NO_ALL_PACKAGES_MANIFEST = resolve(ROOT, "android/app/src/noallpackages/AndroidManifest.xml");
 /** The manifest a -PnoNfcTransfer build merges in: it removes the file transfer's HCE service, share entry and Wi-Fi Direct permissions. */
 const NO_NFC_TRANSFER_MANIFEST = resolve(ROOT, "android/app/src/nonfctransfer/AndroidManifest.xml");
+/** The manifest a -PnoShizuku build merges in: it removes Shizuku's permission, provider and meta-data. */
+const NO_SHIZUKU_MANIFEST = resolve(ROOT, "android/app/src/noshizuku/AndroidManifest.xml");
 /** The manifest a -PcallSpike build merges in: the call probe's. */
 const PROBE_MANIFEST = resolve(ROOT, "android/app/src/callspike/AndroidManifest.xml");
 
@@ -121,6 +123,9 @@ const LOGICAL_TO_ANDROID: Record<string, string[]> = {
     // Android 10 the app's own MediaStore rows need no permission. It also
     // stays in INFRA_ALLOWLIST, the manifest declaring it up to API 32.
     storage:       ["android.permission.WRITE_EXTERNAL_STORAGE"],
+    // An app granted Shizuku holds the shell's rights while Shizuku runs:
+    // it is claimed by a feature. -PnoShizuku removes it.
+    shizuku:       ["moe.shizuku.manager.permission.API_V23"],
 };
 
 // Android perms not expected to map to any catalog logical name —
@@ -260,5 +265,15 @@ describe("permissions audit of -PnoNfcTransfer", () => {
         expect(xml).toMatch(/<uses-permission\s+android:name="android\.permission\.NEARBY_WIFI_DEVICES"\s+tools:node="remove"/);
         expect(xml).toMatch(/<service\s+android:name="ca\.erplibre\.home\.nfctransfer\.TransferHceService"\s+tools:node="remove"/);
         expect(xml).toMatch(/<activity\s+android:name="ca\.erplibre\.home\.nfctransfer\.TransferShareActivity"\s+tools:node="remove"/);
+    });
+});
+
+describe("permissions audit of -PnoShizuku", () => {
+    it("removes exactly the Shizuku permission, provider and meta-data", () => {
+        expect(manifestPerms(NO_SHIZUKU_MANIFEST)).toEqual(["moe.shizuku.manager.permission.API_V23"]);
+        const removal = readFileSync(NO_SHIZUKU_MANIFEST, "utf8");
+        expect(removal).toContain("rikka.shizuku.ShizukuProvider");
+        expect(removal).toContain("moe.shizuku.client.V3_SUPPORT");
+        expect(removal).toContain('tools:node="remove"');
     });
 });

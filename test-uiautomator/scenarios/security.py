@@ -45,6 +45,10 @@ Each check starts from the home screen, the Options page opened:
   which shows its first section « Accès puissants » and its score line.
   No « Corriger › » is touched: each would leave the app for the
   settings.
+- ``shizuku``: the tool « Accès étendu par Shizuku » opens the Shizuku
+  guide, which shows its section « État de Shizuku » and one of its status
+  lines, logged. No button is touched: « Autoriser ERPLibre dans
+  Shizuku » opens Shizuku's dialog, « Ouvrir Shizuku » leaves the app;
 - ``journal_securite``: the tool « Journal de sécurité » opens the
   security log, which shows its line on the 90 days kept. Neither
   « Exporter » nor « Vider le journal » is touched: the first opens
@@ -146,6 +150,21 @@ WAIT = 15
 #: The app audit's tool: its title, alone or followed by its line (security.audit.title, security.tools.audit).
 AUDIT_TOOL_RE = re.compile(r"^\s*Audit des applis(\s|$)")
 AUDIT_FIRST_SECTION = "Accès puissants"  # security.audit.access.title
+
+#: The Shizuku guide's tool: its title, alone or followed by its line (security.shizuku.title, security.tools.shizuku).
+SHIZUKU_TOOL_RE = re.compile(r"^\s*Accès étendu par Shizuku(\s|$)")
+SHIZUKU_STATUS_TITLE = "État de Shizuku"  # security.shizuku.status_title
+SHIZUKU_STATUS_TEXTS = (  # security.shizuku.status.*
+    "Retiré de cette version de l'appli.",
+    "Shizuku n'est pas installé.",
+    "Shizuku est installé mais ne tourne pas : lancez-le depuis son appli.",
+    "Cette version de Shizuku est trop ancienne : mettez-la à jour.",
+    "Shizuku tourne ; ERPLibre n'a pas encore son accord.",
+    "Shizuku a refusé ERPLibre : autorisez-la dans la liste des applis de Shizuku.",
+    "Shizuku tourne et ERPLibre y a accès.",
+    "L'état de Shizuku n'a pas pu se lire.",
+)
+SHIZUKU_STATUS_RE = re.compile("^(" + "|".join(re.escape(text) for text in SHIZUKU_STATUS_TEXTS) + ")$")
 
 #: The security log's tool: its title, alone or followed by its line (security.log.title, security.tools.log).
 LOG_TOOL_RE = re.compile(r"^\s*Journal de sécurité(\s|$)")
@@ -272,6 +291,14 @@ MANUAL = (
     (
         "dans Audit des applis, « Applis système (n) » s'ouvre au toucher et liste les applis système qui ont une permission sensible",
         "in App audit, « Applis système (n) » opens when touched and lists the system apps holding a sensitive permission",
+    ),
+    (
+        "avec Shizuku démarré, « Autoriser ERPLibre dans Shizuku » ouvre le dialogue de Shizuku ; après « Autoriser », la page dit « Shizuku tourne et ERPLibre y a accès. »",
+        "with Shizuku started, « Allow ERPLibre in Shizuku » opens Shizuku's dialog; after « Allow », the page says « Shizuku is running and ERPLibre has access. »",
+    ),
+    (
+        "Shizuku autorisé, couper le seul débogage sans fil puis rouvrir la page : noter si elle dit encore « Shizuku tourne… » ou « …ne tourne pas » ; couper les options pour développeurs : la page dit « …ne tourne pas »",
+        "with Shizuku granted, turn off only wireless debugging and reopen the page: note whether it still says « Shizuku is running… » or « …not running »; turn off developer options: the page says « …not running »",
     ),
     (
         "après un balayage des ports, le Journal de sécurité le liste avec son nombre « à corriger » ; un second balayage dit ce qui est nouveau",
@@ -515,6 +542,27 @@ def check_lan(ctx) -> None:
         raise UiError(tr("Réseau local n'affiche pas ses deux modes", "Local network lacks its two modes"))
 
 
+def shizuku_status(nodes: list[Node]) -> str | None:
+    """The Shizuku status line the dump shows, or None."""
+    return next((text for text in SHIZUKU_STATUS_TEXTS if find_all(nodes, text=text)), None)
+
+
+def check_shizuku(ctx) -> None:
+    """Opens Accès étendu par Shizuku from its tool; asserts a status line shows under « État de Shizuku », logs which.
+
+    No button is touched: « Autoriser ERPLibre dans Shizuku » opens
+    Shizuku's own dialog, « Ouvrir Shizuku » leaves the app.
+    """
+    d = ctx.device
+    nodes = open_security(d)
+    app.tap_in_view(d, nodes=nodes, regex=SHIZUKU_TOOL_RE)
+    d.wait_dump(timeout=WAIT, text=SHIZUKU_STATUS_TITLE)
+    status = shizuku_status(d.wait_dump(timeout=WAIT, regex=SHIZUKU_STATUS_RE))
+    if status is None:
+        raise UiError(tr("Accès étendu par Shizuku n'affiche aucun état", "Extended access through Shizuku shows no status"))
+    ctx.log(tr(f"Shizuku : {status}", f"Shizuku: {status}"))
+
+
 def check_hibp(ctx) -> None:
     """Opens Mot de passe divulgué from its tool; waits for its section « Vérifier un mot de passe ».
 
@@ -577,6 +625,7 @@ def run(ctx) -> None:
     ctx.check("reseau_local", lambda: check_lan(ctx))
     ctx.check("option_applis", lambda: check_all_apps_option(ctx))
     ctx.check("audit_applis", lambda: check_audit(ctx))
+    ctx.check("shizuku", lambda: check_shizuku(ctx))
     ctx.check("journal_securite", lambda: check_log(ctx))
     ctx.check("mot_de_passe_divulgue", lambda: check_hibp(ctx))
     ctx.check("telephone_perdu", lambda: check_lost(ctx))

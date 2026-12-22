@@ -1412,3 +1412,59 @@ comme un `TransferFailure` (`no_activity`, `no_settings`, `no_picker` et
 - Un relais qui transmet les trames sans les changer n'est pas détecté
   par le code, avec ou sans `verifyDevice`, mais il ne lit rien : les clés
   restent entre les deux téléphones.
+
+
+## ShizukuPlugin
+
+**Fichiers :**
+- Pont TS : `src/plugins/shizukuPlugin.ts`
+- Implémentation Java : `android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java`
+- Règle des états et constantes, pures et testables : `android/app/src/main/java/ca/erplibre/home/ShizukuMath.java`
+- Le pont vers la bibliothèque Shizuku : `android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java` ;
+  sa souche d'une construction `-PnoShizuku` : `android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java`
+- Appelant : Options › Sécurité › Accès étendu par Shizuku
+
+**Nom d'enregistrement :** `ShizukuPlugin`.
+
+Shizuku est une appli libre qui prête à d'autres applis les droits du shell
+adb tant qu'elle tourne. Le plugin lit son état et demande son accord ; il
+n'appelle jamais la bibliothèque Shizuku lui-même, seulement
+`ShizukuBridge`, que la construction choisit.
+
+### API
+
+| Méthode | Description |
+|---------|-------------|
+| `getShizuku()` | Rend `{ inBuild, status, uid, version }`. `uid` (2000 par le débogage, 0 en root) et `version` sont ceux du serveur de Shizuku une fois autorisé, sinon null. |
+| `requestShizuku()` | Rend l'état aussitôt s'il vaut `granted` ; sinon ouvre le dialogue d'autorisation de Shizuku et rend l'état lu après la réponse, après l'arrêt de Shizuku, ou après 60 s. Rejette `removed`, `not_running` ou `unsupported`. |
+| `openShizuku()` | Lance l'appli Shizuku. Rejette `not_installed` (cachée par la visibilité des paquets, ou absente) ou `open_failed`. |
+| `addListener("shizukuState", fn)` | `fn` reçoit l'état chaque fois que le binder de Shizuku arrive ou meurt, et chaque fois que l'utilisateur répond au dialogue. |
+
+### États
+
+Dans cet ordre (`ShizukuMath.status`) : `removed` dans une construction
+`-PnoShizuku` ; avec un binder vivant, `unsupported` (un serveur antérieur à
+Shizuku 11), `granted`, `denied` (Shizuku refuse sans plus demander) ou
+`not_granted` ; sans binder, `not_running` quand l'appli Shizuku
+(`moe.shizuku.privileged.api`) est installée, sinon `not_installed`. Un
+binder vivant l'emporte sur le paquet : un Shizuku sous un autre nom de
+paquet se lit quand même comme lancé.
+
+### Fonctionnement
+
+- Shizuku appelle ses écouteurs sur la boucle principale, aussitôt quand son
+  binder est déjà là : le plugin ne fait que confier la lecture à
+  `stateExec`, un seul fil, qui envoie `shizukuState` et rend les demandes en
+  attente.
+- Une lecture de l'état interroge `pingBinder` toutes les 100 ms pendant au
+  plus 1,5 s quand Shizuku est installé, son binder rejoignant une appli
+  qui vient de démarrer un instant plus tard.
+- Chaque appel `Shizuku.*` est sous `catch (RuntimeException)` : la
+  bibliothèque lève `IllegalStateException` sans binder, et change un binder
+  qui meurt pendant l'appel en `RuntimeException` nue ; l'état se lit alors
+  `not_running`.
+- `readExec`, un groupe de 3 fils, est réservé aux relevés du shell, si bien
+  qu'un long relevé ne retarde jamais l'état d'une page.
+- `-PnoShizuku` compile la souche à la place : les mêmes méthodes statiques,
+  aucune classe de Shizuku, l'état `removed` ; `src/noshizuku/AndroidManifest.xml`
+  retire le fournisseur, la permission et la meta-data.

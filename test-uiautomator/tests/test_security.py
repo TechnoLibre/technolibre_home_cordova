@@ -321,6 +321,37 @@ class HibpReadyTest(unittest.TestCase):
         self.assertIn("text=HIBP_TYPED_TITLE", body)
 
 
+class ShizukuReadyTest(unittest.TestCase):
+    STATUSES = ("removed", "not_installed", "not_running", "unsupported", "not_granted", "denied", "granted", "unread")
+
+    def test_shizuku_constants_follow_the_dictionary(self):
+        title = fr_value("security.shizuku.title")
+        self.assertRegex(title, security.SHIZUKU_TOOL_RE)
+        self.assertRegex(f"{title} {fr_value('security.tools.shizuku')}", security.SHIZUKU_TOOL_RE)
+        self.assertEqual(security.SHIZUKU_STATUS_TITLE, fr_value("security.shizuku.status_title"))
+        self.assertEqual(
+            security.SHIZUKU_STATUS_TEXTS, tuple(fr_value(f"security.shizuku.status.{s}") for s in self.STATUSES)
+        )
+
+    def test_status_is_read_from_the_dump(self):
+        line = fr_value("security.shizuku.status.not_running")
+        self.assertRegex(line, security.SHIZUKU_STATUS_RE)
+        self.assertEqual(security.shizuku_status(page("État de Shizuku", line)), line)
+        self.assertIsNone(security.shizuku_status(page("État de Shizuku")))
+
+    def test_check_runs_after_the_audit_and_before_the_log(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        at = source.index('ctx.check("shizuku"')
+        self.assertLess(source.index('ctx.check("audit_applis"'), at)
+        self.assertLess(at, source.index('ctx.check("journal_securite"'))
+
+    def test_check_touches_only_the_tool(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_shizuku("):source.index("def check_hibp(")]
+        self.assertEqual(body.count("app.tap_in_view("), 1)
+        self.assertIn("regex=SHIZUKU_TOOL_RE", body)
+
+
 class RegistryTest(unittest.TestCase):
     def test_registered_and_default(self):
         self.assertIs(SCENARIOS["security"], security)
