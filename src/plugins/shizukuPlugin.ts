@@ -1,6 +1,8 @@
 import { registerPlugin } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
 
+import type { ScanRule } from "./securityPlugin";
+
 /**
  * Bridge to the native ShizukuPlugin: the state of Shizuku, a free app
  * that lends other apps the rights of the adb shell, and the request of
@@ -15,6 +17,13 @@ import type { PluginListenerHandle } from "@capacitor/core";
  * `unsupported`. openShizuku starts the Shizuku app; it rejects
  * `not_installed` or `open_failed`. Each change Shizuku reports (started,
  * stopped, an answer to the dialog) comes as the event `shizukuState`.
+ *
+ * readPorts reads, through the shell service Shizuku runs, which app or
+ * system service listens on each open port and each app's connections;
+ * it rejects with the status when Shizuku is not `granted`, and
+ * `bind_failed` or `read_failed` when the shell service does not answer.
+ * With « See every installed app » off, native reads no package list and
+ * names no app.
  */
 
 /**
@@ -35,10 +44,93 @@ export interface ShizukuState {
     version: number | null;
 }
 
+/**
+ * Who holds a socket: a package (`name` lists the packages of a shared
+ * uid, joined by ", "), a system uid (`name` from ps or the AOSP table, ""
+ * when unnamed), an uninstalled app, tethering, or an unknown uid.
+ */
+export type OwnerKind = "package" | "system" | "removed" | "tethering" | "unknown";
+
+/** Where a listening socket listens: every address, the loopback, a link-local address, another address. */
+export type SocketExposure = "all" | "loopback" | "link-local" | "address";
+
+/** `read`: apps are named; `option_off`: « See every installed app » is off; `unread`: the package list did not read. */
+export type ShellNames = "read" | "option_off" | "unread";
+
+/** One listening socket of the phone. */
+export interface ShellSocket {
+    proto: "tcp" | "udp";
+    address: string;
+    /** -1 when `portText` is not a number. */
+    port: number;
+    portText: string;
+    state: string;
+    uid: number | null;
+    owner: OwnerKind;
+    name: string;
+    /** The label Android shows for a single visible package, else null. */
+    label: string | null;
+    /** The process name ss or netstat give, "" when none or hidden by the option. */
+    program: string;
+    exposure: SocketExposure;
+    /**
+     * Another machine reaches it: every address, a precise one, or a
+     * link-local one on a shared link. Null when its exposure is unknown: a
+     * link-local address on an interface the reading did not identify, or
+     * with the interfaces unread; never read as local.
+     */
+    exposed: boolean | null;
+    /** TCP only: the risk rule of the port, as the phone scan gives it. */
+    rule: ScanRule | null;
+    service: string | null;
+}
+
+/** The sockets of one owner. */
+export interface AppSockets {
+    owner: OwnerKind;
+    name: string;
+    label: string | null;
+    uids: number[];
+    listening: number;
+    exposed: number;
+    /** Its listening sockets of unknown exposure (`exposed` null). */
+    unknown: number;
+    established: number;
+    /** Distinct remote hosts of its established connections. */
+    remotes: number;
+    /** How many of those hosts are on the internet. */
+    internet: number;
+    /** Its sockets in a state the phone does not name. */
+    unnamed: number;
+    /** `<proto>/<port>` of its listening sockets. */
+    ports: string[];
+}
+
+/** A reading of the phone's ports through Shizuku. */
+export interface ShellPorts {
+    /** The source that gave the list; null when none answered. */
+    source: "ss" | "netstat" | "proc" | null;
+    /** The last output of a reading without source, else null. */
+    error: string | null;
+    names: ShellNames;
+    /** The listening sockets, exposed first, then of unknown exposure, then by port. */
+    sockets: ShellSocket[];
+    /** One row per owner, the most exposed first. */
+    apps: AppSockets[];
+    /** Sockets in a state the phone does not name. */
+    unnamed: number;
+    /** The source's output went over the output cap: the list may be incomplete. */
+    truncated: boolean;
+    /** /proc/net served, but one of its files was neither read nor absent: the list is partial. */
+    incomplete: boolean;
+    readAt: number;
+}
+
 export interface ShizukuPluginInterface {
     getShizuku(): Promise<ShizukuState>;
     requestShizuku(): Promise<ShizukuState>;
     openShizuku(): Promise<void>;
+    readPorts(): Promise<ShellPorts>;
     addListener(event: "shizukuState", fn: (s: ShizukuState) => void): Promise<PluginListenerHandle>;
 }
 

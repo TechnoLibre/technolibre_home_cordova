@@ -136,6 +136,8 @@ PORTS_APP_NONE = (  # security.ports.app_none
     "ERPLibre n'ouvre lui-même aucun port d'écoute, sauf pendant qu'il envoie un fichier par Wi-Fi Direct, "
     "sur ce seul lien."
 )
+#: The title of the Shizuku section, under the scan: shown with or without Shizuku.
+SHELL_TITLE = "Qui écoute sur le téléphone (Shizuku)"  # security.ports.shell.title
 #: Seconds a full phone scan may take: 65535 ports, each on the loopback and the Wi-Fi address.
 PORT_SCAN_WAIT = 180
 #: The local network's tool: its title, alone or followed by its line (security.lan.title, security.tools.lan).
@@ -295,6 +297,10 @@ MANUAL = (
     (
         "avec Shizuku démarré, « Autoriser ERPLibre dans Shizuku » ouvre le dialogue de Shizuku ; après « Autoriser », la page dit « Shizuku tourne et ERPLibre y a accès. »",
         "with Shizuku started, « Allow ERPLibre in Shizuku » opens Shizuku's dialog; after « Allow », the page says « Shizuku is running and ERPLibre has access. »",
+    ),
+    (
+        "avec Shizuku autorisé, « Lire avec Shizuku » nomme l'appli ou le service de chaque port ouvert, puis les connexions par appli",
+        "with Shizuku granted, « Read with Shizuku » names the app or service of each open port, then the connections per app",
     ),
     (
         "Shizuku autorisé, couper le seul débogage sans fil puis rouvrir la page : noter si elle dit encore « Shizuku tourne… » ou « …ne tourne pas » ; couper les options pour développeurs : la page dit « …ne tourne pas »",
@@ -516,7 +522,11 @@ def wait_past_notice(d, timeout: float, regex: re.Pattern[str]) -> list[Node]:
 
 
 def check_ports(ctx) -> None:
-    """Opens Ports du téléphone, scans, waits for « Balayage terminé »; asserts the no-port line and a status word."""
+    """Opens Ports du téléphone, scans, waits for « Balayage terminé »; asserts the no-port line and a status word.
+
+    Then scrolls to the Shizuku section, which shows with or without
+    Shizuku; its « Lire avec Shizuku » is not touched (MANUAL).
+    """
     d = ctx.device
     nodes = open_security(d)
     app.tap_in_view(d, nodes=nodes, regex=PORTS_TOOL_RE)
@@ -525,6 +535,7 @@ def check_ports(ctx) -> None:
     nodes = wait_past_notice(d, PORT_SCAN_WAIT, PORTS_DONE_RE)
     if not ports_ready(nodes):
         raise UiError(tr("Ports du téléphone n'affiche pas sa ligne et ses états", "Phone ports lacks its line and statuses"))
+    d.scroll_to(text=SHELL_TITLE)
 
 
 def lan_ready(nodes: list[Node]) -> bool:

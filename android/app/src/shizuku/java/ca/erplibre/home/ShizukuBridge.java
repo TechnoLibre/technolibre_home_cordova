@@ -1,12 +1,21 @@
 package ca.erplibre.home;
 
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.RemoteException;
 import android.os.SystemClock;
 
 import org.json.JSONObject;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 import rikka.shizuku.Shizuku;
+import rikka.shizuku.Shizuku.UserServiceArgs;
 
 /**
  * The Shizuku access of every build but a {@code -PnoShizuku} one, which
@@ -25,6 +34,13 @@ import rikka.shizuku.Shizuku;
  * the binder is already there: {@code onChange} must only post work.
  * {@link #state} blocks up to {@link ShizukuMath#BINDER_WAIT_MS} and is
  * never called on the main thread.
+ *
+ * <p>{@link #call} binds the shell service ({@link ShellService}) once,
+ * under one lock, so that a single bind is in flight, and keeps its
+ * binder until Shizuku reports it disconnected or a transaction finds it
+ * dead; the transactions themselves run concurrently. The connection's
+ * callbacks come on the main looper and take no lock: the thread that
+ * binds waits on a latch they count down.
  */
 final class ShizukuBridge {
 
@@ -34,6 +50,38 @@ final class ShizukuBridge {
     private static Shizuku.OnBinderDeadListener dead;
     private static Shizuku.OnRequestPermissionResultListener result;
 
+    /** Guards the bind of the shell service. */
+    private static final Object BIND_LOCK = new Object();
+    /** The shell service's binder while bound, else null. */
+    private static volatile IBinder shell;
+    /** Counted down by the connection when the service connects; replaced at each bind. */
+    private static volatile CountDownLatch connected;
+    /** The arguments of the bind, built once; release unbinds with the same ones. */
+    private static volatile UserServiceArgs serviceArgs;
+    /**
+     * Set by {@link #release}, cleared by {@link #init}: while set, a bind
+     * fails {@code bind_failed}, and a service that connects anyway is
+     * ended at once, so that a reading still running when the plugin is
+     * destroyed leaves no shell service alive.
+     */
+    private static volatile boolean released;
+
+    private static final ServiceConnection CONNECTION = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            if (binder != null && binder.pingBinder()) shell = binder;
+            // A service that connects after release, its bind given up, ends at once
+            if (released) end();
+            CountDownLatch latch = connected;
+            if (latch != null) latch.countDown();
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            shell = null;
+        }
+    };
+
     /**
      * Calls {@code onChange} when Shizuku's binder comes, when it dies and
      * when the user answers this app's permission request. A later call
@@ -41,6 +89,7 @@ final class ShizukuBridge {
      * with its bridge leaves no listener of the old one behind.
      */
     static void init(Context ctx, Runnable onChange) {
+        released = false;
         synchronized (ShizukuBridge.class) {
             try {
                 if (received != null) Shizuku.removeBinderReceivedListener(received);
@@ -110,7 +159,126 @@ final class ShizukuBridge {
         }
     }
 
-    /** Releases what the bridge holds for the plugin: nothing, as no reading binds a shell service. */
+    /**
+     * Runs {@code op} with {@code arg} in the shell service and answers its
+     * reply string. It fails with the status when Shizuku is not
+     * {@code granted}, {@code bind_failed} when the service does not
+     * connect within {@link ShizukuMath#BIND_TIMEOUT_MS}, and
+     * {@code read_failed} when the transaction fails, the binder dies,
+     * the reply carries an exception or no string.
+     */
+    static String call(Context ctx, int op, int arg) throws ShizukuMath.Failure {
+        String status = state(ctx).optString("status");
+        if (!ShizukuMath.STATUS_GRANTED.equals(status)) throw new ShizukuMath.Failure(status);
+        IBinder binder = bind(ctx);
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            data.writeInterfaceToken(ShellProtocol.DESCRIPTOR);
+            data.writeInt(op);
+            data.writeInt(arg);
+            if (!binder.transact(ShellProtocol.TX_READ, data, reply, 0)) {
+                throw new ShizukuMath.Failure(ShizukuMath.STATUS_READ_FAILED);
+            }
+            reply.readException();
+            String out = reply.readString();
+            if (out == null) throw new ShizukuMath.Failure(ShizukuMath.STATUS_READ_FAILED);
+            return out;
+        } catch (RemoteException | RuntimeException e) {
+            forget(binder);
+            throw new ShizukuMath.Failure(ShizukuMath.STATUS_READ_FAILED);
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    /** The bound shell service, binding it when none is alive. */
+    private static IBinder bind(Context ctx) throws ShizukuMath.Failure {
+        synchronized (BIND_LOCK) {
+            if (released) throw new ShizukuMath.Failure(ShizukuMath.STATUS_BIND_FAILED);
+            IBinder b = shell;
+            if (b != null && b.pingBinder()) return b;
+            shell = null;
+            CountDownLatch latch = new CountDownLatch(1);
+            connected = latch;
+            try {
+                Shizuku.bindUserService(args(ctx), CONNECTION);
+            } catch (RuntimeException e) {
+                throw new ShizukuMath.Failure(ShizukuMath.STATUS_BIND_FAILED);
+            }
+            try {
+                if (!latch.await(ShizukuMath.BIND_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+                    throw new ShizukuMath.Failure(ShizukuMath.STATUS_BIND_FAILED);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ShizukuMath.Failure(ShizukuMath.STATUS_BIND_FAILED);
+            }
+            b = shell;
+            if (b == null) throw new ShizukuMath.Failure(ShizukuMath.STATUS_BIND_FAILED);
+            if (released) {
+                // release ran while this bind waited: the service it brought up ends too
+                end();
+                throw new ShizukuMath.Failure(ShizukuMath.STATUS_BIND_FAILED);
+            }
+            return b;
+        }
+    }
+
+    /** Drops {@code binder} when it is still the kept one, so that the next call binds again. */
+    private static void forget(IBinder binder) {
+        if (shell == binder) shell = null;
+    }
+
+    private static UserServiceArgs args(Context ctx) {
+        UserServiceArgs a = serviceArgs;
+        if (a == null) {
+            a = new UserServiceArgs(new ComponentName(ctx.getPackageName(), ShellService.class.getName()))
+                .tag(ShizukuMath.SERVICE_TAG)
+                .processNameSuffix(ShizukuMath.PROCESS_SUFFIX)
+                .daemon(false)
+                .debuggable(BuildConfig.DEBUG)
+                .version(ShellProtocol.VERSION);
+            serviceArgs = a;
+        }
+        return a;
+    }
+
+    /**
+     * Ends the shell service and marks the bridge released, before any
+     * other step, so that a bind in flight ends what it brings up. It
+     * takes no lock, as the plugin calls it on the main thread while a
+     * bind may wait.
+     */
     static void release() {
+        released = true;
+        end();
+    }
+
+    /**
+     * The destroy transaction to the kept service, then the unbind with
+     * removal, which has Shizuku destroy it too.
+     */
+    private static void end() {
+        IBinder b = shell;
+        shell = null;
+        if (b != null) {
+            Parcel data = Parcel.obtain();
+            try {
+                b.transact(ShellProtocol.TX_DESTROY, data, null, IBinder.FLAG_ONEWAY);
+            } catch (RemoteException | RuntimeException e) {
+                // The service is already gone
+            } finally {
+                data.recycle();
+            }
+        }
+        UserServiceArgs a = serviceArgs;
+        if (a == null) return;
+        try {
+            Shizuku.unbindUserService(a, CONNECTION, true);
+        } catch (RuntimeException e) {
+            // Shizuku stopped: its server ended the service with it
+        }
     }
 }

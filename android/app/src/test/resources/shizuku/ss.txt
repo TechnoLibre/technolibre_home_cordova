@@ -1,0 +1,9 @@
+Netid State     Recv-Q Send-Q          Local Address:Port            Peer Address:Port Process
+udp   UNCONN    0      0                     0.0.0.0:5353                 0.0.0.0:*     uid:10077 ino:40001 sk:1 <->
+tcp   LISTEN    0      4                     0.0.0.0:5555                 0.0.0.0:*     uid:2000 ino:40002 sk:2 <->
+tcp   LISTEN    0      50                  127.0.0.1:8080                 0.0.0.0:*     uid:10123 ino:40003 sk:3 <->
+tcp   LISTEN    0      10                          *:7070                       *:*     ino:40004 sk:4 users:(("faux_daemon",pid=700,fd=9)) <->
+tcp   ESTAB     0      0      [::ffff:192.0.2.10]:41000  [::ffff:198.51.100.7]:443
+	 uid:10123 ino:40005 sk:5 <->
+tcp   TIME-WAIT 0      0                  192.0.2.10:41002           198.51.100.7:443
+tcp   LISTEN    0      50                    [::1]:9000                    [::]:*     uid:10200 ino:40006 sk:6 <->

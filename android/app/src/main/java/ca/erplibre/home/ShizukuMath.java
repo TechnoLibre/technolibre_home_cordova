@@ -36,13 +36,17 @@ final class ShizukuMath {
     static final String STATUS_GRANTED = "granted";
     static final String STATUS_DENIED = "denied";
     static final String STATUS_NOT_GRANTED = "not_granted";
+    /** A reading whose shell service did not connect. */
+    static final String STATUS_BIND_FAILED = "bind_failed";
+    /** A reading whose transaction failed, or whose reply could not be read. */
+    static final String STATUS_READ_FAILED = "read_failed";
 
     private ShizukuMath() {}
 
     /**
      * A failed Shizuku call, by its code: {@code removed} (a -PnoShizuku
      * build), {@code not_running}, {@code unsupported} (a server older
-     * than Shizuku 11) or {@code read_failed}.
+     * than Shizuku 11), {@code bind_failed} or {@code read_failed}.
      */
     static final class Failure extends Exception {
         final String code;

@@ -1,0 +1,15 @@
+  UID    PID USER           NAME
+    0      1 root           init
+    0      2 root           [kthreadd]
+    0      3 root           [ksoftirqd/0]
+    0    700 root           faux_daemon
+ 1000    800 system         system_server
+ 1000    801 system         exemple.hal@1.0-service
+ 1000    802 system         exemple.hal@1.0-service
+ 1020    900 mdnsr          mdnsd
+ 2000    950 shell          adbd
+ 2950    960 vendor_exemple exemple_vendord
+ 5050    970 5050           exemple worker
+10123   4100 u0_a123        com.exemple.notes
+10123   4101 u0_a123        com.exemple.notes:sync
+99001   4200 u0_i1          com.exemple.notes:sandboxed_process0

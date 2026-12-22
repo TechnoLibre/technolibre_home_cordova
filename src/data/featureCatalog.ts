@@ -4482,7 +4482,21 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "never reading « nothing open ». A JUnit source check keeps the app and its "
                         + "plugins free of any listening socket but one: the Wi-Fi Direct group of the file "
                         + "transfer by NFC, bound to the group's own address for one accepted transfer and "
-                        + "absent from a -PnoNfcTransfer build.",
+                        + "absent from a -PnoNfcTransfer build. With Shizuku granted, « Read with "
+                        + "Shizuku » calls ShizukuPlugin.readPorts: the shell service runs the fixed "
+                        + "commands of PortsMath, ported from ERPLibre's TODO › Mobile [19] with its "
+                        + "fixtures (ss, else netstat, else /proc/net, which serves even empty; ss is "
+                        + "skipped when netlink is refused; then the package list and ps), parses them in "
+                        + "the shell process and answers compact JSON. The app process names each uid's "
+                        + "owner (package, system service, unknown), reads the interfaces through "
+                        + "NetworkLinks so that a link-local socket counts as exposed on a shared link, "
+                        + "local on mobile data or a VPN, and of unknown exposure, never local, otherwise "
+                        + "or with the interfaces unread, and gives TCP sockets the phone scan's risk rule. "
+                        + "The owner's uid is read after ss's users:((…)) section, split on \\n only, "
+                        + "so that a process name cannot write a uid or a socket line. With « See every "
+                        + "installed app » off, no package list is read and no app is named. "
+                        + "shell_ports_check.ts never reads « no app listens » after a reading without "
+                        + "source, truncated, or with unnamed states.",
                     fr: "SecurityPlugin.startPhoneScan commence un balayage par SecurityScans, qui n'en "
                         + "permet qu'un à la fois (ScanLock) et garde le dernier état de chaque sorte. "
                         + "PhoneScan sonde chaque port par une connexion TCP (PortScanner, 200 ms, 64 fils) "
@@ -4496,7 +4510,22 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "constats, un balayage partiel ne disant jamais « rien d'ouvert ». Un test JUnit "
                         + "de source garde l'appli et ses greffons sans aucune socket d'écoute sauf une : le "
                         + "groupe Wi-Fi Direct du transfert de fichier par NFC, liée à l'adresse du groupe "
-                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer.",
+                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer. Shizuku "
+                        + "autorisé, « Lire avec Shizuku » appelle ShizukuPlugin.readPorts : le service "
+                        + "shell lance les commandes fixes de PortsMath, porté depuis TODO › Mobile [19] "
+                        + "d'ERPLibre avec ses jeux d'essai (ss, sinon netstat, sinon /proc/net, qui sert "
+                        + "même vide ; ss est écarté quand netlink est refusé ; puis la liste des paquets "
+                        + "et ps), les analyse dans le processus shell et rend un JSON compact. Le "
+                        + "processus de l'appli nomme le propriétaire de chaque uid (paquet, service "
+                        + "système, inconnu), lit les interfaces par NetworkLinks pour qu'une socket de "
+                        + "lien local compte exposée sur un lien partagé, locale sur les données mobiles ou "
+                        + "un VPN, et d'exposition inconnue, jamais locale, sinon ou quand les interfaces "
+                        + "ne se lisent pas, et donne aux sockets TCP la règle de risque du balayage. L'uid "
+                        + "du propriétaire se lit après la section users:((…)) de ss, coupée sur \\n "
+                        + "seulement, pour qu'un nom de processus n'écrive ni uid ni ligne de socket. « Voir toutes les applis installées » coupée, "
+                        + "aucune liste de paquets n'est lue et aucune appli n'est nommée. "
+                        + "shell_ports_check.ts ne dit jamais « aucune appli n'écoute » après une lecture "
+                        + "sans source, tronquée ou avec des états sans nom.",
                 },
                 demo: { kind: "route", url: "/options/security/ports" },
                 files: [
@@ -4512,9 +4541,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/main/java/ca/erplibre/home/PhoneScan.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityScans.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityPlugin.java",
+                    "src/components/options/security/shell_ports_check.ts",
+                    "android/app/src/main/java/ca/erplibre/home/PortsMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/NetworkLinks.java",
                 ],
                 tests: [
                     "src/__tests__/securityPorts.test.ts",
+                    "src/__tests__/shizukuPorts.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/PortsMathTest.java",
                     "android/app/src/test/java/ca/erplibre/home/ScanMathTest.java",
                     "android/app/src/test/java/ca/erplibre/home/PortScannerTest.java",
                     "android/app/src/test/java/ca/erplibre/home/ScanLockTest.java",
@@ -4674,7 +4708,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "ShizukuProvider, the API_V23 permission and the V3_SUPPORT meta-data. "
                         + "ShizukuMath.status orders the states; the state is read on a single thread, apart "
                         + "from the readings' pool, and each change reaches the page as shizukuState. "
-                        + "requestShizuku waits for the next change or 60 s, never longer.",
+                        + "requestShizuku waits for the next change or 60 s, never longer. The readings go "
+                        + "through ShellService, a Shizuku user service of the APK run under the shell's "
+                        + "uid: a hand-written Binder that reads two ints, an op and its argument, and "
+                        + "answers ShellProtocol.handle, which runs only fixed commands through ShellRun "
+                        + "(stdout and stderr apart, a deadline that holds even when a grandchild keeps a "
+                        + "pipe open, 4 Mi characters per stream) and refuses a reply over 200 000 "
+                        + "characters. ShizukuBridge.call binds it once under a lock; release sends the "
+                        + "destroy transaction and unbinds it.",
                     fr: "ShizukuPlugin ne passe que par ShizukuBridge. build.gradle compile src/shizuku/java "
                         + "(le vrai pont : rikka.shizuku 13.1.5, ses écouteurs du binder, de sa mort et de la "
                         + "réponse d'autorisation, pingBinder interrogé jusqu'à 1,5 s, chaque appel à Shizuku "
@@ -4684,7 +4725,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "ShizukuProvider exporté, la permission API_V23 et la meta-data V3_SUPPORT. "
                         + "ShizukuMath.status ordonne les états ; l'état se lit sur un seul fil, à part du "
                         + "groupe des relevés, et chaque changement arrive à la page en shizukuState. "
-                        + "requestShizuku attend le changement suivant ou 60 s, jamais plus.",
+                        + "requestShizuku attend le changement suivant ou 60 s, jamais plus. Les relevés "
+                        + "passent par ShellService, un service utilisateur Shizuku de l'APK lancé sous "
+                        + "l'uid du shell : un Binder écrit à la main qui lit deux entiers, une opération "
+                        + "et son argument, et répond ShellProtocol.handle, qui ne lance que des commandes "
+                        + "fixes par ShellRun (sortie et erreurs à part, un délai tenu même quand un "
+                        + "petit-enfant garde un tube ouvert, 4 Mi caractères par flux) et refuse une "
+                        + "réponse de plus de 200 000 caractères. ShizukuBridge.call le lie une fois sous "
+                        + "un verrou ; release envoie la transaction de destruction et le délie.",
                 },
                 demo: { kind: "route", url: "/options/security/shizuku" },
                 files: [
@@ -4700,11 +4748,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/noshizuku/AndroidManifest.xml",
                     "android/app/src/main/AndroidManifest.xml",
                     "android/app/build.gradle",
+                    "android/app/src/main/java/ca/erplibre/home/ShellRunner.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShellRun.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShellProtocol.java",
+                    "android/app/src/shizuku/java/ca/erplibre/home/ShellService.java",
                 ],
                 tests: [
                     "src/__tests__/securityShizuku.test.ts",
                     "src/__tests__/permissionsAudit.test.ts",
                     "android/app/src/test/java/ca/erplibre/home/ShizukuMathTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShellRunTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShellProtocolTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShizukuPluginSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/FakeShell.java",
                     "test-uiautomator/scenarios/security.py",
                 ],
             },

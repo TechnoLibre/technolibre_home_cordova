@@ -2781,7 +2781,11 @@ comme un `TransferFailure` (`no_activity`, `no_settings`, `no_picker` et
 - Status rule and constants, pure and testable: `android/app/src/main/java/ca/erplibre/home/ShizukuMath.java`
 - The bridge to the Shizuku library: `android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java`;
   its stub of a `-PnoShizuku` build: `android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java`
-- Caller: Options › Security › Extended access through Shizuku
+- The shell service and its protocol: `android/app/src/shizuku/java/ca/erplibre/home/ShellService.java`,
+  `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
+- The port reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/PortsMath.java`;
+  the interfaces: `NetworkLinks.java`
+- Callers: Options › Security › Extended access through Shizuku, Phone ports
 
 **Registration name:** `ShizukuPlugin`.
 
@@ -2797,7 +2801,40 @@ build picks.
 | `getShizuku()` | Resolves `{ inBuild, status, uid, version }`. `uid` (2000 through debugging, 0 as root) and `version` are those of the Shizuku server once granted, else null. |
 | `requestShizuku()` | Resolves the state at once when `granted`; otherwise opens Shizuku's permission dialog and resolves the state read after the answer, after Shizuku stops, or after 60 s. Rejects `removed`, `not_running` or `unsupported`. |
 | `openShizuku()` | Starts the Shizuku app. Rejects `not_installed` (hidden by the package visibility gate, or absent) or `open_failed`. |
+| `readPorts()` | Resolves `ShellPorts`: `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, each listening socket with its owner (`package`, `system`, `removed`, `tethering`, `unknown`), exposure and TCP risk rule, and one row per owner with its connections. `names` is `read`, `option_off` (« See every installed app » off: no package list read, no app named) or `unread`. Rejects a status other than `granted`, `bind_failed` or `read_failed`. |
 | `addListener("shizukuState", fn)` | `fn` receives the state each time Shizuku's binder comes or dies and each time the user answers the dialog. |
+
+### The shell service
+
+A reading runs in `ShellService`, a Shizuku user service: the APK's code
+in a process of its own under the shell's uid (2000), started by
+`ShizukuBridge.call` (tag `erplibre-shell`, `daemon(false)`, version
+`ShellProtocol.VERSION`) and ended by `release`. It is a hand-written
+`Binder`, no AIDL: a transaction carries the interface token and two ints,
+an op (`OP_PORTS`) and its argument (`FLAG_PACKAGES`); the reply carries no
+exception and one JSON string. The service reads no string from the app:
+each op runs only the fixed commands of its parser.
+
+| Op | Commands, in order |
+|----|--------------------|
+| `OP_PORTS` | `ss -tuanpe`, else `netstat -tuanWep`, else `cat /proc/net/{tcp,tcp6,udp,udp6}`; with `FLAG_PACKAGES`, `cmd package list packages -U`, else `pm list packages -U`; then `ps -A -o UID,PID,USER,NAME` |
+
+ss is skipped when it says netlink is refused; ss and netstat serve only
+with code 0 and at least one socket; /proc/net serves even empty, once one
+of its files printed its table header, and a file neither read nor absent
+marks the reading `incomplete`. The
+parsing happens in the shell process (`PortsMath`, the port of ERPLibre's
+TODO › Mobile [19]), so that only compact JSON crosses the binder; a reply
+over 200,000 characters answers `too_large`, an unknown op `bad_op`, a
+failure `failed`. `ShellRun` reads stdout and stderr apart, 30 s per
+command, 4 Mi characters per stream, and returns at the deadline even when
+a background job keeps a pipe open. The app process then names each owner,
+reads the interfaces through `NetworkInterface` (a link-local socket is
+exposed on a Wi-Fi, tethering or Ethernet link, local on mobile data or a
+VPN, and of unknown exposure, never local, on another link or when the
+interfaces are unread) and applies the option « See every installed
+app ». ss output splits on "\n" only, and its owner's uid is read after
+the `users:((…))` section, whose process names ss prints unescaped.
 
 ### States
 
@@ -2820,8 +2857,10 @@ still reads as running.
   throws `IllegalStateException` without a binder, and turns a binder that
   dies mid-call into a bare `RuntimeException`; the state then reads
   `not_running`.
-- `readExec`, a pool of 3 threads, is kept for the shell readings, so that
-  a long reading never delays the state of a page.
+- `readExec`, a pool of 3 threads, runs the shell readings, so that a long
+  reading never delays the state of a page. The bind of the shell service
+  is made once, under a lock; its callbacks come on the main looper and
+  take no lock.
 - `-PnoShizuku` compiles the stub instead: the same static methods, no
   Shizuku class, the state `removed`; `src/noshizuku/AndroidManifest.xml`
   removes the provider, the permission and the meta-data.
@@ -2836,7 +2875,11 @@ still reads as running.
 - Règle des états et constantes, pures et testables : `android/app/src/main/java/ca/erplibre/home/ShizukuMath.java`
 - Le pont vers la bibliothèque Shizuku : `android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java` ;
   sa souche d'une construction `-PnoShizuku` : `android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java`
-- Appelant : Options › Sécurité › Accès étendu par Shizuku
+- Le service shell et son protocole : `android/app/src/shizuku/java/ca/erplibre/home/ShellService.java`,
+  `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
+- La lecture des ports, pure et testable : `android/app/src/main/java/ca/erplibre/home/PortsMath.java` ;
+  les interfaces : `NetworkLinks.java`
+- Appelants : Options › Sécurité › Accès étendu par Shizuku, Ports du téléphone
 
 **Nom d'enregistrement :** `ShizukuPlugin`.
 
@@ -2852,7 +2895,43 @@ n'appelle jamais la bibliothèque Shizuku lui-même, seulement
 | `getShizuku()` | Rend `{ inBuild, status, uid, version }`. `uid` (2000 par le débogage, 0 en root) et `version` sont ceux du serveur de Shizuku une fois autorisé, sinon null. |
 | `requestShizuku()` | Rend l'état aussitôt s'il vaut `granted` ; sinon ouvre le dialogue d'autorisation de Shizuku et rend l'état lu après la réponse, après l'arrêt de Shizuku, ou après 60 s. Rejette `removed`, `not_running` ou `unsupported`. |
 | `openShizuku()` | Lance l'appli Shizuku. Rejette `not_installed` (cachée par la visibilité des paquets, ou absente) ou `open_failed`. |
+| `readPorts()` | Rend `ShellPorts` : `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, chaque socket à l'écoute avec son propriétaire (`package`, `system`, `removed`, `tethering`, `unknown`), son exposition et sa règle de risque TCP, et une ligne par propriétaire avec ses connexions. `names` vaut `read`, `option_off` (« Voir toutes les applis installées » coupée : aucune liste de paquets lue, aucune appli nommée) ou `unread`. Rejette un état autre que `granted`, `bind_failed` ou `read_failed`. |
 | `addListener("shizukuState", fn)` | `fn` reçoit l'état chaque fois que le binder de Shizuku arrive ou meurt, et chaque fois que l'utilisateur répond au dialogue. |
+
+### Le service shell
+
+Un relevé tourne dans `ShellService`, un service utilisateur de Shizuku :
+le code de l'APK dans un processus à lui sous l'uid du shell (2000),
+démarré par `ShizukuBridge.call` (étiquette `erplibre-shell`,
+`daemon(false)`, version `ShellProtocol.VERSION`) et terminé par
+`release`. C'est un `Binder` écrit à la main, sans AIDL : une transaction
+porte le jeton d'interface et deux entiers, une opération (`OP_PORTS`) et
+son argument (`FLAG_PACKAGES`) ; la réponse porte l'absence d'exception et
+une chaîne JSON. Le service ne lit aucune chaîne de l'appli : chaque
+opération ne lance que les commandes fixes de son analyseur.
+
+| Opération | Commandes, dans l'ordre |
+|-----------|-------------------------|
+| `OP_PORTS` | `ss -tuanpe`, sinon `netstat -tuanWep`, sinon `cat /proc/net/{tcp,tcp6,udp,udp6}` ; avec `FLAG_PACKAGES`, `cmd package list packages -U`, sinon `pm list packages -U` ; puis `ps -A -o UID,PID,USER,NAME` |
+
+ss est écarté quand il dit que netlink est refusé ; ss et netstat ne servent
+qu'avec le code 0 et au moins une socket ; /proc/net sert même vide, dès
+qu'un de ses fichiers a écrit l'en-tête de sa table, et un fichier ni lu ni
+absent rend la lecture `incomplete`.
+L'analyse se fait dans le processus shell (`PortsMath`, le portage de TODO
+› Mobile [19] d'ERPLibre), si bien que seul un JSON compact traverse le
+binder ; une réponse de plus de 200 000 caractères rend `too_large`, une
+opération inconnue `bad_op`, un échec `failed`. `ShellRun` lit la sortie et
+les erreurs à part, 30 s par commande, 4 Mi caractères par flux, et rend la
+main au délai même quand une tâche de fond garde un tube ouvert. Le
+processus de l'appli nomme ensuite chaque propriétaire, lit les interfaces
+par `NetworkInterface` (une socket de lien local est exposée sur un lien
+Wi-Fi, de partage de connexion ou Ethernet, locale sur les données mobiles
+ou un VPN, et d'exposition inconnue, jamais locale, sur un autre lien ou
+quand les interfaces ne se lisent pas) et applique l'option « Voir toutes
+les applis installées ». La sortie de ss se coupe sur « \n » seulement, et
+l'uid du propriétaire se lit après la section `users:((…))`, dont ss écrit
+les noms de processus sans rien échapper.
 
 ### États
 
@@ -2877,8 +2956,10 @@ paquet se lit quand même comme lancé.
   bibliothèque lève `IllegalStateException` sans binder, et change un binder
   qui meurt pendant l'appel en `RuntimeException` nue ; l'état se lit alors
   `not_running`.
-- `readExec`, un groupe de 3 fils, est réservé aux relevés du shell, si bien
-  qu'un long relevé ne retarde jamais l'état d'une page.
+- `readExec`, un groupe de 3 fils, lance les relevés du shell, si bien
+  qu'un long relevé ne retarde jamais l'état d'une page. Le service shell
+  est lié une seule fois, sous un verrou ; ses rappels arrivent sur la
+  boucle principale et ne prennent aucun verrou.
 - `-PnoShizuku` compile la souche à la place : les mêmes méthodes statiques,
   aucune classe de Shizuku, l'état `removed` ; `src/noshizuku/AndroidManifest.xml`
   retire le fournisseur, la permission et la meta-data.

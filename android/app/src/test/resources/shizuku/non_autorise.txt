@@ -1,0 +1,2 @@
+error: device unauthorized.
+This adb server's $ADB_VENDOR_KEYS is not set

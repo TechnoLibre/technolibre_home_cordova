@@ -48,6 +48,18 @@ import java.util.concurrent.TimeUnit;
  *
  * The readings of the shell, which may last a minute, run on
  * {@code readExec}, apart from the state, which never waits behind them.
+ * Each rejects with the status when Shizuku is not {@code granted}, and
+ * {@code bind_failed} or {@code read_failed} as {@link ShizukuBridge#call}
+ * fails, which reads the state once per reading; a reply the shell
+ * service answers as an error, or that does not parse, rejects
+ * {@code read_failed}.
+ *
+ * readPorts resolves the open ports of the phone ({@link PortsMath}): the
+ * option « See every installed app » decides here, never in the page,
+ * whether the shell reads the package list, so that with the option off
+ * no app is named and the process name of an app's socket is blanked.
+ * The interfaces that decide the exposure of a link-local socket are read
+ * in this process ({@link NetworkLinks}).
  */
 @CapacitorPlugin(name = "ShizukuPlugin")
 public class ShizukuPlugin extends Plugin {
@@ -69,10 +81,11 @@ public class ShizukuPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        ShizukuBridge.release();
+        // Executors first: a reading still running then finds the bridge released and binds nothing
         stateExec.shutdownNow();
         readExec.shutdownNow();
         timeouts.shutdownNow();
+        ShizukuBridge.release();
         super.handleOnDestroy();
     }
 
@@ -148,6 +161,53 @@ public class ShizukuPlugin extends Plugin {
             return;
         }
         call.resolve();
+    }
+
+    @PluginMethod
+    public void readPorts(PluginCall call) {
+        Context ctx = getContext();
+        onRead(call, () -> {
+            boolean names = PackageVisibility.optionOn(ctx);
+            int arg = names ? ShellProtocol.FLAG_PACKAGES : 0;
+            String out;
+            try {
+                out = ShizukuBridge.call(ctx, ShellProtocol.OP_PORTS, arg);
+            } catch (ShizukuMath.Failure e) {
+                call.reject("Shizuku reading failed", e.code);
+                return;
+            }
+            JSONObject page;
+            try {
+                JSONObject reply = new JSONObject(out);
+                if (reply.has("error")) throw new JSONException("shell error");
+                PortsMath.Reading r = PortsMath.fromJson(reply);
+                PortsMath.View v = PortsMath.view(r, NetworkLinks.read(), names);
+                page = PortsMath.pageJson(r, v, pkg -> PackageVisibility.label(ctx, pkg), System.currentTimeMillis());
+            } catch (JSONException | RuntimeException e) {
+                call.reject("Shizuku reading unreadable", ShizukuMath.STATUS_READ_FAILED);
+                return;
+            }
+            call.resolve(js(page));
+        });
+    }
+
+    /**
+     * Runs {@code work} on {@code readExec}; a destroyed plugin, or a
+     * RuntimeException that {@code work} lets out, rejects the call
+     * {@code read_failed}, so that no reading leaves its call unresolved.
+     */
+    private void onRead(PluginCall call, Runnable work) {
+        try {
+            readExec.execute(() -> {
+                try {
+                    work.run();
+                } catch (RuntimeException e) {
+                    call.reject("Shizuku reading failed", ShizukuMath.STATUS_READ_FAILED);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            call.reject("Shizuku reading not run", ShizukuMath.STATUS_READ_FAILED);
+        }
     }
 
     /** Runs {@code work} on {@code stateExec}; a destroyed plugin rejects the call {@code read_failed}. */

@@ -1549,6 +1549,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   et [19] d'ERPLibre lisent la même chose par adb. Une construction
   `-PnoShizuku` retire la bibliothèque, son fournisseur exporté et sa
   permission, et dit « Retiré de cette version »
+- **Appli derrière chaque port** — Shizuku autorisé, Options › Sécurité ›
+  Ports du téléphone a une section « Qui écoute sur le téléphone », lue sur
+  demande : chaque port à l'écoute nomme l'appli ou le service système qui
+  le tient, dit si le réseau le joint et signale les risqués (adb, telnet,
+  ftp…), puis les connexions de chaque appli, vers combien d'hôtes et
+  combien sur Internet. Un port de lien local sur un lien que le téléphone
+  n'identifie pas se lit « exposition inconnue », jamais téléphone
+  seulement. « Voir toutes les applis installées » coupée, aucune appli
+  n'est nommée. Une lecture qui échoue ou est tronquée ne dit jamais
+  qu'aucune appli n'écoute ; sans Shizuku, la section renvoie à TODO ›
+  Mobile [19]
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

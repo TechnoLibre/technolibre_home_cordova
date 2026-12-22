@@ -1383,6 +1383,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same over adb. A `-PnoShizuku` build removes the library, its
   exported provider and its permission, and says « Removed from this
   build »
+- **App behind each port** — with Shizuku granted, Options › Security ›
+  Phone ports has a section « Who listens on the phone », read on demand:
+  each listening port names the app or system service behind it, says
+  whether the network reaches it and flags the risky ones (adb, telnet,
+  ftp…), then the connections of each app, how many hosts and how many on
+  the internet. A link-local port on a link the phone does not identify
+  reads « exposure unknown », never phone-only. With « See every installed
+  app » off, no app is named. A reading that fails or is cut short never
+  says that no app listens; without Shizuku the section points to TODO ›
+  Mobile [19]
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3777,6 +3787,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   et [19] d'ERPLibre lisent la même chose par adb. Une construction
   `-PnoShizuku` retire la bibliothèque, son fournisseur exporté et sa
   permission, et dit « Retiré de cette version »
+- **Appli derrière chaque port** — Shizuku autorisé, Options › Sécurité ›
+  Ports du téléphone a une section « Qui écoute sur le téléphone », lue sur
+  demande : chaque port à l'écoute nomme l'appli ou le service système qui
+  le tient, dit si le réseau le joint et signale les risqués (adb, telnet,
+  ftp…), puis les connexions de chaque appli, vers combien d'hôtes et
+  combien sur Internet. Un port de lien local sur un lien que le téléphone
+  n'identifie pas se lit « exposition inconnue », jamais téléphone
+  seulement. « Voir toutes les applis installées » coupée, aucune appli
+  n'est nommée. Une lecture qui échoue ou est tronquée ne dit jamais
+  qu'aucune appli n'écoute ; sans Shizuku, la section renvoie à TODO ›
+  Mobile [19]
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

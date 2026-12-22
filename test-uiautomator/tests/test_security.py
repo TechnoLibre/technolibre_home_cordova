@@ -170,6 +170,14 @@ class PortsReadyTest(unittest.TestCase):
         self.assertNotRegex(fr_value("security.ports.status.cancelled").replace("{open}", "3"), security.PORTS_DONE_RE)
         self.assertRegex(fr_value("security.status.review"), security.STATUS_RE)
         self.assertRegex("•" + fr_value("security.status.review"), security.STATUS_RE)
+        self.assertEqual(security.SHELL_TITLE, fr_value("security.ports.shell.title"))
+
+    def test_check_reaches_the_shizuku_section(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_ports("):source.index("def lan_ready(")]
+        at = body.index("scroll_to(text=SHELL_TITLE)")
+        # Nothing is tapped in the section: « Lire avec Shizuku » is MANUAL
+        self.assertNotIn("tap", body[at:])
 
     def test_no_port_line_and_status(self):
         self.assertTrue(security.ports_ready(page(

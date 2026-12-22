@@ -1,0 +1,4 @@
+package:com.exemple.notes uid:10123
+package:org.exemple.cartes uid:10077
+package:com.exemple.partage uid:10200
+package:com.exemple.partage.extension uid:10200
