@@ -1,5 +1,6 @@
 import { detailList, hibpCountFloor } from "../../../services/security/securityLog";
 import type { SecurityLogEntry, SecurityLogSeverity, Translate } from "../../../services/security/securityLog";
+import { sourceLabel } from "./shell_ports_check";
 
 /**
  * The texts of a security log entry, shared by the log page and the text
@@ -87,7 +88,10 @@ export function entryTime(e: SecurityLogEntry, locale: string): string {
  * The lines under an entry's summary. For a scan: its status and why it
  * stopped; the subnet of a local network scan, or that it was public and
  * nothing of it was kept; the hosts and open ports found; that the
- * phone's Wi-Fi part did not run; the accesses the audit counted; then
+ * phone's Wi-Fi part did not run; the accesses the audit counted; for a
+ * Shizuku reading of the ports, the tool that gave it, that the apps
+ * stayed unnamed, and its counts; for one of the packages, how many apps
+ * it listed; then
  * what was added and removed since the scan it was compared with, that
  * nothing changed, or why it was compared with none (notComparedKey).
  * For a phone change: the package of the app it names; for lost changes,
@@ -114,6 +118,10 @@ export function entryDetailLines(e: SecurityLogEntry, t: Translate, locale: stri
     }
     if (e.type === "scan_phone" && e.detail.wifi === false) lines.push(t("security.log.detail.no_wifi"));
     if (e.type === "scan_audit") lines.push(t("security.log.detail.accesses", { count: detailList(e, "keys").length }));
+    if (e.type === "scan_shizuku_ports") lines.push(...shellPortsLines(e, t));
+    if (e.type === "scan_shizuku_audit" && typeof e.detail.apps === "number") {
+        lines.push(t("security.log.detail.shell_audit_apps", { apps: e.detail.apps }));
+    }
     if (e.detail.compared === true) {
         const added = detailList(e, "added");
         const removed = detailList(e, "removed");
@@ -122,6 +130,20 @@ export function entryDetailLines(e: SecurityLogEntry, t: Translate, locale: stri
         if (!added.length && !removed.length) lines.push(t("security.log.detail.no_change"));
     } else {
         lines.push(t(notComparedKey(e, status)));
+    }
+    return lines;
+}
+
+/** The tool behind a Shizuku reading of the ports, when it is one; the apps unnamed; its counts. */
+function shellPortsLines(e: SecurityLogEntry, t: Translate): string[] {
+    const lines: string[] = [];
+    const source = detailText(e, "source");
+    if (source === "ss" || source === "netstat" || source === "proc") {
+        lines.push(t("security.log.detail.shell_source", { source: sourceLabel(source) ?? source }));
+    }
+    if (e.detail.names === "option_off") lines.push(t("security.log.detail.names_off"));
+    if (typeof e.detail.apps === "number" && typeof e.detail.unnamed === "number") {
+        lines.push(t("security.log.detail.shell_apps", { apps: e.detail.apps, unnamed: e.detail.unnamed }));
     }
     return lines;
 }
@@ -211,10 +233,15 @@ function notAfterDate(v: unknown, locale: string): string | null {
 /**
  * Why a scan entry was compared with none: it did not end done, an audit
  * found no earlier one with the same app visibility, a phone scan none
- * at the same Wi-Fi state, a local network scan none on the same subnet.
+ * at the same Wi-Fi state, a local network scan none on the same subnet,
+ * a Shizuku reading none complete in the same naming mode, or was itself
+ * partial or failed.
  */
 function notComparedKey(e: SecurityLogEntry, status: string | null): string {
     if (e.type === "scan_audit") return "security.log.detail.not_compared_audit";
+    if (e.type === "scan_shizuku_ports" || e.type === "scan_shizuku_audit") {
+        return status === "done" ? "security.log.detail.not_compared_shell" : "security.log.detail.not_compared_shell_partial";
+    }
     if (status !== "done") return "security.log.detail.not_compared_unfinished";
     if (e.type === "scan_phone") return "security.log.detail.not_compared_phone";
     return "security.log.detail.not_compared";

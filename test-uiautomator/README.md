@@ -959,7 +959,8 @@ alerte, notifications refusées), comme le déverrouillage biométrique
 refusé au démarrage, qui demande un doigt, la vérification d'un mot de
 passe divulgué (saisi, proposé à l'enregistrement, option décochée, APK
 `-PnoHibp`), qui contacte un tiers, et le chemin de Shizuku (l'autoriser,
-lire les ports et l'audit par lui, couper le débogage sans fil ou les
+lire les ports et l'audit par lui, leurs relevés au Journal de sécurité,
+couper le débogage sans fil ou les
 options pour développeurs), qui demande
 l'appli Shizuku. N'écrit rien d'autre que ce que l'appli
 note elle-même : le journal de sécurité garde le balayage des ports et
@@ -1668,7 +1669,8 @@ Python standard library only, nothing installed on the phone.
   and the biometric unlock refused at start, which needs a finger, and
   the leaked password checks (typed, offered at save, option off, a
   `-PnoHibp` APK), which contact a third party, and the Shizuku path
-  (granting it, reading the ports and the audit through it, turning
+  (granting it, reading the ports and the audit through it, their
+  readings in the Security log, turning
   wireless debugging or developer options off),
   which needs the Shizuku app. Writes nothing but what the app logs itself: the security log keeps
   the port scan and the audit the checks read, and the app keeps the

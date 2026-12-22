@@ -1584,6 +1584,18 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   paquets de `pm` ne dit jamais que rien n'est caché, et aucune ligne
   qu'une appli écrit dans le vidage par son nom de version n'est crue. Sans Shizuku, la section renvoie à TODO › Mobile [19] ; une
   construction `-PnoShizuku` n'ajoute rien au bilan
+- **Relevés Shizuku au journal de sécurité** — chaque relevé Shizuku des
+  ports et de l'audit des applis entre dans Options › Sécurité › Journal
+  de sécurité, « Ports lus par Shizuku » et « Audit par Shizuku » : le
+  propriétaire, le protocole et le port de chaque socket à l'écoute, ou
+  les applis cachées et les permissions accordées d'office, jamais une
+  adresse, un hôte distant ni un nom de processus, ni les paquets système
+  que seule la visibilité des paquets cache. Chacun est comparé au
+  dernier relevé complet du même mode de noms : un nouveau port d'une
+  appli est à examiner, un nouveau port ouvert au réseau, ou d'exposition
+  inconnue, à corriger. Un relevé tronqué ou en échec est à examiner et
+  n'est jamais comparé ; le même relevé dans la journée s'écrit une fois.
+  Les relevés de mémoire et de processeur ne sont pas notés
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

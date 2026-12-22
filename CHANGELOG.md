@@ -1410,6 +1410,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   no line an app writes into the dump through its version name is
   trusted. Without Shizuku the section points to
   TODO › Mobile [19]; a `-PnoShizuku` build adds nothing to the score
+- **Shizuku readings in the security log** — each Shizuku reading of the
+  ports and of the app audit goes to Options › Security › Security log,
+  « Ports read through Shizuku » and « Audit through Shizuku »: the owner,
+  protocol and port of each listening socket, or the hidden apps and the
+  permissions granted by default, never an address, a remote host or a
+  process name, nor the system packages only package visibility hides.
+  Each is compared with the last complete reading in the
+  same naming mode: a new port of an app is to review, a new port open to
+  the network, or of unknown exposure, to fix. A truncated or failed reading is to review and is
+  never compared; the same reading within a day is written once. Memory
+  and CPU readings are not logged
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

@@ -18,8 +18,9 @@ export type SecurityLogKind = "scan" | "device" | "app";
 /** info (no icon), review (« À examiner »), risk (« À corriger »). */
 export type SecurityLogSeverity = "info" | "review" | "risk";
 
-/** The types of the scan entries: one per scan kind, and the app audit. */
-export type ScanLogType = "scan_phone" | "scan_lan_risky" | "scan_lan_all" | "scan_audit";
+/** The types of the scan entries: one per scan kind, the app audit, and the ports and audit read through Shizuku. */
+export type ScanLogType = "scan_phone" | "scan_lan_risky" | "scan_lan_all" | "scan_audit"
+    | "scan_shizuku_ports" | "scan_shizuku_audit";
 
 /** The translate function the log's texts go through. */
 export type Translate = (key: string, params?: Record<string, string | number>) => string;

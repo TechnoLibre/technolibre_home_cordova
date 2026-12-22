@@ -389,6 +389,20 @@ describe("Options › Ressources › Classements page", () => {
         expect(section(SHELL).textContent).toContain(t("resources.top.loading"));
     });
 
+    it("memory and CPU readings are not logged", async () => {
+        makeShizuku("granted");
+        const scanJournal = {
+            record: vi.fn(async () => true), recordAudit: vi.fn(async () => true),
+            recordShellPorts: vi.fn(async () => true), recordShellAudit: vi.fn(async () => true),
+        };
+        await mountPage({ scanJournal });
+        expect(shizuku.readTop).toHaveBeenCalledTimes(1);
+        host.querySelector<HTMLButtonElement>(".devtop__refresh")!.click();
+        await settle();
+        expect(shizuku.readTop).toHaveBeenCalledTimes(2);
+        for (const fn of Object.values(scanJournal)) expect(fn).not.toHaveBeenCalled();
+    });
+
     it("a late answer of an older read is dropped", async () => {
         makeShizuku("granted");
         const first = deferred<ShellTop>();

@@ -191,12 +191,12 @@ const state = (status: ShizukuStatus): ShizukuState => ({
     inBuild: status !== "removed", status, uid: status === "granted" ? 2000 : null, version: status === "granted" ? 13 : null,
 });
 
-async function mountPage(s: ShizukuStatus = "granted"): Promise<void> {
+async function mountPage(s: ShizukuStatus = "granted", env: Record<string, unknown> = {}): Promise<void> {
     vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
     shizuku.getShizuku.mockResolvedValue(state(s));
     const eventBus = new EventTarget();
     eventBus.addEventListener("routernav", (e) => urls.push((e as CustomEvent).detail.url));
-    const owl = new App(OptionsSecurityPortsComponent, { env: { eventBus }, props: {} });
+    const owl = new App(OptionsSecurityPortsComponent, { env: { eventBus, ...env }, props: {} });
     await owl.mount(host);
     owlApp = owl;
     await settle();
@@ -326,6 +326,27 @@ describe("Ports page, Shizuku section", () => {
         expect(section().textContent).not.toContain("com.exemple.notes");
         section().querySelector<HTMLButtonElement>('[data-link="shell_names"]')!.click();
         expect(urls).toEqual([PERMISSIONS_OPTIONS_ROUTE]);
+    });
+
+    it("a reading goes to the log once it resolves", async () => {
+        const recordShellPorts = vi.fn(async () => true);
+        let answer!: (r: ShellPorts) => void;
+        shizuku.readPorts.mockImplementationOnce(() => new Promise<ShellPorts>((r) => { answer = r; }));
+        await mountPage("granted", { scanJournal: { recordShellPorts } });
+        expect(recordShellPorts).not.toHaveBeenCalled();
+        readButton()!.click();
+        await settle();
+        expect(recordShellPorts).not.toHaveBeenCalled();
+        answer(GRANTED_READING);
+        await settle();
+        expect(recordShellPorts).toHaveBeenCalledTimes(1);
+        expect(recordShellPorts).toHaveBeenCalledWith(GRANTED_READING);
+
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        shizuku.readPorts.mockRejectedValueOnce(Object.assign(new Error("read_failed"), { code: "read_failed" }));
+        readButton()!.click();
+        await settle();
+        expect(recordShellPorts).toHaveBeenCalledTimes(1);
     });
 
     it("a rejected read says so", async () => {

@@ -395,6 +395,11 @@ class RegistryTest(unittest.TestCase):
         french = " ".join(item[0] for item in security.MANUAL)
         self.assertIn(fr_value("security.log.type.biometry_failed"), french)
 
+    def test_shizuku_log_is_a_manual_line(self):
+        french = " ".join(item[0] for item in security.MANUAL)
+        self.assertIn(fr_value("security.log.type.scan_shizuku_ports"), french)
+        self.assertIn(fr_value("security.status.review"), french)
+
 
 if __name__ == "__main__":
     unittest.main()

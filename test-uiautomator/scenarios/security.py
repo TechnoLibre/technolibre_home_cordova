@@ -317,6 +317,10 @@ MANUAL = (
         "with Shizuku granted, turn off only wireless debugging and reopen the page: note whether it still says « Shizuku is running… » or « …not running »; turn off developer options: the page says « …not running »",
     ),
     (
+        "après « Lire avec Shizuku », le Journal de sécurité montre « Ports lus par Shizuku » ; une seconde lecture après l'ouverture d'un port par une appli le dit « À examiner » avec la clé ajoutée",
+        "after « Read with Shizuku », the Security log shows « Ports read through Shizuku »; a second reading after an app opens a port says « To review » with the added key",
+    ),
+    (
         "après un balayage des ports, le Journal de sécurité le liste avec son nombre « à corriger » ; un second balayage dit ce qui est nouveau",
         "after a port scan, the Security log lists it with its « to fix » count; a second scan says what is new",
     ),

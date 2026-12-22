@@ -93,6 +93,30 @@ describe("security log export", () => {
         expect(text).toContain(tr("security.log.detail.hibp_count", { count: (100_000).toLocaleString("fr") }));
     });
 
+    it("a Shizuku entry exports its keys as they are", () => {
+        const keys = ["com.exemple.notes|tcp/8080/phone", "system:1020|udp/5353/network", "uid:10123|tcp/9000/phone"];
+        const audit = ["com.exemple.cache:default:location", "com.exemple.cache:hidden"];
+        const shell: SecurityLogEntry[] = [
+            entry("ports", {
+                type: "scan_shizuku_ports", severity: "review", fixCount: 0, dedupeKey: "shizuku:ports:1",
+                detail: { status: "done", source: "ss", names: "read", keys, compared: true, added: [keys[0]], removed: [], apps: 2, unnamed: 0 },
+            }),
+            entry("audit", {
+                type: "scan_shizuku_audit", severity: "info", fixCount: 0, dedupeKey: "shizuku:audit:1",
+                detail: { status: "done", keys: audit, compared: false, added: [], removed: [], apps: 1 },
+            }),
+        ];
+        const parsed = JSON.parse(exportJson(shell, NOW)) as { entries: SecurityLogEntry[] };
+        const byId = new Map(parsed.entries.map((e) => [e.id, e]));
+        expect(byId.get("ports")!.detail).toMatchObject({ keys, added: [keys[0]] });
+        expect(byId.get("audit")!.detail).toMatchObject({ keys: audit });
+        for (const e of parsed.entries) expect(e.dedupeKey).toBeNull();
+        const text = exportText(shell, tr, "fr", NOW);
+        expect(text).toContain(tr("security.log.type.scan_shizuku_ports"));
+        expect(text).toContain(tr("security.log.detail.added", { keys: keys[0] }));
+        expect(JSON.stringify(parsed.entries)).not.toMatch(/host-\d/);
+    });
+
     it("keeps only the UTC day of a certificate's end of validity", () => {
         const json = exportJson(ENTRIES, NOW);
         const tls = (JSON.parse(json) as { entries: SecurityLogEntry[] }).entries.find((e) => e.id === "tls")!;

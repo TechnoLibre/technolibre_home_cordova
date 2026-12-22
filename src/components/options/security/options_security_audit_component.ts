@@ -218,13 +218,17 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
 
     /**
      * The state of Shizuku and, when it is granted, its reading of the
-     * packages; a rejection reads `option_off` or `failed`, never throws.
+     * packages, which goes to the security log (at most once a day when
+     * nothing changed, shellAuditEntry); a rejection reads `option_off`
+     * or `failed`, logs nothing and never throws.
      */
     private async readShell(): Promise<ShellAuditInput> {
         const state = await readShizuku();
         if (state?.status !== "granted") return { state, read: null };
         try {
-            return { state, read: await ShizukuPlugin.readPackages() };
+            const read = await ShizukuPlugin.readPackages();
+            void this.scanJournal?.recordShellAudit(read);
+            return { state, read };
         } catch (e) {
             const code = errorCode(e);
             if (code === "option_off") return { state, read: "option_off" };

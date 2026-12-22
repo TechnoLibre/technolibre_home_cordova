@@ -4838,7 +4838,17 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "scan:<kind>:<startedAt> writes it once, and a scan ended before the last clear "
                         + "is skipped. scanKeys turns a scan into port and host keys, compared with the "
                         + "newest earlier done entry of the same type and subnet; the audit page calls "
-                        + "recordAudit, which writes at most once a day when nothing changed. "
+                        + "recordAudit, which writes at most once a day when nothing changed. A Shizuku "
+                        + "reading writes scan_shizuku_ports (Ports page, after « Read with Shizuku ») or "
+                        + "scan_shizuku_audit (App audit page, at each read): keys <owner>|<proto>/<port>/"
+                        + "<network|phone> per listening socket, and <package>:hidden, :hidden_phone, "
+                        + ":default:<group>, never an address, a remote host or a process name; a system "
+                        + "package only the gate hides (isGateOnlySystem) gives no key, as it is outside "
+                        + "the audit's score. Each is "
+                        + "compared with the newest earlier complete reading of the same naming mode; a "
+                        + "truncated, incomplete or failed reading is written for review, compares with "
+                        + "nothing and is never a reference; the same reading within a day writes once; a "
+                        + "new port open to the network is a risk. Memory and CPU readings are not logged. "
                         + "securityLogExport.ts builds the text and the JSON from anonymize(), then shares "
                         + "the file through the share sheet.",
                     fr: "La table security_log (migration 2026122201) tient une ligne par entrée, son détail "
@@ -4850,7 +4860,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "l'écrit une fois, et un balayage fini avant le dernier vidage est sauté. "
                         + "scanKeys fait d'un balayage des clés de ports et d'hôtes, comparées au précédent "
                         + "terminé du même type et du même sous-réseau ; la page d'audit appelle "
-                        + "recordAudit, qui écrit au plus une fois par jour quand rien ne change. "
+                        + "recordAudit, qui écrit au plus une fois par jour quand rien ne change. Un relevé "
+                        + "Shizuku écrit scan_shizuku_ports (page Ports, après « Lire avec Shizuku ») ou "
+                        + "scan_shizuku_audit (page Audit des applis, à chaque lecture) : les clés "
+                        + "<propriétaire>|<proto>/<port>/<network|phone> par socket à l'écoute, et "
+                        + "<paquet>:hidden, :hidden_phone, :default:<groupe>, jamais une adresse, un hôte "
+                        + "distant ni un nom de processus ; un paquet système que seule la visibilité "
+                        + "cache (isGateOnlySystem) ne donne aucune clé, étant hors du bilan de l'audit. "
+                        + "Chacun est comparé au plus récent relevé "
+                        + "complet antérieur du même mode de noms ; un relevé tronqué, incomplet ou en "
+                        + "échec est écrit à examiner, ne se compare à rien et ne sert jamais de "
+                        + "référence ; le même relevé dans la journée s'écrit une fois ; un nouveau port "
+                        + "ouvert au réseau est à corriger. Les relevés de mémoire et de processeur ne "
+                        + "sont pas notés. "
                         + "securityLogExport.ts fait le texte et le JSON à partir d'anonymize(), puis "
                         + "partage le fichier par la feuille de partage.",
                 },
@@ -4869,6 +4891,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/scanJournal.test.ts",
                     "src/__tests__/securityLogExport.test.ts",
                     "src/__tests__/securityLogPage.test.ts",
+                    "src/__tests__/shizukuJournal.test.ts",
                     "src/__tests__/appWiring.test.ts",
                     "test-uiautomator/scenarios/security.py",
                 ],

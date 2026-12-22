@@ -138,6 +138,44 @@ describe("OptionsSecurityLogComponent", () => {
         expect(lines).toContain(t("security.log.detail.added", { keys: "5555/network" }));
     });
 
+    it("the log page names both Shizuku types and their details", async () => {
+        const ports = await log.add({
+            kind: "scan", type: "scan_shizuku_ports", severity: "review", at: iso(NOW - 60_000), fixCount: 0,
+            dedupeKey: "shizuku:ports:2",
+            detail: {
+                status: "partial", source: "netstat", names: "option_off", keys: ["uid:10123|tcp/8080/phone"],
+                compared: false, added: [], removed: [], apps: 3, unnamed: 1,
+            },
+        });
+        const audit = await log.add({
+            kind: "scan", type: "scan_shizuku_audit", severity: "review", at: iso(NOW - 2 * 60_000), fixCount: 0,
+            dedupeKey: "shizuku:audit:2",
+            detail: {
+                status: "done", keys: ["com.exemple.cache:hidden"], compared: true, added: ["com.exemple.cache:hidden"],
+                removed: [], apps: 1,
+            },
+        });
+        await mountPage();
+        const summary = (id: string) => host.querySelector(`[data-entry="${id}"] summary`)!.textContent!;
+        const lines = (id: string) => [...host.querySelectorAll(`[data-entry="${id}"] details li`)].map((li) => li.textContent);
+        expect(summary(ports!.id)).toContain(t("security.log.type.scan_shizuku_ports"));
+        expect(summary(ports!.id)).toContain(t("security.log.status.partial"));
+        expect(lines(ports!.id)).toEqual([
+            t("security.log.detail.status", { status: t("security.log.status.partial") }),
+            t("security.log.detail.shell_source", { source: "netstat" }),
+            t("security.log.detail.names_off"),
+            t("security.log.detail.shell_apps", { apps: 3, unnamed: 1 }),
+            t("security.log.detail.not_compared_shell_partial"),
+        ]);
+        expect(summary(audit!.id)).toContain(t("security.log.type.scan_shizuku_audit"));
+        expect(summary(audit!.id)).toContain(t("security.log.summary.added", { count: 1 }));
+        expect(lines(audit!.id)).toEqual([
+            t("security.log.detail.status", { status: t("security.log.status.done") }),
+            t("security.log.detail.shell_audit_apps", { apps: 1 }),
+            t("security.log.detail.added", { keys: "com.exemple.cache:hidden" }),
+        ]);
+    });
+
     it("clears after confirmation only", async () => {
         await log.add(PHONE);
         await mountPage();

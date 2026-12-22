@@ -1,8 +1,11 @@
 import type { AppAudit, ScanKind, ScanState, SecurityPluginInterface } from "../../plugins/securityPlugin";
+import type { ShellPackages, ShellPorts, ShellSocket } from "../../plugins/shizukuPlugin";
 import { countFindings } from "../../components/options/security/findings";
 import { buildLanFindings } from "../../components/options/security/lan_check";
 import { buildPortFindings } from "../../components/options/security/ports_check";
 import { addressScope } from "../../components/options/security/server_check";
+import { isGateOnlySystem } from "../../components/options/security/shell_audit_check";
+import { buildShellFindings } from "../../components/options/security/shell_ports_check";
 import { detailList } from "./securityLog";
 import type { NewSecurityLogEntry, SecurityLogEntry, SecurityLogSeverity, Translate } from "./securityLog";
 import type { SecurityLogService } from "./securityLogService";
@@ -14,10 +17,17 @@ import type { SecurityLogService } from "./securityLogService";
  *
  * A scan entry keeps addresses, ports and counts only: never a name a
  * host announced over mDNS, the network's name or its gateway, and no
- * address at all when the subnet is public (journalSubnet).
+ * address at all when the subnet is public (journalSubnet). A Shizuku
+ * reading keeps the owner, protocol and port of each listening socket,
+ * and the package names of the audit: never an address, a remote host,
+ * a process name or the shell's output.
  */
 
-/** An audit read again within this delay, with the same accesses and fix count, writes nothing. */
+/**
+ * An audit read again within this delay, with the same accesses and fix
+ * count, writes nothing; nor does a Shizuku reading with the same keys,
+ * status and naming mode.
+ */
 export const AUDIT_REPEAT_MS = 24 * 60 * 60 * 1000;
 
 /** The scans getScan keeps, one per kind. */
@@ -197,13 +207,163 @@ export function auditEntry(a: AppAudit, fixCount: number, previous: SecurityLogE
     };
 }
 
+/** App ids per Android user: a uid is `user * PER_USER_RANGE + appId`. */
+const PER_USER_RANGE = 100_000;
+
+/**
+ * Who holds a socket, in a log key: the package name(s) for a package;
+ * `system:<name>` for a system uid, `system:<app id>` when it is unnamed;
+ * `uid:<uid>` for any other owner, `uid:?` without uid.
+ */
+export function shellOwnerKey(s: ShellSocket): string {
+    if (s.owner === "package" && s.name) return s.name;
+    if (s.owner === "system") return `system:${s.name || (s.uid === null ? "?" : String(s.uid % PER_USER_RANGE))}`;
+    return s.uid === null ? "uid:?" : `uid:${s.uid}`;
+}
+
+/** Where a socket is reachable from, in a log key: `unknown` when its exposure is, never `phone`. */
+function shellReach(s: ShellSocket): "network" | "phone" | "unknown" {
+    if (s.exposed === null) return "unknown";
+    return s.exposed ? "network" : "phone";
+}
+
+/**
+ * The listening sockets of a Shizuku reading as keys to compare:
+ * `<owner>|<proto>/<port>/<network|phone|unknown>` (shellOwnerKey;
+ * `network` when another machine reaches it, `unknown` when its exposure
+ * is unknown), each once, sorted. The address the socket listens on is
+ * not part of it: the same port on IPv4 and IPv6 is one key.
+ */
+export function shellPortKeys(r: ShellPorts): string[] {
+    const keys = new Set(r.sockets.map((s) => `${shellOwnerKey(s)}|${s.proto}/${s.portText}/${shellReach(s)}`));
+    return [...keys].sort(byNatural);
+}
+
+/**
+ * What the shell sees that the audit cannot, as keys to compare:
+ * `<package>:hidden` (hidden by the package visibility gate),
+ * `<package>:hidden_phone` (hidden on the phone) and
+ * `<package>:default:<group>` per group granted by default; sorted. A
+ * system package that only the gate hides (isGateOnlySystem) gives no
+ * key: the audit leaves it out of the score and of « To review », so a
+ * system update that changes those packages writes no review.
+ */
+export function shellAuditKeys(p: ShellPackages): string[] {
+    const keys = new Set(p.apps.filter((a) => !isGateOnlySystem(a)).flatMap((a) => [
+        ...(a.hiddenByGate ? [`${a.packageName}:hidden`] : []),
+        ...(a.hiddenOnPhone ? [`${a.packageName}:hidden_phone`] : []),
+        ...a.defaultGranted.map((g) => `${a.packageName}:default:${g}`),
+    ]));
+    return [...keys].sort(byNatural);
+}
+
+/**
+ * True when `newest`, the newest entry of the type whatever its status,
+ * is younger than AUDIT_REPEAT_MS at `now` and holds the same keys,
+ * status and, when `names` is given, the same naming mode: a page read
+ * at each return to the app writes once a day unless something changed.
+ */
+function repeats(newest: SecurityLogEntry | null, keys: readonly string[], status: string, names: string | null, now: Date): boolean {
+    return newest !== null
+        && now.getTime() - Date.parse(newest.at) < AUDIT_REPEAT_MS
+        && newest.detail.status === status
+        && (names === null || newest.detail.names === names)
+        && detailList(newest, "keys").join("\n") === keys.join("\n");
+}
+
+/** The dedupe key of a Shizuku reading: one entry per reading, whoever reports it. */
+function shellDedupeKey(what: "ports" | "audit", readAt: number): string {
+    return `shizuku:${what}:${readAt}`;
+}
+
+/** `done` for a complete reading, `partial` when truncated or a file of /proc/net went unread, `failed` without source. */
+function shellPortsStatus(r: ShellPorts): "done" | "partial" | "failed" {
+    if (r.source === null) return "failed";
+    return r.truncated || r.incomplete ? "partial" : "done";
+}
+
+/**
+ * The entry of a Shizuku reading of the ports, dated by the reading.
+ * Null under the repeat rule, read on `newest`. Compared with
+ * `reference`, the earlier done entry of the same naming mode the caller
+ * found, when this reading is done too: a partial or failed reading is
+ * written but compares with nothing, and the caller never takes it as a
+ * reference. Risk when a finding is to fix or a key open to the network,
+ * or of unknown exposure, is new; review when any key is new or the
+ * reading is not done; info otherwise.
+ */
+export function shellPortsEntry(
+    r: ShellPorts,
+    newest: SecurityLogEntry | null,
+    reference: SecurityLogEntry | null,
+    now: Date,
+    t: Translate,
+): NewSecurityLogEntry | null {
+    const status = shellPortsStatus(r);
+    const keys = shellPortKeys(r);
+    if (repeats(newest, keys, status, r.names, now)) return null;
+    const compared = status === "done" && reference !== null;
+    const before = compared && reference ? detailList(reference, "keys") : [];
+    const added = compared ? minus(keys, before) : [];
+    const removed = compared ? minus(before, keys) : [];
+    const fixCount = countFindings(buildShellFindings(r, t)).fix;
+    const severity: SecurityLogSeverity = fixCount > 0 || added.some((k) => k.endsWith("/network") || k.endsWith("/unknown"))
+        ? "risk"
+        : added.length || status !== "done" ? "review" : "info";
+    return {
+        kind: "scan",
+        type: "scan_shizuku_ports",
+        severity,
+        at: new Date(r.readAt).toISOString(),
+        dedupeKey: shellDedupeKey("ports", r.readAt),
+        fixCount,
+        detail: {
+            status, source: r.source, names: r.names, keys, compared, added, removed,
+            apps: r.apps.length, unnamed: r.unnamed,
+        },
+    };
+}
+
+/**
+ * The entry of a Shizuku reading of the packages, dated by the reading:
+ * the repeat rule on `newest` and the comparison with `reference` as
+ * shellPortsEntry. Done when the dump came whole, failed otherwise;
+ * review when a key is new or the dump failed, info otherwise. It counts
+ * nothing to fix.
+ */
+export function shellAuditEntry(
+    p: ShellPackages,
+    newest: SecurityLogEntry | null,
+    reference: SecurityLogEntry | null,
+    now: Date,
+): NewSecurityLogEntry | null {
+    const status = p.read ? "done" : "failed";
+    const keys = shellAuditKeys(p);
+    if (repeats(newest, keys, status, null, now)) return null;
+    const compared = status === "done" && reference !== null;
+    const before = compared && reference ? detailList(reference, "keys") : [];
+    const added = compared ? minus(keys, before) : [];
+    const removed = compared ? minus(before, keys) : [];
+    return {
+        kind: "scan",
+        type: "scan_shizuku_audit",
+        severity: added.length || status !== "done" ? "review" : "info",
+        at: new Date(p.readAt).toISOString(),
+        dedupeKey: shellDedupeKey("audit", p.readAt),
+        fixCount: 0,
+        detail: { status, keys, compared, added, removed, apps: p.apps.length },
+    };
+}
+
 /** The error's name for the console: never its message, which may quote what failed. */
 function errorName(e: unknown): string {
     return e instanceof Error ? e.name : typeof e;
 }
 
 /**
- * Writes the scans and the audits into the log. A scan comes from the
+ * Writes the scans, the audits and the Shizuku readings into the log;
+ * the pages of the Shizuku readings call recordShellPorts and
+ * recordShellAudit once a reading resolves. A scan comes from the
  * `scanProgress` event (watch) and from getScan at boot and at each return
  * to the app (reconcile), so a scan that ended while the app was closed
  * is written too; its dedupe key writes it once. Calls run one at a time,
@@ -282,6 +442,61 @@ export class ScanJournal {
             console.warn("[security] scans not followed for the log:", errorName(e));
             return () => undefined;
         }
+    }
+
+    /** True when a reading made at `readAt` is older than the newest « Vider le journal ». */
+    private async beforeClear(readAt: number): Promise<boolean> {
+        const [cleared] = await this.log.byType("log_cleared");
+        return !!cleared && readAt < Date.parse(cleared.at);
+    }
+
+    /**
+     * Reads the entries of `scan_shizuku_<what>` once and writes the
+     * entry `build` makes from the newest one (repeat rule) and the
+     * reference: the newest earlier done entry of another dedupe key that
+     * `same` accepts. A reading older than the newest clear is skipped.
+     */
+    private recordShell(
+        what: "ports" | "audit",
+        readAt: number,
+        same: (e: SecurityLogEntry) => boolean,
+        build: (newest: SecurityLogEntry | null, reference: SecurityLogEntry | null) => NewSecurityLogEntry | null,
+    ): Promise<boolean> {
+        return this.serial(async () => {
+            try {
+                if (await this.beforeClear(readAt)) return false;
+                const at = new Date(readAt).toISOString();
+                const dedupeKey = shellDedupeKey(what, readAt);
+                const list = await this.log.byType(`scan_shizuku_${what}`);
+                const reference = list.find((e) =>
+                    e.detail.status === "done" && e.dedupeKey !== dedupeKey && e.at < at && same(e)) ?? null;
+                const entry = build(list[0] ?? null, reference);
+                return entry !== null && (await this.log.add(entry)) !== null;
+            } catch (e) {
+                console.warn(`[security] Shizuku ${what} not logged:`, errorName(e));
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Writes the entry of a Shizuku reading of the ports (see
+     * shellPortsEntry), compared with the last done one of the same
+     * naming mode; resolves whether one was written.
+     */
+    recordShellPorts(r: ShellPorts, now: Date = new Date()): Promise<boolean> {
+        return this.recordShell("ports", r.readAt, (e) => e.detail.names === r.names,
+            (newest, reference) => shellPortsEntry(r, newest, reference, now, this.t));
+    }
+
+    /**
+     * Writes the entry of a Shizuku reading of the packages (see
+     * shellAuditEntry), compared with the last done one; resolves
+     * whether one was written.
+     */
+    recordShellAudit(p: ShellPackages, now: Date = new Date()): Promise<boolean> {
+        return this.recordShell("audit", p.readAt, () => true,
+            (newest, reference) => shellAuditEntry(p, newest, reference, now));
     }
 
     /** Writes the entry of an audit read at `now` (see auditEntry); resolves whether one was written. */

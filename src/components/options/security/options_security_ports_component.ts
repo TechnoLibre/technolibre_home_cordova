@@ -334,13 +334,19 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
         if (!this.unmounted) this.shell.shizuku = s;
     }
 
-    /** Reads the ports through Shizuku; a rejection keeps the last reading and says the read failed. */
+    /**
+     * Reads the ports through Shizuku and writes the reading to the
+     * security log; a rejection keeps the last reading, says the read
+     * failed and logs nothing.
+     */
     async readShell(): Promise<void> {
         if (this.shell.reading) return;
         this.shell.reading = true;
         this.shell.failed = false;
         try {
             const ports = await ShizukuPlugin.readPorts();
+            // Logged even when the page has closed meanwhile: the reading was made
+            void this.scanJournal?.recordShellPorts(ports);
             if (!this.unmounted) this.shell.ports = ports;
         } catch (e) {
             console.warn("[security] Shizuku ports not read:", e instanceof Error ? e.name : typeof e);

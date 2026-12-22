@@ -512,6 +512,27 @@ describe("OptionsSecurityAuditComponent", () => {
         expect(countFindings(all(build(SAMPLE))).fix).toBe(1);
     });
 
+    it("a Shizuku audit reading goes to the log", async () => {
+        const recordAudit = vi.fn(async () => true);
+        const recordShellAudit = vi.fn(async () => true);
+        const read = shellPackages([shellPkg()]);
+        shz.getShizuku.mockResolvedValue(shizukuState("granted"));
+        shz.readPackages.mockResolvedValue(read);
+        await mountPage(true, { scanJournal: { recordAudit, recordShellAudit } });
+        expect(recordShellAudit).toHaveBeenCalledTimes(1);
+        expect(recordShellAudit).toHaveBeenCalledWith(read);
+        unmount();
+
+        // A rejected reading, or Shizuku not granted, logs nothing
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        shz.readPackages.mockRejectedValue({ code: "option_off", message: "x" });
+        await mountPage(true, { scanJournal: { recordAudit, recordShellAudit } });
+        unmount();
+        shz.getShizuku.mockResolvedValue(shizukuState("not_granted"));
+        await mountPage(true, { scanJournal: { recordAudit, recordShellAudit } });
+        expect(recordShellAudit).toHaveBeenCalledTimes(1);
+    });
+
     it("a failed read journals nothing", async () => {
         const recordAudit = vi.fn(async () => true);
         vi.spyOn(console, "warn").mockImplementation(() => undefined);
