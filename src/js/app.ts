@@ -72,6 +72,9 @@ import { loadHomePrefs } from "../models/homePrefs";
 import { launchPathOf, openOnStartPage } from "./startPage";
 import { SyncService } from "../services/syncService";
 import { ChatLifecycle } from "../services/chat/chatLifecycle";
+import { CALL_BUILD } from "../services/chat/call/callKinds";
+import { createCallService, voiceCallable } from "../services/chat/call/callWiring";
+import { callNative } from "../plugins/callPlugin";
 import { NotificationService } from "../services/notificationService";
 import { ReminderService } from "../services/reminderService";
 import { BiometryUtils } from "../utils/biometryUtils";
@@ -418,6 +421,18 @@ async function startApp() {
 	notificationService.start();
 	syncService.chat.onChange = (configId, channelId) =>
 		eventBus.trigger(Events.CHAT_CHANGED, { configId, channelId });
+	// A build that ships voice calls hands the call-capable accounts' calls to the call service, attached before
+	// the lifecycle, which follows each call's end. Built once the database is unlocked (biometry first): an answer
+	// given in a notification while no page listened, kept by native code, reaches it as soon as it listens.
+	if (CALL_BUILD.voice) {
+		const calls = createCallService({
+			chat: syncService.chat,
+			rpc: syncService.rpc,
+			native: callNative,
+			dev: import.meta.env.MODE === "development",
+		});
+		syncService.chat.attachCalls(calls, (configId) => voiceCallable(syncService.chat, configId));
+	}
 	const chatLifecycle = new ChatLifecycle(syncService.chat);
 	chatLifecycle.followApplications(appService);
 	void chatLifecycle.start();

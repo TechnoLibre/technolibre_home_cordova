@@ -9088,6 +9088,54 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "chat.call-chat",
+                label: { en: "Calls in the chat", fr: "Appels dans le clavardage" },
+                description: {
+                    en: "Feeds the call service from the chat's realtime bus and loads, and keeps the bus of the accounts that can take a call open in the background.",
+                    fr: "Alimente le service d'appel depuis le bus temps réel et les chargements du clavardage, et garde ouvert en arrière-plan le bus des comptes qui peuvent recevoir un appel.",
+                },
+                status: "experimental",
+                dependsOn: ["chat.call-service", "chat.bus"],
+                demo: NONE_PLUMBING,
+                howItWorks: {
+                    en: "Only in a build that ships voice calls, and for an account whose server reported Odoo 18 "
+                        + "itself. Each call notification of the bus, and each insert carrying call state, goes to "
+                        + "the call service as it arrives, before the account's queue of server writes: a load in "
+                        + "progress delays neither a ringing invitation nor a peer's offer. A notification at or "
+                        + "below the bus id of the last load is a replay and is dropped, so an invitation of a call "
+                        + "already over never rings again; each load hands its own call state over. In the "
+                        + "background the bus of the live call's account and of every account that can take a "
+                        + "call stays open while Android keeps the app's process; the others stop as before. Back "
+                        + "in the foreground, a running bus is left as it is and only the stopped ones load and "
+                        + "start again. An invitation of a muted conversation or account, or inside the account's "
+                        + "quiet hours, shows without sound or vibration unless « always ring » is on. The "
+                        + "account's routes use its stored web session; the conversation's name, the own member, "
+                        + "the mute and the quiet hours come from the phone's cache.",
+                    fr: "Seulement dans une version qui livre les appels vocaux, et pour un compte dont le serveur "
+                        + "a lui-même annoncé Odoo 18. Chaque notification d'appel du bus, et chaque insertion "
+                        + "portant un état d'appel, va au service d'appel dès son arrivée, avant la file des "
+                        + "écritures du compte : un chargement en cours ne retarde ni une invitation qui sonne ni "
+                        + "l'offre d'un pair. Une notification à l'id de bus du dernier chargement ou en dessous "
+                        + "est une reprise et est écartée, si bien que l'invitation d'un appel déjà fini ne sonne "
+                        + "plus ; chaque chargement transmet son propre état d'appel. En arrière-plan, le bus du "
+                        + "compte de l'appel en cours et celui de chaque compte qui peut recevoir un appel restent "
+                        + "ouverts tant qu'Android garde le processus de l'app ; les autres s'arrêtent comme "
+                        + "avant. De retour au premier plan, un bus qui tourne est laissé tel quel et seuls les "
+                        + "bus arrêtés se rechargent et repartent. L'invitation d'une conversation ou d'un compte "
+                        + "en sourdine, ou pendant les heures silencieuses du compte, s'affiche sans son ni "
+                        + "vibration, sauf si « toujours sonner » est activé. Les routes du compte passent par sa "
+                        + "session web enregistrée ; le nom de la conversation, le membre de l'utilisateur, la "
+                        + "sourdine et les heures silencieuses viennent du cache du téléphone.",
+                },
+                files: [
+                    "src/services/chat/call/callWiring.ts",
+                ],
+                tests: [
+                    "src/__tests__/chatServiceCalls.test.ts",
+                    "src/__tests__/chatLifecycle.test.ts",
+                ],
+            },
+            {
                 id: "chat.calls",
                 label: { en: "Calls", fr: "Appels" },
                 description: {

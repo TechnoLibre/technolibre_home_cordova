@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 import { ChatLifecycle } from "../services/chat/chatLifecycle";
 
@@ -124,5 +124,111 @@ describe("ChatLifecycle purge schedule", () => {
         expect(chat.push.dropSession).toHaveBeenCalledWith("keyed");
         await lifecycle.applicationsChanged({ kind: "add", configId: "added", realtimeRelevant: true });
         expect(chat.push.dropSession).toHaveBeenCalledTimes(1);
+    });
+});
+
+/** Plays an app state change, as appStateChange would. */
+const follow = (lifecycle: ChatLifecycle, isActive: boolean): void =>
+    (lifecycle as unknown as { follow(isActive: boolean): void }).follow(isActive);
+
+describe("ChatLifecycle background bus (calls)", () => {
+    const VOICE = { voice: true, video: false };
+    const OFF = { voice: false, video: false };
+
+    /** A chat with running buses of `majors` (account → server major) and a call service whose live account is `live`. */
+    function callChat(majors: Record<string, number | null>, live: string | null = null) {
+        const listeners: ((configId: string) => void)[] = [];
+        const calls = {
+            liveConfigId: vi.fn(() => live),
+            addEndedListener: vi.fn((listener: (configId: string) => void) => {
+                listeners.push(listener);
+                return () => undefined;
+            }),
+        };
+        const chat = {
+            ...fake(),
+            calls,
+            stopSourceRealtime: vi.fn(),
+            realtimeSources: vi.fn(() => Object.keys(majors)),
+            serverMajor: vi.fn((id: string) => majors[id] ?? null),
+        };
+        return {
+            chat,
+            calls,
+            setLive: (id: string | null) => calls.liveConfigId.mockReturnValue(id),
+            /** Reports a call's end to every listener, as CallService does. */
+            end: (configId: string) => listeners.forEach((l) => l(configId)),
+        };
+    }
+
+    /** The set of accounts the last stopRealtime kept. */
+    const kept = (chat: { stopRealtime: { mock: { calls: unknown[][] } } }): string[] => {
+        const last = chat.stopRealtime.mock.calls.at(-1)?.[0] as { keep?: ReadonlySet<string> } | undefined;
+        return [...(last?.keep ?? [])].sort();
+    };
+
+    beforeEach(() => vi.stubGlobal("RTCPeerConnection", function RTCPeerConnection() {}));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("background keeps the call account's bus", () => {
+        const { chat } = callChat({ a: 17, b: 17 }, "a");
+        follow(new ChatLifecycle(chat as never, VOICE), false);
+        expect(kept(chat)).toEqual(["a"]);
+    });
+
+    it("background keeps the bus of call-capable accounts", () => {
+        const { chat } = callChat({ a18: 18, a17: 17, unknown: null });
+        const lifecycle = new ChatLifecycle(chat as never, VOICE);
+        follow(lifecycle, false);
+        expect(kept(chat)).toEqual(["a18"]);
+        expect(lifecycle.isActive()).toBe(false);
+        expect([...lifecycle.callKeep()]).toEqual(["a18"]);
+    });
+
+    it("background keeps no call-capable bus without RTCPeerConnection", () => {
+        vi.stubGlobal("RTCPeerConnection", undefined);
+        const { chat } = callChat({ a18: 18 });
+        follow(new ChatLifecycle(chat as never, VOICE), false);
+        expect(kept(chat)).toEqual([]);
+    });
+
+    it("voice off in the build stops every bus in background as today", () => {
+        const { chat } = callChat({ a18: 18, a17: 17 });
+        follow(new ChatLifecycle(chat as never, OFF), false);
+        expect(chat.stopRealtime).toHaveBeenCalledTimes(1);
+        expect(kept(chat)).toEqual([]);
+    });
+
+    it("voice off in the build still keeps a live call's bus", () => {
+        const { chat } = callChat({ a18: 18 }, "a18");
+        follow(new ChatLifecycle(chat as never, OFF), false);
+        expect(kept(chat)).toEqual(["a18"]);
+    });
+
+    it("a call ending in the background keeps a call-capable account's bus", () => {
+        const { chat, end, setLive } = callChat({ a18: 18 }, "a18");
+        follow(new ChatLifecycle(chat as never, VOICE), false);
+        setLive(null);
+        end("a18");
+        expect(chat.stopSourceRealtime).not.toHaveBeenCalled();
+    });
+
+    it("a call ending in the background stops the bus of an account that is not call-capable", () => {
+        const { chat, end, setLive } = callChat({ a17: 17 }, "a17");
+        follow(new ChatLifecycle(chat as never, OFF), false);
+        expect(kept(chat)).toEqual(["a17"]);
+        setLive(null);
+        end("a17");
+        expect(chat.stopSourceRealtime).toHaveBeenCalledWith("a17");
+    });
+
+    it("a call ending in the foreground stops no bus", () => {
+        const { chat, end, setLive } = callChat({ a17: 17 }, "a17");
+        const lifecycle = new ChatLifecycle(chat as never, OFF);
+        follow(lifecycle, true);
+        expect(lifecycle.isActive()).toBe(true);
+        setLive(null);
+        end("a17");
+        expect(chat.stopSourceRealtime).not.toHaveBeenCalled();
     });
 });

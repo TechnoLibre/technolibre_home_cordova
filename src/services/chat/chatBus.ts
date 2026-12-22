@@ -80,6 +80,11 @@ export class ChatBus {
     return this.isConnected;
   }
 
+  /** Whether the bus waits for its next attempt (a backoff): neither connected nor opening a socket. */
+  get waiting(): boolean {
+    return !this.stopped && this.timer !== null;
+  }
+
   /** Begins connecting; throws InsecureHttpError, without opening, for ws:// while http is off. */
   start(): void {
     if (!this.stopped) return;

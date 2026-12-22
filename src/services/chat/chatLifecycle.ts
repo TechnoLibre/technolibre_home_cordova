@@ -3,16 +3,23 @@ import { Capacitor } from "@capacitor/core";
 
 import { nativeTransport } from "../../plugins/chatSocketPlugin";
 import type { AppService, ApplicationsChange } from "../appService";
+import { CALL_BUILD, chatCallKinds, type CallKinds } from "./call/callKinds";
 import type { ChatService } from "./chatService";
 
 /**
  * Ties the chat's realtime to the app state and to the application list:
- * the buses run while the app is in the foreground and are stopped when it
- * goes to the background. Coming to the foreground, at the launch too, also
+ * the buses run while the app is in the foreground; going to the
+ * background stops every bus but those callKeep() names, which stay open
+ * while Android keeps the process, so a call rings and a live call goes on.
+ * A call that ends in the background stops its account's bus unless that
+ * account is still kept. Coming to the foreground starts the buses not
+ * running, or stopped for good, and leaves the running ones as they are
+ * (ChatService.startRealtime). Each foreground, the launch included, also
  * lets the attachment cache run its due purge and starts a new session of
- * the closed-app notifications (each account registers again at its next
- * load); the start begins them (ChatPush.start). Once the accounts are
- * loaded at that foreground, started or not, the notification actions
+ * the closed-app notifications: each account registers again at its next
+ * load, or at the refresh of an account whose bus kept running; the start
+ * begins them (ChatPush.start). Once the accounts are loaded or refreshed
+ * at that foreground, started or not, the notification actions
  * native code ended or hands over are drained (ChatPushActions.drain), and
  * from the start every `actions` event of the plugin drains too. The bus
  * of an application that is added, edited or deleted stops and starts
@@ -26,7 +33,48 @@ export class ChatLifecycle {
   private active = false;
   private native = false;
 
-  constructor(private chat: ChatService) {}
+  /**
+   * `callBuild`: the kinds of call the build ships (CALL_BUILD). The call
+   * service, when one is attached (ChatService.attachCalls) before this
+   * constructor runs, reports each call's end here
+   * (CallService.addEndedListener).
+   */
+  constructor(
+    private chat: ChatService,
+    private callBuild: Readonly<CallKinds> = CALL_BUILD,
+  ) {
+    chat.calls?.addEndedListener((configId) => this.callEnded(configId));
+  }
+
+  /** Whether the app is in the foreground, as last known. */
+  isActive(): boolean {
+    return this.active;
+  }
+
+  /**
+   * The accounts whose bus stays open in the background: the live call's
+   * (CallService.liveConfigId), and every account with a running bus that
+   * can take a voice call (chatCallKinds: the build ships voice, the
+   * WebView has RTCPeerConnection, the server reported major 18). While the
+   * build ships no voice, only a live call's account.
+   */
+  callKeep(): Set<string> {
+    const keep = new Set<string>();
+    const live = this.chat.calls?.liveConfigId() ?? null;
+    if (live !== null) keep.add(live);
+    if (!this.callBuild.voice) return keep;
+    const peerConnection = typeof globalThis.RTCPeerConnection === "function";
+    for (const configId of this.chat.realtimeSources()) {
+      const kinds = chatCallKinds({ peerConnection, serverMajor: this.chat.serverMajor(configId) }, this.callBuild);
+      if (kinds.voice) keep.add(configId);
+    }
+    return keep;
+  }
+
+  /** A call ended: in the background, its account's bus stops unless callKeep() still holds it. */
+  private callEnded(configId: string): void {
+    if (!this.active && !this.callKeep().has(configId)) this.chat.stopSourceRealtime(configId);
+  }
 
   /**
    * Follows appStateChange, then reads the present state: realtime starts
@@ -59,7 +107,7 @@ export class ChatLifecycle {
       this.chat.push.newSession();
       this.startRealtime().finally(() => this.drainActions());
       this.chat.attachments?.maybePurge().catch((e) => console.warn("[chat] cache purge failed:", e));
-    } else this.chat.stopRealtime();
+    } else this.chat.stopRealtime({ keep: this.callKeep() });
   }
 
   /**

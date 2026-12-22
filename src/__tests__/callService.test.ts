@@ -288,7 +288,7 @@ function setup(o: SetupOptions = {}) {
         log: () => undefined,
     });
     service.onNotice = (n) => notices.push(n);
-    service.onEnded = (configId) => ended.push(configId);
+    service.addEndedListener((configId) => ended.push(configId));
 
     /** Holds the next call of `path` until the returned function runs. */
     function hold(path: string): () => void {
@@ -515,6 +515,26 @@ describe("CallService", () => {
         expect(h.callsOf(CALL_ROUTES.cancel_call_invitation)).toEqual([{ channel_id: CHAT, member_ids: [SELF_MEMBER] }]);
         expect(h.native.callsOf("end")).toEqual([{ callId: `${CFG}/${CHAT}`, cause: "rejected" }]);
         expect(h.service.snapshot.cause).toBe("rejected");
+    });
+
+    it("every ended listener hears the end, one that throws included, until removed", async () => {
+        const h = setup();
+        const second: string[] = [];
+        h.service.addEndedListener(() => {
+            throw new Error("listener failed");
+        });
+        const remove = h.service.addEndedListener((configId) => second.push(configId));
+        await h.ring();
+        await h.service.decline();
+        await settle();
+        expect(h.ended).toEqual([CFG]);
+        expect(second).toEqual([CFG]);
+        remove();
+        await h.ring();
+        await h.service.decline();
+        await settle();
+        expect(h.ended).toEqual([CFG, CFG]);
+        expect(second).toEqual([CFG]);
     });
 
     it("callee declines in a chat → no_answer: cancel then leave", async () => {

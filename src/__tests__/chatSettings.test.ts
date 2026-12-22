@@ -19,7 +19,7 @@ describe("chatSettings", () => {
     expect(chatSettings()).toEqual({
       sendRead: true, sendTyping: true, cachePurge: false, cacheLimitMb: 2048, askCompress: false,
       listOrder: "on_top_first", notifyLevel: 3,
-      climbAuto: true, climbOneBelow: 30, climbTwoBelow: 15, browserMode: "wait",
+      climbAuto: true, climbOneBelow: 30, climbTwoBelow: 15, browserMode: "wait", alwaysRingCalls: false,
     });
     localStorage.setItem(CHAT_SETTINGS_KEY, "{bad");
     expect(chatSettings()).toEqual(DEFAULT_CHAT_SETTINGS);
@@ -28,6 +28,7 @@ describe("chatSettings", () => {
   it("round-trips", () => {
     const settings = { sendRead: false, sendTyping: true, cachePurge: true, cacheLimitMb: 512, askCompress: true, listOrder: "unread_first" as const, notifyLevel: 1 as const,
       climbAuto: false, climbOneBelow: 0 as const, climbTwoBelow: 50 as const, browserMode: "quiet" as const,
+      alwaysRingCalls: true,
     };
     setChatSettings(settings);
     expect(chatSettings()).toEqual(settings);
@@ -89,5 +90,18 @@ describe("chatSettings", () => {
       localStorage.setItem(CHAT_SETTINGS_KEY, JSON.stringify({ climbAuto: stored }));
       expect(chatSettings().climbAuto).toBe(auto);
     }
+  });
+
+  it("alwaysRingCalls defaults to false", () => {
+    expect(DEFAULT_CHAT_SETTINGS.alwaysRingCalls).toBe(false);
+    localStorage.setItem(CHAT_SETTINGS_KEY, JSON.stringify({ sendRead: false }));
+    expect(chatSettings().alwaysRingCalls).toBe(false);
+    // Only true turns it on: a malformed value keeps the invitations silenced by a mute or quiet hours
+    for (const bad of ["true", 1, null, "yes"]) {
+      localStorage.setItem(CHAT_SETTINGS_KEY, JSON.stringify({ alwaysRingCalls: bad }));
+      expect(chatSettings().alwaysRingCalls).toBe(false);
+    }
+    localStorage.setItem(CHAT_SETTINGS_KEY, JSON.stringify({ alwaysRingCalls: true }));
+    expect(chatSettings().alwaysRingCalls).toBe(true);
   });
 });

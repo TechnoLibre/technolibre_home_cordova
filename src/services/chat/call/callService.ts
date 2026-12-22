@@ -263,8 +263,6 @@ function mergeSession(old: RtcSession | undefined, s: RtcSession): RtcSession {
 
 export class CallService {
     onChange: (() => void) | null = null;
-    /** Called once each call has ended and its effects ran, with its account. */
-    onEnded: ((configId: string) => void) | null = null;
     onNotice: ((n: CallNotice) => void) | null = null;
     /** The audio routes Telecom lists for the call, and the current one's id. */
     endpoints: CallEndpoint[] = [];
@@ -284,6 +282,8 @@ export class CallService {
     /** The op of the wanted call: a second request for the same call returns it. */
     private pending: Promise<void> = Promise.resolve();
     private readonly stopNative: (() => void) | null;
+    /** The listeners of each call's end (addEndedListener). */
+    private readonly endedListeners = new Set<(configId: string) => void>();
 
     constructor(private readonly d: CallServiceDeps) {
         this.media = d.media();
@@ -420,6 +420,20 @@ export class CallService {
     /** The account's bus went down (`up` false) or came back. */
     onBusLink(configId: string, up: boolean): void {
         if (!isIdlePhase(this.state) && this.state.configId === configId) this.fire({ type: up ? "busBack" : "busLost" });
+    }
+
+    /**
+     * Calls `listener` with its account once each call has ended and its
+     * effects ran, until the returned function removes it. Every listener
+     * hears every end, in the order they were added; one that throws is
+     * logged and the next ones still run.
+     */
+    addEndedListener(listener: (configId: string) => void): () => void {
+        const own = (configId: string) => listener(configId);
+        this.endedListeners.add(own);
+        return () => {
+            this.endedListeners.delete(own);
+        };
     }
 
     // -- reads ---------------------------------------------------------------
@@ -936,7 +950,13 @@ export class CallService {
     private finished(run: Run): void {
         this.endpoints = [];
         this.endpoint = null;
-        this.onEnded?.(run.configId);
+        for (const listener of [...this.endedListeners]) {
+            try {
+                listener(run.configId);
+            } catch (e: unknown) {
+                this.d.log("ended_listener_failed", { error: e instanceof Error ? e.message : String(e) });
+            }
+        }
         const kept = this.kept;
         if (!kept || !isIdlePhase(this.state) || this.wanted !== null) return;
         this.kept = null;
