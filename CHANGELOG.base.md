@@ -752,6 +752,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sleep, and a deck keeps its page across a reconnect. Without a stored
   layout a deck shows the keys it had before: Note, the note keys in an
   open note, the gallery. Migration 2026122503
+- **Media keys on the Stream Deck** — a key can play/pause, skip, step the
+  volume, shuffle, repeat, or play an album, which starts as a media tag
+  does: it replaces what plays, the interrupted album keeps its place, and
+  the same key again goes on. An album key shows its cover; the play,
+  shuffle and repeat keys show the player's state, and the album playing
+  is framed. An album no longer in the library shows a question mark and
+  plays nothing
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3198,6 +3205,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   garde sa page après une reconnexion. Sans disposition enregistrée, un
   deck garde ses touches d'avant : Note, les touches de note dans une note
   ouverte, la galerie. Migration 2026122503
+- **Touches média sur le Stream Deck** — une touche peut lire ou mettre en
+  pause, passer, régler le volume, mélanger, répéter, ou jouer un album,
+  qui démarre comme un tag média : il remplace ce qui joue, l'album
+  interrompu garde sa place, et la même touche encore continue. Une touche
+  d'album montre sa pochette ; les touches lecture, aléatoire et répéter
+  montrent l'état du lecteur, et l'album qui joue est encadré. Un album qui
+  n'est plus dans la bibliothèque montre un point d'interrogation et ne
+  joue rien
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -414,7 +414,17 @@ async function startApp() {
 	// The stored key layouts: the controller paints and runs no key of a deck before they are read.
 	const deckLayouts = new DeckLayoutStore(db);
 	void deckLayouts.load();
-	const streamDeckController = new StreamDeckController(eventBus, noteService, { layouts: deckLayouts });
+	const streamDeckController = new StreamDeckController(eventBus, noteService, {
+		layouts: deckLayouts,
+		media: isNative && mediaPlayerAvailable() ? { player: mediaPlayer, library: mediaLibraryStore } : null,
+	});
+	// Album keys resolve against the index: each run and each removal
+	// refreshes them, before the native copy the player reads.
+	const mirrorIndex = mediaLibrary.onIndexChanged;
+	mediaLibrary.onIndexChanged = async () => {
+		streamDeckController.libraryChanged();
+		await mirrorIndex?.();
+	};
 	streamDeckController.start().catch((e) =>
 		console.warn("[boot] StreamDeckController.start failed:", e),
 	);

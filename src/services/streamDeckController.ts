@@ -1,12 +1,15 @@
-import type { PluginListenerHandle } from "@capacitor/core";
+import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { StreamDeckPlugin, type DeckInfo, type DeckModel } from "../plugins/streamDeckPlugin";
 import { Events } from "../constants/events";
 import { t } from "../i18n";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
 import { streamDeckEventLog } from "./streamDeckEventLog";
-import { runDeckAction, type DeckActionDeps, type DeckMediaDeps } from "./streamdeck/deckActions";
-import { faceKey, keyFace, type KeyFace } from "./streamdeck/deckKeyFaces";
-import type { DeckKey, DeckPage } from "./streamdeck/deckLayout";
+import type { MediaAlbum, MediaRoot } from "./media/mediaLibraryStore";
+import type { PlayerSnapshot } from "./media/mediaPlayerService";
+import { resolveDeckAlbum } from "./streamdeck/deckAlbum";
+import { runDeckAction, type DeckActionDeps, type DeckAlbumState, type DeckMediaDeps } from "./streamdeck/deckActions";
+import { faceKey, keyFace, playerFaceState, type KeyFace, type PlayerFaceState } from "./streamdeck/deckKeyFaces";
+import type { DeckAlbumRef, DeckKey, DeckPage } from "./streamdeck/deckLayout";
 import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
 import { DECK_GRIDS, DECK_MODELS, isDeckModel } from "./streamdeck/deckModels";
 import { notesPages } from "./streamdeck/deckProfiles";
@@ -57,6 +60,44 @@ interface RefreshRun {
     again: DeckInfo | undefined;
 }
 
+/** The library as album keys resolve against it: its roots and albums, read once. */
+interface LibraryView {
+    roots: MediaRoot[];
+    albums: MediaAlbum[];
+    /** Cover file URI → the URL its keys load (coverSrcOf). */
+    coverSrcs: Map<string, string>;
+}
+
+/**
+ * The URL a key loads the cover of album from, null without a cover. A
+ * cover is rewritten in place, under the same file name, when its album
+ * changes, and a changed album has a new signature: the signature in the
+ * query makes the URL change with the cover, so the WebView's image cache
+ * never serves the former image, and an unchanged cover keeps its URL.
+ * The query is not part of the file's path for the WebView's file server.
+ */
+function coverSrcOf(album: Pick<MediaAlbum, "coverUri" | "signature">): string | null {
+    if (!album.coverUri) return null;
+    const src = Capacitor.convertFileSrc(album.coverUri);
+    if (album.signature === "") return src;
+    return `${src}${src.includes("?") ? "&" : "?"}v=${encodeURIComponent(album.signature)}`;
+}
+
+/** An album cover for the keys that show it, loaded once per URL. */
+interface CoverEntry {
+    state: "loading" | "loaded" | "failed";
+    /** The loaded image; null while it loads or after its load failed. */
+    img: HTMLImageElement | null;
+    /** The decks drawn without this cover, refreshed when it loads. */
+    waiting: Set<string>;
+}
+
+/** A face as the controller draws it: cover is null unless its image is at hand. */
+interface DrawnFace {
+    face: KeyFace;
+    cover: HTMLImageElement | null;
+}
+
 interface HeldPress {
     key: number;
     at: number;
@@ -91,16 +132,28 @@ interface GalleryImageRef {
  * deck's model, end of a takeover, a stale deck on visible) writes every
  * key of the page; a later full paint of the same deck stops an earlier
  * one between two keys, so a page switch never leaves keys of two pages.
- * A state refresh (note page mounted or not) writes only the keys whose
- * face changed, read from a face cache that records a face once its
- * write went through. One refresh runs per deck at a time: a refresh
- * asked for meanwhile makes the running one pass over the keys again,
- * so a key never keeps the face of a state already left. A deck is lit while the page is visible, or hidden
- * with keep-awake on: presses still arrive then, and the deck serves as
- * a remote with the phone locked, so it is painted. A dimmed deck (hidden
- * without keep-awake, brightness 0) is not written: a full paint it
- * misses marks it stale, and visible paints it whole, while every other
- * deck only gets a state refresh, since a dimmed deck keeps its images.
+ * A state refresh (note page mounted or not, a player change, a library
+ * change, a cover loaded) writes only the keys whose face changed, read
+ * from a face cache that records a face once its write went through.
+ * One refresh runs per deck at a time: a refresh asked for meanwhile
+ * makes the running one pass over the keys again, so a key never keeps
+ * the face of a state already left. A deck is lit while the page is
+ * visible, or hidden with keep-awake on: presses still arrive then, and
+ * the deck serves as a remote with the phone locked, so it is painted. A
+ * dimmed deck (hidden without keep-awake, brightness 0) is not written:
+ * a full paint it misses marks it stale, and visible paints it whole,
+ * while every other deck only gets a state refresh, since a dimmed deck
+ * keeps its images.
+ *
+ * Media keys. The player's snapshot and the library feed the faces; the
+ * controller calls no player method other than snapshot and subscribe
+ * except from the press of a media key, so no paint, page switch or
+ * library change starts playback. The library is read when a face first
+ * needs an album, then once per libraryChanged, the faces keeping the
+ * former read until the new one lands. A cover is never awaited by a
+ * paint: an album key is drawn with its text face (or the cover it
+ * shows already) and the cover's load ends with a state refresh of the
+ * keys waiting for it.
  *
  * Multi-deck: every connected deck is driven in parallel. The image
  * renderer uses the deck's keyImage.{w,h,format,rotation}, so it works
@@ -183,6 +236,19 @@ export class StreamDeckController {
     private held = new Map<string, HeldPress[]>();
     /** Decks already logged for a model or grid outside the table. */
     private offTableLogged = new Set<string>();
+    /** The player fields the faces read; null without a player. */
+    private playerFace: PlayerFaceState | null = null;
+    private playerUnsubscribe?: () => void;
+    /** Bumped by libraryChanged: a library read of an older generation is dropped. */
+    private libraryGen = 0;
+    /** The generation of the last library read started, -1 before any. */
+    private libraryReadGen = -1;
+    /** The last library read that landed; null before it, or after a failed read. */
+    private library: LibraryView | null = null;
+    /** Album states of the current library, by reference. */
+    private albumStates = new Map<string, DeckAlbumState>();
+    /** Covers by URL; a landing library read keeps only those of its albums. */
+    private covers = new Map<string, CoverEntry>();
 
     constructor(
         private readonly eventBus: EventBusLike,
@@ -196,9 +262,13 @@ export class StreamDeckController {
             trigger: (name, payload) => this.eventBus.trigger(name, payload),
             newNoteId: () => this.noteService.getNewId(),
             media: this.media,
-            album: () => ({ kind: "unknown" }),
+            album: (ref) => this._albumState(ref),
             log: (text) => this.log(text),
         };
+        if (this.media) {
+            this.playerFace = playerFaceState(this.media.player.snapshot());
+            this.playerUnsubscribe = this.media.player.subscribe((snap) => this._playerChanged(snap));
+        }
         // Register the note-page bus listener IMMEDIATELY, not after
         // the awaits in start(), which on first boot can take 100+ ms
         // (listDecks and three plugin addListener calls). A note page
@@ -324,6 +394,16 @@ export class StreamDeckController {
     getBrightness(deckId: string): number {
         return this.lastBrightness.get(deckId)
             ?? StreamDeckController.DEFAULT_BRIGHTNESS;
+    }
+
+    /** The library's index changed (a scan, a root added or removed):
+     *  album keys are resolved again, and a cover loads again only when
+     *  its URL changed with its album (coverSrcOf), so a key whose face
+     *  is the same is not written. The library is read again only when a
+     *  key shows an album; until then the faces keep the former read. */
+    libraryChanged(): void {
+        this.libraryGen++;
+        this._refreshAll();
     }
 
     /** The current page of deckId, 0-based; 0 for a deck never seen. */
@@ -586,6 +666,8 @@ export class StreamDeckController {
         this.listeners = [];
         this.layoutUnsubscribe?.();
         this.layoutUnsubscribe = undefined;
+        this.playerUnsubscribe?.();
+        this.playerUnsubscribe = undefined;
         for (const list of this.held.values()) {
             for (const h of list) clearTimeout(h.timer);
         }
@@ -800,28 +882,139 @@ export class StreamDeckController {
             && this.decks.get(deck.deckId) === deck;
     }
 
-    /** The face of key k of deck's current page, in the current state. */
-    private _faceAt(deck: DeckInfo, k: number): KeyFace {
+    /** The face of key k of deck's current page, in the current state,
+     *  as drawn now: an album cover whose image is not at hand is left
+     *  out, so the faceKey changes when it arrives. */
+    private _faceAt(deck: DeckInfo, k: number): DrawnFace {
         const pages = this._pagesOf(deck);
         const page = this._pageOf(deck.deckId, pages.length);
-        return keyFace(pages[page]?.keys[k] ?? null, {
+        const face = keyFace(pages[page]?.keys[k] ?? null, {
             noteActive: this.noteActive,
             page,
             pageCount: pages.length,
             pageNames: pages.map((p) => p.name),
             keyPx: Math.min(deck.keyImage.w, deck.keyImage.h),
             t,
-            player: null,
-            album: () => ({ kind: "unknown" }),
+            player: this.playerFace,
+            album: (ref) => this._albumState(ref),
         });
+        if (face.cover === null) return { face, cover: null };
+        const cover = this._coverFor(deck.deckId, face.cover);
+        return cover ? { face, cover } : { face: { ...face, cover: null }, cover: null };
     }
 
-    /** Writes face on key k; records it in cache once the write went
-     *  through, so a rejected or dropped write is retried by the next
-     *  refresh. Never throws. */
-    private async _writeFace(deck: DeckInfo, k: number, face: KeyFace, cache: Map<number, string>): Promise<void> {
+    /** The state of ref in the library; unknown without a player, and
+     *  until the first read lands, which this starts when needed. */
+    private _albumState(ref: DeckAlbumRef): DeckAlbumState {
+        if (!this.media) return { kind: "unknown" };
+        this._readLibrary(this.media);
+        const lib = this.library;
+        if (!lib) return { kind: "unknown" };
+        const id = JSON.stringify([ref.rootId, ref.relPath, ref.name]);
+        let state = this.albumStates.get(id);
+        if (!state) {
+            state = resolveDeckAlbum(ref, lib.roots, lib.albums, (uri) => lib.coverSrcs.get(uri) ?? Capacitor.convertFileSrc(uri));
+            this.albumStates.set(id, state);
+        }
+        return state;
+    }
+
+    /** Reads the library once per generation; the landing read refreshes
+     *  the decks and drops the covers that none of its albums shows, and
+     *  those that failed, which load again if a key still shows them. A
+     *  failed read leaves every album unknown, logged. */
+    private _readLibrary(media: DeckMediaDeps): void {
+        if (this.libraryReadGen === this.libraryGen) return;
+        const gen = this.libraryGen;
+        this.libraryReadGen = gen;
+        void (async () => {
+            let view: LibraryView | null = null;
+            try {
+                const roots = await media.library.listRoots();
+                const albums = await media.library.listAlbums();
+                const coverSrcs = new Map<string, string>();
+                for (const a of albums) {
+                    const src = coverSrcOf(a);
+                    if (a.coverUri && src) coverSrcs.set(a.coverUri, src);
+                }
+                view = { roots, albums, coverSrcs };
+            } catch (e) {
+                if (gen === this.libraryGen) this.log(`streamdeck library unreadable (${e instanceof Error ? e.name : typeof e}): albums unknown`);
+            }
+            if (gen !== this.libraryGen) return;
+            this.library = view;
+            this.albumStates.clear();
+            const shown = new Set(view?.coverSrcs.values());
+            for (const [src, entry] of this.covers) {
+                if (!shown.has(src) || entry.state === "failed") this.covers.delete(src);
+            }
+            this._refreshAll();
+        })();
+    }
+
+    /** The image of the cover at src for a key of deckId, or null while it
+     *  loads or after its load failed. A load starts once per URL; a deck
+     *  drawn without the image is refreshed when it loads. */
+    private _coverFor(deckId: string, src: string): HTMLImageElement | null {
+        let entry = this.covers.get(src);
+        if (!entry) {
+            const fresh: CoverEntry = { state: "loading", img: null, waiting: new Set() };
+            this.covers.set(src, fresh);
+            entry = fresh;
+            loadImage(src).then(
+                (img) => this._coverLoaded(src, fresh, img),
+                () => this._coverLoaded(src, fresh, null),
+            );
+        }
+        if (entry.state === "loading") entry.waiting.add(deckId);
+        return entry.img;
+    }
+
+    /** The load of entry ended with img, null when it failed: the decks
+     *  waiting for it are refreshed. A loaded cover changes the faceKey of
+     *  its keys, which are written; a failed one leaves their text face,
+     *  so nothing is. An entry dropped meanwhile by a library read is left
+     *  alone. */
+    private _coverLoaded(src: string, entry: CoverEntry, img: HTMLImageElement | null): void {
+        if (this.covers.get(src) !== entry) return;
+        entry.state = img ? "loaded" : "failed";
+        entry.img = img;
+        for (const deckId of entry.waiting) {
+            const deck = this.decks.get(deckId);
+            if (!deck) continue;
+            this._refreshFaces(deck).catch((e) =>
+                console.warn(`[streamdeck] refresh deckId=${deckId}:`, e),
+            );
+        }
+        entry.waiting.clear();
+    }
+
+    /** A new player snapshot: the faces refresh when a field they read changed. */
+    private _playerChanged(snap: PlayerSnapshot): void {
+        const next = playerFaceState(snap);
+        const prev = this.playerFace;
+        if (prev && prev.phase === next.phase && prev.playing === next.playing && prev.shuffle === next.shuffle
+            && prev.repeat === next.repeat && prev.albumId === next.albumId) return;
+        this.playerFace = next;
+        this._refreshAll();
+    }
+
+    /** A state refresh of every deck; each skips itself while dimmed or taken over. */
+    private _refreshAll(): void {
+        for (const deck of this.decks.values()) {
+            this._refreshFaces(deck).catch((e) =>
+                console.warn(`[streamdeck] refresh deckId=${deck.deckId}:`, e),
+            );
+        }
+    }
+
+    /** Writes the drawn face on key k; records it in cache once the write
+     *  went through, so a rejected or dropped write is retried by the
+     *  next refresh. Never throws. */
+    private async _writeFace(deck: DeckInfo, k: number, drawn: DrawnFace, cache: Map<number, string>): Promise<void> {
+        const face = drawn.face;
         try {
-            const bytes = renderFaceTile(deck.keyImage, face, null);
+            const bytes = renderFaceTile(deck.keyImage, face, drawn.cover);
             const r = await StreamDeckPlugin.setKeyImage({
                 deckId: deck.deckId, key: k, bytes, format: tileFormat(deck.keyImage),
             });
@@ -914,9 +1107,9 @@ export class StreamDeckController {
         for (let k = 0; k < deck.keyCount; k++) {
             if (!this._homeWritable(deck) || this.painting.has(id)
                 || (this.paintGen.get(id) ?? 0) !== gen || this.faces.get(id) !== cache) return;
-            const face = this._faceAt(deck, k);
-            if (cache.get(k) === faceKey(face)) continue;
-            await this._writeFace(deck, k, face, cache);
+            const drawn = this._faceAt(deck, k);
+            if (cache.get(k) === faceKey(drawn.face)) continue;
+            await this._writeFace(deck, k, drawn, cache);
         }
     }
 

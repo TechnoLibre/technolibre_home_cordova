@@ -7,13 +7,25 @@
  *
  * The note-page keys act only while a note page is mounted. Page keys
  * change nothing themselves: the caller sets the page they answer.
- * Media keys answer no_player: no media command runs from a key, so a
- * press never starts playback.
+ *
+ * Media keys call the player, and only they do. Play/pause needs
+ * something to play (a live or a restored queue, which toggle resumes);
+ * next, previous, shuffle and repeat need a live queue; the volume steps
+ * work with the player stopped. An album key sends the album's media tag
+ * (continue, no file) through the same native path as a tag, so it keeps
+ * a tag's rules: it replaces what plays, the interrupted album keeps its
+ * position, and the album already playing goes on. An album the library
+ * reports missing or ambiguous sends nothing; one not read yet is sent,
+ * and the native side resolves it. A media call that rejects or fails is
+ * logged with its code, a resume of a restored queue that toggle refuses
+ * into the snapshot's lastError included, so a press is never lost
+ * silently.
  */
 import { Events } from "../../constants/events";
 import type { MediaLibraryStore } from "../media/mediaLibraryStore";
-import type { MediaPlayerService } from "../media/mediaPlayerService";
-import type { DeckAlbumRef, DeckKey } from "./deckLayout";
+import { codeOf, type MediaPlayerService, type PlayOutcome } from "../media/mediaPlayerService";
+import { encodeMediaTag } from "../media/mediaTag";
+import { albumTagOf, type DeckActionId, type DeckAlbumRef, type DeckKey } from "./deckLayout";
 
 /**
  * An album reference resolved against the library's index: found (with
@@ -69,6 +81,85 @@ function navigate(deps: DeckActionDeps, url: string): DeckActionResult {
     return { kind: "done" };
 }
 
+/** Whether a command's answer is a failed PlayOutcome (tagAction answers one rather than rejecting). */
+function isFailedOutcome(outcome: unknown): outcome is Extract<PlayOutcome, { kind: "failed" }> {
+    return typeof outcome === "object" && outcome !== null
+        && "kind" in outcome && outcome.kind === "failed"
+        && "code" in outcome && typeof outcome.code === "string";
+}
+
+const NOTHING_PLAYING: DeckActionResult = { kind: "ignored", why: "nothing_playing" };
+
+/**
+ * A media command started by call, called before this returns. done
+ * settles once it ends and never rejects: a rejection, or a failed
+ * outcome, goes to the log as « streamdeck key <n> <action>: <code> ».
+ */
+function started(
+    action: DeckActionId, ctx: DeckActionContext, deps: DeckActionDeps,
+    call: () => Promise<unknown>,
+): DeckActionResult {
+    const failed = (code: string) => deps.log(`streamdeck key ${ctx.keyIndex} ${action}: ${code}`);
+    let running: Promise<unknown>;
+    try {
+        running = call();
+    } catch (e) {
+        running = Promise.reject(e);
+    }
+    const done = running.then(
+        (outcome) => {
+            if (isFailedOutcome(outcome)) failed(outcome.code);
+        },
+        (e: unknown) => failed(codeOf(e)),
+    );
+    return { kind: "started", done };
+}
+
+/** Runs a media key on media; key.action is a media action. */
+function runMediaAction(key: DeckKey, ctx: DeckActionContext, deps: DeckActionDeps, media: DeckMediaDeps): DeckActionResult {
+    const player = media.player;
+    const phase = player.snapshot().phase;
+    switch (key.action) {
+        case "media_toggle":
+            if (phase === "empty") return NOTHING_PLAYING;
+            if (phase === "restored") {
+                // toggle keeps a refused resume in the snapshot's lastError
+                // rather than rejecting: it is read back as the outcome.
+                return started(key.action, ctx, deps, async () => {
+                    await player.toggle();
+                    const code = player.snapshot().lastError;
+                    return code === null ? undefined : { kind: "failed", code };
+                });
+            }
+            return started(key.action, ctx, deps, () => player.toggle());
+        case "media_next":
+            if (phase !== "live") return NOTHING_PLAYING;
+            return started(key.action, ctx, deps, () => player.next());
+        case "media_previous":
+            if (phase !== "live") return NOTHING_PLAYING;
+            return started(key.action, ctx, deps, () => player.previous());
+        case "media_shuffle":
+            if (phase !== "live") return NOTHING_PLAYING;
+            return started(key.action, ctx, deps, () => player.setShuffle(!player.snapshot().shuffle));
+        case "media_repeat":
+            if (phase !== "live") return NOTHING_PLAYING;
+            return started(key.action, ctx, deps, () => player.cycleRepeat());
+        case "media_volume_down":
+            return started(key.action, ctx, deps, () => player.volume("down"));
+        case "media_volume_up":
+            return started(key.action, ctx, deps, () => player.volume("up"));
+        case "media_album": {
+            const state = deps.album(key.album).kind;
+            if (state === "missing" || state === "ambiguous") return { kind: "ignored", why: "album_missing" };
+            // The stored name is already cut as the tag writer cuts it.
+            const text = encodeMediaTag(albumTagOf(key.album));
+            return started(key.action, ctx, deps, () => player.tagAction(text));
+        }
+        default:
+            return { kind: "ignored", why: "empty" };
+    }
+}
+
 /** Runs key's action for a press described by ctx; null is an empty key. */
 export function runDeckAction(key: DeckKey | null, ctx: DeckActionContext, deps: DeckActionDeps): DeckActionResult {
     if (key === null) return { kind: "ignored", why: "empty" };
@@ -100,6 +191,7 @@ export function runDeckAction(key: DeckKey | null, ctx: DeckActionContext, deps:
         case "media_shuffle":
         case "media_repeat":
         case "media_album":
-            return { kind: "ignored", why: "no_player" };
+            if (!deps.media) return { kind: "ignored", why: "no_player" };
+            return runMediaAction(key, ctx, deps, deps.media);
     }
 }

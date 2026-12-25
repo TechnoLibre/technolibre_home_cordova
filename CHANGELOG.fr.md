@@ -841,6 +841,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   garde sa page après une reconnexion. Sans disposition enregistrée, un
   deck garde ses touches d'avant : Note, les touches de note dans une note
   ouverte, la galerie. Migration 2026122503
+- **Touches média sur le Stream Deck** — une touche peut lire ou mettre en
+  pause, passer, régler le volume, mélanger, répéter, ou jouer un album,
+  qui démarre comme un tag média : il remplace ce qui joue, l'album
+  interrompu garde sa place, et la même touche encore continue. Une touche
+  d'album montre sa pochette ; les touches lecture, aléatoire et répéter
+  montrent l'état du lecteur, et l'album qui joue est encadré. Un album qui
+  n'est plus dans la bibliothèque montre un point d'interrogation et ne
+  joue rien
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -5,10 +5,12 @@ import {
     type FaceContext,
     keyFace,
     type KeyFace,
+    type PlayerFaceState,
     shortLabel,
     tileLabel,
     type Translate,
 } from "../services/streamdeck/deckKeyFaces";
+import type { DeckAlbumState } from "../services/streamdeck/deckActions";
 
 /** Answers the key itself, with its parameters, so a test reads which text was asked for. */
 const echo: Translate = (key, params) =>
@@ -135,5 +137,101 @@ describe("keyFace", () => {
             .not.toBe(faceKey(keyFace({ action: "note_add_audio" }, ctx({ noteActive: true }))));
         expect(faceKey(keyFace({ action: "open_gallery" }, ctx())))
             .toBe(faceKey(keyFace({ action: "open_gallery" }, ctx({ noteActive: true }))));
+    });
+
+    describe("media keys", () => {
+        function player(over: Partial<PlayerFaceState> = {}): PlayerFaceState {
+            return { phase: "live", playing: false, shuffle: false, repeat: "off", albumId: null, ...over };
+        }
+        const found = (over: Partial<Extract<DeckAlbumState, { kind: "found" }>> = {}): DeckAlbumState =>
+            ({ kind: "found", albumId: "alb1", name: "Comptines du soir", coverSrc: null, ...over });
+        const albumKey: DeckKey = { action: "media_album", album: { ...ALBUM } };
+        /** A key wide enough for the echoed i18n keys to stay whole. */
+        const wide = (over: Partial<FaceContext> = {}) => ctx({ keyPx: 1000, ...over });
+
+        it("toggle shows pause while playing and play otherwise", () => {
+            const playing = keyFace({ action: "media_toggle" }, wide({ player: player({ playing: true }) }));
+            expect(playing).toMatchObject({ icon: "⏸️", label: "streamdeck.keys.tile.media_pause", bg: "#be185d" });
+            for (const p of [player(), player({ phase: "restored" }), player({ phase: "empty" }), null]) {
+                const paused = keyFace({ action: "media_toggle" }, wide({ player: p }));
+                expect(paused).toMatchObject({ icon: "▶️", label: "streamdeck.keys.tile.media_play", bg: "#be185d" });
+            }
+            // The key's own icon wins over the state's.
+            expect(keyFace({ action: "media_toggle", icon: "star" }, wide({ player: player({ playing: true }) })).icon).toBe("⭐");
+            // The other media keys: their icon, background and tile label.
+            const fixed = [
+                ["media_next", "⏭️", "media_next"],
+                ["media_previous", "⏮️", "media_previous"],
+                ["media_volume_down", "🔉", "media_volume_down"],
+                ["media_volume_up", "🔊", "media_volume_up"],
+            ] as const;
+            for (const [action, icon, tile] of fixed) {
+                expect(keyFace({ action }, wide({ player: player() })))
+                    .toMatchObject({ icon, bg: "#be185d", label: `streamdeck.keys.tile.${tile}`, mark: "none" });
+                expect(tileLabel(action, echo)).toBe(`streamdeck.keys.tile.${tile}`);
+            }
+        });
+
+        it("shuffle and repeat show their state", () => {
+            const off = wide({ player: player() });
+            expect(keyFace({ action: "media_shuffle" }, off))
+                .toMatchObject({ icon: "🔀", bg: "#374151", mark: "none", label: "streamdeck.keys.tile.media_shuffle" });
+            expect(keyFace({ action: "media_shuffle" }, wide({ player: player({ shuffle: true }) })))
+                .toMatchObject({ icon: "🔀", bg: "#be185d", mark: "on" });
+            expect(keyFace({ action: "media_repeat" }, off))
+                .toMatchObject({ icon: "🔁", bg: "#374151", mark: "none", label: "streamdeck.keys.tile.media_repeat_off" });
+            expect(keyFace({ action: "media_repeat" }, wide({ player: player({ repeat: "all" }) })))
+                .toMatchObject({ icon: "🔁", bg: "#be185d", mark: "on", label: "streamdeck.keys.tile.media_repeat_all" });
+            expect(keyFace({ action: "media_repeat" }, wide({ player: player({ repeat: "one" }) })))
+                .toMatchObject({ icon: "🔂", bg: "#be185d", mark: "on", label: "streamdeck.keys.tile.media_repeat_one" });
+            expect(keyFace({ action: "media_repeat", icon: "heart" }, wide({ player: player({ repeat: "one" }) })).icon).toBe("❤️");
+            // Without a player, both are off.
+            expect(keyFace({ action: "media_shuffle" }, wide()).mark).toBe("none");
+            // Each state draws differently, so a change of mode repaints the key.
+            const keys = ["off", "all", "one"].map((repeat) =>
+                faceKey(keyFace({ action: "media_repeat" }, wide({ player: player({ repeat: repeat as PlayerFaceState["repeat"] }) }))));
+            expect(new Set(keys).size).toBe(3);
+        });
+
+        it("an album key shows its cover, else the album icon and its name", () => {
+            const withCover = keyFace(albumKey, ctx({ album: () => found({ coverSrc: "https://localhost/c/alb1.jpg" }) }));
+            expect(withCover).toMatchObject({
+                icon: "💿", cover: "https://localhost/c/alb1.jpg", label: "Comptines d…", bg: "#1f2937", missing: false,
+            });
+            const noCover = keyFace(albumKey, ctx({ album: () => found() }));
+            expect(noCover).toMatchObject({ icon: "💿", cover: null, label: "Comptines d…", bg: "#1f2937" });
+            // The key's own icon wins over the cover, and its label over the name.
+            const own = keyFace({ ...albumKey, icon: "moon", label: "Soir" }, ctx({ album: () => found({ coverSrc: "https://localhost/c.jpg" }) }));
+            expect(own).toMatchObject({ icon: "🌙", cover: null, label: "Soir" });
+            expect(faceKey(withCover)).not.toBe(faceKey(noCover));
+            expect(tileLabel("media_album", echo)).toBe("streamdeck.keys.tile.album");
+        });
+
+        it("a missing or ambiguous album shows the question mark on grey", () => {
+            for (const state of [{ kind: "missing" }, { kind: "ambiguous" }] as const) {
+                const face = keyFace(albumKey, ctx({ album: () => state }));
+                expect(face).toMatchObject({ icon: "❓", bg: "#374151", cover: null, missing: true, label: "Comptines", mark: "none" });
+                expect(keyFace({ ...albumKey, icon: "star", label: "Moi" }, ctx({ album: () => state })))
+                    .toMatchObject({ icon: "❓", label: "Moi", missing: true });
+            }
+            expect(faceKey(keyFace(albumKey, ctx({ album: () => ({ kind: "missing" }) }))))
+                .not.toBe(faceKey(keyFace(albumKey, ctx({ album: () => found() }))));
+        });
+
+        it("the album playing is marked", () => {
+            const live = ctx({ album: () => found(), player: player({ albumId: "alb1", playing: true }) });
+            expect(keyFace(albumKey, live).mark).toBe("playing");
+            // Paused, the album of a live queue stays the album playing.
+            expect(keyFace(albumKey, { ...live, player: player({ albumId: "alb1" }) }).mark).toBe("playing");
+            expect(keyFace(albumKey, { ...live, player: player({ albumId: "alb2" }) }).mark).toBe("none");
+            expect(keyFace(albumKey, { ...live, player: player({ phase: "restored", albumId: "alb1" }) }).mark).toBe("none");
+            expect(keyFace(albumKey, { ...live, player: null }).mark).toBe("none");
+            expect(faceKey(keyFace(albumKey, live))).not.toBe(faceKey(keyFace(albumKey, { ...live, player: null })));
+        });
+
+        it("an album not read yet shows its stored name", () => {
+            const face = keyFace(albumKey, ctx({ album: () => ({ kind: "unknown" }) }));
+            expect(face).toMatchObject({ icon: "💿", label: "Comptines", cover: null, missing: false, bg: "#1f2937" });
+        });
     });
 });

@@ -3,8 +3,13 @@ import { Events } from "../constants/events";
 import {
     type DeckActionContext,
     type DeckActionDeps,
+    type DeckActionResult,
+    type DeckMediaDeps,
     runDeckAction,
 } from "../services/streamdeck/deckActions";
+import { emptySnapshot, type PlayerSnapshot, type PlayOutcome } from "../services/media/mediaPlayerService";
+import { encodeMediaTag } from "../services/media/mediaTag";
+import type { DeckKey } from "../services/streamdeck/deckLayout";
 
 function deps(over: Partial<DeckActionDeps> = {}) {
     const trigger = vi.fn<(name: string, payload: Record<string, unknown>) => void>();
@@ -88,5 +93,168 @@ describe("runDeckAction", () => {
             expect(runDeckAction(key, ctx(), d)).toEqual({ kind: "ignored", why: "no_player" });
         }
         expect(trigger).not.toHaveBeenCalled();
+    });
+
+    describe("media keys", () => {
+        const ALBUM = { rootId: "saf-0123456789abcdef", relPath: "Enfants/Comptines", name: "Comptines" };
+
+        function snap(phase: PlayerSnapshot["phase"], over: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
+            return { ...emptySnapshot(1000), phase, ...over };
+        }
+
+        /** A player whose commands are spies, and its snapshot set by the test. */
+        function media(snapshot: PlayerSnapshot) {
+            const player = {
+                snapshot: vi.fn(() => snapshot),
+                subscribe: vi.fn(() => () => {}),
+                toggle: vi.fn(async () => {}),
+                next: vi.fn(async () => {}),
+                previous: vi.fn(async () => {}),
+                volume: vi.fn(async (_d: "up" | "down") => ({ level: 5, max: 15 })),
+                setShuffle: vi.fn(async (_on: boolean) => {}),
+                cycleRepeat: vi.fn(async () => {}),
+                tagAction: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
+            };
+            const library = { listRoots: vi.fn(async () => []), listAlbums: vi.fn(async () => []) };
+            const m: DeckMediaDeps = { player, library };
+            return { m, player, library };
+        }
+
+        const COMMANDS = ["toggle", "next", "previous", "volume", "setShuffle", "cycleRepeat", "tagAction"] as const;
+
+        function calledCommands(player: ReturnType<typeof media>["player"]): string[] {
+            return COMMANDS.filter((c) => player[c].mock.calls.length > 0);
+        }
+
+        async function settled(r: DeckActionResult): Promise<void> {
+            if (r.kind === "started") await r.done;
+        }
+
+        it("an album key sends the album's media tag, continue, no file", async () => {
+            const { m, player } = media(snap("empty"));
+            const { d } = deps({ media: m, album: () => ({ kind: "found", albumId: "a1", name: "Comptines", coverSrc: null }) });
+            const r = runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx({ keyIndex: 4 }), d);
+            expect(r.kind).toBe("started");
+            // Called before runDeckAction returns.
+            expect(player.tagAction).toHaveBeenCalledTimes(1);
+            await settled(r);
+            expect(player.tagAction).toHaveBeenCalledWith(encodeMediaTag({
+                action: "album", rootId: ALBUM.rootId, relPath: ALBUM.relPath, name: ALBUM.name, file: null, mode: "continue",
+            }));
+            expect(calledCommands(player)).toEqual(["tagAction"]);
+        });
+
+        it("an album not read yet is still sent", async () => {
+            const { m, player } = media(snap("live"));
+            const { d } = deps({ media: m, album: () => ({ kind: "unknown" }) });
+            await settled(runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx(), d));
+            expect(player.tagAction).toHaveBeenCalledTimes(1);
+        });
+
+        it("a missing or ambiguous album calls nothing", () => {
+            for (const kind of ["missing", "ambiguous"] as const) {
+                const { m, player, library } = media(snap("live"));
+                const { d, log } = deps({ media: m, album: () => ({ kind }) });
+                expect(runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx(), d))
+                    .toEqual({ kind: "ignored", why: "album_missing" });
+                expect(calledCommands(player)).toEqual([]);
+                expect(library.listAlbums).not.toHaveBeenCalled();
+                expect(log).not.toHaveBeenCalled();
+            }
+        });
+
+        it("toggle on an empty player does nothing", async () => {
+            const empty = media(snap("empty"));
+            expect(runDeckAction({ action: "media_toggle" }, ctx(), deps({ media: empty.m }).d))
+                .toEqual({ kind: "ignored", why: "nothing_playing" });
+            expect(calledCommands(empty.player)).toEqual([]);
+            // A restored queue is resumed by toggle(), as the mini-player's button does.
+            for (const phase of ["restored", "live"] as const) {
+                const p = media(snap(phase));
+                await settled(runDeckAction({ action: "media_toggle" }, ctx(), deps({ media: p.m }).d));
+                expect(calledCommands(p.player)).toEqual(["toggle"]);
+            }
+        });
+
+        it("next, previous, shuffle and repeat need a live queue", async () => {
+            const keys: [DeckKey, (typeof COMMANDS)[number]][] = [
+                [{ action: "media_next" }, "next"],
+                [{ action: "media_previous" }, "previous"],
+                [{ action: "media_shuffle" }, "setShuffle"],
+                [{ action: "media_repeat" }, "cycleRepeat"],
+            ];
+            for (const [key, command] of keys) {
+                for (const phase of ["empty", "restored"] as const) {
+                    const p = media(snap(phase));
+                    expect(runDeckAction(key, ctx(), deps({ media: p.m }).d))
+                        .toEqual({ kind: "ignored", why: "nothing_playing" });
+                    expect(calledCommands(p.player)).toEqual([]);
+                }
+                const live = media(snap("live"));
+                await settled(runDeckAction(key, ctx(), deps({ media: live.m }).d));
+                expect(calledCommands(live.player)).toEqual([command]);
+            }
+        });
+
+        it("shuffle sends the opposite of the snapshot", async () => {
+            for (const on of [false, true]) {
+                const p = media(snap("live", { shuffle: on }));
+                await settled(runDeckAction({ action: "media_shuffle" }, ctx(), deps({ media: p.m }).d));
+                expect(p.player.setShuffle).toHaveBeenCalledWith(!on);
+            }
+        });
+
+        it("volume steps work without a queue", async () => {
+            const p = media(snap("empty"));
+            const { d } = deps({ media: p.m });
+            await settled(runDeckAction({ action: "media_volume_down" }, ctx(), d));
+            await settled(runDeckAction({ action: "media_volume_up" }, ctx(), d));
+            expect(p.player.volume.mock.calls).toEqual([["down"], ["up"]]);
+            expect(calledCommands(p.player)).toEqual(["volume"]);
+        });
+
+        it("a rejected call is logged with its code", async () => {
+            const p = media(snap("live"));
+            p.player.next.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "not_bound" }));
+            p.player.toggle.mockRejectedValueOnce(new Error("no code"));
+            p.player.tagAction.mockResolvedValueOnce({ kind: "failed", code: "not_found" });
+            const { d, log } = deps({ media: p.m });
+            const results = [
+                runDeckAction({ action: "media_next" }, ctx({ keyIndex: 2 }), d),
+                runDeckAction({ action: "media_toggle" }, ctx({ keyIndex: 1 }), d),
+                runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx({ keyIndex: 7 }), d),
+            ];
+            // done never rejects: the failure is in the log.
+            for (const r of results) await settled(r);
+            expect(log.mock.calls.map(([text]) => text)).toEqual([
+                "streamdeck key 2 media_next: not_bound",
+                "streamdeck key 1 media_toggle: failed",
+                "streamdeck key 7 media_album: not_found",
+            ]);
+            // A call that succeeds logs nothing.
+            const ok = deps({ media: media(snap("live")).m });
+            await settled(runDeckAction({ action: "media_next" }, ctx(), ok.d));
+            expect(ok.log).not.toHaveBeenCalled();
+        });
+
+        it("a refused resume of a restored queue is logged with its code", async () => {
+            // toggle() resolves and keeps the refusal in the snapshot's lastError.
+            let current = snap("restored");
+            const p = media(current);
+            p.player.snapshot.mockImplementation(() => current);
+            p.player.toggle.mockImplementation(async () => {
+                current = { ...current, lastError: "not_found" };
+            });
+            const { d, log } = deps({ media: p.m });
+            const r = runDeckAction({ action: "media_toggle" }, ctx({ keyIndex: 1 }), d);
+            expect(p.player.toggle).toHaveBeenCalledTimes(1);
+            await settled(r);
+            expect(log.mock.calls.map(([text]) => text)).toEqual(["streamdeck key 1 media_toggle: not_found"]);
+            // A resume that goes through logs nothing.
+            const resumed = media(snap("restored"));
+            const quiet = deps({ media: resumed.m });
+            await settled(runDeckAction({ action: "media_toggle" }, ctx(), quiet.d));
+            expect(quiet.log).not.toHaveBeenCalled();
+        });
     });
 });

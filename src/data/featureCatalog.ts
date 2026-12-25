@@ -1858,7 +1858,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     fr: "Dispositions par modèle en pages et touches : une action d'une liste fermée, une icône, un libellé.",
                 },
                 status: "experimental",
-                dependsOn: ["streamdeck.controller"],
+                dependsOn: ["streamdeck.controller", "media.player", "media.tag-album"],
                 demo: NONE_BG,
                 files: [
                     "src/services/streamdeck/deckModels.ts",
@@ -1869,6 +1869,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/services/streamdeck/deckKeyFaces.ts",
                     "src/services/streamdeck/deckActions.ts",
                     "src/services/streamdeck/deckTileRenderer.ts",
+                    "src/services/streamdeck/deckAlbum.ts",
                 ],
                 tests: [
                     "src/__tests__/deckModels.test.ts",
@@ -1879,6 +1880,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/deckKeyFaces.test.ts",
                     "src/__tests__/deckActions.test.ts",
                     "src/__tests__/streamDeckControllerLayout.test.ts",
+                    "src/__tests__/deckAlbum.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
                 ],
             },
         ],
