@@ -3750,6 +3750,19 @@ export class DatabaseService {
     );
   }
 
+  // Stream Deck
+
+  /**
+   * The key layout of each Stream Deck model (see DeckLayoutStore): one row
+   * per model, the layout's text as encodeLayout writes it. A model without
+   * a row has the Notes profile.
+   */
+  async createStreamDeckLayoutsTable(): Promise<void> {
+    await this.db.execute(
+      "CREATE TABLE IF NOT EXISTS streamdeck_layouts (model TEXT PRIMARY KEY NOT NULL, layout TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    );
+  }
+
   // Tags
 
   async createTagsTable(): Promise<void> {

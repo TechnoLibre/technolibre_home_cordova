@@ -100,9 +100,8 @@ describe("nfc_transfer_history", () => {
 });
 
 describe("2026122502 NFC transfer history", () => {
-    it("is the last migration, above every other, and runs twice without loss", async () => {
+    it("follows 2026122203, in strict version order, and runs twice without loss", async () => {
         const versions = APP_MIGRATIONS.map((m) => m.version);
-        expect(versions[versions.length - 1]).toBe(2026122502);
         expect(versions.indexOf(2026122502)).toBeGreaterThan(versions.indexOf(2026122203));
         expect(new Set(versions).size).toBe(versions.length);
         expect([...versions].sort((a, b) => a - b)).toEqual(versions);
