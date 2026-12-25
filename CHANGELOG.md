@@ -1452,6 +1452,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   receives files from a computer is served in HTTPS with a certificate
   made at each opening, for the phone's Wi-Fi address, its key held in
   memory only; `-PnoMediaDrop` builds an APK without the page's server
+- **Media drop page server** — a computer on the same Wi-Fi sends audio
+  and video files to an album from its browser, after typing the 6-digit
+  code shown on the phone: one session per opening, five wrong codes close
+  the page, each upload is checked (type by its bytes, size, free space)
+  before and while it streams to the album, and a cut upload leaves
+  nothing
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

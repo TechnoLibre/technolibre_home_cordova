@@ -5,7 +5,6 @@ import java.net.BindException;
 import java.net.Inet4Address;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.net.ssl.SSLServerSocket;
 
@@ -15,9 +14,9 @@ import javax.net.ssl.SSLServerSocket;
  * nothing, so its APK holds no server code.
  *
  * open makes a new certificate for the Wi-Fi address and listens on it
- * only, on PORT or, when PORT is taken, on a port the system picks. The
- * host it returns holds the listening socket and accepts no connection:
- * it takes no login, so its code is null.
+ * only, on PORT or, when PORT is taken, on a port the system picks, then
+ * starts the DropServer that answers the page: a new code, a session
+ * opened by the first login, HEAD_DEADLINE_MS for each request head.
  */
 final class DropServers {
 
@@ -58,49 +57,11 @@ final class DropServers {
         } catch (GeneralSecurityException x) {
             throw new IOException("tls", x);
         }
-        String url = "https://" + c.address.getHostAddress() + ":" + socket.getLocalPort() + "/";
-        return new Listening(socket, url, fingerprint, e);
-    }
-
-    /** A page that listens and answers nothing. */
-    private static final class Listening implements DropHost {
-        private final SSLServerSocket socket;
-        private final String url;
-        private final String fingerprint;
-        private final DropEvents events;
-        private final AtomicBoolean stopped = new AtomicBoolean();
-
-        Listening(SSLServerSocket socket, String url, String fingerprint, DropEvents events) {
-            this.socket = socket;
-            this.url = url;
-            this.fingerprint = fingerprint;
-            this.events = events;
-        }
-
-        @Override
-        public String url() {
-            return url;
-        }
-
-        @Override
-        public String code() {
-            return null;
-        }
-
-        @Override
-        public String fingerprint() {
-            return fingerprint;
-        }
-
-        @Override
-        public void stop(String reason) {
-            if (!stopped.compareAndSet(false, true)) return;
-            try {
-                socket.close();
-            } catch (IOException ignored) {
-                // Closed either way: nothing listens any more.
-            }
-            if (events != null) events.stopped(reason);
-        }
+        String host = c.address.getHostAddress() + ":" + socket.getLocalPort();
+        DropServer server = new DropServer(socket, host, "https://" + host + "/", fingerprint,
+                new DropAuth(new SecureRandom(), Thread::sleep), s, e, System::currentTimeMillis, c.lang,
+                DropServer.HEAD_DEADLINE_MS);
+        server.start();
+        return server;
     }
 }

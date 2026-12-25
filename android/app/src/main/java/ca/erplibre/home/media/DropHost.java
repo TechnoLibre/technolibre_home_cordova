@@ -10,7 +10,7 @@ interface DropHost {
     /** {@code https://<Wi-Fi IPv4>:<port>/} */
     String url();
 
-    /** The 6-digit code, spent by the first login; null when the page takes no login. */
+    /** The 6-digit code, spent by the first login. */
     String code();
 
     /** SHA-256 of the served certificate's DER, upper-case hex pairs joined by ':'. */

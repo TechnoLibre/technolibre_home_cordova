@@ -38,7 +38,7 @@ public class DropTlsTest {
     }
 
     /** A trust manager that accepts exactly one certificate. */
-    private static SSLContext trusting(X509Certificate only) throws Exception {
+    static SSLContext trusting(X509Certificate only) throws Exception {
         X509TrustManager tm = new X509TrustManager() {
             @Override
             public void checkClientTrusted(X509Certificate[] chain, String auth) throws CertificateException {

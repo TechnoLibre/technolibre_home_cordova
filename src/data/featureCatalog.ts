@@ -14397,6 +14397,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                     en: "« Through the internal web server »: a temporary HTTPS page on the phone's Wi-Fi address, through which a computer's browser sends audio and video files to an album; its certificate is made at each opening, its key held in memory only, and a -PnoMediaDrop build carries no server.",
                     fr: "« Par serveur web interne » : une page HTTPS temporaire sur l'adresse Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des fichiers audio et vidéo dans un album ; son certificat est fait à chaque ouverture, sa clé tenue en mémoire seulement, et une construction -PnoMediaDrop ne porte aucun serveur.",
                 },
+                howItWorks: {
+                    en: "DropServers.open makes an EC P-256 certificate for the phone's Wi-Fi IPv4 address, its key held in memory only, and listens on that address alone, port 8743 or a free one. DropServer answers one HTTP/1.1 request per connection: the Host header must name that address and port, and under /api/ an Origin or Sec-Fetch-Site naming another site is refused. The 6-digit code is spent by the first login (POST /api/login, JSON only), which opens the only session: a 43-character token kept in the browser tab's sessionStorage; from then on, connections from any other address are closed at accept. Five wrong codes, each answered after 1 s, close the page. Each PUT /api/files/<name> is checked before its body (token, name, media extension, size limits, free space, one upload at a time), then streamed in 64 KiB buffers to the album through the import's checks (type by its bytes, unique name, bounds during the copy); a cut upload deletes its part file. At most 16 connections, 4 per address, 8 handlers, 10 s for a TLS handshake and a request head. The page closes after 10 minutes without a login or an upload byte, on « Finish », or from the phone; nothing is kept but the saved files.",
+                    fr: "DropServers.open fait un certificat EC P-256 pour l'adresse IPv4 Wi-Fi du téléphone, sa clé tenue en mémoire seulement, et écoute sur cette seule adresse, port 8743 ou un port libre. DropServer répond à une requête HTTP/1.1 par connexion : l'en-tête Host doit nommer cette adresse et ce port, et sous /api/ un Origin ou un Sec-Fetch-Site qui nomme un autre site est refusé. Le code à 6 chiffres est dépensé par la première connexion (POST /api/login, en JSON seulement), qui ouvre la seule session : un jeton de 43 caractères gardé dans le sessionStorage de l'onglet du navigateur ; dès lors, les connexions venues de toute autre adresse sont fermées dès leur acceptation. Cinq codes erronés, chacun répondu après 1 s, ferment la page. Chaque PUT /api/files/<nom> est vérifié avant son corps (jeton, nom, extension média, limites de taille, espace libre, un envoi à la fois), puis écrit en flux par tampons de 64 Kio dans l'album à travers les vérifications de l'import (type par ses octets, nom unique, bornes pendant la copie) ; un envoi coupé efface son fichier partiel. Au plus 16 connexions, 4 par adresse, 8 gestionnaires, 10 s pour une poignée de main TLS et un en-tête de requête. La page se ferme après 10 minutes sans connexion ni octet envoyé, sur « Terminer » ou depuis le téléphone ; rien n'est gardé que les fichiers enregistrés.",
+                },
                 status: "experimental",
                 files: [
                     "android/app/src/main/java/ca/erplibre/home/media/DropHost.java",
@@ -14406,6 +14410,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/mediadrop/java/ca/erplibre/home/media/Der.java",
                     "android/app/src/mediadrop/java/ca/erplibre/home/media/SelfSignedCert.java",
                     "android/app/src/mediadrop/java/ca/erplibre/home/media/DropTls.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropHttp.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropAuth.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropServer.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropPage.java",
                     "android/app/src/nomediadrop/java/ca/erplibre/home/media/DropServers.java",
                     "android/app/build.gradle",
                 ],
@@ -14413,6 +14421,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/test/java/ca/erplibre/home/media/SelfSignedCertTest.java",
                     "android/app/src/test/java/ca/erplibre/home/media/DropTlsTest.java",
                     "android/app/src/test/java/ca/erplibre/home/media/MediaDropBuildTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropHttpTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropAuthTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropServerTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropPageTest.java",
                 ],
                 demo: {
                     kind: "none",

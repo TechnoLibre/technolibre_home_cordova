@@ -1631,6 +1631,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   certificat fait à chaque ouverture, pour l'adresse Wi-Fi du téléphone,
   sa clé tenue en mémoire seulement ; `-PnoMediaDrop` construit un APK
   sans le serveur de la page
+- **Serveur de la page de dépôt média** — un ordinateur sur le même Wi-Fi
+  envoie des fichiers audio et vidéo dans un album depuis son navigateur,
+  après avoir tapé le code à 6 chiffres affiché sur le téléphone : une
+  session par ouverture, cinq codes erronés ferment la page, chaque envoi
+  est vérifié (type par ses octets, taille, espace libre) avant et pendant
+  son écriture dans l'album, et un envoi coupé ne laisse rien
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

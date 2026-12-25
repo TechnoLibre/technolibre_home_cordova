@@ -1458,6 +1458,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   receives files from a computer is served in HTTPS with a certificate
   made at each opening, for the phone's Wi-Fi address, its key held in
   memory only; `-PnoMediaDrop` builds an APK without the page's server
+- **Media drop page server** — a computer on the same Wi-Fi sends audio
+  and video files to an album from its browser, after typing the 6-digit
+  code shown on the phone: one session per opening, five wrong codes close
+  the page, each upload is checked (type by its bytes, size, free space)
+  before and while it streams to the album, and a cut upload leaves
+  nothing
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3934,6 +3940,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   certificat fait à chaque ouverture, pour l'adresse Wi-Fi du téléphone,
   sa clé tenue en mémoire seulement ; `-PnoMediaDrop` construit un APK
   sans le serveur de la page
+- **Serveur de la page de dépôt média** — un ordinateur sur le même Wi-Fi
+  envoie des fichiers audio et vidéo dans un album depuis son navigateur,
+  après avoir tapé le code à 6 chiffres affiché sur le téléphone : une
+  session par ouverture, cinq codes erronés ferment la page, chaque envoi
+  est vérifié (type par ses octets, taille, espace libre) avant et pendant
+  son écriture dans l'album, et un envoi coupé ne laisse rien
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
