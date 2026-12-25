@@ -1892,6 +1892,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/optionsStreamDeckLog.test.ts",
                     "src/__tests__/optionsStreamDeckKeyPanel.test.ts",
                     "src/__tests__/deckAlbumPicker.test.ts",
+                    "src/__tests__/optionsStreamDeckKeysIo.test.ts",
                 ],
             },
         ],

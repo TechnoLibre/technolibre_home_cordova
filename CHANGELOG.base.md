@@ -772,6 +772,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of up to 24 characters; an album key shows its cover by default. Two
   keys of a page swap places. An album no longer in the library is said on
   its key, which stays, in case the album comes back
+- **Stream Deck layouts copied and pasted** — the key editor copies a
+  model's layout as text, and pastes one, from this phone or another,
+  after checking it whole: an unknown action, a page that does not exist,
+  a wrong number of keys or a text over 512 KiB is refused with its page
+  and key, and nothing changes. A layout of a model with the same grid is
+  taken as is
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3241,6 +3247,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   montre sa pochette par défaut. Deux touches d'une page échangent leur
   place. Un album qui n'est plus dans la bibliothèque est signalé sur sa
   touche, qui reste, au cas où l'album revient
+- **Dispositions du Stream Deck copiées et collées** — l'éditeur copie la
+  disposition d'un modèle en texte, et en colle une, de ce téléphone ou
+  d'un autre, après l'avoir vérifiée en entier : une action inconnue, une
+  page inexistante, un nombre de touches faux ou un texte de plus de
+  512 Kio est refusé avec sa page et sa touche, et rien ne change. Une
+  disposition d'un modèle de même grille est prise telle quelle
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

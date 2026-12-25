@@ -4,6 +4,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { EnhancedComponent } from "../../../../js/enhancedComponent";
 import { ActionSheetComponent, type SheetAction, type SheetGroup } from "../../../action_sheet/action_sheet_component";
 import { HeadingComponent } from "../../../heading/heading_component";
+import { copyText } from "../../reader/readerText";
 import { StreamDeckPlugin, type DeckInfo, type DeckModel } from "../../../../plugins/streamDeckPlugin";
 import type { MediaAlbum, MediaLibraryStore, MediaRoot } from "../../../../services/media/mediaLibraryStore";
 import type { StreamDeckController } from "../../../../services/streamDeckController";
@@ -17,11 +18,14 @@ import {
     type DeckIconId,
     type DeckKey,
     type DeckLayout,
+    adoptModel,
+    encodeLayout,
     ICON_GLYPHS,
     ICON_IDS,
     MAX_LABEL,
     MAX_PAGE_NAME,
     MAX_PAGES,
+    parseLayoutText,
 } from "../../../../services/streamdeck/deckLayout";
 import {
     addPage,
@@ -47,7 +51,7 @@ type EditorDecks = Pick<StreamDeckController, "showPage">;
 /** What the key previews read of the media library. */
 type EditorLibrary = Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
 
-type SheetId = "profile" | "reset" | "removePage" | "action" | "pageGo";
+type SheetId = "profile" | "reset" | "removePage" | "action" | "pageGo" | "paste";
 
 /** The actions a key takes with no parameter: every action but an album and a page. */
 type SimpleActionId = Exclude<DeckActionId, "media_album" | "page_go">;
@@ -124,6 +128,10 @@ interface KeysState {
     picker: boolean;
     /** The library the album keys resolve against, null until read or when it cannot be. */
     library: { roots: MediaRoot[]; albums: MediaAlbum[] } | null;
+    /** The paste field is open. */
+    pasting: boolean;
+    /** The text of the paste field. */
+    pasteText: string;
 }
 
 interface KeyView {
@@ -205,6 +213,16 @@ function noDecks(): Record<DeckModel, number> {
  * leaves it. An album key whose album the library no longer holds is
  * said in the panel and kept as it is: it plays again once the album is
  * back.
+ *
+ * « Partager la disposition », at the bottom, copies the layout shown as
+ * the text encodeLayout writes, and pastes one. A pasted text is external
+ * input: checkPaste runs it through parseLayoutText, the check a stored
+ * row goes through (the size bound before any parsing, then the whole
+ * layout), then adoptModel, which takes a layout of another model of the
+ * same grid and refuses another grid. A refusal is said with its page and
+ * key and changes nothing; an accepted layout replaces the model's whole
+ * layout only once its confirmation sheet, which names the model it came
+ * from, is accepted.
  */
 export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     static template = xml`
@@ -330,6 +348,24 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
           </t>
         </section>
 
+        <section class="deck-keys__section deck-keys__io" aria-labelledby="deck-keys-io">
+          <h2 id="deck-keys-io" class="deck-keys__heading" t-esc="t('streamdeck.keys.io')"/>
+          <div class="deck-keys__page-actions">
+            <button type="button" class="deck-keys__action" t-att-disabled="state.loading"
+                    t-on-click="() => this.copyLayout()" t-esc="t('streamdeck.keys.copy')"/>
+            <button type="button" class="deck-keys__action" t-att-disabled="state.loading"
+                    t-att-aria-expanded="state.pasting ? 'true' : 'false'"
+                    t-on-click="() => this.openPaste()" t-esc="t('streamdeck.keys.paste')"/>
+          </div>
+          <div t-if="!state.loading and state.pasting" class="deck-keys__field">
+            <label class="deck-keys__field-label" for="deck-keys-paste-text" t-esc="t('streamdeck.keys.paste_field')"/>
+            <textarea id="deck-keys-paste-text" class="deck-keys__paste" rows="6" spellcheck="false"
+                      autocapitalize="off" autocomplete="off" t-model="state.pasteText"/>
+            <button type="button" class="deck-keys__action" t-att-disabled="!state.pasteText.trim()"
+                    t-on-click="() => this.checkPaste(state.pasteText)" t-esc="t('streamdeck.keys.paste_check')"/>
+          </div>
+        </section>
+
         <p class="deck-keys__saved" role="status" t-esc="state.status"/>
         <p class="deck-keys__error" role="alert" t-esc="state.error"/>
       </div>
@@ -356,6 +392,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     private chosen: { sheet: SheetId; id: string } | null = null;
     /** The album chosen in the picker, set on the key once the picker has closed. */
     private pickedAlbum: DeckAlbumRef | null = null;
+    /** The pasted layout the paste sheet asks to confirm, adopted for the model shown, and its own model. */
+    private pendingPaste: { layout: DeckLayout; from: DeckModel } | null = null;
     private onKey = (ev: KeyboardEvent) => {
         if (ev.key === "Escape" && this.state.swapFrom !== null && !this.state.sheet && !this.state.picker) this.cancelSwap();
     };
@@ -377,6 +415,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             swapFrom: null,
             picker: false,
             library: null,
+            pasting: false,
+            pasteText: "",
         });
         onMounted(() => {
             document.addEventListener("keydown", this.onKey);
@@ -512,6 +552,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.state.layout = this.layouts.layoutFor(value);
         this.state.pageIndex = 0;
         this.unselect();
+        this.pendingPaste = null;
         this.state.status = "";
         this.state.error = "";
     }
@@ -588,6 +629,17 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 return this.actionSheetView();
             case "pageGo":
                 return this.pageGoSheetView();
+            case "paste": {
+                const pending = this.pendingPaste;
+                return {
+                    title: this.t("streamdeck.keys.paste_title", { name }),
+                    text: this.t("streamdeck.keys.paste_text", {
+                        pages: pending?.layout.pages.length ?? 0,
+                        from: DECK_MODEL_NAMES[pending?.from ?? this.state.model],
+                    }),
+                    groups: [{ title: null, actions: [{ id: "paste", label: this.t("streamdeck.keys.paste_apply"), icon: "📋" }] }],
+                };
+            }
             default:
                 return {
                     title: this.t("streamdeck.keys.page_remove_title", { page: this.state.pageIndex + 1 }),
@@ -613,6 +665,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         if (id === "apply") void this.applyProfile();
         else if (id === "reset") void this.reset();
         else if (id === "remove") void this.removePage();
+        else if (id === "paste") void this.confirmPaste();
     }
 
     /** The sheet's popstate landed: the sheet goes, then the action or page chosen in it runs. */
@@ -621,6 +674,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.chosen = null;
         this.state.sheet = null;
         this.state.pendingProfile = null;
+        this.pendingPaste = null;
         if (!chosen || this.unmounted) return;
         if (chosen.sheet === "action") this.chooseAction(chosen.id);
         else this.choosePage(chosen.id);
@@ -646,7 +700,9 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      * see commit.
      */
     private edit(edit: (layout: DeckLayout) => EditResult, pageAfter?: (layout: DeckLayout) => number): Promise<void> {
-        return this.enqueue((model) => this.commit(edit(this.state.layout ?? this.layouts.layoutFor(model)), pageAfter));
+        return this.enqueue(async (model) => {
+            await this.commit(edit(this.state.layout ?? this.layouts.layoutFor(model)), pageAfter);
+        });
     }
 
     /**
@@ -665,12 +721,13 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      * Keeps result: a refusal is said in the alert line and changes
      * nothing; an accepted layout is saved, shown, and painted on the
      * plugged decks of its model at page pageAfter (the page shown when
-     * absent), clamped to its pages.
+     * absent), clamped to its pages. Resolves true once the layout is
+     * kept.
      */
-    private async commit(result: EditResult, pageAfter?: (layout: DeckLayout) => number): Promise<void> {
+    private async commit(result: EditResult, pageAfter?: (layout: DeckLayout) => number): Promise<boolean> {
         if (!result.ok) {
             this.refused(result);
-            return;
+            return false;
         }
         try {
             await this.layouts.save(result.layout);
@@ -680,11 +737,12 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 this.state.status = "";
                 this.state.error = this.t("streamdeck.keys.save_failed");
             }
-            return;
+            return false;
         }
         const count = result.layout.pages.length;
         const page = pageAfter ? pageAfter(result.layout) : this.state.pageIndex;
         this.shown(result.layout, Math.min(Math.max(0, page), count - 1));
+        return true;
     }
 
     private refused(r: Refusal): void {
@@ -787,6 +845,81 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         const p = this.state.pageIndex;
         if (name.trim() === (this.state.layout?.pages[p]?.name ?? "")) return Promise.resolve();
         return this.edit((l) => renamePage(l, p, name));
+    }
+
+    // ── Sharing a layout ────────────────────────────────────────────────────
+
+    /** Copies the layout shown as the text encodeLayout writes, the one a paste reads back. */
+    async copyLayout(): Promise<void> {
+        if (this.state.loading) return;
+        const layout = this.state.layout ?? this.layouts.layoutFor(this.state.model);
+        const result = await copyText(encodeLayout(layout));
+        if (this.unmounted) return;
+        if (result === "copied") {
+            this.state.error = "";
+            this.state.status = this.t("streamdeck.keys.copied");
+        } else {
+            this.state.status = "";
+            this.state.error = this.t("streamdeck.keys.copy_failed");
+        }
+    }
+
+    /** Opens the paste field, or closes it when it is open. */
+    openPaste(): void {
+        if (this.state.loading) return;
+        this.state.pasting = !this.state.pasting;
+    }
+
+    /**
+     * Checks text as a layout for the model shown, and opens the
+     * confirmation sheet when it passes. parseLayoutText refuses a text
+     * over MAX_LAYOUT_BYTES before parsing it, then checks the whole
+     * layout; adoptModel takes a layout of a model of the same grid. A
+     * refusal goes to the alert line with its page and key, and a layout
+     * of another grid names both models. Nothing is saved here.
+     */
+    checkPaste(text: string): void {
+        if (this.state.loading) return;
+        this.pendingPaste = null;
+        const parsed = parseLayoutText(text);
+        if (!parsed.ok) {
+            this.refused(parsed);
+            return;
+        }
+        const model = this.state.model;
+        const from = parsed.layout.model;
+        const adopted = adoptModel(parsed.layout, model);
+        if (!adopted.ok) {
+            if (from !== model && adopted.error === "key_count") {
+                this.state.status = "";
+                this.state.error = this.t("streamdeck.keys.paste_grid", { from: DECK_MODEL_NAMES[from], name: DECK_MODEL_NAMES[model] });
+            } else {
+                this.refused(adopted);
+            }
+            return;
+        }
+        this.state.error = "";
+        this.pendingPaste = { layout: adopted.layout, from };
+        this.state.sheet = "paste";
+    }
+
+    /**
+     * Saves the pasted layout the sheet confirmed, whole, as the layout of
+     * its model, and shows its first page on the plugged decks. The paste
+     * field closes once it is kept.
+     */
+    confirmPaste(): Promise<void> {
+        const pending = this.pendingPaste;
+        this.pendingPaste = null;
+        if (pending === null) return Promise.resolve();
+        return this.enqueue(async (model) => {
+            if (pending.layout.model !== model) return;
+            this.unselect();
+            if (!(await this.commit({ ok: true, layout: pending.layout }, () => 0))) return;
+            this.state.status = this.t("streamdeck.keys.pasted");
+            this.state.pasting = false;
+            this.state.pasteText = "";
+        });
     }
 
     // ── The keys ────────────────────────────────────────────────────────────

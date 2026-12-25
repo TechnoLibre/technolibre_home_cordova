@@ -864,6 +864,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   montre sa pochette par défaut. Deux touches d'une page échangent leur
   place. Un album qui n'est plus dans la bibliothèque est signalé sur sa
   touche, qui reste, au cas où l'album revient
+- **Dispositions du Stream Deck copiées et collées** — l'éditeur copie la
+  disposition d'un modèle en texte, et en colle une, de ce téléphone ou
+  d'un autre, après l'avoir vérifiée en entier : une action inconnue, une
+  page inexistante, un nombre de touches faux ou un texte de plus de
+  512 Kio est refusé avec sa page et sa touche, et rien ne change. Une
+  disposition d'un modèle de même grille est prise telle quelle
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -294,6 +294,22 @@
 
 // Both lines stay rendered while empty: a live region that appears with
 // its text is not announced by every screen reader.
+// The paste field of « Partager la disposition »: a layout's text is one
+// long JSON line, so it wraps anywhere and is shown in a monospace font.
+.deck-keys__paste {
+	background: var(--surface-btn);
+	border: 1px solid var(--section-border-color);
+	border-radius: 0.5rem;
+	color: var(--text);
+	font-family: monospace;
+	font-size: 0.85rem;
+	min-height: 6rem;
+	overflow-wrap: anywhere;
+	padding: 0.5rem 0.75rem;
+	resize: vertical;
+	width: 100%;
+}
+
 .deck-keys__saved,
 .deck-keys__swap,
 .deck-keys__error {

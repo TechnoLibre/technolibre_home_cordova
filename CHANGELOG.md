@@ -766,6 +766,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of up to 24 characters; an album key shows its cover by default. Two
   keys of a page swap places. An album no longer in the library is said on
   its key, which stays, in case the album comes back
+- **Stream Deck layouts copied and pasted** — the key editor copies a
+  model's layout as text, and pastes one, from this phone or another,
+  after checking it whole: an unknown action, a page that does not exist,
+  a wrong number of keys or a text over 512 KiB is refused with its page
+  and key, and nothing changes. A layout of a model with the same grid is
+  taken as is
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
