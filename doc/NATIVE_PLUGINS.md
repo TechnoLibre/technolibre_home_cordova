@@ -1292,6 +1292,88 @@ passes a file's URI:
   through the import screen and `importFiles` like picked ones, their
   bytes checked by `MediaSniff`.
 
+## MediaDropPlugin
+
+**Files:**
+- TS bridge: `src/plugins/mediaDropPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/MediaDropPlugin.java`
+- Server, absent from a `-PnoMediaDrop` build:
+  `android/app/src/mediadrop/java/ca/erplibre/home/media/` (`DropServers`,
+  `DropServer`, `DropHttp`, `DropAuth`, `DropPage`, `SelfSignedCert`,
+  `Der`, `DropTls`); that build compiles the stub
+  `src/nomediadrop/java/ca/erplibre/home/media/DropServers.java`, which
+  opens nothing
+- Screen: `src/components/media/drop/media_drop_component.ts`, its texts
+  in `src/services/media/mediaDrop.ts`
+
+**Registration name:** `MediaDrop`.
+
+Opens, by hand and for one album, a temporary HTTPS page on the phone's
+Wi-Fi address, through which a computer's browser sends audio and video
+files. Each upload goes through the checks of a phone import
+(`AlbumWriter`); nothing else is stored.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `available()` | Resolves `{ available }`: `false` in a `-PnoMediaDrop` build, whose screen then says « Removed from this build ». |
+| `start({ target, lang })` | Opens the page for `target`, checked as for `importFiles` (`{ rootUri, relPath }` or `{ rootUri, newAlbum }`), its texts in `lang` (`fr` or `en`). Resolves `{ url, code, fingerprint, ssid, album, relPath, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }`: `url` is `https://<Wi-Fi IPv4>:<port>/`, `code` the 6 digits, `fingerprint` the SHA-256 of the served certificate in colon hex, `ssid` `null` when Android hides it, `relPath` the album folder (a new album's as created or reused), `closesAt` the wall-clock ms of the closing without an upload, `freeBytes` `null` when unknown, `vpn` `true` when a VPN runs. Rejects `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (a page is open), `invalid_arguments`, `failed`. |
+| `stop()` | Closes the page (`closed_by_phone`); none open is no error. |
+| Event `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` counting the files saved: `waiting`, `connected` (the code was typed), `receiving` (at most every 250 ms), `saved`, `refused` (`reason`: a skip reason of `importFiles`, `name_invalid` or `cut`), then `stopped` once, last, with its reason. |
+
+Stop reasons: `closed_by_phone` (« Stop » or the screen left),
+`closed_by_page` (« Finish » on the computer), `left_app` (the app left the
+foreground: Home, another app, the power button), `idle` (10 minutes
+without a login or an upload byte), `too_many_codes`, `wifi_lost` (the
+network is lost or loses the address), `failed`.
+
+### HTTP routes
+
+| Route | Answers |
+|-------|---------|
+| `GET /`, `/drop.js`, `/drop.css` | The page, its script and its style: no inline script or style, no external resource. |
+| `POST /api/login` `{ "code" }` | `200 { token, album, maxFileBytes, maxBatchBytes, freeBytes }`; `401 wrong_code` with `left`, after 1 s; `429 locked` at the fifth wrong code, which closes the page; `409 busy` once the code is spent; `415 unsupported_media_type` without a JSON content type, before any attempt is counted. |
+| `GET /api/state` | `200 { album, freeBytes, receivedBytes, files, closesInMs }`. |
+| `PUT /api/files/<name>` | `201 { name, size }`, the name saved. Before the body: `411 length_required` (no `Content-Length`, or `Transfer-Encoding`), `400 name_invalid`, `415 not_media` (extension), `413 too_large`, `batch_full` or `no_space`, `409 busy` (one upload at a time). While it streams: `415 not_media` (first bytes); a body cut short deletes its part and answers nothing. |
+| `POST /api/close` | `200 {}`, then the page closes. |
+
+Any other path answers `404 not_found`, another method `405
+method_not_allowed`, a malformed request `400 bad_request`, a request
+without the session token `401 unauthorized`.
+
+Limits: 4 GiB − 1 per file, 16 GiB and 500 files per opening, 512 MiB
+always left free.
+
+### Security choices
+
+- Opened only by a tap, on a Wi-Fi network with an IPv4 address, and
+  bound to that address only, never `0.0.0.0`: port 8743, else one the
+  system picks. A VPN opens the page all the same, with a warning: the
+  VPN, above all one that blocks connections outside it, may keep the
+  computer from reaching the address.
+- A certificate per opening, EC P-256, for the Wi-Fi address, its key in
+  memory only; TLS 1.2 and 1.3. The browser warns about an unknown
+  certificate: the person compares its fingerprint with the one on the
+  phone before going on.
+- The code is spent by the first login, which opens the only session; from
+  then on only that computer's address is served, any other connection
+  closed at once. Five wrong codes close the page. The QR code carries the
+  address only, never the code.
+- The `Host` header must name the address and port (`421 misdirected`
+  otherwise, against a DNS rebinding); under `/api/`, an `Origin` or
+  `Sec-Fetch-Site` naming another site is refused (`403
+  forbidden_origin`) before the body.
+- 10 s for the TLS handshake, the request head and the login body; at most
+  16 connections, 4 per address, 8 handlers.
+- Every answer carries a strict `Content-Security-Policy`, `nosniff`,
+  `no-referrer`, `no-store` and `Cross-Origin-Resource-Policy:
+  same-origin`, and never an `Access-Control-*` header.
+- The page closes after 10 minutes without a login or an upload byte, when
+  its screen or the app is left, when the Wi-Fi is lost, and when the
+  plugin is destroyed. The phone's screen stays on while it is open; a
+  keep-awake set by the person is left as it was.
+
 
 ## NfcTransferPlugin
 

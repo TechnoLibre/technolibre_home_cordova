@@ -212,14 +212,23 @@ export class MediaImportService {
             await handle.remove().catch((e: unknown) => warn("remove listener", e));
         }
         if (result.saved.length === 0) return { result, albumId: null };
+        return { result, albumId: await this.albumAfterRescan(choice.root.id, result.relPath) };
+    }
+
+    /**
+     * Rescans the library after files were saved into relPath of the root
+     * rootId (a failed rescan is logged), then answers that album's id when
+     * the store holds it, else null.
+     */
+    async albumAfterRescan(rootId: string, relPath: string): Promise<string | null> {
         try {
             await this.library.rescanAll();
         } catch (e) {
             warn("rescan", e);
         }
-        const id = await albumIdOf(choice.root.id, result.relPath);
+        const id = await albumIdOf(rootId, relPath);
         const album = await this.store.getAlbum(id).catch(() => null);
-        return { result, albumId: album ? id : null };
+        return album ? id : null;
     }
 
     /** Stops the import under way at its next buffer; nothing when none runs. */

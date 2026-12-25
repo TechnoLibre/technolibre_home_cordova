@@ -12,6 +12,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.database.Cursor;
@@ -268,14 +269,19 @@ public class MediaImportPlugin extends Plugin {
     /**
      * The trees a target may name: the app's persisted grants that hold
      * read and write. No MediaStore collection is passed, so an item of the
-     * media index is never a target.
+     * media index is never a target. The drop page names its album the
+     * same way.
      */
-    private MediaUris.Allowed writeTrees() {
+    static MediaUris.Allowed writeTrees(Context ctx) {
         List<String> trees = new ArrayList<>();
-        for (UriPermission p : resolver().getPersistedUriPermissions()) {
+        for (UriPermission p : ctx.getContentResolver().getPersistedUriPermissions()) {
             if (p.isReadPermission() && p.isWritePermission()) trees.add(p.getUri().toString());
         }
-        return new MediaUris.Allowed(trees, getContext().getPackageName(), null, false, null, false);
+        return new MediaUris.Allowed(trees, ctx.getPackageName(), null, false, null, false);
+    }
+
+    private MediaUris.Allowed writeTrees() {
+        return writeTrees(getContext());
     }
 
     @PluginMethod
@@ -477,7 +483,7 @@ public class MediaImportPlugin extends Plugin {
     }
 
     /** o's value at key when it is a string, else null (missing, JSON null, another type). */
-    private static String stringOf(JSObject o, String key) {
+    static String stringOf(JSObject o, String key) {
         Object v = o.opt(key);
         return v instanceof String ? (String) v : null;
     }

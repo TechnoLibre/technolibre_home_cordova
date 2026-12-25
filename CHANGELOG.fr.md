@@ -1637,6 +1637,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   session par ouverture, cinq codes erronés ferment la page, chaque envoi
   est vérifié (type par ses octets, taille, espace libre) avant et pendant
   son écriture dans l'album, et un envoi coupé ne laisse rien
+- **Page de dépôt média** — Médias › Par serveur web interne, expliqué
+  sous son bouton, ouvre à la main et en Wi-Fi seulement une page pour un
+  album : le téléphone montre son adresse, son code QR, un code à 6
+  chiffres et l'empreinte du certificat à comparer avec celle du
+  navigateur ; sous un VPN la page s'ouvre avec l'avertissement que
+  l'ordinateur pourrait ne pas la joindre ; la page se ferme après 10
+  minutes sans envoi, à la sortie de l'écran ou de l'appli, à la perte du
+  Wi-Fi ou par Arrêter, et l'écran reste allumé pendant ce temps
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

@@ -26,18 +26,19 @@ import java.net.InetAddress;
  * sockets bind to, its interface, the phone's IPv4 address on it and its
  * prefix, the gateway, and the network's name when location allows it.
  * A network that also carries a VPN or cellular is never chosen
- * ({@link ScanMath#isScanNetwork}).
+ * ({@link ScanMath#isScanNetwork}). Public for the media drop page, which
+ * binds its server to {@link #address} and watches {@link #network}.
  */
-final class WifiLink {
+public final class WifiLink {
 
-    final Network network;
+    public final Network network;
     final String interfaceName;
-    final Inet4Address address;
+    public final Inet4Address address;
     final int prefix;
     /** The first default route's IPv4 gateway; null when the network has none. */
     final Inet4Address gateway;
     /** The network's name; null without the location permission or when Android hides it. */
-    final String ssid;
+    public final String ssid;
     /** The location permission the name needs is not granted. */
     final boolean needsPermission;
     /** Location turned off, read from Android 9; null below or when unreadable. */
@@ -63,7 +64,7 @@ final class WifiLink {
      * from Android 10, fine or coarse below).
      */
     @SuppressWarnings("deprecation")
-    static WifiLink read(Context ctx) {
+    public static WifiLink read(Context ctx) {
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return null;
@@ -84,6 +85,27 @@ final class WifiLink {
             return null;
         } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    /**
+     * Whether any network of the phone carries a VPN. A VPN is a network of
+     * its own above the Wi-Fi one, whose own capabilities stay pure Wi-Fi,
+     * so {@link #read} still finds that Wi-Fi beneath it. A refused read
+     * answers true, the cautious answer.
+     */
+    @SuppressWarnings("deprecation")
+    public static boolean vpnActive(Context ctx) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            for (Network n : cm.getAllNetworks()) {
+                NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+            }
+            return false;
+        } catch (RuntimeException e) {
+            return true;
         }
     }
 

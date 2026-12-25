@@ -1366,6 +1366,89 @@ passe jamais l'URI d'un fichier :
   `importFiles` comme les fichiers choisis, leurs octets vérifiés par
   `MediaSniff`.
 
+## MediaDropPlugin
+
+**Fichiers :**
+- Pont TS : `src/plugins/mediaDropPlugin.ts`
+- Implémentation Java : `android/app/src/main/java/ca/erplibre/home/media/MediaDropPlugin.java`
+- Serveur, absent d'une construction `-PnoMediaDrop` :
+  `android/app/src/mediadrop/java/ca/erplibre/home/media/` (`DropServers`,
+  `DropServer`, `DropHttp`, `DropAuth`, `DropPage`, `SelfSignedCert`,
+  `Der`, `DropTls`) ; cette construction compile le remplaçant
+  `src/nomediadrop/java/ca/erplibre/home/media/DropServers.java`, qui
+  n'ouvre rien
+- Écran : `src/components/media/drop/media_drop_component.ts`, ses textes
+  dans `src/services/media/mediaDrop.ts`
+
+**Nom d'enregistrement :** `MediaDrop`.
+
+Ouvre, à la main et pour un album, une page HTTPS temporaire sur l'adresse
+Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des
+fichiers audio et vidéo. Chaque envoi passe par les vérifications d'un
+import depuis le téléphone (`AlbumWriter`) ; rien d'autre n'est gardé.
+
+### API
+
+| Méthode | Description |
+|---------|-------------|
+| `available()` | Rend `{ available }` : `false` dans une construction `-PnoMediaDrop`, dont l'écran dit alors « Retiré de cette version ». |
+| `start({ target, lang })` | Ouvre la page pour `target`, vérifié comme pour `importFiles` (`{ rootUri, relPath }` ou `{ rootUri, newAlbum }`), ses textes en `lang` (`fr` ou `en`). Rend `{ url, code, fingerprint, ssid, album, relPath, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }` : `url` vaut `https://<IPv4 Wi-Fi>:<port>/`, `code` les 6 chiffres, `fingerprint` le SHA-256 du certificat servi en hexadécimal séparé par des deux-points, `ssid` `null` quand Android le cache, `relPath` le dossier de l'album (celui d'un nouvel album tel que créé ou réutilisé), `closesAt` l'heure en ms de la fermeture sans envoi, `freeBytes` `null` s'il est inconnu, `vpn` `true` quand un VPN tourne. Rejette `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (une page est ouverte), `invalid_arguments`, `failed`. |
+| `stop()` | Ferme la page (`closed_by_phone`) ; aucune page ouverte n'est pas une erreur. |
+| Événement `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` comptant les fichiers enregistrés : `waiting`, `connected` (le code a été tapé), `receiving` (au plus toutes les 250 ms), `saved`, `refused` (`reason` : une raison de `importFiles`, `name_invalid` ou `cut`), puis `stopped` une fois, en dernier, avec sa raison. |
+
+Raisons de fermeture : `closed_by_phone` (« Arrêter » ou l'écran quitté),
+`closed_by_page` (« Terminer » sur l'ordinateur), `left_app` (l'appli est
+passée en arrière-plan : Accueil, une autre appli, le bouton
+d'alimentation), `idle` (10 minutes sans connexion ni octet envoyé),
+`too_many_codes`, `wifi_lost` (le réseau est perdu ou perd l'adresse),
+`failed`.
+
+### Routes HTTP
+
+| Route | Réponses |
+|-------|----------|
+| `GET /`, `/drop.js`, `/drop.css` | La page, son script et son style : aucun script ni style en ligne, aucune ressource externe. |
+| `POST /api/login` `{ "code" }` | `200 { token, album, maxFileBytes, maxBatchBytes, freeBytes }` ; `401 wrong_code` avec `left`, après 1 s ; `429 locked` au cinquième code erroné, qui ferme la page ; `409 busy` une fois le code dépensé ; `415 unsupported_media_type` sans type de contenu JSON, avant qu'aucune tentative ne soit comptée. |
+| `GET /api/state` | `200 { album, freeBytes, receivedBytes, files, closesInMs }`. |
+| `PUT /api/files/<nom>` | `201 { name, size }`, le nom enregistré. Avant le corps : `411 length_required` (sans `Content-Length`, ou avec `Transfer-Encoding`), `400 name_invalid`, `415 not_media` (extension), `413 too_large`, `batch_full` ou `no_space`, `409 busy` (un envoi à la fois). Pendant l'écriture : `415 not_media` (premiers octets) ; un corps coupé efface son fichier partiel et ne reçoit pas de réponse. |
+| `POST /api/close` | `200 {}`, puis la page se ferme. |
+
+Tout autre chemin répond `404 not_found`, une autre méthode `405
+method_not_allowed`, une requête malformée `400 bad_request`, une requête
+sans le jeton de session `401 unauthorized`.
+
+Limites : 4 Gio − 1 par fichier, 16 Gio et 500 fichiers par ouverture,
+512 Mio toujours laissés libres.
+
+### Choix de sécurité
+
+- Ouverte seulement par un toucher, sur un réseau Wi-Fi qui a une adresse
+  IPv4, et liée à cette seule adresse, jamais `0.0.0.0` : port 8743, sinon
+  un port choisi par le système. Un VPN ouvre la page tout de même, avec
+  un avertissement : le VPN, surtout s'il bloque les connexions hors VPN,
+  peut empêcher l'ordinateur de joindre l'adresse.
+- Un certificat par ouverture, EC P-256, pour l'adresse Wi-Fi, sa clé en
+  mémoire seulement ; TLS 1.2 et 1.3. Le navigateur avertit d'un
+  certificat inconnu : la personne compare son empreinte avec celle du
+  téléphone avant de continuer.
+- Le code est dépensé par la première connexion, qui ouvre la seule
+  session ; dès lors seule l'adresse de cet ordinateur est servie, toute
+  autre connexion fermée aussitôt. Cinq codes erronés ferment la page. Le
+  code QR porte l'adresse seulement, jamais le code.
+- L'en-tête `Host` doit nommer l'adresse et le port (`421 misdirected`
+  sinon, contre un DNS rebinding) ; sous `/api/`, un `Origin` ou un
+  `Sec-Fetch-Site` qui nomme un autre site est refusé (`403
+  forbidden_origin`) avant le corps.
+- 10 s pour la poignée de main TLS, l'en-tête de la requête et le corps de
+  la connexion ; au plus 16 connexions, 4 par adresse, 8 gestionnaires.
+- Chaque réponse porte une `Content-Security-Policy` stricte, `nosniff`,
+  `no-referrer`, `no-store` et `Cross-Origin-Resource-Policy:
+  same-origin`, et jamais d'en-tête `Access-Control-*`.
+- La page se ferme après 10 minutes sans connexion ni octet envoyé, quand
+  on quitte son écran ou l'appli, à la perte du Wi-Fi et quand le greffon
+  est détruit. L'écran du téléphone reste allumé tant qu'elle est ouverte ;
+  une mise en veille réglée par la personne est laissée telle quelle.
+
 
 ## NfcTransferPlugin
 

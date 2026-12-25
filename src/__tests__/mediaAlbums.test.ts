@@ -302,9 +302,26 @@ describe("media albums page", () => {
         const entries = [...help.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
         expect(entries).toEqual([
             [t("media.import.title"), t("media.import.explain")],
+            [t("media.drop.title"), t("media.drop.explain")],
             [t("media.share.help_title"), t("media.share.explain")],
             [t("media.import.adb_title"), t("media.import.adb_explain")],
         ]);
+    });
+
+    it("« Par serveur web interne » shows only with a writable folder root", async () => {
+        await mountAlbums(fakeLibrary([PHONE, { ...R, writable: false }], [DISC_2]));
+        expect(host.querySelector("#media-drop")).toBeNull();
+        unmount();
+        await mountAlbums(fakeLibrary([PHONE, R], [DISC_2]));
+        const button = host.querySelector<HTMLButtonElement>("#media-drop")!;
+        expect(button.textContent).toBe(t("media.drop.title"));
+        button.click();
+        expect(navigations).toEqual(["/media/drop"]);
+    });
+
+    it("the drop entry reads « Par serveur web interne »: the computer sends through the phone's own server", () => {
+        expect(fr["media.drop.title"]).toBe("Par serveur web interne");
+        expect(en["media.drop.title"]).toBe("Through the internal web server");
     });
 
     it("roots without media say that no album was found", async () => {
@@ -556,7 +573,22 @@ describe("media album page", () => {
         await mountAlbum(fakeLibrary([R], [DISC_2], [track("2 b.flac")]));
         const help = host.querySelector("#media-album-import-help")!;
         const entries = [...help.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
-        expect(entries).toEqual([[t("media.import.title"), t("media.import.explain")]]);
+        expect(entries).toEqual([
+            [t("media.import.title"), t("media.import.explain")],
+            [t("media.drop.title"), t("media.drop.explain")],
+        ]);
+    });
+
+    it("album page: « Par serveur web interne » opens the drop page on this album", async () => {
+        window.history.pushState({}, "", `/media/album/${DISC}`);
+        await mountAlbum(fakeLibrary([{ ...R, writable: false }], [DISC_2], [track("2 b.flac")]));
+        expect(host.querySelector("#media-album-drop")).toBeNull();
+        unmount();
+        await mountAlbum(fakeLibrary([R], [DISC_2], [track("2 b.flac")]));
+        const button = host.querySelector<HTMLButtonElement>("#media-album-drop")!;
+        expect(button.textContent).toBe(t("media.drop.title"));
+        button.click();
+        expect(navigations).toEqual([`/media/drop/album/${DISC}`]);
     });
 
     it("album page: an unknown id says so", async () => {

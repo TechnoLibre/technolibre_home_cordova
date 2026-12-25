@@ -1,0 +1,129 @@
+// Media › Par serveur web interne, in theme variables only. Every button
+// is at least 48 px high; the address and the code are large and
+// monospaced, the address selectable as a whole; the QR code keeps its
+// white quiet zone on every theme, at most the page's width.
+
+.media-drop {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 0 1rem 1.5rem;
+	color: var(--text);
+
+	&__note,
+	&__intro,
+	&__hint {
+		margin: 0;
+		color: var(--text-greyed-out);
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	&__btn {
+		min-width: 48px;
+		min-height: 48px;
+		padding: 0 1rem;
+		border: 1px solid var(--section-border-color);
+		border-radius: 0.75rem;
+		background: var(--surface-btn);
+		color: var(--text);
+		cursor: pointer;
+		font-size: 1rem;
+
+		&:not(:disabled):active {
+			background: var(--surface-btn-active);
+		}
+
+		&:disabled {
+			opacity: 0.4;
+			cursor: not-allowed;
+		}
+
+		&--primary {
+			border-color: var(--accent-color);
+			background: var(--accent-color);
+			color: var(--on-accent);
+
+			&:not(:disabled):active {
+				background: var(--accent-color);
+				opacity: 0.85;
+			}
+		}
+	}
+
+	&__page,
+	&__stopped {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	&__label {
+		margin: 0.5rem 0 0;
+		font-size: 0.95rem;
+		font-weight: 600;
+	}
+
+	&__url {
+		margin: 0;
+		font-family: monospace;
+		font-size: 1.35rem;
+		overflow-wrap: anywhere;
+		user-select: all;
+		-webkit-user-select: all;
+	}
+
+	&__qr {
+		align-self: center;
+		width: min(100%, 16rem);
+		height: auto;
+		background: #fff;
+		border-radius: 0.5rem;
+	}
+
+	&__code {
+		margin: 0;
+		font-family: monospace;
+		font-size: 2.5rem;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+	}
+
+	&__fingerprint {
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		font-family: monospace;
+		font-size: 0.95rem;
+		overflow-wrap: anywhere;
+	}
+
+	&__line,
+	&__status {
+		margin: 0;
+		min-height: 1.4em;
+		overflow-wrap: anywhere;
+	}
+
+	&__status:focus-visible {
+		outline: 2px solid var(--accent-color);
+		outline-offset: 2px;
+	}
+
+	&__warning {
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+		border-radius: 0.5rem;
+		background: var(--status-warning-bg);
+		color: var(--status-warning-text);
+	}
+
+	&__error {
+		margin: 0;
+		color: var(--status-error-text);
+	}
+}

@@ -90,7 +90,7 @@ public class MediaImportPluginSourceTest {
 
     @Test
     public void targets_need_a_held_write_grant() throws IOException {
-        String grants = body("private MediaUris.Allowed writeTrees()");
+        String grants = body("static MediaUris.Allowed writeTrees(Context ctx)");
         assertTrue(grants.contains("isWritePermission()"));
         assertTrue(grants.contains("getPersistedUriPermissions()"));
         assertTrue(body("public void importFiles(PluginCall call)").contains("writeTrees().tree("));

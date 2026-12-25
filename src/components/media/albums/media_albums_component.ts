@@ -73,9 +73,12 @@ function warn(what: string, e: unknown): void {
  * search text (folder, root, artists, album tags), in any order.
  *
  * A touch on an album opens `/media/album/<id>`; « Choisir des dossiers »
- * opens the roots page; « Importer », shown when a chosen folder is held
- * with write, opens the import screen. Off Android the page says the library exists only
- * in the Android app and calls nothing.
+ * opens the roots page; « Copie interne » and « Par serveur web interne »,
+ * shown when a chosen folder is held with write, open the import screen
+ * and the drop page's screen. Under them, `#media-import-help` names each
+ * way of adding files with its explanation: those two, Android's share
+ * menu and the adb push of ERPLibre's TODO › Mobile. Off Android the page
+ * says the library exists only in the Android app and calls nothing.
  */
 export class MediaAlbumsComponent extends EnhancedComponent {
     static components = { HeadingComponent };
@@ -99,12 +102,16 @@ export class MediaAlbumsComponent extends EnhancedComponent {
                     t-on-click="onRescan" t-esc="t('media.rescan')"/>
             <button t-if="state.canImport" type="button" id="media-import" class="media-albums__btn"
                     t-on-click="onImport" t-esc="t('media.import.title')"/>
+            <button t-if="state.canImport" type="button" id="media-drop" class="media-albums__btn"
+                    t-on-click="onDrop" t-esc="t('media.drop.title')"/>
           </div>
           <p class="sr-only" role="status" t-esc="liveText"/>
           <p class="media-albums__status" t-esc="scanText"/>
           <dl t-if="state.canImport" id="media-import-help" class="media-albums__help">
             <dt t-esc="t('media.import.title')"/>
             <dd t-esc="t('media.import.explain')"/>
+            <dt t-esc="t('media.drop.title')"/>
+            <dd t-esc="t('media.drop.explain')"/>
             <dt t-esc="t('media.share.help_title')"/>
             <dd t-esc="t('media.share.explain')"/>
             <dt t-esc="t('media.import.adb_title')"/>
@@ -219,6 +226,10 @@ export class MediaAlbumsComponent extends EnhancedComponent {
 
     onImport(): void {
         this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/media/import" });
+    }
+
+    onDrop(): void {
+        this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/media/drop" });
     }
 
     onRescan(): void {

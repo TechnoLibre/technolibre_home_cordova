@@ -22,6 +22,7 @@ import ca.erplibre.home.call.CallPlugin;
 import ca.erplibre.home.card.CardActionsPlugin;
 import ca.erplibre.home.map.CompassPlugin;
 import ca.erplibre.home.map.MapTilesPlugin;
+import ca.erplibre.home.media.MediaDropPlugin;
 import ca.erplibre.home.media.MediaImportPlugin;
 import ca.erplibre.home.media.MediaLibraryPlugin;
 import ca.erplibre.home.media.MediaPlayerPlugin;
@@ -92,6 +93,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NfcTransferPlugin.class);
         registerPlugin(ShizukuPlugin.class);
         registerPlugin(MediaImportPlugin.class);
+        registerPlugin(MediaDropPlugin.class);
         // A shared vCard goes to the NFC plugin only; see claimSharedContact.
         NfcPlugin.claimSharedContact(getIntent());
         // An activity rebuilt from saved state gets its original intent

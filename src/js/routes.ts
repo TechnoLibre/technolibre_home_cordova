@@ -42,6 +42,7 @@ import { MediaRootsComponent } from "../components/media/roots/media_roots_compo
 import { MediaAlbumsComponent } from "../components/media/albums/media_albums_component";
 import { MediaAlbumComponent } from "../components/media/album/media_album_component";
 import { MediaImportComponent } from "../components/media/import/media_import_component";
+import { MediaDropComponent } from "../components/media/drop/media_drop_component";
 import { MediaPlayerComponent } from "../components/media/player/media_player_component";
 import { OptionsRepairGuideComponent } from "../components/options/guides/options_repair_guide_component";
 import { OptionsFreeOsGuideComponent } from "../components/options/guides/options_free_os_guide_component";
@@ -136,6 +137,8 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/media/import/share", component: MediaImportComponent },
 	{ pathname: "/media/import/album/:id", component: MediaImportComponent },
 	{ pathname: "/media/import", component: MediaImportComponent },
+	{ pathname: "/media/drop/album/:id", component: MediaDropComponent },
+	{ pathname: "/media/drop", component: MediaDropComponent },
 	{ pathname: "/media/album/:id", component: MediaAlbumComponent },
 	{ pathname: "/media", component: MediaAlbumsComponent },
 	{ pathname: "/phone", component: PhoneDialerComponent },

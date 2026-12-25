@@ -118,8 +118,10 @@ function warn(what: string, e: unknown): void {
  * after a rescan) shows a « not found » line. Off Android the page says
  * the library exists only in the Android app and calls nothing.
  *
- * « Ajouter des fichiers », shown when the album's root is a chosen
- * folder held with write, opens the import screen on this album.
+ * « Copie interne » and « Par serveur web interne », shown when the
+ * album's root is a chosen folder held with write, open the import screen
+ * and the drop page's screen on this album; `#media-album-import-help`
+ * explains each under the buttons.
  *
  * « Code QR » and, on a native platform, « Tag NFC » hand a media draft
  * bound to the album (its first track, mode « continue ») to the
@@ -166,10 +168,14 @@ export class MediaAlbumComponent extends EnhancedComponent {
                     t-on-click="() => this.toCard('nfc')" t-esc="t('media.album.card_nfc')"/>
             <button t-if="state.writable" type="button" id="media-album-add" class="media-album__btn"
                     t-on-click="onAddFiles" t-esc="t('media.import.title')"/>
+            <button t-if="state.writable" type="button" id="media-album-drop" class="media-album__btn"
+                    t-on-click="onDrop" t-esc="t('media.drop.title')"/>
           </div>
           <dl t-if="state.writable" id="media-album-import-help" class="media-album__help">
             <dt t-esc="t('media.import.title')"/>
             <dd t-esc="t('media.import.explain')"/>
+            <dt t-esc="t('media.drop.title')"/>
+            <dd t-esc="t('media.drop.explain')"/>
           </dl>
 
           <ol class="media-album__tracks">
@@ -296,6 +302,12 @@ export class MediaAlbumComponent extends EnhancedComponent {
     onAddFiles(): void {
         const album = this.state.album;
         if (album) this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/import/album/${album.id}` });
+    }
+
+    /** Opens the drop page's screen with this album chosen and locked. */
+    onDrop(): void {
+        const album = this.state.album;
+        if (album) this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/drop/album/${album.id}` });
     }
 
     onPlay(): void {
