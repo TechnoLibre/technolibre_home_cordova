@@ -1626,6 +1626,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   choisit ; les fichiers de l'appli elle-même et les flux hors de
   l'autorisation de l'appli qui partage sont refusés, et un partage forgé
   vers l'écran principal est ignoré
+- **Page de dépôt média : certificat et option de construction** — la
+  page qui reçoit des fichiers d'un ordinateur est servie en HTTPS avec un
+  certificat fait à chaque ouverture, pour l'adresse Wi-Fi du téléphone,
+  sa clé tenue en mémoire seulement ; `-PnoMediaDrop` construit un APK
+  sans le serveur de la page
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

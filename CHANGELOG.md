@@ -1448,6 +1448,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   another app to the import screen, where the album is chosen; the app's
   own files and streams outside the sender's grant are refused, and a
   share forged towards the main screen is ignored
+- **Media drop page: certificate and build switch** — the page that
+  receives files from a computer is served in HTTPS with a certificate
+  made at each opening, for the phone's Wi-Fi address, its key held in
+  memory only; `-PnoMediaDrop` builds an APK without the page's server
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

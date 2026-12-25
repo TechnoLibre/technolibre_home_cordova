@@ -346,14 +346,24 @@ public class SecurityMathTest {
     };
 
     /**
-     * The one listening socket the app ships: the Wi-Fi Direct group of the
-     * file transfer by NFC, in src/nfctransfer, which a -PnoNfcTransfer build
-     * does not compile. It is bound to the group owner's address only, never
-     * to every interface, and lives for one accepted transfer.
+     * One of the two listening sockets the app ships: the Wi-Fi Direct
+     * group of the file transfer by NFC, in src/nfctransfer, which a
+     * -PnoNfcTransfer build does not compile. It is bound to the group
+     * owner's address only, never to every interface, and lives for one
+     * accepted transfer.
      */
     private static final Path TRANSFER_RADIO =
         Paths.get("src/nfctransfer/java/ca/erplibre/home/nfctransfer/TransferRadio.java");
     private static final String TRANSFER_LISTENER = "new ServerSocket(0, 1, info.groupOwnerAddress)";
+
+    /**
+     * The other listening socket the app may open: the media drop page's TLS
+     * listener, in src/mediadrop, which a -PnoMediaDrop build leaves out.
+     * It is bound to the Wi-Fi address only and exists only while the drop
+     * page's screen is open. Any other listener fails the check.
+     */
+    private static final String DROP_PAGE_LISTENER =
+        "src/mediadrop/java/ca/erplibre/home/media/DropTls.java: \\bcreateServerSocket\\s*\\(";
 
     /** A plugin project of the build: {@code project(':name').projectDir = new File('<dir>')}. */
     private static final java.util.regex.Pattern PLUGIN_PROJECT =
@@ -420,6 +430,7 @@ public class SecurityMathTest {
         }
         assertTrue("sources are read", files > 0);
         assertTrue("Kotlin sources are read", kotlin > 0);
+        assertTrue("the drop page listens in its own source set", found.remove(DROP_PAGE_LISTENER));
         assertEquals(Collections.emptyList(), found);
     }
 

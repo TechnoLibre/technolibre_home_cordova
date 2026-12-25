@@ -4561,7 +4561,7 @@ export const translations: Record<string, string> = {
   "security.ports.title": "Ports du téléphone",
   "security.ports.intro": "« Balayer les ports » essaie chaque port TCP, de 1 à 65535, sur le téléphone lui-même : son adresse locale (127.0.0.1 et ::1) et son adresse sur le Wi-Fi. Un port ouvert est un service qui attend des connexions : limité au téléphone, seules les applis du téléphone le joignent ; joignable depuis le réseau, tout appareil du même Wi-Fi le peut. Rien ne sort du téléphone, et le balayage continue quand on quitte la page.",
   "security.ports.native_only": "Le balayage des ports se fait dans l'appli Android, sur le téléphone.",
-  "security.ports.app_none": "ERPLibre n'ouvre lui-même aucun port d'écoute, sauf pendant qu'il envoie un fichier par Wi-Fi Direct, sur ce seul lien.",
+  "security.ports.app_none": "ERPLibre n'ouvre lui-même aucun port d'écoute, sauf pendant qu'il envoie un fichier par Wi-Fi Direct, sur ce seul lien, et la page de dépôt média pendant que son écran est ouvert.",
   "security.ports.attribution": "Android 10 et plus cache quelle appli ouvre un port. La section « Qui écoute sur le téléphone » le lit par Shizuku ; sans Shizuku, TODO › Mobile [19] d'ERPLibre le lit par adb depuis un ordinateur.",
   "security.ports.start": "Balayer les ports",
   "security.ports.again": "Balayer de nouveau",

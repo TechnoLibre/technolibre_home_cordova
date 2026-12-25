@@ -4561,7 +4561,7 @@ export const translations: Record<string, string> = {
   "security.ports.title": "Phone ports",
   "security.ports.intro": "« Scan the ports » tries every TCP port, 1 to 65535, on the phone itself: its local address (127.0.0.1 and ::1) and its address on the Wi-Fi. An open port is a service waiting for connections: limited to the phone, only the phone's apps reach it; reachable from the network, any device on the same Wi-Fi can. Nothing leaves the phone, and the scan goes on when you leave the page.",
   "security.ports.native_only": "The port scan runs in the Android app, on the phone.",
-  "security.ports.app_none": "ERPLibre itself opens no listening port, except while it sends a file over Wi-Fi Direct, on that link only.",
+  "security.ports.app_none": "ERPLibre itself opens no listening port, except while it sends a file over Wi-Fi Direct, on that link only, and the media drop page while its screen is open.",
   "security.ports.attribution": "Android 10 and later hide which app opens a port. The « Who listens on the phone » section reads it through Shizuku; without Shizuku, ERPLibre's TODO › Mobile [19] reads it over adb from a computer.",
   "security.ports.start": "Scan the ports",
   "security.ports.again": "Scan again",

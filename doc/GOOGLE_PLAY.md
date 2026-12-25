@@ -166,6 +166,28 @@ option « See every installed app » governs what it shows, but
 `-PnoQueryAllPackages` does not stop it. A Play build therefore passes
 `-PnoShizuku` as well as `-PnoQueryAllPackages`.
 
+## What `-PnoMediaDrop` removes
+
+The media drop page, Media › « Through the internal web server », receives
+audio and video files from a computer on the same Wi-Fi, into an album
+chosen on the phone. It exists only while its screen is open, after a tap
+on « Open the drop page »: it listens on the phone's Wi-Fi address only,
+never on cellular, and closes after 10 minutes without an upload, when the
+person leaves its screen or the app, or when the Wi-Fi is lost. It is
+served in HTTPS with a self-signed certificate made at each opening, its
+key held in memory only; the browser warns about an unknown certificate,
+and the person compares the fingerprint the phone shows before going on. A
+6-digit code shown on the phone unlocks it. The files go from the computer
+to the phone and never leave the phone.
+
+`-PnoMediaDrop` compiles `src/nomediadrop/java` instead of
+`src/mediadrop/java`: its `DropServers` opens nothing and names no network
+class, so the APK holds neither the server nor its TLS, and
+`BuildConfig.MEDIA_DROP` is false. Media › « Through the internal web
+server » then reads « Removed from this build ». « Internal copy » from
+the phone, Android's share menu and the adb entry of TODO › Mobile stay.
+No permission changes: `INTERNET` stays for Odoo and ntfy.
+
 ## If a Play build keeps levels 1 and 2
 
 These two justifications apply only to a build that keeps levels 1 and 2.
@@ -218,8 +240,8 @@ added to the app or to a plugin belongs in this table.
 
 | Permission | What uses it | In a Play build |
 |---|---|---|
-| `INTERNET` | Odoo, ntfy, bundles; the leaked password check (5 characters of a SHA-1, see `-PnoHibp`) | kept |
-| `ACCESS_NETWORK_STATE` | network plugin; level 2 (Wi-Fi); the SMS gateway's retry; the security scans' Wi-Fi network | kept |
+| `INTERNET` | Odoo, ntfy, bundles; the leaked password check (5 characters of a SHA-1, see `-PnoHibp`); the media drop page (local network, while open, see `-PnoMediaDrop`) | kept |
+| `ACCESS_NETWORK_STATE` | network plugin; level 2 (Wi-Fi); the SMS gateway's retry; the security scans' Wi-Fi network; the media drop page (local network, while open) | kept |
 | `WAKE_LOCK` | the notification jobs and the hold; local notifications; the security scan service | kept |
 | `POST_NOTIFICATIONS` | every notification of the app | kept |
 | `RECEIVE_BOOT_COMPLETED` | `ChatPushBootReceiver`; `SmsBootReceiver`; the persisted jobs, `SecurityWatchJob` included | kept (chat, daily security check) |

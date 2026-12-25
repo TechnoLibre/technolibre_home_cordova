@@ -4480,9 +4480,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "state reaches the page as scanProgress events and through getScan; the scan goes "
                         + "on when the page closes. ports_check.ts turns it into findings, a partial scan "
                         + "never reading « nothing open ». A JUnit source check keeps the app and its "
-                        + "plugins free of any listening socket but one: the Wi-Fi Direct group of the file "
+                        + "plugins free of any listening socket but two: the Wi-Fi Direct group of the file "
                         + "transfer by NFC, bound to the group's own address for one accepted transfer and "
-                        + "absent from a -PnoNfcTransfer build. With Shizuku granted, « Read with "
+                        + "absent from a -PnoNfcTransfer build, and the media drop page's, in src/mediadrop. "
+                        + "With Shizuku granted, « Read with "
                         + "Shizuku » calls ShizukuPlugin.readPorts: the shell service runs the fixed "
                         + "commands of PortsMath, ported from ERPLibre's TODO › Mobile [19] with its "
                         + "fixtures (ss, else netstat, else /proc/net, which serves even empty; ss is "
@@ -4508,9 +4509,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "sonde terminé. L'état arrive à la page par les événements scanProgress et par "
                         + "getScan ; le balayage continue quand la page se ferme. ports_check.ts en fait des "
                         + "constats, un balayage partiel ne disant jamais « rien d'ouvert ». Un test JUnit "
-                        + "de source garde l'appli et ses greffons sans aucune socket d'écoute sauf une : le "
+                        + "de source garde l'appli et ses greffons sans aucune socket d'écoute sauf deux : le "
                         + "groupe Wi-Fi Direct du transfert de fichier par NFC, liée à l'adresse du groupe "
-                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer. Shizuku "
+                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer, et celle de "
+                        + "la page de dépôt média, dans src/mediadrop. Shizuku "
                         + "autorisé, « Lire avec Shizuku » appelle ShizukuPlugin.readPorts : le service "
                         + "shell lance les commandes fixes de PortsMath, porté depuis TODO › Mobile [19] "
                         + "d'ERPLibre avec ses jeux d'essai (ss, sinon netstat, sinon /proc/net, qui sert "
@@ -14385,6 +14387,36 @@ export const FEATURE_TREE: FeatureNode[] = [
                 demo: {
                     kind: "none",
                     reason: { en: "Share an audio file from another app.", fr: "Partagez un fichier audio depuis une autre appli." },
+                },
+                dependsOn: ["media.import"],
+            },
+            {
+                id: "media.drop",
+                label: { en: "Drop through the internal web server", fr: "Dépôt par serveur web interne" },
+                description: {
+                    en: "« Through the internal web server »: a temporary HTTPS page on the phone's Wi-Fi address, through which a computer's browser sends audio and video files to an album; its certificate is made at each opening, its key held in memory only, and a -PnoMediaDrop build carries no server.",
+                    fr: "« Par serveur web interne » : une page HTTPS temporaire sur l'adresse Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des fichiers audio et vidéo dans un album ; son certificat est fait à chaque ouverture, sa clé tenue en mémoire seulement, et une construction -PnoMediaDrop ne porte aucun serveur.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/DropHost.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/DropSink.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/DropEvents.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropServers.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/Der.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/SelfSignedCert.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropTls.java",
+                    "android/app/src/nomediadrop/java/ca/erplibre/home/media/DropServers.java",
+                    "android/app/build.gradle",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/SelfSignedCertTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropTlsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaDropBuildTest.java",
+                ],
+                demo: {
+                    kind: "none",
+                    reason: { en: "No screen opens the page in this build yet.", fr: "Aucun écran n'ouvre encore la page dans cette version." },
                 },
                 dependsOn: ["media.import"],
             },
