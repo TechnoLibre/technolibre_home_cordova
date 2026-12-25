@@ -1620,6 +1620,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   album ; la page d'un album l'offre aussi ; l'écran montre l'espace
   libre, la progression de chaque fichier, un bouton Annuler et les
   fichiers laissés de côté avec leur raison, puis rebalaie et ouvre l'album
+- **Partager vers la bibliothèque média** — « ERPLibre — bibliothèque
+  média » dans le menu Partager d'Android mène un ou plusieurs fichiers
+  audio ou vidéo d'une autre appli à l'écran d'import, où l'album se
+  choisit ; les fichiers de l'appli elle-même et les flux hors de
+  l'autorisation de l'appli qui partage sont refusés, et un partage forgé
+  vers l'écran principal est ignoré
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

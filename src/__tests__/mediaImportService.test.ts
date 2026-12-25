@@ -17,6 +17,7 @@ import {
     type ImportSource,
     type ImportTarget,
     type MediaImportPluginApi,
+    type PendingShare,
 } from "../plugins/mediaImportPlugin";
 import type { ScanSummary } from "../services/media/mediaLibraryService";
 import type { MediaAlbum, MediaRoot } from "../services/media/mediaLibraryStore";
@@ -76,8 +77,9 @@ function fakePlugin(answer: () => Promise<ImportResult>, events: Omit<ImportProg
         }),
         cancelImport: vi.fn(async (_o: { importId: string }): Promise<void> => {}),
         forgetSource: vi.fn(async (_o: { sourceId: string }): Promise<void> => {}),
-        addListener: vi.fn(async (_e: "importProgress", fn: (p: ImportProgress) => void) => {
-            listeners.push(fn);
+        takePendingShare: vi.fn(async (): Promise<{ share: PendingShare | null }> => ({ share: null })),
+        addListener: vi.fn(async (e: "importProgress" | "mediaShare", fn: (x: never) => void) => {
+            if (e === "importProgress") listeners.push(fn as (p: ImportProgress) => void);
             return { remove };
         }),
     } satisfies MediaImportPluginApi;
@@ -198,6 +200,17 @@ describe("MediaImportService", () => {
         const bare = fakePlugin(() => Promise.reject(new Error("x"))).plugin;
         await expect(new MediaImportService(bare, fakeLibrary(), fakeStore([R], [])).run("s", ALBUM_CHOICE, () => {}))
             .rejects.toMatchObject({ code: "failed" });
+    });
+
+    it("takeShare answers the plugin's pending share and keeps a rejection's code", async () => {
+        const { plugin } = fakePlugin(() => Promise.resolve(result()));
+        const svc = new MediaImportService(plugin, fakeLibrary(), fakeStore([R], []));
+        expect(await svc.takeShare()).toBeNull();
+        const share: PendingShare = { sourceId: "share-0123456789abcdef", files: [], dropped: 2 };
+        plugin.takePendingShare.mockResolvedValueOnce({ share });
+        expect(await svc.takeShare()).toEqual(share);
+        plugin.takePendingShare.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "failed" }));
+        await expect(svc.takeShare()).rejects.toMatchObject({ code: "failed" });
     });
 
     it("cancel cancels the running import only", async () => {

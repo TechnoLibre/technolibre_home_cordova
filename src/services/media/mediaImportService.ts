@@ -21,6 +21,7 @@ import type {
     ImportSource,
     ImportTarget,
     MediaImportPluginApi,
+    PendingShare,
 } from "../../plugins/mediaImportPlugin";
 import { albumIdOf } from "./mediaIds";
 import type { MediaLibraryService } from "./mediaLibraryService";
@@ -162,6 +163,18 @@ export class MediaImportService {
         try {
             const { source } = await this.plugin.pickFiles();
             return source && source.files.length > 0 ? source : null;
+        } catch (e) {
+            throw new MediaImportError(codeOf(e));
+        }
+    }
+
+    /**
+     * The share from another app not yet taken, once; null when there is
+     * none any more. Rejects a MediaImportError with the plugin's code.
+     */
+    async takeShare(): Promise<PendingShare | null> {
+        try {
+            return (await this.plugin.takePendingShare()).share;
         } catch (e) {
             throw new MediaImportError(codeOf(e));
         }

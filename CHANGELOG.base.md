@@ -1449,6 +1449,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   app may write, or into a new album; the album page offers it too; the
   screen shows the free space, each file's progress, a Cancel button and
   the files left out with their reason, then rescans and opens the album
+- **Share into the media library** — « ERPLibre — media library » in
+  Android's share menu takes one or several audio or video files from
+  another app to the import screen, where the album is chosen; the app's
+  own files and streams outside the sender's grant are refused, and a
+  share forged towards the main screen is ignored
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3914,6 +3919,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   album ; la page d'un album l'offre aussi ; l'écran montre l'espace
   libre, la progression de chaque fichier, un bouton Annuler et les
   fichiers laissés de côté avec leur raison, puis rebalaie et ouvre l'album
+- **Partager vers la bibliothèque média** — « ERPLibre — bibliothèque
+  média » dans le menu Partager d'Android mène un ou plusieurs fichiers
+  audio ou vidéo d'une autre appli à l'écran d'import, où l'album se
+  choisit ; les fichiers de l'appli elle-même et les flux hors de
+  l'autorisation de l'appli qui partage sont refusés, et un partage forgé
+  vers l'écran principal est ignoré
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

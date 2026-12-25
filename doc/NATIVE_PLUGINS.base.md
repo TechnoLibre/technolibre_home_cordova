@@ -2076,16 +2076,18 @@ The methods that reach the service (all but `volume`, `adjustVolume`, `positions
 - TS bridge: `src/plugins/mediaImportPlugin.ts`
 - Java implementation: `android/app/src/main/java/ca/erplibre/home/media/MediaImportPlugin.java`
 - Writing into an album folder: `AlbumWriter.java`, in the same folder
-- Pure, testable rules: `ImportCopy.java` (the byte copy and its bounds),
+- Share entry: `MediaShareActivity.java`, in the same folder
+- Pure, testable rules: `ShareStreams.java` (which shared streams pass),
+  `ImportCopy.java` (the byte copy and its bounds),
   `MediaSniff.java` (the type read from the first bytes), `ImportNames.java`
   (names), `ImportLimits.java` (limits), `FreeSpace.java` (where the free
   space is read)
 
 **Registration name:** `MediaImport`.
 
-Copies audio and video files chosen on the phone into an album folder of a
-library root the app may write, natively and in a stream: a file is never
-held whole in memory.
+Copies audio and video files chosen on the phone, or shared by another
+app, into an album folder of a library root the app may write, natively
+and in a stream: a file is never held whole in memory.
 
 ### API
 
@@ -2096,7 +2098,9 @@ held whole in memory.
 | `importFiles({ importId, sourceId, indexes?, target })` | Copies the source's files (all, or those of `indexes`) in index order into `target`, `{ rootUri, relPath }` (an album, `""` for the root itself) or `{ rootUri, newAlbum }` (a folder at the root's top), and resolves `{ importId, relPath, createdFolder, saved: [{ index, name, savedAs, size }], skipped: [{ index, name, reason }], cancelled }`. Rejects `invalid_arguments`, `unknown_source`, `uri_not_allowed`, `folder_invalid`, `busy` (another import runs), `denied` (grant withdrawn), `gone` (album or root no longer there), `failed`; the source is then kept. |
 | `cancelImport({ importId })` | The import stops at its next buffer: the file being copied is skipped `cancelled`, the rest are not tried, and the answer has `cancelled: true`. An unknown `importId` is no error. |
 | `forgetSource({ sourceId })` | Forgets the source and its URIs. An unknown one is no error. |
+| `takePendingShare()` | Resolves `{ share: { sourceId, files, dropped } }` for the share not yet taken (`sourceId` is `share-` and 16 hex digits, `files` as for `pickFiles`, `dropped` the files left out past 500), once; `{ share: null }` when there is none or its source is gone. |
 | Event `importProgress` | `{ importId, index, count, name, bytes, size, doneBytes, batchBytes }`: the file's source index, the files of the import, the file's bytes written and announced size, the import's bytes written and announced total (`null` when a size is unknown); at most every 250 ms and once at each file's end. |
+| Event `mediaShare` | `{ sourceId, count, dropped }`: a share is ready, retained until a listener exists (the app adds it once unlocked); the app then opens `/media/import/share`, or reloads that screen when it shows. |
 
 Skip reasons: `not_media` (the first bytes are no audio or video format
 the library plays), `type_mismatch` (the extension contradicts the bytes),
@@ -2147,6 +2151,34 @@ passes a file's URI:
 - A new album folder the import saved nothing into is deleted at its end.
 - Copies run one at a time on a thread of their own, names and free space
   on another. `handleOnDestroy` cancels the import and stops both threads.
+
+### MediaShareActivity
+
+- « ERPLibre — media library » in Android's share menu: `SEND` and
+  `SEND_MULTIPLE` of `audio/*` and `video/*` reach this translucent
+  activity, in a task of its own and out of Recents, never `MainActivity`
+  and never the note share (`CustomSendIntentActivity` keeps `text/plain`,
+  `image/*` and `video/*`, one file at a time). No permission is added.
+- It reads `EXTRA_STREAM` (else the ClipData), inside one catch: the
+  extras come from the sender. Each stream is re-parsed from its string
+  (`Uri.parse(raw.toString())`), since a parcelled `Uri` may name another
+  provider in its parts than in its string; that URI is the one checked,
+  forwarded and opened. A stream is kept when the ClipData carries it (the
+  sender's read grant covers the ClipData only) and `ShareStreams.accepted`
+  takes it: a `content` URI under `FLAG_GRANT_READ_URI_PERMISSION`, from
+  neither the app's own providers nor those of contacts, call log,
+  messages, calendar or settings. At most 500 are kept, the rest counted.
+  Nothing kept: « No readable audio or video file in this share. », then
+  it finishes.
+- It forwards the kept URIs to `MainActivity` in an explicit intent of the
+  app's own action `ca.erplibre.home.action.MEDIA_SHARE`, as ClipData with
+  the read grant, which then belongs to `MainActivity` and outlives this
+  activity, plus a secret of the running process (`ShareNonce`). The
+  plugin ignores that action without the secret, so another app starting
+  `MainActivity` with it opens nothing, skips an intent relaunched from
+  Recents or already taken, and checks each URI again. The files then go
+  through the import screen and `importFiles` like picked ones, their
+  bytes checked by `MediaSniff`.
 
 <!-- [fr] -->
 
@@ -2525,16 +2557,19 @@ Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, 
 - Pont TS : `src/plugins/mediaImportPlugin.ts`
 - Implémentation Java : `android/app/src/main/java/ca/erplibre/home/media/MediaImportPlugin.java`
 - Écriture dans le dossier d'un album : `AlbumWriter.java`, dans le même dossier
-- Règles pures et testables : `ImportCopy.java` (la copie des octets et ses
+- Entrée du partage : `MediaShareActivity.java`, dans le même dossier
+- Règles pures et testables : `ShareStreams.java` (quels flux partagés
+  passent), `ImportCopy.java` (la copie des octets et ses
   bornes), `MediaSniff.java` (le type lu dans les premiers octets),
   `ImportNames.java` (noms), `ImportLimits.java` (limites), `FreeSpace.java`
   (où l'espace libre se lit)
 
 **Nom d'enregistrement :** `MediaImport`.
 
-Copie des fichiers audio et vidéo choisis sur le téléphone dans le dossier
-d'un album d'une racine de la bibliothèque que l'appli peut écrire, en natif
-et en flux : un fichier n'est jamais tenu entier en mémoire.
+Copie des fichiers audio et vidéo choisis sur le téléphone, ou partagés par
+une autre appli, dans le dossier d'un album d'une racine de la bibliothèque
+que l'appli peut écrire, en natif et en flux : un fichier n'est jamais tenu
+entier en mémoire.
 
 ### API
 
@@ -2545,7 +2580,9 @@ et en flux : un fichier n'est jamais tenu entier en mémoire.
 | `importFiles({ importId, sourceId, indexes?, target })` | Copie les fichiers de la source (tous, ou ceux de `indexes`) dans l'ordre des index vers `target`, `{ rootUri, relPath }` (un album, `""` pour la racine elle-même) ou `{ rootUri, newAlbum }` (un dossier au sommet de la racine), et rend `{ importId, relPath, createdFolder, saved: [{ index, name, savedAs, size }], skipped: [{ index, name, reason }], cancelled }`. Rejette `invalid_arguments`, `unknown_source`, `uri_not_allowed`, `folder_invalid`, `busy` (un autre import tourne), `denied` (autorisation retirée), `gone` (album ou racine disparu), `failed` ; la source est alors gardée. |
 | `cancelImport({ importId })` | L'import s'arrête au tampon suivant : le fichier en cours est laissé de côté `cancelled`, les suivants ne sont pas tentés, et la réponse porte `cancelled: true`. Un `importId` inconnu n'est pas une erreur. |
 | `forgetSource({ sourceId })` | Oublie la source et ses URI. Une source inconnue n'est pas une erreur. |
+| `takePendingShare()` | Rend `{ share: { sourceId, files, dropped } }` pour le partage pas encore pris (`sourceId` vaut `share-` et 16 chiffres hexadécimaux, `files` comme pour `pickFiles`, `dropped` les fichiers laissés de côté au-delà de 500), une seule fois ; `{ share: null }` quand il n'y en a pas ou que sa source n'est plus là. |
 | Événement `importProgress` | `{ importId, index, count, name, bytes, size, doneBytes, batchBytes }` : l'index du fichier dans la source, les fichiers de l'import, les octets écrits et la taille annoncée du fichier, les octets écrits et le total annoncé de l'import (`null` quand une taille est inconnue) ; au plus toutes les 250 ms et une fois à la fin de chaque fichier. |
+| Événement `mediaShare` | `{ sourceId, count, dropped }` : un partage est prêt, retenu jusqu'à ce qu'un écouteur existe (l'appli l'ajoute une fois déverrouillée) ; l'appli ouvre alors `/media/import/share`, ou recharge cet écran quand il est affiché. |
 
 Raisons d'un fichier laissé de côté : `not_media` (les premiers octets ne
 sont d'aucun format audio ou vidéo que la bibliothèque lit),
@@ -2602,6 +2639,39 @@ passe jamais l'URI d'un fichier :
 - Les copies passent une à la fois sur un fil à elles, les noms et l'espace
   libre sur un autre. `handleOnDestroy` annule l'import et arrête les deux
   fils.
+
+### MediaShareActivity
+
+- « ERPLibre — bibliothèque média » dans le menu Partager d'Android : les
+  `SEND` et `SEND_MULTIPLE` d'`audio/*` et de `video/*` arrivent à cette
+  activité translucide, dans une tâche à elle et hors des Récents, jamais
+  à `MainActivity` ni au partage de notes (`CustomSendIntentActivity` garde
+  `text/plain`, `image/*` et `video/*`, un fichier à la fois). Aucune
+  permission n'est ajoutée.
+- Elle lit `EXTRA_STREAM` (sinon le ClipData) dans un seul bloc de
+  rattrapage : les extras viennent de l'appli qui partage. Chaque flux est
+  relu depuis sa chaîne (`Uri.parse(raw.toString())`), car un `Uri`
+  désérialisé peut nommer dans ses parties un autre fournisseur que dans sa
+  chaîne ; c'est cet URI qui est vérifié, transmis et ouvert. Un flux est
+  gardé quand le ClipData le porte (l'autorisation de lecture de l'appli
+  qui partage ne couvre que le ClipData) et que `ShareStreams.accepted`
+  l'accepte : un URI `content` sous `FLAG_GRANT_READ_URI_PERMISSION`, qui
+  ne vient ni des fournisseurs de l'appli elle-même ni de ceux des
+  contacts, du journal d'appels, des messages, de l'agenda ou des
+  réglages. Au plus 500 sont gardés, les autres comptés. Rien de gardé :
+  « Aucun fichier audio ou vidéo lisible dans ce partage. », puis elle se
+  termine.
+- Elle transmet les URI gardés à `MainActivity` dans une intention
+  explicite de l'action propre à l'appli
+  `ca.erplibre.home.action.MEDIA_SHARE`, en ClipData avec l'autorisation
+  de lecture, qui appartient alors à `MainActivity` et survit à cette
+  activité, plus un secret du processus en cours (`ShareNonce`). Le
+  greffon ignore cette action sans le secret, si bien qu'une autre appli
+  qui lance `MainActivity` avec elle n'ouvre rien, saute une intention
+  relancée depuis les Récents ou déjà prise, et vérifie chaque URI de
+  nouveau. Les fichiers passent ensuite par l'écran d'import et
+  `importFiles` comme les fichiers choisis, leurs octets vérifiés par
+  `MediaSniff`.
 
 <!-- [en] -->
 

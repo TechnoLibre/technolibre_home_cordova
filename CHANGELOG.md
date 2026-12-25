@@ -1443,6 +1443,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   app may write, or into a new album; the album page offers it too; the
   screen shows the free space, each file's progress, a Cancel button and
   the files left out with their reason, then rescans and opens the album
+- **Share into the media library** — « ERPLibre — media library » in
+  Android's share menu takes one or several audio or video files from
+  another app to the import screen, where the album is chosen; the app's
+  own files and streams outside the sender's grant are refused, and a
+  share forged towards the main screen is ignored
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

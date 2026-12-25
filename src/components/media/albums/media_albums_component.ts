@@ -105,6 +105,8 @@ export class MediaAlbumsComponent extends EnhancedComponent {
           <dl t-if="state.canImport" id="media-import-help" class="media-albums__help">
             <dt t-esc="t('media.import.title')"/>
             <dd t-esc="t('media.import.explain')"/>
+            <dt t-esc="t('media.share.help_title')"/>
+            <dd t-esc="t('media.share.explain')"/>
             <dt t-esc="t('media.import.adb_title')"/>
             <dd t-esc="t('media.import.adb_explain')"/>
           </dl>

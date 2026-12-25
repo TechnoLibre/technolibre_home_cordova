@@ -19,7 +19,10 @@ import java.util.regex.Pattern;
  * target by a tree held with write, never a source URI; the picker asks
  * openable audio and video, several at once; copies run off the main
  * thread, one import at a time; no grant is ever persisted; every plugin
- * method has its bridge function, and the plugin is registered.
+ * method has its bridge function, and the plugin is registered. A share
+ * reaches it only through MediaShareActivity's forward: the process nonce
+ * first, a relaunched intent once, and each URI re-parsed from its string
+ * and checked again, in the activity and in the plugin.
  */
 public class MediaImportPluginSourceTest {
 
@@ -30,6 +33,12 @@ public class MediaImportPluginSourceTest {
     private static final Path ACTIVITY =
         Paths.get("src/main/java/ca/erplibre/home/MainActivity.java");
 
+    private static final Path SHARE_ACTIVITY =
+        Paths.get("src/main/java/ca/erplibre/home/media/MediaShareActivity.java");
+
+    private static final Path NONCE =
+        Paths.get("src/main/java/ca/erplibre/home/media/ShareNonce.java");
+
     /** The TS bridge, from the module directory. */
     private static final Path BRIDGE = Paths.get("../../src/plugins/mediaImportPlugin.ts");
 
@@ -39,10 +48,30 @@ public class MediaImportPluginSourceTest {
 
     /** From {@code signature} up to the first line closing a member body. */
     private static String body(String signature) throws IOException {
-        String src = read(PLUGIN);
+        return body(PLUGIN, signature);
+    }
+
+    /** From {@code signature} up to the first line closing a member body of the file at path. */
+    private static String body(Path path, String signature) throws IOException {
+        String src = read(path);
         int at = src.indexOf(signature);
         assertTrue(signature + " exists", at >= 0);
         return src.substring(at, src.indexOf("\n    }", at));
+    }
+
+    /**
+     * In code, a URI re-parsed from its string ({@code Uri u =
+     * Uri.parse(raw.toString())}) comes before ShareStreams.accepted, which
+     * reads that re-parsed URI's scheme and authority.
+     */
+    private static void reparsesBeforeAccepting(String code) {
+        Matcher parse = Pattern.compile("Uri (\\w+) = Uri\\.parse\\((\\w+)\\.toString\\(\\)\\)").matcher(code);
+        assertTrue("a URI is re-parsed from its string", parse.find());
+        String u = parse.group(1);
+        int accepted = code.indexOf("ShareStreams.accepted(" + u + ".getScheme(), " + u + ".getAuthority(),");
+        assertTrue("accepted reads the re-parsed URI", accepted > parse.start());
+        assertFalse("the parcelled URI is never checked",
+            code.contains("ShareStreams.accepted(" + parse.group(2) + "."));
     }
 
     @Test
@@ -120,6 +149,52 @@ public class MediaImportPluginSourceTest {
         assertTrue(run.contains("SKIP_UNREADABLE"));
         assertTrue(run.contains("dropIfEmpty("));
         assertTrue(run.contains("PROGRESS_EVERY_MS") || read(PLUGIN).contains("PROGRESS_EVERY_MS"));
+    }
+
+    @Test
+    public void a_share_without_the_process_nonce_is_ignored() throws IOException {
+        String take = body("private void takeShare(Intent intent)");
+        int action = take.indexOf("ShareStreams.ACTION_MEDIA_SHARE.equals(");
+        int nonce = take.indexOf("ShareNonce.matches(intent.getStringExtra(ShareStreams.EXTRA_NONCE))");
+        int clip = take.indexOf("getClipData()");
+        assertTrue(action >= 0 && nonce > action);
+        assertTrue("the nonce is checked before any URI is read", clip > nonce);
+        String n = read(NONCE);
+        assertTrue(n.contains("MessageDigest.isEqual("));
+        assertTrue(n.contains("SecureRandom"));
+        assertTrue(read(SHARE_ACTIVITY).contains("ShareStreams.EXTRA_NONCE, ShareNonce.VALUE"));
+        assertTrue("load and a new intent both take a share", body("public void load()").contains("takeShare("));
+        assertTrue(body("protected void handleOnNewIntent(Intent intent)").contains("takeShare(intent)"));
+    }
+
+    @Test
+    public void a_relaunched_share_is_not_offered_twice() throws IOException {
+        String take = body("private void takeShare(Intent intent)");
+        int fresh = take.indexOf("NfcLaunchGuard.isFresh(intent.getFlags(), handled)");
+        int mark = take.indexOf("intent.putExtra(ShareStreams.EXTRA_HANDLED, true)");
+        int clip = take.indexOf("getClipData()");
+        assertTrue(fresh >= 0 && mark > fresh && clip > mark);
+        assertTrue(take.contains("getBooleanExtra(ShareStreams.EXTRA_HANDLED, false)"));
+        String pending = body("public void takePendingShare(PluginCall call)");
+        assertTrue("given once", pending.contains("pendingShare = null"));
+        assertTrue("retained until the web layer listens",
+            read(PLUGIN).contains("notifyListeners(\"mediaShare\", event, true)"));
+    }
+
+    @Test
+    public void every_forwarded_uri_is_checked_again() throws IOException {
+        String take = body("private void takeShare(Intent intent)");
+        reparsesBeforeAccepting(take);
+        assertTrue(take.contains("ImportLimits.MAX_FILES"));
+        assertTrue(take.contains("addSource(\"share-\""));
+        String share = read(SHARE_ACTIVITY);
+        reparsesBeforeAccepting(share);
+        assertTrue("only streams the ClipData carries", share.contains("ShareStreams.covered("));
+        assertTrue(share.contains("ImportLimits.MAX_FILES"));
+        assertTrue(share.contains("Intent.FLAG_GRANT_READ_URI_PERMISSION"));
+        assertTrue(share.contains("ShareStreams.ACTION_MEDIA_SHARE"));
+        assertFalse("the activity never opens a stream", share.contains("openInputStream"));
+        assertFalse(share.contains("takePersistableUriPermission"));
     }
 
     @Test

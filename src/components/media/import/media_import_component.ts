@@ -7,7 +7,13 @@ import { HeadingComponent } from "../../heading/heading_component";
 import { MediaTargetComponent } from "../target/media_target_component";
 import { scanStatusText } from "../roots/media_roots_component";
 import { mediaImportAvailable } from "../../../plugins/mediaImportPlugin";
-import type { ImportFile, ImportProgress, ImportResult, ImportSource } from "../../../plugins/mediaImportPlugin";
+import type {
+    ImportFile,
+    ImportProgress,
+    ImportResult,
+    ImportSource,
+    PendingShare,
+} from "../../../plugins/mediaImportPlugin";
 import { formatBytes } from "../../../utils/formatBytes";
 import {
     MediaImportError,
@@ -16,6 +22,7 @@ import {
     skipText,
 } from "../../../services/media/mediaImportService";
 import type { TargetChoice, TargetRoot } from "../../../services/media/mediaImportService";
+import { droppedText, isShareRoute, watchMediaShares } from "../../../services/media/mediaShare";
 import type { ScanState } from "../../../services/media/mediaLibraryService";
 
 type ImportPhase = "choose" | "copying" | "done";
@@ -36,6 +43,10 @@ interface ImportState {
     albumId: string | null;
     /** Why the last pick or copy did not happen, "" otherwise. */
     error: string;
+    /** Share mode: why there are no files to import (the share expired or held none), "" otherwise. */
+    shareNotice: string;
+    /** Share mode: the files the share left out past 500. */
+    dropped: number;
 }
 
 const IDLE: ScanState = { phase: "idle", rootName: null, folders: 0, files: 0, tagsDone: 0, tagsTotal: 0 };
@@ -94,6 +105,15 @@ function warn(what: string, e: unknown): void {
  * l'album » when the album is indexed, and takes the focus. A rejection
  * returns to the choice and says why; the source stays chosen.
  *
+ * Share mode (`/media/import/share`, opened by receiveMediaShare): the
+ * files are those of the share another app sent, taken once with
+ * takePendingShare(), and there is neither « Choisir des fichiers » nor
+ * media.import.explain. A share no longer there says media.share.expired,
+ * one without a file media.share.refused, and the files left out past 500
+ * are said. A new share while the screen is shown reloads its files
+ * (watchMediaShares), the previous source forgotten; during a copy, once
+ * the copy ends.
+ *
  * Leaving the screen asks nothing: a copy under way is cancelled and the
  * source forgotten; a copy that ends afterwards changes nothing here. Off
  * Android the screen says the library exists only in the Android app.
@@ -103,8 +123,8 @@ export class MediaImportComponent extends EnhancedComponent {
 
     static template = xml`
       <div class="media-import" id="media-import-screen">
-        <HeadingComponent title="t('media.import.title')" breadcrumbs="breadcrumbs"/>
-        <p t-if="available" id="media-import-intro" class="media-import__note" t-esc="t('media.import.explain')"/>
+        <HeadingComponent title="title" breadcrumbs="breadcrumbs"/>
+        <p t-if="available and !shareMode" id="media-import-intro" class="media-import__note" t-esc="t('media.import.explain')"/>
 
         <p t-if="!available" class="media-import__note" t-esc="t('media.android_only')"/>
         <t t-elif="state.loaded and !state.roots.length">
@@ -115,7 +135,11 @@ export class MediaImportComponent extends EnhancedComponent {
           </div>
         </t>
         <t t-elif="state.loaded">
-          <div t-if="state.phase !== 'copying'" class="media-import__actions">
+          <p t-if="state.shareNotice" id="media-share-notice" class="media-import__note" role="status"
+             t-esc="state.shareNotice"/>
+          <p t-if="state.dropped and state.phase !== 'done'" id="media-share-dropped" class="media-import__note"
+             role="status" t-esc="droppedLine"/>
+          <div t-if="state.phase !== 'copying' and !shareMode" class="media-import__actions">
             <button type="button" id="media-import-pick" class="media-import__btn"
                     t-att-class="{ 'media-import__btn--primary': !state.source }"
                     t-att-disabled="state.picking" t-on-click="onPick" t-esc="t('media.import.pick')"/>
@@ -132,7 +156,7 @@ export class MediaImportComponent extends EnhancedComponent {
             </ul>
           </t>
 
-          <t t-if="state.phase === 'choose'">
+          <t t-if="state.phase === 'choose' and (state.source or !shareMode)">
             <MediaTargetComponent roots="state.roots" value="state.choice" onChange.bind="onChoice"
                                   lockedAlbumId="state.lockedAlbumId ?? undefined"/>
             <div class="media-import__actions">
@@ -172,8 +196,13 @@ export class MediaImportComponent extends EnhancedComponent {
 
     declare state: ImportState;
     readonly available = mediaImportAvailable();
+    /** True on the share route: the files come from a share, not from the picker. */
+    readonly shareMode = isShareRoute(window.location.pathname);
     private mounted = false;
     private unsubscribe: (() => void) | null = null;
+    private unwatchShares: (() => void) | null = null;
+    /** True when a share arrived during a copy: it is loaded once the copy ends. */
+    private shareWaiting = false;
     /** True when the next patch moves the focus to the result's heading. */
     private focusResult = false;
     private resultRef = useRef("result");
@@ -183,6 +212,14 @@ export class MediaImportComponent extends EnhancedComponent {
             { label: t("nav.home"), url: "/" },
             { label: t("media.title"), url: "/media" },
         ];
+    }
+
+    get title(): string {
+        return this.shareMode ? t("media.share.title") : t("media.import.title");
+    }
+
+    get droppedLine(): string {
+        return droppedText(this.state.dropped);
     }
 
     get totalText(): string {
@@ -245,6 +282,8 @@ export class MediaImportComponent extends EnhancedComponent {
             result: null,
             albumId: null,
             error: "",
+            shareNotice: "",
+            dropped: 0,
         });
         onMounted(() => {
             this.mounted = true;
@@ -252,6 +291,7 @@ export class MediaImportComponent extends EnhancedComponent {
             this.unsubscribe = this.mediaLibrary.subscribe((s) => {
                 this.state.scan = s;
             });
+            if (this.shareMode) this.unwatchShares = watchMediaShares(() => this.onShareAgain());
             void this.load();
         });
         onPatched(() => {
@@ -263,6 +303,8 @@ export class MediaImportComponent extends EnhancedComponent {
             this.mounted = false;
             this.unsubscribe?.();
             this.unsubscribe = null;
+            this.unwatchShares?.();
+            this.unwatchShares = null;
             if (!this.available) return;
             const sourceId = this.state.source?.sourceId ?? null;
             const copying = this.state.phase === "copying";
@@ -292,6 +334,62 @@ export class MediaImportComponent extends EnhancedComponent {
         } finally {
             this.state.loaded = true;
         }
+        if (this.shareMode && this.mounted) await this.loadShare();
+    }
+
+    /**
+     * Takes the pending share as the screen's source, forgetting the one it
+     * replaces. No share: media.share.expired when the screen holds none
+     * (a reload without a new share keeps what it shows); a share without
+     * a file: media.share.refused, that source forgotten.
+     */
+    private async loadShare(): Promise<void> {
+        let share: PendingShare | null = null;
+        try {
+            share = await this.mediaImport.takeShare();
+        } catch (e) {
+            warn("take share", e);
+        }
+        if (!this.mounted) {
+            if (share) void this.mediaImport.forget(share.sourceId).catch((e: unknown) => warn("forget source", e));
+            return;
+        }
+        const previous = this.state.source;
+        if (share === null) {
+            if (!previous) this.state.shareNotice = t("media.share.expired");
+            return;
+        }
+        if (previous) void this.mediaImport.forget(previous.sourceId).catch((e: unknown) => warn("forget source", e));
+        this.state.result = null;
+        this.state.albumId = null;
+        this.state.phase = "choose";
+        this.state.error = "";
+        if (share.files.length === 0) {
+            void this.mediaImport.forget(share.sourceId).catch((e: unknown) => warn("forget source", e));
+            this.state.source = null;
+            this.state.dropped = 0;
+            this.state.shareNotice = t("media.share.refused");
+            return;
+        }
+        this.state.source = { sourceId: share.sourceId, files: share.files };
+        this.state.dropped = share.dropped;
+        this.state.shareNotice = "";
+    }
+
+    /** A new share while the screen is shown: loaded now, or once the copy under way ends. */
+    private onShareAgain(): void {
+        if (this.state.phase === "copying") {
+            this.shareWaiting = true;
+            return;
+        }
+        void this.loadShare();
+    }
+
+    /** Loads the share that arrived during the copy that just ended. */
+    private afterCopy(): void {
+        if (!this.shareWaiting || !this.mounted) return;
+        this.shareWaiting = false;
+        void this.loadShare();
     }
 
     onChoice(c: TargetChoice | null): void {
@@ -338,6 +436,7 @@ export class MediaImportComponent extends EnhancedComponent {
             this.state.result = out.result;
             this.state.albumId = out.albumId;
             this.state.source = null;
+            this.state.dropped = 0;
             this.state.phase = "done";
             this.focusResult = true;
         } catch (e) {
@@ -345,6 +444,7 @@ export class MediaImportComponent extends EnhancedComponent {
             this.state.phase = "choose";
             this.state.error = rejectText(e instanceof MediaImportError ? e.code : "failed");
         }
+        this.afterCopy();
     }
 
     onCancel(): void {

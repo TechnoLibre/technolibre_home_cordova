@@ -28,6 +28,7 @@ import type {
     ImportSource,
     ImportTarget,
     MediaImportPluginApi,
+    PendingShare,
 } from "../plugins/mediaImportPlugin";
 import type { ScanState, ScanSummary } from "../services/media/mediaLibraryService";
 import type { MediaAlbum, MediaRoot } from "../services/media/mediaLibraryStore";
@@ -100,8 +101,9 @@ function fakePlugin() {
         }),
         cancelImport: vi.fn(async (_o: { importId: string }): Promise<void> => {}),
         forgetSource: vi.fn(async (_o: { sourceId: string }): Promise<void> => {}),
-        addListener: vi.fn(async (_e: "importProgress", fn: (p: ImportProgress) => void) => {
-            listeners.push(fn);
+        takePendingShare: vi.fn(async (): Promise<{ share: PendingShare | null }> => ({ share: null })),
+        addListener: vi.fn(async (e: "importProgress" | "mediaShare", fn: (x: never) => void) => {
+            if (e === "importProgress") listeners.push(fn as (p: ImportProgress) => void);
             return { remove: async () => {} };
         }),
     } satisfies MediaImportPluginApi;

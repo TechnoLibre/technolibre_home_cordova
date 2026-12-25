@@ -14361,6 +14361,33 @@ export const FEATURE_TREE: FeatureNode[] = [
                 demo: { kind: "route", url: "/media/import" },
                 dependsOn: ["media.scan"],
             },
+            {
+                id: "media.share",
+                label: { en: "Share into the library", fr: "Partager vers la bibliothèque" },
+                description: {
+                    en: "« ERPLibre — media library » in Android's share menu takes one or several audio or video files from another app to the import screen, where the album is chosen; streams outside the sender's grant and the app's own files are refused, and a share forged towards the main screen is ignored.",
+                    fr: "« ERPLibre — bibliothèque média » dans le menu Partager d'Android mène un ou plusieurs fichiers audio ou vidéo d'une autre appli à l'écran d'import, où l'album se choisit ; les flux hors de l'autorisation de l'appli qui partage et les fichiers de l'appli elle-même sont refusés, et un partage forgé vers l'écran principal est ignoré.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/ShareStreams.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ShareNonce.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaShareActivity.java",
+                    "src/services/media/mediaShare.ts",
+                    "android/app/src/main/AndroidManifest.xml",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/ShareStreamsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaImportPluginSourceTest.java",
+                    "src/__tests__/mediaShareManifest.test.ts",
+                    "src/__tests__/mediaShare.test.ts",
+                ],
+                demo: {
+                    kind: "none",
+                    reason: { en: "Share an audio file from another app.", fr: "Partagez un fichier audio depuis une autre appli." },
+                },
+                dependsOn: ["media.import"],
+            },
         ],
     },
 ];

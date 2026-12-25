@@ -133,6 +133,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/nfc/received", component: NfcReceivedComponent },
 	{ pathname: "/options/qr", component: OptionsQrComponent },
 	{ pathname: "/media/player", component: MediaPlayerComponent },
+	{ pathname: "/media/import/share", component: MediaImportComponent },
 	{ pathname: "/media/import/album/:id", component: MediaImportComponent },
 	{ pathname: "/media/import", component: MediaImportComponent },
 	{ pathname: "/media/album/:id", component: MediaAlbumComponent },

@@ -18,8 +18,11 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
+import android.util.Log;
 
 import androidx.activity.result.ActivityResult;
+
+import ca.erplibre.home.nfc.NfcLaunchGuard;
 
 import org.json.JSONObject;
 
@@ -75,6 +78,18 @@ import java.util.concurrent.atomic.AtomicReference;
  * not tried, and the answer says cancelled. A new album folder that ends
  * empty is deleted. Event importProgress, at most every
  * ImportLimits.PROGRESS_EVERY_MS and once at each file's end.
+ *
+ * A share reaches the plugin only as MediaShareActivity forwards it to
+ * MainActivity (ShareStreams.ACTION_MEDIA_SHARE), read at load() for a
+ * cold start and at handleOnNewIntent otherwise (takeShare). MainActivity
+ * is exported, so the intent is ignored without the process nonce
+ * (ShareNonce), skipped when relaunched from Recents or already taken
+ * (NfcLaunchGuard.isFresh, then EXTRA_HANDLED), and each ClipData URI is
+ * re-parsed and checked again by ShareStreams.accepted. The kept URIs
+ * become a "share-" source, which replaces a share not yet taken; the
+ * event mediaShare {sourceId, count, dropped} is retained until the web
+ * layer listens (it adds its listener once the app is unlocked), and
+ * takePendingShare() hands the share over once.
  */
 @CapacitorPlugin(name = "MediaImport")
 public class MediaImportPlugin extends Plugin {
@@ -109,6 +124,22 @@ public class MediaImportPlugin extends Plugin {
     /** The sources kept, oldest first; guarded by itself. */
     private final LinkedHashMap<String, Source> sources = new LinkedHashMap<>();
 
+    /** The share not yet taken by takePendingShare, or null; guarded by sources. */
+    private PendingShare pendingShare;
+
+    private static final String TAG = "MediaImportPlugin";
+
+    /** A share's source and the streams its activity left out past ImportLimits.MAX_FILES. */
+    private static final class PendingShare {
+        final String sourceId;
+        final int dropped;
+
+        PendingShare(String sourceId, int dropped) {
+            this.sourceId = sourceId;
+            this.dropped = dropped;
+        }
+    }
+
     /** One file of a source: its URI, kept native, and what JavaScript is told of it. */
     static final class SourceFile {
         final Uri uri;
@@ -133,6 +164,101 @@ public class MediaImportPlugin extends Plugin {
             this.id = id;
             this.files = Collections.unmodifiableList(files);
         }
+    }
+
+    @Override
+    public void load() {
+        Activity activity = getActivity();
+        if (activity != null) takeShare(activity.getIntent());
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        takeShare(intent);
+    }
+
+    /**
+     * Takes a share MediaShareActivity forwarded, see the class comment.
+     * The extras come from the intent's sender and may throw while they
+     * are unparcelled: such an intent is skipped. The streams past
+     * ImportLimits.MAX_FILES add to the activity's dropped count. Names and
+     * sizes are read on the infos thread, then the event is emitted on the
+     * main thread.
+     */
+    private void takeShare(Intent intent) {
+        if (intent == null || !ShareStreams.ACTION_MEDIA_SHARE.equals(intent.getAction())) return;
+        List<Uri> uris = new ArrayList<>();
+        int dropped;
+        try {
+            if (!ShareNonce.matches(intent.getStringExtra(ShareStreams.EXTRA_NONCE))) return;
+            // MainActivity marks the intent of an activity rebuilt from saved state with the NFC flag
+            boolean handled = intent.getBooleanExtra(ShareStreams.EXTRA_HANDLED, false)
+                || intent.getBooleanExtra(NfcLaunchGuard.EXTRA_HANDLED, false);
+            if (!NfcLaunchGuard.isFresh(intent.getFlags(), handled)) return;
+            intent.putExtra(ShareStreams.EXTRA_HANDLED, true);
+            dropped = Math.max(0, intent.getIntExtra(ShareStreams.EXTRA_DROPPED, 0));
+            int flags = intent.getFlags();
+            String own = getContext().getPackageName();
+            ClipData clip = intent.getClipData();
+            for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+                Uri raw = clip.getItemAt(i).getUri();
+                if (raw == null) continue;
+                Uri u = Uri.parse(raw.toString());
+                if (!ShareStreams.accepted(u.getScheme(), u.getAuthority(), flags, own)) continue;
+                if (uris.size() >= ImportLimits.MAX_FILES) {
+                    dropped++;
+                } else {
+                    uris.add(u);
+                }
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "share extras: " + e.getClass().getSimpleName());
+            return;
+        }
+        if (uris.isEmpty()) return;
+        int left = dropped;
+        try {
+            infos.execute(() -> {
+                Source source = addSource("share-", uris);
+                synchronized (sources) {
+                    if (pendingShare != null) sources.remove(pendingShare.sourceId);
+                    pendingShare = new PendingShare(source.id, left);
+                }
+                JSObject event = new JSObject();
+                event.put("sourceId", source.id);
+                event.put("count", source.files.size());
+                event.put("dropped", left);
+                getBridge().executeOnMainThread(() -> notifyListeners("mediaShare", event, true));
+            });
+        } catch (RejectedExecutionException e) {
+            Log.w(TAG, "share after destroy");
+        }
+    }
+
+    /**
+     * {share: {sourceId, files, dropped}} for the share not yet taken, once;
+     * {share: null} when there is none, or its source is gone (dropped by
+     * newer sources, or forgotten).
+     */
+    @PluginMethod
+    public void takePendingShare(PluginCall call) {
+        PendingShare pending;
+        Source source;
+        synchronized (sources) {
+            pending = pendingShare;
+            pendingShare = null;
+            source = pending == null ? null : sources.get(pending.sourceId);
+        }
+        JSObject answer = new JSObject();
+        if (source == null) {
+            answer.put("share", JSONObject.NULL);
+        } else {
+            JSObject share = sourceAnswer(source);
+            share.put("dropped", pending.dropped);
+            answer.put("share", share);
+        }
+        call.resolve(answer);
     }
 
     private ContentResolver resolver() {
@@ -601,6 +727,7 @@ public class MediaImportPlugin extends Plugin {
         infos.shutdownNow();
         synchronized (sources) {
             sources.clear();
+            pendingShare = null;
         }
     }
 }

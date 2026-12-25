@@ -30,6 +30,13 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor
  * " * / : < > ? \ |), "busy" (another import runs), "denied" (grant
  * withdrawn), "gone" (album or root no longer there), "failed"; the source
  * is then kept. pickFiles() rejects "no_picker" when no picker exists.
+ *
+ * A share from another app (« ERPLibre — media library » in Android's
+ * share menu) becomes a "share-" source on the native side, the event
+ * mediaShare tells it (retained while nothing listens, so a share made
+ * while the app was closed or locked arrives once the listener is added),
+ * and takePendingShare() hands it over once, with the count of files left
+ * out past 500; { share: null } when there is none any more.
  */
 
 /** A file of a source; index is its place in the source, the key of every answer about it. */
@@ -131,6 +138,18 @@ export interface ImportProgress {
     batchBytes: number | null;
 }
 
+/** A share not yet taken: its source, and the files left out past 500. */
+export interface PendingShare extends ImportSource {
+    dropped: number;
+}
+
+/** The event of a share made ready: its source, how many files it holds, how many were left out. */
+export interface MediaShareEvent {
+    sourceId: string;
+    count: number;
+    dropped: number;
+}
+
 export interface MediaImportPluginApi {
     pickFiles(): Promise<{ source: ImportSource | null }>;
     /** The free space of rootUri's volume, null when unknown. */
@@ -146,7 +165,10 @@ export interface MediaImportPluginApi {
     cancelImport(o: { importId: string }): Promise<void>;
     /** Forgets the source sourceId; an unknown one is no error. */
     forgetSource(o: { sourceId: string }): Promise<void>;
+    /** The share not yet taken, once; null when there is none or its source is gone. */
+    takePendingShare(): Promise<{ share: PendingShare | null }>;
     addListener(event: "importProgress", fn: (p: ImportProgress) => void): Promise<PluginListenerHandle>;
+    addListener(event: "mediaShare", fn: (s: MediaShareEvent) => void): Promise<PluginListenerHandle>;
 }
 
 export const MediaImport = registerPlugin<MediaImportPluginApi>("MediaImport");

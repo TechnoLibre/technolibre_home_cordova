@@ -14,8 +14,9 @@ import { MediaLibraryService } from "../services/media/mediaLibraryService";
 import { MediaLibrary } from "../plugins/mediaLibraryPlugin";
 import { MediaPlayer, mediaPlayerAvailable } from "../plugins/mediaPlayerPlugin";
 import { MediaPlayerService } from "../services/media/mediaPlayerService";
-import { MediaImport } from "../plugins/mediaImportPlugin";
+import { MediaImport, mediaImportAvailable } from "../plugins/mediaImportPlugin";
 import { MediaImportService } from "../services/media/mediaImportService";
+import { receiveMediaShare } from "../services/media/mediaShare";
 import { NoteFile, noteFileAvailable } from "../plugins/noteFilePlugin";
 import { DatabaseService } from "../services/databaseService";
 import { runMigrations } from "../services/migrationService";
@@ -172,6 +173,23 @@ function listenForTransferShares(): void {
  */
 function listenForTransferHistory(db: DatabaseService): void {
 	startTransferJournal(db).catch((e) => console.warn("[boot] NFC transfer history listener failed:", e));
+}
+
+/**
+ * Opens the import screen on audio or video shared to the app from
+ * another one (see receiveMediaShare). Added after mount, like
+ * listenForSharedContacts: the plugin retains the event of a share made
+ * while the app was closed or still locked until this listener exists.
+ * Android only.
+ */
+function listenForMediaShares(): void {
+	if (!mediaImportAvailable()) return;
+	MediaImport.addListener("mediaShare", (ev) => {
+		receiveMediaShare(ev, {
+			navigate: (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url }),
+			currentPath: () => window.location.pathname,
+		});
+	}).catch((e) => console.warn("[boot] media share listener failed:", e instanceof Error ? e.name : typeof e));
 }
 
 function hideBootScreen() {
@@ -481,6 +499,7 @@ async function startApp() {
 		listenForSharedContacts();
 		listenForTransferShares();
 		listenForTransferHistory(db);
+		listenForMediaShares();
 		void syncCardAlias(getNfcSettings().tool);
 	}
 	hideBootScreen();

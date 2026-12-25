@@ -302,6 +302,7 @@ describe("media albums page", () => {
         const entries = [...help.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
         expect(entries).toEqual([
             [t("media.import.title"), t("media.import.explain")],
+            [t("media.share.help_title"), t("media.share.explain")],
             [t("media.import.adb_title"), t("media.import.adb_explain")],
         ]);
     });
