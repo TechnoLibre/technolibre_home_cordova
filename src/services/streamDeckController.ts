@@ -5,6 +5,9 @@ import {
 } from "../plugins/streamDeckPlugin";
 import { Events } from "../constants/events";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
+import { galleryKeyFor } from "./streamdeck/deckProfiles";
+
+export { galleryKeyFor };
 
 interface EventBusLike {
     trigger(name: string, payload: Record<string, unknown>): void;
@@ -24,24 +27,7 @@ const NOTE_PAGE_TILES: Record<number, { icon: string; label: string; bg: string;
     2: { icon: "🎤", label: "Audio", bg: "#16a34a", event: Events.STREAMDECK_ADD_AUDIO },
     3: { icon: "📍", label: "Lieu",  bg: "#ea580c", event: Events.STREAMDECK_ADD_LOCATION },
 };
-const NOTE_PAGE_KEYS = Object.keys(NOTE_PAGE_TILES).map(Number);
 
-/** Key index of the persistent Gallery shortcut on `deck`, or null when
- *  the deck has none. Keys are numbered row by row, so the key directly
- *  below the Note key (key 0) is index `cols`: 5 on a 5×3 deck, 8 on the
- *  8×4 XL. When that key is one of the note-page keys (the 3×2 Mini puts
- *  key 3 there), the shortcut moves to the last key instead. A deck with
- *  a single row has no key below key 0, hence no shortcut. Pressing it
- *  routes the mobile to /applications/gallery so the deck doubles as a
- *  remote thumbnail picker. */
-export function galleryKeyFor(
-    deck: Pick<DeckInfo, "rows" | "cols" | "keyCount">,
-): number | null {
-    if (!(deck.rows >= 2) || !(deck.cols >= 1)) return null;
-    if (!NOTE_PAGE_KEYS.includes(deck.cols)) return deck.cols;
-    const last = deck.keyCount - 1;
-    return last > 0 && !NOTE_PAGE_KEYS.includes(last) ? last : null;
-}
 const GALLERY_TILE = { icon: "🖼️", label: "Galerie", bg: "#0e7490" };
 
 type TileFormat = "jpeg" | "png";

@@ -1850,8 +1850,13 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/services/streamdeck/deckModels.ts",
                     "src/services/streamdeck/deckLayout.ts",
+                    "src/services/streamdeck/deckProfiles.ts",
                 ],
-                tests: ["src/__tests__/deckModels.test.ts", "src/__tests__/deckLayout.test.ts"],
+                tests: [
+                    "src/__tests__/deckModels.test.ts",
+                    "src/__tests__/deckLayout.test.ts",
+                    "src/__tests__/deckProfiles.test.ts",
+                ],
             },
         ],
     },
