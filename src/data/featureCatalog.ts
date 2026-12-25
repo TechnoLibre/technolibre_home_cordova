@@ -14332,9 +14332,15 @@ export const FEATURE_TREE: FeatureNode[] = [
                 status: "experimental",
                 files: [
                     "android/app/src/main/java/ca/erplibre/home/media/MediaSniff.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ImportNames.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ImportLimits.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/FreeSpace.java",
                 ],
                 tests: [
                     "android/app/src/test/java/ca/erplibre/home/media/MediaSniffTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/ImportNamesTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/ImportLimitsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/FreeSpaceTest.java",
                 ],
                 demo: {
                     kind: "none",

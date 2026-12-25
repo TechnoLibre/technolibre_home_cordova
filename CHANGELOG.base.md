@@ -1433,6 +1433,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   media library is taken only when its first bytes are those of an audio
   or video format the library plays (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
   MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), whatever its name says
+- **Media import: names and limits** — an imported file never replaces
+  one already there: a taken name gets « (2) », « (3) »…, compared
+  without case; names are cleaned of the characters memory cards refuse;
+  at most 4 GiB per file, 16 GiB and 500 files per import, and 512 MiB
+  always left free on the target
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3880,6 +3885,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   bibliothèque média n'est pris que si ses premiers octets sont ceux d'un
   format audio ou vidéo qu'elle lit (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
   MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), quoi que dise son nom
+- **Import média : noms et limites** — un fichier importé ne remplace
+  jamais celui qui est là : un nom pris reçoit « (2) », « (3) »…, comparé
+  sans casse ; les noms sont nettoyés des caractères que les cartes
+  mémoire refusent ; au plus 4 Gio par fichier, 16 Gio et 500 fichiers par
+  import, et 512 Mio toujours laissés libres sur la cible
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
