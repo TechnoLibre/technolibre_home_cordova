@@ -1598,6 +1598,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inconnue, à corriger. Un relevé tronqué ou en échec est à examiner et
   n'est jamais comparé ; le même relevé dans la journée s'écrit une fois.
   Les relevés de mémoire et de processeur ne sont pas notés
+- **Import média : type lu dans les octets** — un fichier importé dans la
+  bibliothèque média n'est pris que si ses premiers octets sont ceux d'un
+  format audio ou vidéo qu'elle lit (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
+  MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), quoi que dise son nom
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

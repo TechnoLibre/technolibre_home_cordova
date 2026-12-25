@@ -1429,6 +1429,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the network, or of unknown exposure, to fix. A truncated or failed reading is to review and is
   never compared; the same reading within a day is written once. Memory
   and CPU readings are not logged
+- **Media import: file type from its bytes** — a file imported into the
+  media library is taken only when its first bytes are those of an audio
+  or video format the library plays (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
+  MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), whatever its name says
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3872,6 +3876,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inconnue, à corriger. Un relevé tronqué ou en échec est à examiner et
   n'est jamais comparé ; le même relevé dans la journée s'écrit une fois.
   Les relevés de mémoire et de processeur ne sont pas notés
+- **Import média : type lu dans les octets** — un fichier importé dans la
+  bibliothèque média n'est pris que si ses premiers octets sont ceux d'un
+  format audio ou vidéo qu'elle lit (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
+  MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), quoi que dise son nom
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

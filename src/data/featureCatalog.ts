@@ -14322,6 +14322,29 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
                 dependsOn: ["media.albums", "nfc.write.media"],
             },
+            {
+                id: "media.import",
+                label: { en: "Internal copy into the library", fr: "Copie interne dans la bibliothèque" },
+                description: {
+                    en: "« Internal copy » copies audio and video files already on the phone into an album folder, checked by their bytes; a share and the internal web server go through the same checks.",
+                    fr: "« Copie interne » copie des fichiers audio et vidéo déjà sur le téléphone dans le dossier d'un album, vérifiés par leurs octets ; un partage et le serveur web interne passent par les mêmes vérifications.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaSniff.java",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaSniffTest.java",
+                ],
+                demo: {
+                    kind: "none",
+                    reason: {
+                        en: "Checks applied to each imported file, without a screen of their own.",
+                        fr: "Vérifications appliquées à chaque fichier importé, sans écran propre.",
+                    },
+                },
+                dependsOn: ["media.scan"],
+            },
         ],
     },
 ];
