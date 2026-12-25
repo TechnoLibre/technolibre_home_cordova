@@ -1,0 +1,144 @@
+// Media › Copie interne, in theme variables only. Every button and file
+// row is at least 48 px high; the primary button is filled with
+// --accent-color, its text in --on-accent; the progress bar spans the
+// page's width.
+
+.media-import {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 0 1rem 1.5rem;
+	color: var(--text);
+
+	&__note {
+		margin: 0;
+		color: var(--text-greyed-out);
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	&__btn {
+		min-width: 48px;
+		min-height: 48px;
+		padding: 0 1rem;
+		border: 1px solid var(--section-border-color);
+		border-radius: 0.75rem;
+		background: var(--surface-btn);
+		color: var(--text);
+		cursor: pointer;
+		font-size: 1rem;
+
+		&:not(:disabled):active {
+			background: var(--surface-btn-active);
+		}
+
+		&:disabled {
+			opacity: 0.4;
+			cursor: not-allowed;
+		}
+
+		&--primary {
+			border-color: var(--accent-color);
+			background: var(--accent-color);
+			color: var(--on-accent);
+
+			&:not(:disabled):active {
+				background: var(--accent-color);
+				opacity: 0.85;
+			}
+		}
+	}
+
+	&__total {
+		margin: 0;
+		font-weight: 600;
+	}
+
+	&__files {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	&__file {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 48px;
+		padding: 0 0.75rem;
+		border: 1px solid var(--section-border-color);
+		border-radius: 0.75rem;
+		background: var(--card-bg);
+	}
+
+	&__icon {
+		flex: none;
+		font-size: 1.25rem;
+	}
+
+	&__name {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	&__size {
+		flex: none;
+		color: var(--text-greyed-out);
+		font-size: 0.85rem;
+	}
+
+	&__copy {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	&__progress {
+		width: 100%;
+		height: 1rem;
+		accent-color: var(--accent-color);
+	}
+
+	&__status {
+		margin: 0;
+		min-height: 1.4em;
+		font-size: 0.9rem;
+		overflow-wrap: anywhere;
+	}
+
+	&__result {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	&__result-title {
+		margin: 0;
+		font-size: 1.1rem;
+
+		&:focus-visible {
+			outline: 2px solid var(--accent-color);
+			outline-offset: 2px;
+		}
+	}
+
+	&__skipped {
+		margin: 0;
+		padding-inline-start: 1.25rem;
+		color: var(--text-greyed-out);
+		overflow-wrap: anywhere;
+	}
+
+	&__error {
+		margin: 0;
+		color: var(--status-error-text);
+	}
+}

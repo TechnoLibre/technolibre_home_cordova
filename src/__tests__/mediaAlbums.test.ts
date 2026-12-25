@@ -22,6 +22,8 @@ import { registerBuiltinWriters } from "../components/options/nfc/writers/builti
 import { QrOutputComponent } from "../components/options/qr/qr_output_component";
 import { Events } from "../constants/events";
 import { t } from "../i18n";
+import { translations as en } from "../i18n/en";
+import { translations as fr } from "../i18n/fr";
 import { takeHandoff } from "../services/card/handoff";
 import type { CardHandoff } from "../services/card/handoff";
 import { MEDIA_WRITER_ID, mediaWriter } from "../services/card/writers/media";
@@ -192,6 +194,12 @@ async function mountAlbum(fake: Fake): Promise<void> {
     await settle();
 }
 
+/** Destroys the mounted page, so the test can mount another. */
+function unmount(): void {
+    app?.destroy();
+    app = null;
+}
+
 const itemNames = () =>
     [...host.querySelectorAll(".media-albums__item .media-albums__name")].map((el) => el.textContent);
 const item = (id: string) => host.querySelector<HTMLButtonElement>(`[data-album-id="${id}"]`);
@@ -264,6 +272,38 @@ describe("media albums page", () => {
         expect(host.textContent).not.toContain(t("media.albums.empty"));
         host.querySelector<HTMLButtonElement>("#media-open-roots")!.click();
         expect(navigations).toEqual(["/options/media"]);
+    });
+
+    it("« Copie interne » shows only with a writable folder root", async () => {
+        const readOnly: MediaRoot = { ...R, writable: false };
+        for (const roots of [[], [PHONE], [readOnly], [PHONE, readOnly]]) {
+            await mountAlbums(fakeLibrary(roots, [DISC_2]));
+            expect(host.querySelector("#media-import"), roots.map((r) => r.id).join(",")).toBeNull();
+            unmount();
+        }
+        await mountAlbums(fakeLibrary([PHONE, R], [DISC_2]));
+        const button = host.querySelector<HTMLButtonElement>("#media-import")!;
+        expect(button.textContent).toBe(t("media.import.title"));
+        button.click();
+        expect(navigations).toEqual(["/media/import"]);
+    });
+
+    it("the import entry reads « Copie interne »: it copies files already on the phone", () => {
+        expect(fr["media.import.title"]).toBe("Copie interne");
+        expect(en["media.import.title"]).toBe("Internal copy");
+    });
+
+    it("each way of adding files is explained under the buttons, with a writable folder root", async () => {
+        await mountAlbums(fakeLibrary([PHONE, { ...R, writable: false }], [DISC_2]));
+        expect(host.querySelector("#media-import-help")).toBeNull();
+        unmount();
+        await mountAlbums(fakeLibrary([PHONE, R], [DISC_2]));
+        const help = host.querySelector("#media-import-help")!;
+        const entries = [...help.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+        expect(entries).toEqual([
+            [t("media.import.title"), t("media.import.explain")],
+            [t("media.import.adb_title"), t("media.import.adb_explain")],
+        ]);
     });
 
     it("roots without media say that no album was found", async () => {
@@ -489,6 +529,33 @@ describe("media album page", () => {
         await mountAlbum(fakeLibrary([R], [DISC_2], [track("2 b.flac")], [position]));
         expect(host.querySelector("#media-resume-hint")).toBeNull();
         expect(host.querySelector("#media-play-start")).toBeNull();
+    });
+
+    it("album page: « Copie interne » shows on a writable folder's album and opens the import there", async () => {
+        window.history.pushState({}, "", `/media/album/${DISC}`);
+        await mountAlbum(fakeLibrary([{ ...R, writable: false }], [DISC_2], [track("2 b.flac")]));
+        expect(host.querySelector("#media-album-add")).toBeNull();
+        unmount();
+        const phoneAlbum = { ...DISC_2, rootId: PHONE.id };
+        await mountAlbum(fakeLibrary([{ ...PHONE, writable: true }], [phoneAlbum], [track("2 b.flac", { rootId: PHONE.id })]));
+        expect(host.querySelector("#media-album-add")).toBeNull();
+        unmount();
+        await mountAlbum(fakeLibrary([R], [DISC_2], [track("2 b.flac")]));
+        const add = host.querySelector<HTMLButtonElement>("#media-album-add")!;
+        expect(add.textContent).toBe(t("media.import.title"));
+        add.click();
+        expect(navigations).toEqual([`/media/import/album/${DISC}`]);
+    });
+
+    it("album page: the import entries are explained under the buttons of a writable folder's album", async () => {
+        window.history.pushState({}, "", `/media/album/${DISC}`);
+        await mountAlbum(fakeLibrary([{ ...R, writable: false }], [DISC_2], [track("2 b.flac")]));
+        expect(host.querySelector("#media-album-import-help")).toBeNull();
+        unmount();
+        await mountAlbum(fakeLibrary([R], [DISC_2], [track("2 b.flac")]));
+        const help = host.querySelector("#media-album-import-help")!;
+        const entries = [...help.querySelectorAll("dt")].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
+        expect(entries).toEqual([[t("media.import.title"), t("media.import.explain")]]);
     });
 
     it("album page: an unknown id says so", async () => {

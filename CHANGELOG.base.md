@@ -1443,6 +1443,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or into a new album folder, without ever being held whole in memory;
   each file is written under a hidden name and takes its own only once
   complete, so a cancel or a failure leaves nothing behind
+- **Media import from the phone** — Media › Internal copy, explained
+  under its button, picks audio or video files already on the phone with
+  Android's picker and copies them into an album of a library folder the
+  app may write, or into a new album; the album page offers it too; the
+  screen shows the free space, each file's progress, a Cancel button and
+  the files left out with their reason, then rescans and opens the album
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3901,6 +3907,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   d'album, sans jamais être tenus entiers en mémoire ; chaque fichier
   s'écrit sous un nom caché et ne prend le sien qu'une fois complet, si
   bien qu'une annulation ou un échec ne laisse rien
+- **Import média depuis le téléphone** — Médias › Copie interne,
+  expliquée sous son bouton, choisit des fichiers audio ou vidéo déjà sur
+  le téléphone avec le sélecteur d'Android et les copie dans un album d'un
+  dossier de la bibliothèque que l'appli peut écrire, ou dans un nouvel
+  album ; la page d'un album l'offre aussi ; l'écran montre l'espace
+  libre, la progression de chaque fichier, un bouton Annuler et les
+  fichiers laissés de côté avec leur raison, puis rebalaie et ouvre l'album
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

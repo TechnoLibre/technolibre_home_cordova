@@ -1,0 +1,84 @@
+// The album chooser of an import, in theme variables only. Each root's
+// radio label, the album select and the name field are at least 48 px
+// high; a refused name is said in --status-error-text under its field.
+
+.media-target {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin: 0;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--section-border-color);
+	border-radius: 0.75rem;
+	background: var(--card-bg);
+	color: var(--text);
+
+	&__title {
+		padding: 0 0.25rem;
+		font-weight: 600;
+	}
+
+	&__roots {
+		display: flex;
+		flex-direction: column;
+	}
+
+	&__root {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 48px;
+		cursor: pointer;
+	}
+
+	&__radio {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		margin: 0;
+		accent-color: var(--accent-color);
+	}
+
+	&__root-name {
+		overflow-wrap: anywhere;
+	}
+
+	&__select,
+	&__name {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 48px;
+		padding: 0 0.75rem;
+		border: 1px solid var(--section-border-color);
+		border-radius: 0.75rem;
+		background: var(--surface-btn);
+		color: var(--text);
+		font-size: 1rem;
+
+		&:focus-visible {
+			outline: 2px solid var(--accent-color);
+			outline-offset: 1px;
+		}
+
+		&:disabled {
+			opacity: 0.7;
+		}
+	}
+
+	&__label {
+		font-size: 0.9rem;
+	}
+
+	&__invalid {
+		margin: 0;
+		color: var(--status-error-text);
+		font-size: 0.9rem;
+	}
+
+	&__free {
+		margin: 0;
+		min-height: 1.4em;
+		color: var(--text-greyed-out);
+		font-size: 0.9rem;
+	}
+}

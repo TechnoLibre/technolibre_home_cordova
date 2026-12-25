@@ -1613,6 +1613,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   d'album, sans jamais être tenus entiers en mémoire ; chaque fichier
   s'écrit sous un nom caché et ne prend le sien qu'une fois complet, si
   bien qu'une annulation ou un échec ne laisse rien
+- **Import média depuis le téléphone** — Médias › Copie interne,
+  expliquée sous son bouton, choisit des fichiers audio ou vidéo déjà sur
+  le téléphone avec le sélecteur d'Android et les copie dans un album d'un
+  dossier de la bibliothèque que l'appli peut écrire, ou dans un nouvel
+  album ; la page d'un album l'offre aussi ; l'écran montre l'espace
+  libre, la progression de chaque fichier, un bouton Annuler et les
+  fichiers laissés de côté avec leur raison, puis rebalaie et ouvre l'album
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

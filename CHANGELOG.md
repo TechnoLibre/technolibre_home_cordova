@@ -1437,6 +1437,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   or into a new album folder, without ever being held whole in memory;
   each file is written under a hidden name and takes its own only once
   complete, so a cancel or a failure leaves nothing behind
+- **Media import from the phone** — Media › Internal copy, explained
+  under its button, picks audio or video files already on the phone with
+  Android's picker and copies them into an album of a library folder the
+  app may write, or into a new album; the album page offers it too; the
+  screen shows the free space, each file's progress, a Cancel button and
+  the files left out with their reason, then rescans and opens the album
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
