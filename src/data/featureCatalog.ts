@@ -1837,6 +1837,22 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
                 tests: ["src/__tests__/streamDeckPanelI18n.test.ts", "src/__tests__/optionsStreamDeckLog.test.ts"],
             },
+            {
+                id: "streamdeck.keys",
+                label: { en: "Configurable keys", fr: "Touches configurables" },
+                description: {
+                    en: "Per-model layouts of pages and keys: an action from a closed list, an icon, a label.",
+                    fr: "Dispositions par modèle en pages et touches : une action d'une liste fermée, une icône, un libellé.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.controller"],
+                demo: NONE_BG,
+                files: [
+                    "src/services/streamdeck/deckModels.ts",
+                    "src/services/streamdeck/deckLayout.ts",
+                ],
+                tests: ["src/__tests__/deckModels.test.ts", "src/__tests__/deckLayout.test.ts"],
+            },
         ],
     },
     {
