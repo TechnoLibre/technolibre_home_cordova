@@ -759,6 +759,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shuffle and repeat keys show the player's state, and the album playing
   is framed. An album no longer in the library shows a question mark and
   plays nothing
+- **Stream Deck key editor** — Options › Stream Deck › Keys and pages
+  shows the grid of each model, the plugged one first, and says when a
+  model is not plugged in, or when a deck is plugged in without USB
+  permission, with a button to ask for it. Notes, Music and Mixed profiles
+  fill it in one tap, after a confirmation; pages are added (ten at most),
+  renamed, moved and deleted, and a page key that led to a deleted page
+  leads to the next one. The page chosen in the editor shows on the deck
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3213,6 +3220,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   montrent l'état du lecteur, et l'album qui joue est encadré. Un album qui
   n'est plus dans la bibliothèque montre un point d'interrogation et ne
   joue rien
+- **Éditeur des touches du Stream Deck** — Options › Stream Deck › Touches
+  et pages montre la grille de chaque modèle, le modèle branché d'abord, et
+  dit quand un modèle n'est pas branché, ou quand un deck est branché sans
+  permission USB, avec un bouton pour la demander. Les profils Notes,
+  Musique et Mixte la remplissent d'une touche, après confirmation ; les
+  pages s'ajoutent (dix au plus), se renomment, se déplacent et se
+  suppriment, et une touche qui menait à une page supprimée mène à la
+  suivante. La page choisie dans l'éditeur s'affiche sur le deck
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -1859,7 +1859,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 },
                 status: "experimental",
                 dependsOn: ["streamdeck.controller", "media.player", "media.tag-album"],
-                demo: NONE_BG,
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
                 files: [
                     "src/services/streamdeck/deckModels.ts",
                     "src/services/streamdeck/deckLayout.ts",
@@ -1870,6 +1870,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/services/streamdeck/deckActions.ts",
                     "src/services/streamdeck/deckTileRenderer.ts",
                     "src/services/streamdeck/deckAlbum.ts",
+                    "src/services/streamdeck/deckLayoutEdit.ts",
+                    "src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts",
+                    "src/components/options/streamdeck/keys/options_streamdeck_keys_component.scss",
                 ],
                 tests: [
                     "src/__tests__/deckModels.test.ts",
@@ -1882,6 +1885,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/streamDeckControllerLayout.test.ts",
                     "src/__tests__/deckAlbum.test.ts",
                     "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "src/__tests__/deckLayoutEdit.test.ts",
+                    "src/__tests__/optionsStreamDeckKeys.test.ts",
+                    "src/__tests__/optionsStreamDeckLog.test.ts",
                 ],
             },
         ],

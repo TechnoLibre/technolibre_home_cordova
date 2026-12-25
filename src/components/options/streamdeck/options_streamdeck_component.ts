@@ -314,6 +314,14 @@ export class OptionsStreamDeckComponent extends EnhancedComponent {
             </t>
 
             <div class="options-link-card">
+              <button type="button" class="options-link-row" t-on-click="() => this.openKeys()">
+                <span class="options-link-row__icon"><OptionsIconComponent name="'deck'"/></span>
+                <span class="options-link-row__text">
+                  <span class="options-link-row__title" t-esc="t('streamdeck.keys.row_title')"/>
+                  <span class="options-link-row__sub" t-esc="t('streamdeck.keys.row_hint')"/>
+                </span>
+                <span class="options-link-row__go" aria-hidden="true"><OptionsIconComponent name="'next'"/></span>
+              </button>
               <button type="button" class="options-link-row" t-on-click="() => this.openLog()">
                 <span class="options-link-row__icon"><OptionsIconComponent name="'history'"/></span>
                 <span class="options-link-row__text">
@@ -846,6 +854,15 @@ export class OptionsStreamDeckComponent extends EnhancedComponent {
     openLog(): void {
         returnToOptionsAt("streamdeck");
         this.navigate("/options/streamdeck/log");
+    }
+
+    /**
+     * Opens the key editor. As for the journal, the current entry becomes
+     * /options#streamdeck first, so Back lands on this row open.
+     */
+    openKeys(): void {
+        returnToOptionsAt("streamdeck");
+        this.navigate("/options/streamdeck/keys");
     }
 
     private _log(text: string): void {

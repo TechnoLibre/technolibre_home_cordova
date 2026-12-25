@@ -149,6 +149,16 @@ describe("Action sheet", () => {
         expect(item("a").classList.contains("action-sheet__item--danger")).toBe(false);
     });
 
+    it("a primary action is a framed button without an icon", async () => {
+        sheetGroups = [{ title: null, actions: [{ id: "ok", label: "Appliquer", icon: "", primary: true }] }];
+        await remount();
+        expect(item("ok").classList.contains("action-sheet__item--primary")).toBe(true);
+        expect(item("ok").querySelector(".action-sheet__icon")).toBeNull();
+        expect(item("ok").textContent?.trim()).toBe("Appliquer");
+        expect(item("a")).toBeNull();
+        await remount();
+    });
+
     it("onChoose runs inside the tap with the id, only the first choice counts", async () => {
         item("a").click();
         item("b").click(); // no await between the taps

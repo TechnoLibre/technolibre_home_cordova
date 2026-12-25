@@ -753,6 +753,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shuffle and repeat keys show the player's state, and the album playing
   is framed. An album no longer in the library shows a question mark and
   plays nothing
+- **Stream Deck key editor** — Options › Stream Deck › Keys and pages
+  shows the grid of each model, the plugged one first, and says when a
+  model is not plugged in, or when a deck is plugged in without USB
+  permission, with a button to ask for it. Notes, Music and Mixed profiles
+  fill it in one tap, after a confirmation; pages are added (ten at most),
+  renamed, moved and deleted, and a page key that led to a deleted page
+  leads to the next one. The page chosen in the editor shows on the deck
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

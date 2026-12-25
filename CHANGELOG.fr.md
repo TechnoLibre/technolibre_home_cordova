@@ -849,6 +849,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   montrent l'état du lecteur, et l'album qui joue est encadré. Un album qui
   n'est plus dans la bibliothèque montre un point d'interrogation et ne
   joue rien
+- **Éditeur des touches du Stream Deck** — Options › Stream Deck › Touches
+  et pages montre la grille de chaque modèle, le modèle branché d'abord, et
+  dit quand un modèle n'est pas branché, ou quand un deck est branché sans
+  permission USB, avec un bouton pour la demander. Les profils Notes,
+  Musique et Mixte la remplissent d'une touche, après confirmation ; les
+  pages s'ajoutent (dix au plus), se renomment, se déplacent et se
+  suppriment, et une touche qui menait à une page supprimée mène à la
+  suivante. La page choisie dans l'éditeur s'affiche sur le deck
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

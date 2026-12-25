@@ -38,6 +38,7 @@ import { gateDeveloperRoutes } from "../components/options/developer/developer_g
 import { OptionsLicenseReaderComponent } from "../components/options/licenses/options_license_reader_component";
 import { OptionsNativeLicenseReaderComponent } from "../components/options/licenses/options_native_license_reader_component";
 import { OptionsStreamDeckLogComponent } from "../components/options/streamdeck/options_streamdeck_log_component";
+import { OptionsStreamDeckKeysComponent } from "../components/options/streamdeck/keys/options_streamdeck_keys_component";
 import { OptionsTorchComponent } from "../components/options/torch/options_torch_component";
 import { OptionsHomeComponent } from "../components/options/home/options_home_component";
 import { MediaRootsComponent } from "../components/media/roots/media_roots_component";
@@ -185,6 +186,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/options/licenses/native/:slug", component: OptionsNativeLicenseReaderComponent },
 	{ pathname: "/options/licenses/:id", component: OptionsLicenseReaderComponent },
 	{ pathname: "/options/streamdeck/log", component: OptionsStreamDeckLogComponent },
+	{ pathname: "/options/streamdeck/keys", component: OptionsStreamDeckKeysComponent },
 	{ pathname: "/options/torch", component: OptionsTorchComponent },
 	{ pathname: "/options/home", component: OptionsHomeComponent },
 	{ pathname: "/options/media", component: MediaRootsComponent },
