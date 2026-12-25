@@ -257,13 +257,13 @@ def remove_album(d: Device, path: str) -> None:
     d.shell("rm", "-rf", shlex.quote(path))
 
 
-def media_scan(d: Device, path: str) -> None:
-    """Asks Android's media scanner to read each of TRACK_FILES under path.
+def media_scan(d: Device, path: str, names: tuple[str, ...] = TRACK_FILES) -> None:
+    """Asks Android's media scanner to read each of names (TRACK_FILES by default) under path.
 
     A file present is indexed, a file missing is dropped from the index.
     The URI is percent-encoded (the scanner decodes it back to the path),
     then quoted for the phone's shell.
     """
-    for name in TRACK_FILES:
+    for name in names:
         uri = "file://" + urllib.parse.quote(f"{path}/{name}")
         d.shell("am", "broadcast", "-a", SCAN_ACTION, "-d", shlex.quote(uri))

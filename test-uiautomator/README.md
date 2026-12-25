@@ -1047,6 +1047,34 @@ tags eux-mêmes (les six actions écrites et touchées, appli ouverte ou
 fermée, écran verrouillé, album introuvable, reprise, chanson seule, QR lu
 dans l'appli) se vérifient à la main.
 
+### `media_import` — Import média : partage forgé, page de dépôt
+
+Chaque vérification peut échouer seule.
+
+| Vérification | Ce qui est prouvé |
+|--------------|-------------------|
+| `partage_forge` | depuis l'accueil, `MainActivity` lancée par `am start` avec l'action de partage de l'appli (`ca.erplibre.home.action.MEDIA_SHARE`), une URI audio de MediaStore et un accord de lecture, mais sans le jeton du processus : après 3 s, aucun écran d'import (`#media-import-screen`), l'accueil toujours affiché, et `logcat -s AndroidRuntime` ne montre aucune exception fatale de l'appli depuis l'intention. La sortie de `am start` est lue avec sa sortie d'erreur, où il écrit ses erreurs : un shell qui ne peut pas accorder cette URI y reçoit une `SecurityException`, et l'intention part alors sans l'accord, ce qui éprouve la même garde ; toute autre erreur, ou une sortie sans `Starting:`, fait échouer la vérification |
+| `depot_https` | seulement quand la page des albums offre « Par serveur web interne » et que son choix d'album liste un dossier modifiable nommé `Music` (sinon ignorée, avec une ligne `À LA MAIN :` qui demande d'ajouter `/sdcard/Music` comme dossier de la bibliothèque) : « Nouvel album » nommé `UIA media <horodatage>` sous ce dossier, « Ouvrir la page de dépôt » ; depuis le PC, le certificat servi doit être celui dont le téléphone montre l'empreinte, vérifié avant tout envoi (une connexion qui expire ou ne trouve pas de route ignore la vérification : le PC n'est pas sur le Wi-Fi du téléphone) ; le code affiché ouvre la session (200) ; un WAV silencieux envoyé deux fois sous `01 Intro.wav` est enregistré (201), la seconde fois sous `01 Intro (2).wav` ; un SVG envoyé sous `x.wav` est refusé (415) ; « Arrêter » ; le dossier de l'album sur le téléphone contient les deux fichiers et rien d'autre, pas même un fichier partiel caché, et l'album, cherché par son nom après « Rebalayer », liste les deux pistes. Un dossier `Music` de la bibliothèque qui n'est pas `/sdcard/Music` se reconnaît à l'absence, là, du dossier que la page vient de faire : la page est arrêtée avant tout envoi (elle retire le dossier vide qu'elle a fait) et chaque vérification de dépôt est ignorée, avec une ligne `À LA MAIN :` |
+| `depot_codes` | la page ouverte de la même façon : cinq codes erronés, jamais celui affiché (`000000`, `111111`…), répondent 401 quatre fois puis 429, et le téléphone dit « Trop de codes erronés » |
+| `depot_fermeture` | la page ouverte et jointe depuis le PC, puis la touche retour : une connexion à son adresse échoue en moins de 3 s ; une page qui répond encore donne une ligne `À LA MAIN :` qui demande de fermer l'appli |
+
+Le PC joint la page en épinglant le certificat : la poignée de main TLS se
+fait sans vérification d'autorité ni de nom (un certificat auto-signé ne
+passe ni l'une ni l'autre), puis l'empreinte SHA-256 du certificat reçu
+doit être celle que montre le téléphone, sinon la connexion est fermée
+avant le premier octet de la requête. Les vérifications de la page
+demandent le PC et le téléphone sur le même Wi-Fi. Écrit : un dossier
+`Music/UIA media <horodatage>/`, fait par la page de dépôt elle-même, de
+deux WAV silencieux d'une seconde (16 Ko chacun), retiré à la fin comme
+celui de `media_library` ; rien d'autre. La page d'une vérification est
+fermée par « Arrêter » à sa fin si elle est encore ouverte. Ne joue rien,
+ne devine jamais le vrai code (les codes erronés sont choisis à part de
+lui), n'envoie aucun fichier hors de cet album, n'accorde aucune
+permission, ne choisit aucun dossier. Le reste de l'import (sélecteur de
+fichiers, partage depuis une autre appli, espace libre, annulation,
+fermeture après 10 minutes ou en arrière-plan, autre appareil, page du
+navigateur) se vérifie à la main.
+
 ### Ce que les tests ne touchent jamais
 
 Supprimer, archiver, désinstaller, `pm clear`, « Réinitialiser
@@ -1056,7 +1084,8 @@ d'Android. Seule exception à « Supprimer » : le modèle et la note que
 `nfc_ui`, `nfc_card`, `note_share` et `data_map` viennent de créer sous un nom
 `uia`/`UIA` unique, après avoir lu que le dialogue de confirmation est
 bien le leur, le dossier `Music/UIA media <horodatage>/` que
-`media_library`, `media_player` ou `media_nfc` vient de pousser, retiré par adb sur
+`media_library`, `media_player` ou `media_nfc` vient de pousser, ou que la page de
+dépôt de `media_import` vient de faire, retiré par adb sur
 ce seul chemin, et
 les deux notes de `maps` : la sienne, `UIA trace …`, et celle que son
 enregistrement depuis Cartes vient de nommer « Trajet … »,
@@ -1703,6 +1732,16 @@ Python standard library only, nothing installed on the phone.
   `MediaTagActivity` started by an `am start` carrying no tag must start,
   play nothing for 5 s, open no app screen and crash nothing; the folder
   is removed. Plays nothing, never touches the volume, writes no tag.
+- `media_import`: MainActivity started with the app's share action and no
+  nonce must open no import screen and crash nothing; then, with the PC on
+  the phone's Wi-Fi and `/sdcard/Music` a writable library folder, the
+  drop page opened for a new album `UIA media <stamp>`: the certificate
+  served is pinned to the fingerprint the phone shows before anything is
+  sent, the code logs in, a silent WAV sent twice keeps both
+  (`01 Intro (2).wav`), an SVG named `.wav` is refused (415), five wrong
+  codes give 401 four times then 429 and close the page, and Back closes
+  it within 3 s; the folder is removed. Plays nothing, never guesses the
+  real code.
 - `nfc_read_actions` (semi-automatic, `UIA_NFC_CARD`, nfc_card's prompts
   and waits): writes a Wi-Fi network `UIA-NFC-<stamp>` with an invented
   password on a test card (the secret warning accepted only when it names

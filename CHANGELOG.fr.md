@@ -1645,6 +1645,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   l'ordinateur pourrait ne pas la joindre ; la page se ferme après 10
   minutes sans envoi, à la sortie de l'écran ou de l'appli, à la perte du
   Wi-Fi ou par Arrêter, et l'écran reste allumé pendant ce temps
+- **Vérification UI de l'import média** — le scénario `media_import` de
+  `test-uiautomator` envoie un partage forgé qui ne doit rien ouvrir,
+  puis, l'ordinateur sur le Wi-Fi du téléphone, vérifie la page de dépôt :
+  le certificat servi est celui dont le téléphone montre l'empreinte, un
+  fichier est reçu, un même nom garde les deux, un fichier non média est
+  refusé, cinq codes erronés ferment la page, et quitter l'écran la ferme
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

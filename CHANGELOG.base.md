@@ -1472,6 +1472,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the page closes after 10 minutes without an upload, when the screen or
   the app is left, when Wi-Fi is lost, or with Stop, and the screen stays
   on meanwhile
+- **UI check of the media import** — the `media_import` scenario of
+  `test-uiautomator` sends a forged share that must open nothing, then,
+  with the computer on the phone's Wi-Fi, checks the drop page: the served
+  certificate is the one whose fingerprint the phone shows, a file is
+  received, a same name keeps both, a non-media file is refused, five
+  wrong codes close the page, and leaving the screen closes it
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3962,6 +3968,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   l'ordinateur pourrait ne pas la joindre ; la page se ferme après 10
   minutes sans envoi, à la sortie de l'écran ou de l'appli, à la perte du
   Wi-Fi ou par Arrêter, et l'écran reste allumé pendant ce temps
+- **Vérification UI de l'import média** — le scénario `media_import` de
+  `test-uiautomator` envoie un partage forgé qui ne doit rien ouvrir,
+  puis, l'ordinateur sur le Wi-Fi du téléphone, vérifie la page de dépôt :
+  le certificat servi est celui dont le téléphone montre l'empreinte, un
+  fichier est reçu, un même nom garde les deux, un fichier non média est
+  refusé, cinq codes erronés ferment la page, et quitter l'écran la ferme
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
