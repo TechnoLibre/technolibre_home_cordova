@@ -2,6 +2,7 @@ package ca.erplibre.home.media;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -81,7 +82,10 @@ import java.util.concurrent.RejectedExecutionException;
  * texts on a background executor, for the media tags read with the app
  * closed, and binds nothing. tagLock and setTagLock read and write the
  * mode of those tags on a locked phone (TagLock) in the player's prefs,
- * and bind nothing.
+ * and bind nothing. startTagActivity hands an album tag to
+ * MediaKeyActivity, a visible activity for the player's foreground start,
+ * for a Stream Deck key pressed while the app is hidden, and binds
+ * nothing itself.
  *
  * Video: setVideoMode places the current video in a VideoOverlay above
  * the WebView, made with the connected controller at the first mode that
@@ -112,6 +116,8 @@ public class MediaPlayerPlugin extends Plugin {
 
     /** Longest wait for the controller's connection before a command rejects unavailable. */
     static final long CONNECT_TIMEOUT_MS = 5_000;
+    /** Longest wait for MediaKeyActivity to arrive before startTagActivity answers {started: false}. */
+    static final long START_WAIT_MS = 1_500;
 
     private static final String UNAVAILABLE = "unavailable";
     private static final String INVALID = "invalid_arguments";
@@ -766,6 +772,51 @@ public class MediaPlayerPlugin extends Plugin {
                         new JSObject().put("done", "session"));
                 });
         }
+    }
+
+    /**
+     * Starts the album of the media tag text through MediaKeyActivity, for
+     * a Stream Deck key pressed while the app is hidden, where the
+     * player's foreground start needs a visible activity. Rejects
+     * invalid_arguments, starting nothing, for a text MediaTag refuses or
+     * another action than an album. Resolves {started: true} once the
+     * activity arrives within START_WAIT_MS, which then plays and says its
+     * own failures as a tag does; else {started: false}, the token closed so
+     * a late activity runs nothing: Android blocks a background activity
+     * start without an exception, so the wait is the only signal. A
+     * startActivity that throws resolves {started: false} at once.
+     */
+    @PluginMethod
+    public void startTagActivity(PluginCall call) {
+        String text = call.getString("text");
+        MediaTag tag;
+        try {
+            tag = MediaTag.parse(text);
+        } catch (IllegalArgumentException e) {
+            call.reject(INVALID, INVALID);
+            return;
+        }
+        if (tag.action != MediaTag.Action.ALBUM) {
+            call.reject(INVALID, INVALID);
+            return;
+        }
+        handler.post(() -> {
+            StartWait wait = StartWait.shared();
+            long token = wait.begin(() -> call.resolve(new JSObject().put("started", true)));
+            Intent intent = new Intent(getContext(), MediaKeyActivity.class)
+                .putExtra(MediaKeyActivity.EXTRA_TAG, text)
+                .putExtra(MediaKeyActivity.EXTRA_TOKEN, token)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            try {
+                getContext().startActivity(intent);
+            } catch (RuntimeException e) {
+                if (wait.expire(token)) call.resolve(new JSObject().put("started", false));
+                return;
+            }
+            handler.postDelayed(() -> {
+                if (wait.expire(token)) call.resolve(new JSObject().put("started", false));
+            }, START_WAIT_MS);
+        });
     }
 
     private AudioManager audio() {

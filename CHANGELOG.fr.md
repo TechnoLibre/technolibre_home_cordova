@@ -870,6 +870,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page inexistante, un nombre de touches faux ou un texte de plus de
   512 Kio est refusé avec sa page et sa touche, et rien ne change. Une
   disposition d'un modèle de même grille est prise telle quelle
+- **Touches d'album jouées téléphone verrouillé** — téléphone verrouillé
+  et lecteur arrêté, une touche d'album du Stream Deck lance son album
+  comme un tag média, par un écran transparent affiché par-dessus l'écran
+  de verrouillage, et le réglage des tags média pour un téléphone
+  verrouillé s'y applique aussi ; avec l'option du deck qui allume l'écran
+  et affiche l'application par-dessus l'écran verrouillé, la touche allume
+  aussi l'écran. Si Android le refuse, l'avis « La lecture n'a pas pu
+  reprendre » s'affiche
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

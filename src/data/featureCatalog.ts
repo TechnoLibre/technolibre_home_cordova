@@ -1875,6 +1875,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/components/options/streamdeck/keys/options_streamdeck_keys_component.scss",
                     "src/components/options/streamdeck/keys/deck_album_picker_component.ts",
                     "src/components/options/streamdeck/keys/deck_album_picker_component.scss",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaKeyActivity.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/StartWait.java",
                 ],
                 tests: [
                     "src/__tests__/deckModels.test.ts",
@@ -1893,6 +1895,11 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/optionsStreamDeckKeyPanel.test.ts",
                     "src/__tests__/deckAlbumPicker.test.ts",
                     "src/__tests__/optionsStreamDeckKeysIo.test.ts",
+                    "src/__tests__/mediaPlayerService.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/media/StartWaitTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaKeyActivitySourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaTagActivitySourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/nfc/AndroidManifestNfcTest.java",
                 ],
             },
         ],
@@ -14708,6 +14715,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                 description: {
                     en: "A tag plays its album from its track and goes on to the end, or that one song alone; it replaces what plays at once, the interrupted album keeps its place, the same tag touched again resumes instead of starting over, and a song played alone leaves the album's own resume untouched.",
                     fr: "Un tag joue son album depuis sa piste jusqu'à la fin, ou cette seule chanson ; il remplace tout de suite ce qui joue, l'album interrompu garde sa place, le même tag touché de nouveau reprend au lieu de recommencer, et une chanson jouée seule ne touche pas à la reprise de l'album.",
+                },
+                howItWorks: {
+                    en: "A Stream Deck album key pressed while the app is hidden, the player not playing, takes the same path through MediaKeyActivity, a non-exported subclass of MediaTagActivity started by MediaPlayer.startTagActivity, since the player's foreground start needs a visible activity.",
+                    fr: "Une touche d'album du Stream Deck pressée appli cachée, lecteur à l'arrêt, prend le même chemin par MediaKeyActivity, une sous-classe non exportée de MediaTagActivity lancée par MediaPlayer.startTagActivity, car le démarrage au premier plan du lecteur demande une activité visible.",
                 },
                 status: "experimental",
                 files: [

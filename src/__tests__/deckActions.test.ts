@@ -26,7 +26,7 @@ function deps(over: Partial<DeckActionDeps> = {}) {
 }
 
 function ctx(over: Partial<DeckActionContext> = {}): DeckActionContext {
-    return { deckId: "D1", keyIndex: 0, page: 0, pageCount: 1, noteActive: false, ...over };
+    return { deckId: "D1", keyIndex: 0, page: 0, pageCount: 1, noteActive: false, hidden: false, ...over };
 }
 
 describe("runDeckAction", () => {
@@ -114,13 +114,16 @@ describe("runDeckAction", () => {
                 setShuffle: vi.fn(async (_on: boolean) => {}),
                 cycleRepeat: vi.fn(async () => {}),
                 tagAction: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
+                tagActionInActivity: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
             };
             const library = { listRoots: vi.fn(async () => []), listAlbums: vi.fn(async () => []) };
             const m: DeckMediaDeps = { player, library };
             return { m, player, library };
         }
 
-        const COMMANDS = ["toggle", "next", "previous", "volume", "setShuffle", "cycleRepeat", "tagAction"] as const;
+        const COMMANDS = [
+            "toggle", "next", "previous", "volume", "setShuffle", "cycleRepeat", "tagAction", "tagActionInActivity",
+        ] as const;
 
         function calledCommands(player: ReturnType<typeof media>["player"]): string[] {
             return COMMANDS.filter((c) => player[c].mock.calls.length > 0);
@@ -142,6 +145,51 @@ describe("runDeckAction", () => {
                 action: "album", rootId: ALBUM.rootId, relPath: ALBUM.relPath, name: ALBUM.name, file: null, mode: "continue",
             }));
             expect(calledCommands(player)).toEqual(["tagAction"]);
+        });
+
+        it("an album key pressed hidden with the player not playing goes through the activity", async () => {
+            const text = encodeMediaTag({
+                action: "album", rootId: ALBUM.rootId, relPath: ALBUM.relPath, name: ALBUM.name, file: null, mode: "continue",
+            });
+            const cases: [boolean, PlayerSnapshot, (typeof COMMANDS)[number]][] = [
+                [true, snap("empty"), "tagActionInActivity"],
+                [true, snap("restored"), "tagActionInActivity"],
+                [true, snap("live", { playing: false }), "tagActionInActivity"],
+                [true, snap("live", { playing: true }), "tagAction"],
+                [false, snap("empty"), "tagAction"],
+                [false, snap("restored"), "tagAction"],
+                [false, snap("live", { playing: false }), "tagAction"],
+                [false, snap("live", { playing: true }), "tagAction"],
+            ];
+            for (const [hidden, snapshot, command] of cases) {
+                const { m, player } = media(snapshot);
+                const { d } = deps({ media: m, album: () => ({ kind: "found", albumId: "a1", name: "Comptines", coverSrc: null }) });
+                const r = runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx({ hidden }), d);
+                // Called before runDeckAction returns, with the same text either way.
+                expect(player[command]).toHaveBeenCalledTimes(1);
+                expect(player[command]).toHaveBeenCalledWith(text);
+                await settled(r);
+                expect(calledCommands(player)).toEqual([command]);
+            }
+        });
+
+        it("the activity path logs a failed outcome as tagAction does", async () => {
+            const p = media(snap("empty"));
+            p.player.tagActionInActivity.mockResolvedValueOnce({ kind: "failed", code: "resume_failed" });
+            p.player.tagActionInActivity.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "unavailable" }));
+            const { d, log } = deps({ media: p.m });
+            for (const keyIndex of [3, 4]) {
+                await settled(runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx({ keyIndex, hidden: true }), d));
+            }
+            expect(log.mock.calls.map(([text]) => text)).toEqual([
+                "streamdeck key 3 media_album: resume_failed",
+                "streamdeck key 4 media_album: unavailable",
+            ]);
+            // A missing album calls nothing on that path either.
+            const missing = media(snap("empty"));
+            expect(runDeckAction({ action: "media_album", album: { ...ALBUM } }, ctx({ hidden: true }),
+                deps({ media: missing.m, album: () => ({ kind: "missing" }) }).d)).toEqual({ kind: "ignored", why: "album_missing" });
+            expect(calledCommands(missing.player)).toEqual([]);
         });
 
         it("an album not read yet is still sent", async () => {

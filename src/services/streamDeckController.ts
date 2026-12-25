@@ -761,7 +761,7 @@ export class StreamDeckController {
     ): void {
         const result = runDeckAction(
             key,
-            { deckId, keyIndex, page, pageCount, noteActive: this.noteActive },
+            { deckId, keyIndex, page, pageCount, noteActive: this.noteActive, hidden: this._isHidden() },
             this.actionDeps,
         );
         if (result.kind === "ignored") return;

@@ -1066,12 +1066,13 @@ notification média), par un `MediaController` de Media3.
 | `setVideoMode({ mode, rect })` | Place la vidéo en cours : `none` (le son seul), `inline` (sur `rect`, `{ x, y, width, height }` en px CSS depuis le coin de la vue web), `full` ou `floating`. Rejette `invalid_arguments` pour un autre mode, ou `inline` sans `rect` de taille positive. Sans service en marche ni contrôleur, cache la vidéo et ne lie rien. |
 | `mirrorLibrary({ roots, albums, strings })` | Copie la bibliothèque pour les tags média lus appli fermée, dont l'index vit dans la base SQLCipher qu'ouvre la vue web : `roots` `[{ id, kind, uri, name }]` et `albums` `[{ id, rootId, relPath, name }]` vont dans les SharedPreferences `erplibre_media_library` (privées ; adresses d'arborescence et noms de dossiers, aucun fichier), `strings` dans les textes du lecteur. Au plus 20 000 albums (l'appli envoie les 20 000 premiers dans l'ordre de la liste des albums). Écrit sur un fil d'arrière-plan, une écriture après l'autre ; ne lie rien et ne joue rien. Rejette `invalid_arguments` pour une liste absente ou plus d'albums. L'appli l'envoie au démarrage et après chaque balayage et chaque retrait d'une racine. |
 | `tagAction({ text })` | Exécute l'action du texte d'un tag média, comme le fait un tag touché appli fermée. Volume plus bas ou plus haut fait un pas du flux musique, le panneau de volume d'Android affiché, sans le service, et résout `{ done: "volume", level, max }`. Suivant et précédent sans service en marche rejettent `nothing_playing`. Les autres actions vont à la commande `TAG` du service avec le texte tel quel, lu de nouveau là-bas, et résolvent `{ done: "session" }` : lecture/pause met en pause ce qui joue ou joue ce qui est en pause (un album terminé reprend à son premier fichier) et, sans file, reprend la dernière file comme `resumeLast` ; suivant passe au fichier suivant (rien au dernier) ; précédent revient au début du fichier après ses premières secondes, sinon au fichier précédent ; sans file, ils rejettent `nothing_playing`. Un album est trouvé dans le reflet de la bibliothèque et joue comme le décrit Reprise (rejette `not_found`, `ambiguous`, ou les codes de `playAlbum`). Rejette `invalid_arguments` pour un texte qui n'est pas un tag média, avant toute liaison, sinon avec le code du service (`nothing_playing`, ou ceux de `resumeLast`). |
+| `startTagActivity({ text })` | Lance le texte d'un tag d'album par `MediaKeyActivity`, pour une touche d'album du Stream Deck pressée appli cachée : Android 12 et suivants ne laissent le lecteur passer au premier plan que pendant que l'appli a une activité visible. Résout `{ started: true }` une fois l'activité lancée en 1,5 s ; l'activité joue alors l'album comme `MediaTagActivity` et dit elle-même ses échecs. Résout `{ started: false }` sinon (Android bloque un lancement en arrière-plan sans erreur), et un lancement tardif ne lance alors rien. Rejette `invalid_arguments`, sans rien lancer, pour un texte qui n'est pas un tag d'album. Ne lie rien. |
 | `tagLock()` | Le mode d'un tag média touché sur un téléphone verrouillé, `{ mode: "play" \| "unlock" }` : la chaîne `tag_lock` des SharedPreferences `erplibre_media_player` du lecteur, `"play"` quand aucune n'a été enregistrée ou que la valeur est inconnue. Ne lie rien. |
 | `setTagLock({ mode })` | Enregistre ce mode, que `MediaTagActivity` lit appli fermée. Rejette `invalid_arguments`, sans rien écrire, pour un mode autre que `"play"` ou `"unlock"`. Ne lie rien. |
 | Événement `positionSaved` | Une entrée de `positions()`, chaque fois que le service la garde pendant que l'appli y est connectée ; `positions()` lit celles gardées appli fermée. |
 | Événement `videoMode` | `{ mode, by }` : un mode que la fenêtre vidéo a pris sur un geste de la personne : `full` par `tap` (un toucher sur la fenêtre flottante, ou l'action plein écran de TalkBack), `none` par `close` (son bouton fermer), le mode d'avant le plein écran par `exit_full` (Retour ou le bouton plein écran des commandes). |
 
-Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, `positions`, `lastSession`, `mirrorLibrary`, `tagLock`, `setTagLock` et le volume de `tagAction`) rejettent `unavailable` quand il ne répond pas en 5 s.
+Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, `positions`, `lastSession`, `mirrorLibrary`, `tagLock`, `setTagLock`, `startTagActivity` et le volume de `tagAction`) rejettent `unavailable` quand il ne répond pas en 5 s.
 
 ### Session
 
@@ -1245,6 +1246,25 @@ Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, 
   l'activité affiche donc elle-même le message, par-dessus l'écran de
   verrouillage, 3,5 s ou jusqu'à un toucher. Aucune permission n'est
   ajoutée : `NFC` et `FOREGROUND_SERVICE_MEDIA_PLAYBACK` sont déjà là.
+
+### MediaKeyActivity
+
+- Une touche d'album du Stream Deck pressée appli cachée (téléphone
+  verrouillé, ou une autre appli devant) et lecteur à l'arrêt passe par
+  `startTagActivity` vers `MediaKeyActivity`, une sous-classe de
+  `MediaTagActivity` qui prend son tag de l'appli plutôt que d'une carte :
+  la même fenêtre transparente par-dessus l'écran de verrouillage, le même
+  mode d'Options › Bibliothèque média pour un téléphone verrouillé, la
+  même route, le même délai et les mêmes avis. Elle n'est pas exportée et
+  n'a pas de filtre d'intention : aucune autre appli ne peut lui remettre
+  un tag. Elle ne lit que ses deux extras, le texte du tag par
+  `MediaTag.parse`, et ne lance qu'un album. Un jeton, vérifié d'abord, la
+  lie à l'appel du plugin : une activité qu'Android lance après l'attente
+  de 1,5 s se ferme aussitôt, puisque l'appli a alors envoyé l'album par
+  `tagAction`. Avec l'option du Stream Deck « Laisser le deck allumer
+  l'écran et afficher l'application par-dessus l'écran verrouillé »
+  cochée, elle allume aussi l'écran. Un lecteur qui joue,
+  ou une page visible, garde `tagAction`.
 
 ## MediaImportPlugin
 

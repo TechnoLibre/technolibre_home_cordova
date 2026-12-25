@@ -204,6 +204,7 @@ function fakeMedia(initial: PlayerSnapshot, albums: MediaAlbum[]) {
         setShuffle: vi.fn(async (_on: boolean) => {}),
         cycleRepeat: vi.fn(async () => {}),
         tagAction: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
+        tagActionInActivity: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
     };
     const lib = { roots: ROOTS, albums };
     const library = {
@@ -218,7 +219,9 @@ function fakeMedia(initial: PlayerSnapshot, albums: MediaAlbum[]) {
     return { deps, player, library, lib, publish };
 }
 
-const COMMANDS = ["toggle", "next", "previous", "volume", "setShuffle", "cycleRepeat", "tagAction"] as const;
+const COMMANDS = [
+    "toggle", "next", "previous", "volume", "setShuffle", "cycleRepeat", "tagAction", "tagActionInActivity",
+] as const;
 
 /** Lets every pending promise and zero-delay timer run; needs a real setTimeout. */
 async function settle(): Promise<void> {
@@ -308,10 +311,10 @@ describe("StreamDeckController media keys", () => {
         vi.useRealTimers();
     });
 
-    it("an album key pressed while hidden sends its tag", async () => {
+    it("an album key pressed while hidden with the player stopped starts through the activity", async () => {
         for (const awake of [false, true]) {
             const albums = [album(1)];
-            const c = make({ boot: [MK2], albums });
+            const c = make({ boot: [MK2], albums, player: snap({ playing: false }) });
             storeMusic(c, "mk2", albums);
             c.keepAwake(awake);
             await c.ctrl.start();
@@ -319,8 +322,26 @@ describe("StreamDeckController media keys", () => {
             await c.setVisibility("hidden");
             // Key 8 holds A1 on the 3×5 music page.
             c.press("MK01", 8);
+            expect(c.media.player.tagActionInActivity).toHaveBeenCalledTimes(1);
+            expect(c.media.player.tagActionInActivity.mock.calls[0][0]).toContain('"p":"Musique/A1"');
+            expect(c.media.player.tagAction).not.toHaveBeenCalled();
+            await c.ctrl.stop();
+        }
+    });
+
+    it("an album key pressed while visible, or hidden while playing, sends its tag bound", async () => {
+        for (const [hidden, playing] of [[false, false], [false, true], [true, true]] as const) {
+            const albums = [album(1)];
+            const c = make({ boot: [MK2], albums, player: snap({ playing }) });
+            storeMusic(c, "mk2", albums);
+            c.keepAwake(true);
+            await c.ctrl.start();
+            await settle();
+            if (hidden) await c.setVisibility("hidden");
+            c.press("MK01", 8);
             expect(c.media.player.tagAction).toHaveBeenCalledTimes(1);
             expect(c.media.player.tagAction.mock.calls[0][0]).toContain('"p":"Musique/A1"');
+            expect(c.media.player.tagActionInActivity).not.toHaveBeenCalled();
             await c.ctrl.stop();
         }
     });

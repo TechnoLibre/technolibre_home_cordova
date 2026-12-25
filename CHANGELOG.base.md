@@ -778,6 +778,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a wrong number of keys or a text over 512 KiB is refused with its page
   and key, and nothing changes. A layout of a model with the same grid is
   taken as is
+- **Album keys play with the phone locked** — with the phone locked and
+  the player stopped, an album key of the Stream Deck starts its album as
+  a media tag does, through a transparent screen shown over the lock
+  screen, and the media tags' setting for a locked phone applies to it
+  too; with the deck's option to turn the screen on and show the app over
+  the lock screen, the press also lights the screen. Should Android refuse
+  it, the « playback could not resume » notice shows
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3253,6 +3260,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page inexistante, un nombre de touches faux ou un texte de plus de
   512 Kio est refusé avec sa page et sa touche, et rien ne change. Une
   disposition d'un modèle de même grille est prise telle quelle
+- **Touches d'album jouées téléphone verrouillé** — téléphone verrouillé
+  et lecteur arrêté, une touche d'album du Stream Deck lance son album
+  comme un tag média, par un écran transparent affiché par-dessus l'écran
+  de verrouillage, et le réglage des tags média pour un téléphone
+  verrouillé s'y applique aussi ; avec l'option du deck qui allume l'écran
+  et affiche l'application par-dessus l'écran verrouillé, la touche allume
+  aussi l'écran. Si Android le refuse, l'avis « La lecture n'a pas pu
+  reprendre » s'affiche
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

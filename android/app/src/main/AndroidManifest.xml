@@ -148,6 +148,19 @@
             </intent-filter>
         </activity>
 
+        <!-- A Stream Deck album key pressed while the app is hidden: the same
+             transparent activity as a media tag, started only by the app's
+             own MediaPlayer.startTagActivity, so not exported and without an
+             intent-filter. -->
+        <activity
+            android:name=".media.MediaKeyActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme.MediaTag"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation|density|locale" />
+
         <activity
             android:name=".CustomSendIntentActivity"
             android:label="@string/app_name"

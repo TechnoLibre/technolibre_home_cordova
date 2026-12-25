@@ -16,7 +16,10 @@
  * a tag's rules: it replaces what plays, the interrupted album keeps its
  * position, and the album already playing goes on. An album the library
  * reports missing or ambiguous sends nothing; one not read yet is sent,
- * and the native side resolves it. A media call that rejects or fails is
+ * and the native side resolves it. Pressed while the page is hidden and
+ * the player does not play, the album goes through the transparent
+ * activity a tag uses (tagActionInActivity): the player's foreground
+ * start needs a visible activity, which the app then lacks. A media call that rejects or fails is
  * logged with its code, a resume of a restored queue that toggle refuses
  * into the snapshot's lastError included, so a press is never lost
  * silently.
@@ -47,7 +50,7 @@ export type DeckActionResult =
 
 /** What media keys use of the player and of the library. */
 export interface DeckMediaDeps {
-    player: Pick<MediaPlayerService, "snapshot" | "subscribe" | "toggle" | "next" | "previous" | "volume" | "setShuffle" | "cycleRepeat" | "tagAction">;
+    player: Pick<MediaPlayerService, "snapshot" | "subscribe" | "toggle" | "next" | "previous" | "volume" | "setShuffle" | "cycleRepeat" | "tagAction" | "tagActionInActivity">;
     library: Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
 }
 
@@ -68,6 +71,8 @@ export interface DeckActionContext {
     page: number;
     pageCount: number;
     noteActive: boolean;
+    /** The app's page is hidden (phone locked, app in the background): no activity of the app is visible. */
+    hidden: boolean;
 }
 
 const NOTE_PAGE_EVENTS = {
@@ -153,6 +158,12 @@ function runMediaAction(key: DeckKey, ctx: DeckActionContext, deps: DeckActionDe
             if (state === "missing" || state === "ambiguous") return { kind: "ignored", why: "album_missing" };
             // The stored name is already cut as the tag writer cuts it.
             const text = encodeMediaTag(albumTagOf(key.album));
+            const snapshot = player.snapshot();
+            // A player that plays already holds the foreground, and a
+            // visible page lets it start: the bound call plays there.
+            if (ctx.hidden && !(snapshot.phase === "live" && snapshot.playing)) {
+                return started(key.action, ctx, deps, () => player.tagActionInActivity(text));
+            }
             return started(key.action, ctx, deps, () => player.tagAction(text));
         }
         default:

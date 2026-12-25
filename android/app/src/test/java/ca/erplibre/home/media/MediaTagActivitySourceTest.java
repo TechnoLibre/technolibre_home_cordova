@@ -68,17 +68,47 @@ public class MediaTagActivitySourceTest {
         String src = code();
         assertTrue(src.contains("public class MediaTagActivity extends Activity"));
         String create = body(src, "protected void onCreate(");
-        assertTrue(create.contains("NfcLaunchGuard.take(new MediaTagIntent(getIntent()))"));
+        String read = body(src, "protected MediaTag tagFromIntent(");
+        assertTrue(read.contains("NfcLaunchGuard.take(new MediaTagIntent(getIntent()))"));
         int saved = create.indexOf("savedInstanceState != null");
-        int marked = create.indexOf("NfcPlugin.markLaunchHandled(getIntent())");
-        assertTrue("a rebuilt activity marks its intent handled", saved >= 0 && marked > saved);
-        assertTrue("a rebuilt activity reads nothing", marked < create.indexOf("NfcLaunchGuard.take("));
-        assertTrue(create.contains("MediaTag.ofRecord("));
+        int rebuilt = create.indexOf("onRebuilt();");
+        assertTrue("a rebuilt activity calls onRebuilt", saved >= 0 && rebuilt > saved);
+        assertTrue("a rebuilt activity reads nothing", rebuilt < create.indexOf("tagFromIntent()"));
+        assertTrue("then finishes", create.indexOf("finish();", rebuilt) < create.indexOf("tagFromIntent()"));
+        assertTrue("which marks its intent handled",
+            body(src, "protected void onRebuilt(").contains("NfcPlugin.markLaunchHandled(getIntent())"));
+        assertTrue(read.contains("MediaTag.ofRecord("));
         assertTrue(body(src, "private void runTag(").contains("TagRoute.of("));
         for (String forbidden : new String[] {"com.getcapacitor", "BridgeActivity", "WebView", "MainActivity",
             "AppCompat"}) {
             assertFalse(forbidden, src.contains(forbidden));
         }
+    }
+
+    @Test
+    public void the_NFC_reading_is_in_tagFromIntent() throws IOException {
+        String src = code();
+        String create = body(src, "protected void onCreate(");
+        for (String nfc : new String[] {"NfcLaunchGuard", "MediaTagIntent", "ofRecord", "ACTION_NDEF_DISCOVERED",
+            "markLaunchHandled"}) {
+            assertFalse(nfc + " is out of onCreate", create.contains(nfc));
+        }
+        String read = body(src, "protected MediaTag tagFromIntent(");
+        int action = read.indexOf("NfcAdapter.ACTION_NDEF_DISCOVERED.equals(getIntent().getAction())");
+        int guard = read.indexOf("NfcLaunchGuard.take(");
+        int first = read.indexOf("MediaTagIntent.firstRecord(message)");
+        int record = read.indexOf("MediaTag.ofRecord(");
+        assertTrue("action, guard, first record, then the record", action >= 0 && guard > action
+            && first > guard && record > first);
+        int notMedia = read.indexOf("\"not_media\".equals(e.getMessage())");
+        assertTrue("a record of another type finishes", notMedia > record
+            && read.indexOf("finish();", notMedia) > notMedia);
+        assertTrue("an unreadable one is refused", read.indexOf("refuseTag();", notMedia) > notMedia);
+        assertTrue(body(src, "protected final void refuseTag(").contains("fail(TagNotice.of(\"invalid_arguments\"))"));
+        int strings = create.indexOf("strings = PlayerStrings.read(PlayerPrefs.of(this));");
+        int tag = create.indexOf("MediaTag tag = tagFromIntent();");
+        assertTrue("the texts are read before the tag, so a refusal can be said", strings >= 0 && tag > strings);
+        assertTrue("no tag, nothing more", create.indexOf("if (tag == null) return;", tag) > tag);
     }
 
     @Test

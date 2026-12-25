@@ -278,6 +278,18 @@ export interface MediaPlayerPluginApi {
      * Rejects "invalid_arguments" for a text that is not a media tag.
      */
     tagAction(o: { text: string }): Promise<TagActionDone>;
+    /**
+     * Starts an album tag's text through a transparent activity, for a
+     * Stream Deck key pressed while the app is hidden: the player's
+     * foreground start needs a visible activity, which then plays the
+     * album as a tag touched with the app closed does, under the tags'
+     * locked-phone mode, and says its own failures. started is false when
+     * Android has not started the activity within 1.5 s; nothing is sent
+     * then, and a late start runs nothing. Rejects "invalid_arguments",
+     * starting nothing, for a text that is not an album tag; there is no
+     * web implementation.
+     */
+    startTagActivity(o: { text: string }): Promise<{ started: boolean }>;
     /** The locked-phone mode of the media tags, "play" when none was chosen; reads the phone's storage. */
     tagLock(): Promise<{ mode: TagLockMode }>;
     /**
