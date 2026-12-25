@@ -31,6 +31,28 @@ Plus, Neo.
       its index in the right place.
 - [ ] Press every key once — `keyChanged {pressed:true}` then
       `{pressed:false}` reported with correct key index.
+- [ ] Without a saved layout: key 0 opens a new note, keys 1–3 show only
+      in an open note, the gallery key is where it was.
+- [ ] Apply Music in Options › Stream Deck › Keys and pages: the deck
+      repaints within 1 s; play/pause shows the player's state; an album
+      key shows its cover; the same album key pressed twice goes on
+      without starting over.
+- [ ] With two pages: the page key moves to the next page and back;
+      unplug and replug: the deck comes back on the same page.
+- [ ] Remove the album's library root: its key shows a question mark and
+      plays nothing.
+- [ ] Phone locked, « Keep the Stream Deck lit during sleep » on, Music
+      applied with two pages: the page key shows the next page on the
+      deck; play/pause, shuffle, repeat and the playing frame follow the
+      queue as it moves on.
+- [ ] Phone locked, keep-lit on, player stopped: press an album key, once
+      with the lock screen lit and once with the screen off, under each
+      choice of « Media tags, phone locked ». With « Play without
+      unlocking », the album plays with the phone locked. With « Ask to
+      unlock », Android's unlock prompt shows first and the album plays
+      once the phone is unlocked. Should it not, the « playback could not
+      resume » notice shows; it never fails silently. Note in tasks/
+      which, per choice and screen state.
 - [ ] (Plus only) Rotate each dial ±5 ticks — `dialRotated` events with
       correct sign.
 - [ ] (Plus only) Press each dial — `dialPressed` true/false events.
@@ -92,6 +114,30 @@ Plus, Neo.
       affiche son index au bon endroit.
 - [ ] Presser chaque touche une fois — `keyChanged {pressed:true}` puis
       `{pressed:false}` rapportés avec le bon index de touche.
+- [ ] Sans disposition enregistrée : la touche 0 ouvre une nouvelle note,
+      les touches 1–3 n'apparaissent que dans une note ouverte, la touche
+      galerie est à sa place.
+- [ ] Appliquer Musique dans Options › Stream Deck › Touches et pages : le
+      deck se repeint en moins d'1 s ; lecture/pause montre l'état du
+      lecteur ; une touche d'album montre sa pochette ; la même touche
+      d'album pressée deux fois continue sans recommencer.
+- [ ] Avec deux pages : la touche de page passe à la suivante et revient ;
+      débrancher et rebrancher : le deck revient sur la même page.
+- [ ] Retirer la racine de l'album : sa touche montre un point
+      d'interrogation et ne joue rien.
+- [ ] Téléphone verrouillé, « Garder le Stream Deck allumé en veille »
+      coché, Musique appliquée sur deux pages : la touche de page montre la
+      page suivante sur le deck ; lecture/pause, aléatoire, répéter et le
+      cadre de l'album qui joue suivent la file à mesure qu'elle avance.
+- [ ] Téléphone verrouillé, deck gardé allumé, lecteur arrêté : presser une
+      touche d'album, une fois l'écran de verrouillage allumé, une fois
+      l'écran éteint, sous chaque choix de « Tags média, téléphone
+      verrouillé ». Avec « Jouer sans déverrouiller », l'album joue
+      téléphone verrouillé. Avec « Demander le déverrouillage », l'invite
+      de déverrouillage d'Android vient d'abord et l'album joue une fois le
+      téléphone déverrouillé. Sinon, l'avis « La lecture n'a pas pu
+      reprendre » s'affiche ; jamais d'échec muet. Noter dans tasks/
+      lequel, selon le choix et l'état de l'écran.
 - [ ] (Plus seulement) Tourner chaque molette de ±5 crans — événements
       `dialRotated` avec le bon signe.
 - [ ] (Plus seulement) Presser chaque molette — événements `dialPressed`

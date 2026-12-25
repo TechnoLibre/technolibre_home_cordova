@@ -877,6 +877,37 @@ route la retouche jusqu'à cet état, sinon une ligne `À LA MAIN :` le dit.
 Écrit : le choix « Empêcher la mise en veille », remis. Aucune note, aucun
 autre réglage, rien vers un serveur.
 
+### `streamdeck_keys` — Éditeur des touches du Stream Deck
+
+Aucun deck n'est nécessaire : chaque vérification part de l'accueil
+(Options, la recherche « touches », la ligne Stream Deck ouverte,
+« Touches et pages ») et choisit le modèle « Stream Deck XL », non branché.
+Les touches se lisent par leur nom accessible (« Touche 6, ligne 1,
+colonne 6 : Aléatoire »), une touche hors de l'écran comprise ; les lignes
+d'état, par leur texte, dans les deux langues. Les touches touchées (2 et
+6) sont dans les six premières colonnes de la grille, qui tiennent sur un
+écran de 360 dp ou plus avec le zoom du texte à 100 % ; la grille ne
+défile pas de côté, et une touche dont le centre sort de l'écran fait
+échouer la vérification en la nommant :
+
+| Vérification | Ce qui est prouvé |
+|--------------|-------------------|
+| `grille_xl` | avant toute écriture, la ligne de disposition dit « Profil Notes par défaut » : sinon (une disposition XL déjà enregistrée, lisible ou non) tout le scénario est ignoré et rien n'est touché. Puis 32 touches, lignes 1 à 4 et colonnes 1 à 8 dans l'ordre du deck, et la ligne du deck dit qu'aucun XL n'est branché. Un XL branché fait échouer la vérification, et les suivantes sont ignorées : les changements s'afficheraient sur ce deck |
+| `profil_musique` | « Musique », confirmé par « Appliquer » : la disposition se lit enregistrée, et la touche 2 (indice 1) nomme « Lecture / pause » |
+| `page_et_retour` | « Ajouter une page » donne deux onglets, la nouvelle page choisie, sa dernière touche « Page suivante » ; « Supprimer la page », confirmé, n'en laisse qu'un. Ignorée quand la page 1 n'a plus de touche vide (24 albums ou plus) : la nouvelle page serait refusée |
+| `touche_choisie` | la touche 6 (indice 5) prend « Monter le volume » dans la feuille des actions, puis l'icône « Étoile » ; son nom accessible nomme encore l'action, et la case de l'icône se lit cochée quand le dump en donne l'état |
+
+À la fin, si une vérification a écrit, « Revenir au profil Notes par
+défaut » puis « Effacer » remettent le XL sans disposition, ce qui est sûr
+puisque le scénario est parti de là ; un échec laisse une ligne
+`À LA MAIN :`. Écrit : la ligne XL de `streamdeck_layouts`, seulement
+quand il n'y en avait pas, effacée à la fin ; une disposition XL déjà
+enregistrée fait ignorer le scénario avant toute écriture. Aucun son,
+aucune note, rien vers un serveur. Ce qu'un vrai deck seul montre
+(pochettes, état du lecteur en direct, reprise d'un album, page gardée
+après un rebranchement, téléphone verrouillé) est dans la liste de
+contrôle de `doc/streamdeck_test_matrix.md`.
+
 ### `home_custom` — Personnaliser l'accueil : raccourci affiché, ordre, raccourci à soi, carte, page au démarrage, remis
 
 Options, la recherche « accueil », la ligne « Personnaliser l'accueil ».
@@ -1156,7 +1187,11 @@ l'inspecteur et son absence citée avec l'écran ; pour `keep_awake`, le drapeau
 `KEEP_SCREEN_ON` lu dans `dumpsys window windows` (noms ou hexadécimal, la
 fenêtre de l'app seule, `pfl=` écarté), la case trouvée par son libellé
 ou à défaut la première de la ligne, son état inconnu sans le DOM, et
-l'attente de l'accord entre case et drapeau ; pour `nfc_read_actions`, la clé, l'ordre des étapes,
+l'attente de l'accord entre case et drapeau ; pour `streamdeck_keys`, le
+nom accessible des touches dans les deux langues, la grille XL rangée, les
+lignes d'état, l'onglet choisi, la disposition par défaut reconnue et le
+scénario ignoré avant toute écriture quand une disposition XL est
+enregistrée ; pour `nfc_read_actions`, la clé, l'ordre des étapes,
 la lecture reconnue hors du champ caché, l'avertissement de secret
 accepté seulement s'il ne nomme que le mot de passe Wi-Fi, les actions de
 la lecture et le générateur rempli. Les fixtures de `tests/fixtures/`
@@ -1619,6 +1654,16 @@ Python standard library only, nothing installed on the phone.
   the last touch left, and the flag agrees. The box's state needs the
   DOM read (debug APK): both checks skip without it. Six touches bring
   the box back to its starting state.
+- `streamdeck_keys`: no deck needed; Options, the search « touches »,
+  the Stream Deck row, « Touches et pages », the model « Stream Deck XL »
+  chosen unplugged. Before any write the layout line must read « Profil
+  Notes par défaut »: an XL layout already saved skips the scenario and
+  nothing is touched. Then 32 key labels in rows 1–4, columns 1–8 and the
+  unplugged deck line (a plugged XL fails, and the rest skip); « Musique »
+  applied, key 1 « Lecture / pause »; a page added (two tabs, its last key
+  « Page suivante ») then removed; key 5 set to « Monter le volume » with
+  the icon « Étoile ». Writes the XL row of `streamdeck_layouts` only
+  when there was none, erased at the end. No sound, no note.
 - `home_custom`: Options, the search « accueil », the row
   « Personnaliser l'accueil ». The page lists the eight shortcuts with
   their switches; the « Nouvelle » switch touched, the home page shows

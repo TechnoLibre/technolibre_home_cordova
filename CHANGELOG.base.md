@@ -785,6 +785,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   too; with the deck's option to turn the screen on and show the app over
   the lock screen, the press also lights the screen. Should Android refuse
   it, the « playback could not resume » notice shows
+- **UIA check of the Stream Deck key editor** — the `streamdeck_keys`
+  scenario opens the editor on an unplugged XL, applies Music, adds and
+  removes a page and sets a key, then erases what it wrote, and is skipped
+  when an XL layout is already saved; the hardware checklist gains the
+  keys, pages and album covers on a real deck, phone locked with the deck
+  kept lit included
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3268,6 +3274,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   et affiche l'application par-dessus l'écran verrouillé, la touche allume
   aussi l'écran. Si Android le refuse, l'avis « La lecture n'a pas pu
   reprendre » s'affiche
+- **Contrôle UIA de l'éditeur des touches du Stream Deck** — le scénario
+  `streamdeck_keys` ouvre l'éditeur sur un XL non branché, applique
+  Musique, ajoute et retire une page et règle une touche, puis efface ce
+  qu'il a écrit, et se met de côté quand une disposition XL est déjà
+  enregistrée ; la liste de contrôle matérielle gagne les touches, les
+  pages et les pochettes sur un vrai deck, téléphone verrouillé et deck
+  gardé allumé compris
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

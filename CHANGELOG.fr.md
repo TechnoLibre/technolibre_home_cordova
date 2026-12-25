@@ -878,6 +878,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   et affiche l'application par-dessus l'écran verrouillé, la touche allume
   aussi l'écran. Si Android le refuse, l'avis « La lecture n'a pas pu
   reprendre » s'affiche
+- **Contrôle UIA de l'éditeur des touches du Stream Deck** — le scénario
+  `streamdeck_keys` ouvre l'éditeur sur un XL non branché, applique
+  Musique, ajoute et retire une page et règle une touche, puis efface ce
+  qu'il a écrit, et se met de côté quand une disposition XL est déjà
+  enregistrée ; la liste de contrôle matérielle gagne les touches, les
+  pages et les pochettes sur un vrai deck, téléphone verrouillé et deck
+  gardé allumé compris
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

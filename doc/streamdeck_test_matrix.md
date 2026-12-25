@@ -26,6 +26,28 @@ Plus, Neo.
       its index in the right place.
 - [ ] Press every key once — `keyChanged {pressed:true}` then
       `{pressed:false}` reported with correct key index.
+- [ ] Without a saved layout: key 0 opens a new note, keys 1–3 show only
+      in an open note, the gallery key is where it was.
+- [ ] Apply Music in Options › Stream Deck › Keys and pages: the deck
+      repaints within 1 s; play/pause shows the player's state; an album
+      key shows its cover; the same album key pressed twice goes on
+      without starting over.
+- [ ] With two pages: the page key moves to the next page and back;
+      unplug and replug: the deck comes back on the same page.
+- [ ] Remove the album's library root: its key shows a question mark and
+      plays nothing.
+- [ ] Phone locked, « Keep the Stream Deck lit during sleep » on, Music
+      applied with two pages: the page key shows the next page on the
+      deck; play/pause, shuffle, repeat and the playing frame follow the
+      queue as it moves on.
+- [ ] Phone locked, keep-lit on, player stopped: press an album key, once
+      with the lock screen lit and once with the screen off, under each
+      choice of « Media tags, phone locked ». With « Play without
+      unlocking », the album plays with the phone locked. With « Ask to
+      unlock », Android's unlock prompt shows first and the album plays
+      once the phone is unlocked. Should it not, the « playback could not
+      resume » notice shows; it never fails silently. Note in tasks/
+      which, per choice and screen state.
 - [ ] (Plus only) Rotate each dial ±5 ticks — `dialRotated` events with
       correct sign.
 - [ ] (Plus only) Press each dial — `dialPressed` true/false events.

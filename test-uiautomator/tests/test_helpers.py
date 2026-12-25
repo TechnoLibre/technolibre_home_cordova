@@ -360,6 +360,7 @@ class ScenarioRegistryTest(unittest.TestCase):
                 "charger_test",
                 "hardware_report",
                 "keep_awake",
+                "streamdeck_keys",
                 "home_custom",
                 "media_library",
                 "media_player",

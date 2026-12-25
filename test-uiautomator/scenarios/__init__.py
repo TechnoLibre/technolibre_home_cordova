@@ -38,6 +38,7 @@ from . import (
     screen_test,
     security,
     speaker_test,
+    streamdeck_keys,
     sync_stars,
 )
 
@@ -66,6 +67,7 @@ SCENARIOS = {
         charger_test,
         hardware_report,
         keep_awake,
+        streamdeck_keys,
         home_custom,
         media_library,
         media_player,
