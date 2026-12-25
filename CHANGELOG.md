@@ -1432,6 +1432,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without case; names are cleaned of the characters memory cards refuse;
   at most 4 GiB per file, 16 GiB and 500 files per import, and 512 MiB
   always left free on the target
+- **Media import engine** — files picked on the phone are copied
+  natively into an album folder of a library folder the app may write,
+  or into a new album folder, without ever being held whole in memory;
+  each file is written under a hidden name and takes its own only once
+  complete, so a cancel or a failure leaves nothing behind
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

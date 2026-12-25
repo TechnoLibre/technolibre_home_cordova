@@ -1438,6 +1438,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   without case; names are cleaned of the characters memory cards refuse;
   at most 4 GiB per file, 16 GiB and 500 files per import, and 512 MiB
   always left free on the target
+- **Media import engine** — files picked on the phone are copied
+  natively into an album folder of a library folder the app may write,
+  or into a new album folder, without ever being held whole in memory;
+  each file is written under a hidden name and takes its own only once
+  complete, so a cancel or a failure leaves nothing behind
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3890,6 +3895,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sans casse ; les noms sont nettoyés des caractères que les cartes
   mémoire refusent ; au plus 4 Gio par fichier, 16 Gio et 500 fichiers par
   import, et 512 Mio toujours laissés libres sur la cible
+- **Moteur d'import média** — les fichiers choisis sur le téléphone sont
+  copiés en natif dans le dossier d'un album d'un dossier de la
+  bibliothèque que l'appli peut écrire, ou dans un nouveau dossier
+  d'album, sans jamais être tenus entiers en mémoire ; chaque fichier
+  s'écrit sous un nom caché et ne prend le sien qu'une fois complet, si
+  bien qu'une annulation ou un échec ne laisse rien
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

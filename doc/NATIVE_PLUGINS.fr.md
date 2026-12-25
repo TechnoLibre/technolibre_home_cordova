@@ -1244,6 +1244,90 @@ Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, 
   verrouillage, 3,5 s ou jusqu'à un toucher. Aucune permission n'est
   ajoutée : `NFC` et `FOREGROUND_SERVICE_MEDIA_PLAYBACK` sont déjà là.
 
+## MediaImportPlugin
+
+**Fichiers :**
+- Pont TS : `src/plugins/mediaImportPlugin.ts`
+- Implémentation Java : `android/app/src/main/java/ca/erplibre/home/media/MediaImportPlugin.java`
+- Écriture dans le dossier d'un album : `AlbumWriter.java`, dans le même dossier
+- Règles pures et testables : `ImportCopy.java` (la copie des octets et ses
+  bornes), `MediaSniff.java` (le type lu dans les premiers octets),
+  `ImportNames.java` (noms), `ImportLimits.java` (limites), `FreeSpace.java`
+  (où l'espace libre se lit)
+
+**Nom d'enregistrement :** `MediaImport`.
+
+Copie des fichiers audio et vidéo choisis sur le téléphone dans le dossier
+d'un album d'une racine de la bibliothèque que l'appli peut écrire, en natif
+et en flux : un fichier n'est jamais tenu entier en mémoire.
+
+### API
+
+| Méthode | Description |
+|---------|-------------|
+| `pickFiles()` | Ouvre `ACTION_OPEN_DOCUMENT` pour des `audio/*` et `video/*` ouvrables, plusieurs fichiers à la fois, et rend `{ source: { sourceId, files: [{ index, name, size, mime }] } }`, ou `{ source: null }` quand le sélecteur est fermé. `sourceId` vaut `pick-` et 16 chiffres hexadécimaux ; `name` est nettoyé par `ImportNames.clean` (`media` quand il n'en reste rien), `size` vaut `null` quand le fournisseur ne le dit pas. Rejette `no_picker` sans sélecteur. |
+| `freeSpace({ rootUri })` | Rend `{ bytes }`, l'espace libre du volume de la racine, `null` s'il est inconnu. Rejette `uri_not_allowed` pour une racine non tenue en écriture. |
+| `importFiles({ importId, sourceId, indexes?, target })` | Copie les fichiers de la source (tous, ou ceux de `indexes`) dans l'ordre des index vers `target`, `{ rootUri, relPath }` (un album, `""` pour la racine elle-même) ou `{ rootUri, newAlbum }` (un dossier au sommet de la racine), et rend `{ importId, relPath, createdFolder, saved: [{ index, name, savedAs, size }], skipped: [{ index, name, reason }], cancelled }`. Rejette `invalid_arguments`, `unknown_source`, `uri_not_allowed`, `folder_invalid`, `busy` (un autre import tourne), `denied` (autorisation retirée), `gone` (album ou racine disparu), `failed` ; la source est alors gardée. |
+| `cancelImport({ importId })` | L'import s'arrête au tampon suivant : le fichier en cours est laissé de côté `cancelled`, les suivants ne sont pas tentés, et la réponse porte `cancelled: true`. Un `importId` inconnu n'est pas une erreur. |
+| `forgetSource({ sourceId })` | Oublie la source et ses URI. Une source inconnue n'est pas une erreur. |
+| Événement `importProgress` | `{ importId, index, count, name, bytes, size, doneBytes, batchBytes }` : l'index du fichier dans la source, les fichiers de l'import, les octets écrits et la taille annoncée du fichier, les octets écrits et le total annoncé de l'import (`null` quand une taille est inconnue) ; au plus toutes les 250 ms et une fois à la fin de chaque fichier. |
+
+Raisons d'un fichier laissé de côté : `not_media` (les premiers octets ne
+sont d'aucun format audio ou vidéo que la bibliothèque lit),
+`type_mismatch` (l'extension contredit les octets), `name_taken` (tous les
+suffixes jusqu'à « (999) » pris), `too_large` (plus de 4 Gio − 1),
+`batch_full` (16 Gio ou 500 fichiers atteints), `no_space` (512 Mio ne
+resteraient plus libres, ou le stockage se dit plein), `unreadable`,
+`gone`, `write_failed`, `cancelled`.
+
+### Ce que JavaScript peut nommer
+
+Le greffon lit et écrit sous l'identité de l'appli, donc JavaScript ne
+passe jamais l'URI d'un fichier :
+
+- une source est un `sourceId` que le greffon a fait ; les URI choisies
+  restent natives, lues sous l'autorisation temporaire du sélecteur et
+  jamais rendues persistantes. Au plus 4 sources sont gardées, la plus
+  ancienne s'en va ; une source est oubliée quand son import rend sa
+  réponse ;
+- le `rootUri` d'une cible doit être l'arbre d'une autorisation persistante
+  qui tient lecture et écriture (`MediaUris` sur ces seules autorisations) :
+  une racine en lecture seule et la source « Tous les médias du
+  téléphone » sont refusées `uri_not_allowed`. `relPath` se résout comme le
+  balayage l'a nommé (`FolderPath`) ; un nom `newAlbum` passe
+  `ImportNames.folderName` (vide, plus de 240 octets UTF-8, un point au
+  début, ou l'un de `" * / : < > ? \ |` est refusé `folder_invalid`, jamais
+  changé). Un sous-dossier de ce nom exact est repris, sinon un du même nom
+  comparé sans casse, sinon le dossier est créé.
+
+### Écriture d'un fichier
+
+- La tête (512 octets) est lue et vérifiée avant toute création : type par
+  `MediaSniff`, nom par `ImportNames.typed` (un nom sans extension média
+  reçoit celle qui a été reconnue), puis un nom libre par
+  `ImportNames.unique` parmi les noms du dossier, comparés sans casse : un
+  nom pris reçoit « (2) », « (3) »…, jamais écrasé.
+- Chaque fichier s'écrit dans un fichier partiel caché, `.erplibre-part-` et
+  16 chiffres hexadécimaux, créé en `application/octet-stream`, puis renommé
+  une fois vidé et synchronisé. Un fournisseur qui ne sait pas renommer
+  reçoit directement le nom final. Tout échec ou annulation supprime ce qui
+  a été créé : un fichier partiel n'est jamais visible. Les fichiers
+  partiels de plus de 24 h d'un dossier où l'on écrit restent d'une copie
+  que le processus n'a pas survécue, et sont supprimés.
+- Les bornes de chaque fichier se vérifient sur sa taille annoncée avant
+  de l'ouvrir, puis sur les octets écrits, avant chaque tampon de 64 Kio :
+  4 Gio − 1 par fichier, 16 Gio et 500 fichiers par import, et 512 Mio
+  laissés libres, lus sur le descripteur du fichier partiel en écriture
+  (`fstatvfs`) quand c'est un fichier ordinaire. L'espace libre affiché
+  vient de `StatFs` sur le volume d'un arbre d'`ExternalStorageProvider`,
+  sinon de la table des racines du fournisseur, qu'`ExternalStorageProvider`
+  refuse à l'appli.
+- Un nouveau dossier d'album dans lequel l'import n'a rien enregistré est
+  supprimé à la fin.
+- Les copies passent une à la fois sur un fil à elles, les noms et l'espace
+  libre sur un autre. `handleOnDestroy` annule l'import et arrête les deux
+  fils.
+
 
 ## NfcTransferPlugin
 
