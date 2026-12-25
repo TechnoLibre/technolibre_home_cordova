@@ -30,6 +30,7 @@ import { RepoExtractorService } from "../services/repoExtractorService";
 import { RepoEditService } from "../services/repoEditService";
 import { CodeStyleService } from "../services/codeStyleService";
 import { StreamDeckController } from "../services/streamDeckController";
+import { DeckLayoutStore } from "../services/streamdeck/deckLayoutStore";
 import { StreamDeckCameraStreamer } from "../services/streamDeckCameraStreamer";
 import { StreamDeckLcdTextRenderer } from "../services/streamDeckLcdTextRenderer";
 import {
@@ -410,7 +411,10 @@ async function startApp() {
 	});
 	const codeStyleService = new CodeStyleService(db);
 	await codeStyleService.loadAndApply();
-	const streamDeckController = new StreamDeckController(eventBus, noteService);
+	// The stored key layouts: the controller paints and runs no key of a deck before they are read.
+	const deckLayouts = new DeckLayoutStore(db);
+	void deckLayouts.load();
+	const streamDeckController = new StreamDeckController(eventBus, noteService, { layouts: deckLayouts });
 	streamDeckController.start().catch((e) =>
 		console.warn("[boot] StreamDeckController.start failed:", e),
 	);
@@ -534,7 +538,7 @@ async function startApp() {
 		}).catch(() => {});
 	}
 
-	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport };
+	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, deckLayouts, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport };
 
 	if (import.meta.env.MODE === "development") {
 		// ERPLibre's device tests set the app up through it; absent from a production build

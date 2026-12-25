@@ -740,6 +740,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   default. A key press wakes the screen only with the lock-screen option.
   A session that closes itself while its deck stays plugged in reopens
   after 2, 4 then 8 s, and stops at once on a missing permission
+- **Stream Deck keys follow a layout per model** — the keys of each Stream
+  Deck model come from a stored layout of one to ten pages; page keys move
+  between them, also with the phone locked when the deck is kept lit during
+  sleep, and a deck keeps its page across a reconnect. Without a stored
+  layout a deck shows the keys it had before: Note, the note keys in an
+  open note, the gallery. Migration 2026122503
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

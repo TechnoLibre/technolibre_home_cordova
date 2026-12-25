@@ -1,13 +1,18 @@
 import type { PluginListenerHandle } from "@capacitor/core";
-import {
-    StreamDeckPlugin,
-    DeckInfo,
-} from "../plugins/streamDeckPlugin";
+import { StreamDeckPlugin, type DeckInfo, type DeckModel } from "../plugins/streamDeckPlugin";
 import { Events } from "../constants/events";
+import { t } from "../i18n";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
-import { galleryKeyFor } from "./streamdeck/deckProfiles";
+import { streamDeckEventLog } from "./streamDeckEventLog";
+import { runDeckAction, type DeckActionDeps, type DeckMediaDeps } from "./streamdeck/deckActions";
+import { faceKey, keyFace, type KeyFace } from "./streamdeck/deckKeyFaces";
+import type { DeckKey, DeckPage } from "./streamdeck/deckLayout";
+import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
+import { DECK_GRIDS, DECK_MODELS, isDeckModel } from "./streamdeck/deckModels";
+import { notesPages } from "./streamdeck/deckProfiles";
+import { loadImage, renderCoverTile, renderFaceTile, renderTextTile, tileFormat } from "./streamdeck/deckTileRenderer";
 
-export { galleryKeyFor };
+export { galleryKeyFor } from "./streamdeck/deckProfiles";
 
 interface EventBusLike {
     trigger(name: string, payload: Record<string, unknown>): void;
@@ -19,40 +24,43 @@ interface NoteServiceLike {
     getNewId(): string;
 }
 
-/** Per-key tile config: emoji icon + label + bg + which event to fire on
- *  press. Key 0 is always painted; keys 1-3 only when a note page is
- *  active (`noteActive=true`). Indices match deck key positions. */
-const NOTE_PAGE_TILES: Record<number, { icon: string; label: string; bg: string; event: string }> = {
-    1: { icon: "🎥", label: "Vidéo", bg: "#7c3aed", event: Events.STREAMDECK_ADD_VIDEO },
-    2: { icon: "🎤", label: "Audio", bg: "#16a34a", event: Events.STREAMDECK_ADD_AUDIO },
-    3: { icon: "📍", label: "Lieu",  bg: "#ea580c", event: Events.STREAMDECK_ADD_LOCATION },
-};
-
-const GALLERY_TILE = { icon: "🖼️", label: "Galerie", bg: "#0e7490" };
-
-type TileFormat = "jpeg" | "png";
-
-/** What setKeyImage takes for a deck: JPEG on the JPEG models, PNG on the
- *  BMP ones (Original v1, Mini), which the plugin converts to BMP and
- *  refuses in any other format. */
-function tileFormat(keyImage: DeckInfo["keyImage"]): TileFormat {
-    return keyImage.format === "jpeg" ? "jpeg" : "png";
+/** What the controller takes beside the bus and the note service; each has a default. */
+export interface DeckKeyDeps {
+    /** The key layout of each model; default: the Notes profile everywhere. */
+    layouts?: DeckLayoutSource;
+    /** The media player and library; default: none. */
+    media?: DeckMediaDeps | null;
+    /** One line of the Stream Deck event log; default: streamDeckEventLog. */
+    log?: (text: string) => void;
 }
 
-/** Base64 encoding of a tile's canvas, as setKeyImage takes it;
- *  `quality` only applies to JPEG. The encode is synchronous on purpose:
- *  a mobile WebView can run toBlob() as an idle task, which a page that
- *  is not redrawing only forces after a 4 s timeout; a paint that
- *  awaits its keys one by one pays that wait on every key. */
-function encodeCanvas(
-    canvas: HTMLCanvasElement, format: TileFormat, quality: number,
-): string {
-    const dataUrl = canvas.toDataURL(
-        format === "jpeg" ? "image/jpeg" : "image/png", quality,
-    );
-    const comma = dataUrl.indexOf(",");
-    if (comma < 0) throw new Error("toDataURL returned no data");
-    return dataUrl.substring(comma + 1);
+/** The note keys a press can run before its deck is known: they need no grid. */
+const GRID_FREE_KEYS: Readonly<Record<number, "note_new" | "note_add_video" | "note_add_audio" | "note_add_location">> = {
+    0: "note_new",
+    1: "note_add_video",
+    2: "note_add_audio",
+    3: "note_add_location",
+};
+
+/** How long a press from a deck not known yet waits for its DeckInfo: the plugin's own bound for held presses. */
+const HELD_PRESS_MS = 10_000;
+
+/** At most this many characters of a reported model reach the log. */
+const LOGGED_MODEL_MAX = 32;
+
+/** A state refresh under way on a deck. */
+interface RefreshRun {
+    /** Settles when the refresh ends, its extra passes included. */
+    done: Promise<void>;
+    /** The deck a refresh was asked for while this one ran: this one
+     *  passes over its keys again before it ends. */
+    again: DeckInfo | undefined;
+}
+
+interface HeldPress {
+    key: number;
+    at: number;
+    timer: ReturnType<typeof setTimeout> | undefined;
 }
 
 /** While the gallery page is mounted on the mobile, the deck switches
@@ -67,19 +75,41 @@ interface GalleryImageRef {
 }
 
 /**
- * Minimal Stream Deck controller — wires the deck's first key to the
- * "create new note" flow. When a deck (re)connects, key 0 is repainted
- * with a "📝 Note" tile; pressing it triggers the same router event the
- * Home and NoteList components use.
+ * The Stream Deck controller. Each connected deck shows its home
+ * surface: the keys of its current page in the layout of its model
+ * (streamdeck.keys). A model with no stored layout has the Notes profile:
+ * key 0 a new note, keys 1 to 3 the note-page keys, painted only while a
+ * note page is mounted, and the gallery shortcut. A deck whose model or
+ * grid is not in the table gets the Notes page of its own grid.
  *
- * Multi-deck: every connected deck gets the same treatment in parallel.
- * The image renderer uses the deck's spec.keyImage.{w,h,format} so it
- * works on every model (72/80/96/120 px keys, JPEG or PNG-for-BMP).
+ * Takeovers keep priority over the home surface: while the camera
+ * streams, the camera streamer owns every key and its presses; while the
+ * gallery page is mounted, the deck is a remote of thumbnails. Leaving
+ * either repaints the whole home surface.
+ *
+ * Painting. A full paint (attach, page switch, layout change of the
+ * deck's model, end of a takeover, a stale deck on visible) writes every
+ * key of the page; a later full paint of the same deck stops an earlier
+ * one between two keys, so a page switch never leaves keys of two pages.
+ * A state refresh (note page mounted or not) writes only the keys whose
+ * face changed, read from a face cache that records a face once its
+ * write went through. One refresh runs per deck at a time: a refresh
+ * asked for meanwhile makes the running one pass over the keys again,
+ * so a key never keeps the face of a state already left. A deck is lit while the page is visible, or hidden
+ * with keep-awake on: presses still arrive then, and the deck serves as
+ * a remote with the phone locked, so it is painted. A dimmed deck (hidden
+ * without keep-awake, brightness 0) is not written: a full paint it
+ * misses marks it stale, and visible paints it whole, while every other
+ * deck only gets a state refresh, since a dimmed deck keeps its images.
+ *
+ * Multi-deck: every connected deck is driven in parallel. The image
+ * renderer uses the deck's keyImage.{w,h,format,rotation}, so it works
+ * on every model (72/80/96/120 px keys, JPEG or PNG-for-BMP).
  */
 export class StreamDeckController {
     private decks = new Map<string, DeckInfo>();
     private listeners: PluginListenerHandle[] = [];
-    /** When true, the home tile and key-0 navigation are suspended so the
+    /** When true, the home surface and its presses are suspended so the
      * camera streamer (or any future taker-over) owns the deck surface. */
     private cameraStreaming = false;
     /** Last user-set brightness per deck. Stream Deck firmware doesn't
@@ -92,22 +122,19 @@ export class StreamDeckController {
      *  HEALTH_CHECK_AFTER_HIDDEN_MS makes the return to visible ask the
      *  plugin for each deck's health and restart only the sick ones, a
      *  deck silent over the whole hide included (see
-     *  _resumeAfterLongHide); a brief hide only restores. */
+     *  _resumeAfterLongHide); a brief hide only restores brightness
+     *  and catches the faces up. */
     private hiddenAt = 0;
     /** Per-key timestamp of the last accepted press. The debounce
-     *  budget is per-key, not shared, because the original 150 ms
-     *  rule was put in place to protect against the IME-storm
-     *  WebView crash triggered by mashing key 0 (Note → opens a
-     *  textarea → keyboard show/hide cycles). Sharing the budget
-     *  across keys 1-3 had a bad side-effect: pressing Note then
-     *  immediately Audio dropped Audio because the Note press had
-     *  just consumed the budget — the user had to press Audio
-     *  twice. Per-key timestamps give the IME protection on key 0
-     *  without penalising legitimate cross-key sequences. */
+     *  budget is per key, not shared: the 150 ms rule protects against
+     *  the IME-storm WebView crash that mashing the Note key causes
+     *  (a note opens a textarea, the keyboard shows and hides), and a
+     *  shared budget would drop a legitimate press of another key right
+     *  after it, such as Audio just after Note. */
     private lastPressAt = new Map<number, number>();
     private static readonly NOTE_DEBOUNCE_MS = 150;
-    /** True while a NoteComponent is mounted. Drives the paint of
-     *  keys 1-3 (video/audio/location) and whether their presses
+    /** True while a NoteComponent is mounted. Drives the faces of the
+     *  note-page keys (video/audio/location) and whether their presses
      *  fire the STREAMDECK_ADD_* events. */
     private noteActive = false;
     private noteActiveListener?: (e: any) => void;
@@ -130,21 +157,54 @@ export class StreamDeckController {
      *  mount. */
     private keepDeckAwake = false;
     private keepAwakeListener?: (e: any) => void;
+    private readonly layouts: DeckLayoutSource;
+    private readonly media: DeckMediaDeps | null;
+    private readonly log: (text: string) => void;
+    private readonly actionDeps: DeckActionDeps;
+    private layoutUnsubscribe?: () => void;
+    /** The current page of each deck, by deckId, for the app's run: a
+     *  deck that reconnects after a sleep comes back on its page. It is
+     *  clamped to the page count of the deck's layout at each use. */
+    private pages = new Map<string, number>();
+    /** deckId → key → faceKey of the face the key shows, recorded once
+     *  its write went through; a key without an entry is written by the
+     *  next refresh. */
+    private faces = new Map<string, Map<number, string>>();
+    /** deckId → number of the last full paint started; a paint whose
+     *  number is no longer the last one stops. */
+    private paintGen = new Map<string, number>();
+    /** deckId → number of the full paint under way, absent once it ended. */
+    private painting = new Map<string, number>();
+    /** deckId → the state refresh under way, absent once it ended. */
+    private refreshing = new Map<string, RefreshRun>();
+    /** Decks whose last full paint was skipped while dimmed. */
+    private stale = new Set<string>();
+    /** Presses from decks not known yet, by deckId, in arrival order. */
+    private held = new Map<string, HeldPress[]>();
+    /** Decks already logged for a model or grid outside the table. */
+    private offTableLogged = new Set<string>();
 
     constructor(
         private readonly eventBus: EventBusLike,
         private readonly noteService: NoteServiceLike,
+        deps: DeckKeyDeps = {},
     ) {
+        this.layouts = deps.layouts ?? staticLayoutSource();
+        this.media = deps.media ?? null;
+        this.log = deps.log ?? ((text) => streamDeckEventLog.add(text));
+        this.actionDeps = {
+            trigger: (name, payload) => this.eventBus.trigger(name, payload),
+            newNoteId: () => this.noteService.getNewId(),
+            media: this.media,
+            album: () => ({ kind: "unknown" }),
+            log: (text) => this.log(text),
+        };
         // Register the note-page bus listener IMMEDIATELY, not after
-        // the awaits in start(). The previous version installed it at
-        // the end of start() — which on first boot can take 100+ ms
-        // because it awaits listDecks and three plugin addListener
-        // calls. If the user pressed the Note key (or otherwise
-        // navigated to a note) before start() finished, the
-        // STREAMDECK_NOTE_PAGE_ACTIVE event fired into a bus with no
-        // listener, noteActive stayed false, and keys 1-3 never
-        // painted. The user then had to navigate away and back to
-        // re-fire the event, by which point start() had finished.
+        // the awaits in start(), which on first boot can take 100+ ms
+        // (listDecks and three plugin addListener calls). A note page
+        // mounted meanwhile fires STREAMDECK_NOTE_PAGE_ACTIVE into the
+        // bus; without a listener, noteActive would stay false and the
+        // note-page keys blank until the page mounts again.
         if (this.eventBus.addEventListener) {
             this.noteActiveListener = (e: any) => {
                 this.setNoteActive(!!e?.detail?.active).catch((err) =>
@@ -172,19 +232,20 @@ export class StreamDeckController {
                 const next = !!e?.detail?.enabled;
                 if (next === this.keepDeckAwake) return;
                 this.keepDeckAwake = next;
-                // Apply immediately if the phone is currently hidden:
-                // turning the flag on while dimmed restores brightness
-                // (the deck is already idle, lighting it back up costs
-                // ~50 ms of USB traffic), turning it off goes back to
-                // dimmed so we don't drain power needlessly.
+                // Applied at once while the page is hidden: turning the
+                // flag on lights the decks back up (~50 ms of USB
+                // traffic) and catches up the faces they missed while
+                // dimmed; turning it off dims them, so the deck does not
+                // drain power needlessly.
                 if (this._isHidden()) {
                     for (const info of this.decks.values()) {
                         const pct = next ? this.getBrightness(info.deckId) : 0;
-                        StreamDeckPlugin.setBrightness({
+                        const set = StreamDeckPlugin.setBrightness({
                             deckId: info.deckId, percent: pct,
                         }).catch((err) =>
                             console.warn("[streamdeck] keep-awake re-apply:", err),
                         );
+                        if (next) void set.then(() => this._catchUp(info));
                     }
                 }
             };
@@ -193,6 +254,7 @@ export class StreamDeckController {
                 this.keepAwakeListener,
             );
         }
+        this.layoutUnsubscribe = this.layouts.subscribe((model) => this._layoutChanged(model));
         // Re-hydrate the user's "keep deck lit during sleep" choice
         // from localStorage. We can't await an event from the
         // checkbox component because by the time it mounts the
@@ -214,20 +276,15 @@ export class StreamDeckController {
         this.cameraStreaming = active;
     }
 
-    /** Toggle the note-page action keys (video/audio/location). When
-     *  active, keys 1-3 get their tiles painted on every connected
-     *  deck; when inactive, they are blanked. Camera-streaming mode
-     *  takes precedence — paints are skipped while it owns the deck. */
+    /** Mount or unmount the note page: the note-page keys show or
+     *  blank on every lit deck, through a state refresh that writes
+     *  only the keys whose face changed. The camera streamer and the
+     *  gallery remote take precedence: no key is written while either
+     *  owns the deck. */
     async setNoteActive(active: boolean): Promise<void> {
         if (this.noteActive === active) return;
         this.noteActive = active;
-        if (this.cameraStreaming || this._isHidden()) return;
-        if (this.galleryActive) return;
-        for (const info of this.decks.values()) {
-            await this._paintNotePageKeys(info).catch((e) =>
-                console.warn(`[streamdeck] note-page paint deckId=${info.deckId}:`, e),
-            );
-        }
+        for (const info of this.decks.values()) await this._refreshFaces(info);
     }
 
     /** Switch the deck into / out of gallery-remote mode. When `active`
@@ -235,28 +292,21 @@ export class StreamDeckController {
      *  thumbnail-grid layout: keys 0..N-4 paint the current page of
      *  thumbs, the last three keys are reserved for prev / next /
      *  back navigation. When deactivated, the deck repaints its
-     *  default surface (Note + Gallery shortcut + note-page tiles). */
+     *  home surface. */
     async setGalleryActive(active: boolean, images: GalleryImageRef[] = []): Promise<void> {
         const wasActive = this.galleryActive;
         this.galleryActive = active;
         this.galleryImages = active ? images.slice() : [];
         this.galleryPage = 0;
-        if (this.cameraStreaming || this._isHidden()) return;
+        if (this.cameraStreaming) return;
         for (const info of this.decks.values()) {
             if (active) {
+                if (this._isHidden()) continue;
                 await this._paintGallery(info).catch((e) =>
                     console.warn(`[streamdeck] gallery paint deckId=${info.deckId}:`, e),
                 );
             } else if (wasActive) {
-                await this._renderHome(info).catch((e) =>
-                    console.warn(`[streamdeck] home repaint after gallery deckId=${info.deckId}:`, e),
-                );
-                await this._paintGalleryKey(info).catch((e) =>
-                    console.warn(`[streamdeck] gallery shortcut deckId=${info.deckId}:`, e),
-                );
-                await this._paintNotePageKeys(info).catch((e) =>
-                    console.warn(`[streamdeck] note keys after gallery deckId=${info.deckId}:`, e),
-                );
+                await this._paintHome(info);
             }
         }
     }
@@ -276,68 +326,42 @@ export class StreamDeckController {
             ?? StreamDeckController.DEFAULT_BRIGHTNESS;
     }
 
-    /** Repaint the home tile (and the note-page keys when a note is
-     *  active) on every known deck. Used by the camera streamer when
-     *  it stops, so the user lands back on the right surface. */
+    /** The current page of deckId, 0-based; 0 for a deck never seen. */
+    currentPage(deckId: string): number {
+        const deck = this.decks.get(deckId);
+        if (!deck) return this.pages.get(deckId) ?? 0;
+        return this._pageOf(deckId, this._pagesOf(deck).length);
+    }
+
+    /** Show page on every connected deck of model, as the key editor's
+     *  page tab does: the page is set and painted on a lit deck. */
+    showPage(model: DeckModel, page: number): void {
+        const target = Number.isInteger(page) ? page : 0;
+        for (const deck of this.decks.values()) {
+            if (deck.model !== model || !this._followsModel(deck)) continue;
+            this.pages.set(deck.deckId, target);
+            this._paintOrMark(deck);
+        }
+    }
+
+    /** Repaint the surface the current page owns on every known deck:
+     *  the gallery remote, or the whole home surface. Used by the
+     *  camera streamer when it stops, so the deck shows its keys again. */
     async repaintAll(): Promise<void> {
         if (this.cameraStreaming) return;
-        if (this._isHidden()) return;
         for (const info of this.decks.values()) {
             if (this.galleryActive) {
+                if (this._isHidden()) continue;
                 await this._paintGallery(info).catch((e) =>
                     console.warn(`[streamdeck] repaintAll gallery deckId=${info.deckId}:`, e),
                 );
                 continue;
             }
-            await this._renderHome(info).catch((e) =>
-                console.warn(`[streamdeck] repaintAll deckId=${info.deckId}:`, e),
-            );
-            await this._paintGalleryKey(info).catch((e) =>
-                console.warn(`[streamdeck] repaintAll gallery key deckId=${info.deckId}:`, e),
-            );
-            await this._paintNotePageKeys(info).catch((e) =>
-                console.warn(`[streamdeck] repaintAll note keys deckId=${info.deckId}:`, e),
-            );
+            await this._paintHome(info);
         }
     }
 
     async start(): Promise<void> {
-        // Repaint the home tile on every deck (re)connection — but only
-        // when the app is actually visible. Otherwise we'd flicker the
-        // deck during phone-sleep micro-wakeups: USB OTG briefly
-        // re-enumerates the device, the hotplug receiver fires
-        // deckConnected, and an unconditional paint flashes "Note" on
-        // the LCD before USB suspends again.
-        const repaintIfVisible = async (info: DeckInfo) => {
-            if (this._isHidden()) return;
-            // Re-applied unconditionally on every (re)connect so a deck
-            // reopened by restartSessions picks up the user's pre-sleep
-            // brightness — the firmware resets to its default on session
-            // reopen.
-            StreamDeckPlugin.setBrightness({
-                deckId: info.deckId,
-                percent: this.getBrightness(info.deckId),
-            }).catch((e) =>
-                console.warn(`[streamdeck] brightness on attach deckId=${info.deckId}:`, e),
-            );
-            if (this.cameraStreaming) return;
-            if (this.galleryActive) {
-                await this._paintGallery(info).catch((e) =>
-                    console.warn(`[streamdeck] gallery paint on attach deckId=${info.deckId}:`, e),
-                );
-                return;
-            }
-            await this._renderHome(info).catch((e) =>
-                console.warn(`[streamdeck] paint deckId=${info.deckId}:`, e),
-            );
-            await this._paintGalleryKey(info).catch((e) =>
-                console.warn(`[streamdeck] gallery key on attach deckId=${info.deckId}:`, e),
-            );
-            await this._paintNotePageKeys(info).catch((e) =>
-                console.warn(`[streamdeck] note-page paint on attach deckId=${info.deckId}:`, e),
-            );
-        };
-
         // Pick up decks already connected at boot time. They are painted
         // once the key handler listens (below): the plugin drops a held
         // press after 10 s, and painting takes USB writes per key.
@@ -358,13 +382,20 @@ export class StreamDeckController {
                     deckId: ev.deckId,
                 }));
                 this.decks.set(info.deckId, info);
-                await repaintIfVisible(info);
+                this._replayHeld(info.deckId);
+                await this._attach(info);
             }),
         );
 
         this.listeners.push(
             await StreamDeckPlugin.addListener("deckDisconnected", (ev) => {
                 this.decks.delete(ev.deckId);
+                this.faces.delete(ev.deckId);
+                this.stale.delete(ev.deckId);
+                this.painting.delete(ev.deckId);
+                this.refreshing.delete(ev.deckId);
+                // A paint still under way for the deck stops at its next key.
+                this.paintGen.set(ev.deckId, (this.paintGen.get(ev.deckId) ?? 0) + 1);
             }),
         );
 
@@ -385,28 +416,17 @@ export class StreamDeckController {
                     this._handleGalleryKey(ev.deckId, ev.key, now);
                     return;
                 }
-                if (ev.key === 0) {
+                if (!this.layouts.isReady()) {
+                    // The key under the finger follows the stored
+                    // layout: the press runs once it is read, in order.
                     this.lastPressAt.set(ev.key, now);
-                    const newId = this.noteService.getNewId();
-                    this.eventBus.trigger(Events.ROUTER_NAVIGATION, {
-                        url: `/note/${newId}`,
+                    void this.layouts.ready().then(() => {
+                        if (this.cameraStreaming || this.galleryActive) return;
+                        this._press(ev.deckId, ev.key, now);
                     });
                     return;
                 }
-                const deck = this.decks.get(ev.deckId);
-                if (deck && ev.key === galleryKeyFor(deck)) {
-                    this.lastPressAt.set(ev.key, now);
-                    this.eventBus.trigger(Events.ROUTER_NAVIGATION, {
-                        url: "/applications/gallery",
-                    });
-                    return;
-                }
-                if (this.noteActive) {
-                    const tile = NOTE_PAGE_TILES[ev.key];
-                    if (!tile) return;
-                    this.lastPressAt.set(ev.key, now);
-                    this.eventBus.trigger(tile.event, { deckId: ev.deckId });
-                }
+                this._press(ev.deckId, ev.key, now);
             }),
         );
 
@@ -422,7 +442,13 @@ export class StreamDeckController {
             }
         }).catch((e) => console.warn("[streamdeck] keyListenerReady:", e));
 
-        for (const d of bootDecks) await repaintIfVisible(d);
+        // The boot decks wait for the stored layouts before their paint;
+        // start() does not wait with them.
+        const bootPaint = async () => {
+            for (const d of bootDecks) await this._attach(d);
+        };
+        if (this.layouts.isReady()) await bootPaint();
+        else bootPaint().catch((e) => console.warn("[streamdeck] boot paint:", e));
 
         // The PAGE_ACTIVE bus listener is registered eagerly in the
         // constructor — see the comment there.
@@ -432,8 +458,9 @@ export class StreamDeckController {
         // on EP0, safe beside the reader, and leaves the key images and
         // the interrupt-IN pipe alone; reset() would not: after it,
         // post-wake presses can stop reaching the reader. On the way
-        // back a brief hide restores brightness and repaints, a long one
-        // checks the decks' health first (_resumeAfterLongHide).
+        // back a brief hide restores brightness and catches the faces
+        // up, a long one checks the decks' health first
+        // (_resumeAfterLongHide).
         document.addEventListener("visibilitychange", () => {
             if (this._isHidden()) {
                 this.hiddenAt = Date.now();
@@ -504,7 +531,10 @@ export class StreamDeckController {
     }
 
     /** Back to visible: the deck's cached brightness, then the surface
-     *  the current page owns, unless the camera streamer holds it. */
+     *  the current page owns, unless the camera streamer holds it. A
+     *  dimmed deck kept its images (setBrightness(0) leaves them), so
+     *  the home surface gets a state refresh, and a full paint only
+     *  when one was missed while dimmed. */
     private _restoreOnVisible(info: DeckInfo): void {
         StreamDeckPlugin.setBrightness({
             deckId: info.deckId,
@@ -519,15 +549,20 @@ export class StreamDeckController {
             );
             return;
         }
-        this._renderHome(info).catch((e) =>
-            console.warn("[streamdeck] repaint on visible:", e),
-        );
-        this._paintGalleryKey(info).catch((e) =>
-            console.warn("[streamdeck] gallery key repaint on visible:", e),
-        );
-        this._paintNotePageKeys(info).catch((e) =>
-            console.warn("[streamdeck] note-page repaint on visible:", e),
-        );
+        this._catchUp(info);
+    }
+
+    /** A deck lit again: a full paint when it is stale, else a refresh. */
+    private _catchUp(info: DeckInfo): void {
+        if (this.stale.has(info.deckId)) {
+            this._paintSurface(info).catch((e) =>
+                console.warn(`[streamdeck] paint deckId=${info.deckId}:`, e),
+            );
+        } else {
+            this._refreshFaces(info).catch((e) =>
+                console.warn(`[streamdeck] refresh deckId=${info.deckId}:`, e),
+            );
+        }
     }
 
     private _isHidden(): boolean {
@@ -537,11 +572,24 @@ export class StreamDeckController {
             && document.visibilityState !== "visible";
     }
 
+    /** A lit deck is shown, so it is painted: the page is visible, or
+     *  hidden with keep-awake on, where the deck keeps its brightness
+     *  and its presses, and serves as a remote with the phone locked. */
+    private _deckLit(): boolean {
+        return !this._isHidden() || this.keepDeckAwake;
+    }
+
     async stop(): Promise<void> {
         for (const h of this.listeners) {
             try { await h.remove(); } catch { /* ignore */ }
         }
         this.listeners = [];
+        this.layoutUnsubscribe?.();
+        this.layoutUnsubscribe = undefined;
+        for (const list of this.held.values()) {
+            for (const h of list) clearTimeout(h.timer);
+        }
+        this.held.clear();
         if (this.noteActiveListener && this.eventBus.removeEventListener) {
             this.eventBus.removeEventListener(
                 Events.STREAMDECK_NOTE_PAGE_ACTIVE,
@@ -565,112 +613,320 @@ export class StreamDeckController {
         }
     }
 
-    private async _renderHome(deck: DeckInfo): Promise<void> {
-        const { w, h, rotation } = deck.keyImage;
-        const fmt = tileFormat(deck.keyImage);
-        const bytes = this._renderTile(fmt, w, h, rotation ?? 0, "📝", "Note", "#1e3a8a");
-        await StreamDeckPlugin.setKeyImage({
-            deckId: deck.deckId,
-            key: 0,
-            bytes,
-            format: fmt,
+    /** Whether deck follows its model's layout: a model of the table,
+     *  with the grid the table gives it. */
+    private _followsModel(deck: DeckInfo): boolean {
+        if (!isDeckModel(deck.model)) return false;
+        const grid = DECK_GRIDS[deck.model];
+        return grid.rows === deck.rows && grid.cols === deck.cols;
+    }
+
+    /** The pages deck shows: its model's layout, or the Notes page of
+     *  its own grid for a model or grid outside the table, logged once. */
+    private _pagesOf(deck: DeckInfo): DeckPage[] {
+        if (this._followsModel(deck)) return this.layouts.layoutFor(deck.model).pages;
+        if (!this.offTableLogged.has(deck.deckId)) {
+            this.offTableLogged.add(deck.deckId);
+            const model = String(deck.model).slice(0, LOGGED_MODEL_MAX);
+            this.log(`streamdeck deck ${deck.deckId}: model ${model} ${deck.rows}x${deck.cols} not in the table, Notes surface used`);
+        }
+        return notesPages(deck.rows, deck.cols);
+    }
+
+    /** The current page of deckId clamped to count pages, stored back. */
+    private _pageOf(deckId: string, count: number): number {
+        const page = this.pages.get(deckId) ?? 0;
+        const clamped = Math.min(Math.max(0, page), Math.max(0, count - 1));
+        if (clamped !== page) this.pages.set(deckId, clamped);
+        return clamped;
+    }
+
+    /** Runs a press of keyIndex on deckId that arrived at `at`. */
+    private _press(deckId: string, keyIndex: number, at: number): void {
+        const deck = this.decks.get(deckId);
+        if (deck) {
+            const pages = this._pagesOf(deck);
+            const page = this._pageOf(deckId, pages.length);
+            this._run(deckId, keyIndex, pages[page]?.keys[keyIndex] ?? null, page, pages.length, at);
+            return;
+        }
+        // No DeckInfo yet: a press during an attach whose deckConnected
+        // has not come. The key under the finger may show something else
+        // than a note key, so a note key runs at once only when every
+        // model's layout has it there; any other press waits for the
+        // deck's description.
+        const page = this.pages.get(deckId) ?? 0;
+        const key = this._gridFreeKey(keyIndex, page);
+        if (key) this._run(deckId, keyIndex, key, page, 1, at);
+        else this._hold(deckId, keyIndex, at);
+    }
+
+    /** The note key keyIndex holds on page of every model's layout, or null. */
+    private _gridFreeKey(keyIndex: number, page: number): DeckKey | null {
+        const action = GRID_FREE_KEYS[keyIndex];
+        if (action === undefined) return null;
+        for (const model of DECK_MODELS) {
+            const pages = this.layouts.layoutFor(model).pages;
+            const p = Math.min(Math.max(0, page), pages.length - 1);
+            if (pages[p]?.keys[keyIndex]?.action !== action) return null;
+        }
+        return { action };
+    }
+
+    private _run(
+        deckId: string, keyIndex: number, key: DeckKey | null,
+        page: number, pageCount: number, at: number,
+    ): void {
+        const result = runDeckAction(
+            key,
+            { deckId, keyIndex, page, pageCount, noteActive: this.noteActive },
+            this.actionDeps,
+        );
+        if (result.kind === "ignored") return;
+        this.lastPressAt.set(keyIndex, at);
+        if (result.kind === "page") this._setPage(deckId, result.page);
+        else if (result.kind === "started") {
+            result.done.catch((e) => console.warn(`[streamdeck] key ${keyIndex}:`, e));
+        }
+    }
+
+    /** Keeps a press of a deck not known yet until its deckConnected,
+     *  for HELD_PRESS_MS at most. */
+    private _hold(deckId: string, keyIndex: number, at: number): void {
+        this.lastPressAt.set(keyIndex, at);
+        const press: HeldPress = { key: keyIndex, at, timer: undefined };
+        press.timer = setTimeout(() => {
+            const list = this.held.get(deckId);
+            const i = list ? list.indexOf(press) : -1;
+            if (!list || i < 0) return;
+            list.splice(i, 1);
+            if (list.length === 0) this.held.delete(deckId);
+            this.log(`streamdeck key ${keyIndex}: dropped, deck ${deckId} unknown`);
+        }, HELD_PRESS_MS);
+        const list = this.held.get(deckId) ?? [];
+        list.push(press);
+        this.held.set(deckId, list);
+    }
+
+    /** Runs the presses held for deckId, now known, in arrival order;
+     *  while the camera streamer or the gallery remote owns the deck,
+     *  they are dropped, as the home surface they aimed at is not shown. */
+    private _replayHeld(deckId: string): void {
+        const list = this.held.get(deckId);
+        if (!list) return;
+        this.held.delete(deckId);
+        const takenOver = this.cameraStreaming || this.galleryActive;
+        for (const press of list) {
+            clearTimeout(press.timer);
+            if (takenOver) {
+                this.log(`streamdeck key ${press.key}: dropped, deck ${deckId} taken over`);
+                continue;
+            }
+            this._press(deckId, press.key, press.at);
+        }
+    }
+
+    private _setPage(deckId: string, page: number): void {
+        this.pages.set(deckId, page);
+        const deck = this.decks.get(deckId);
+        if (deck) this._paintOrMark(deck);
+    }
+
+    /** The layout of model changed: its decks get a full paint. */
+    private _layoutChanged(model: DeckModel): void {
+        for (const deck of this.decks.values()) {
+            if (deck.model === model && this._followsModel(deck)) this._paintOrMark(deck);
+        }
+    }
+
+    /** A full paint now on a lit deck, else the deck is marked stale. */
+    private _paintOrMark(deck: DeckInfo): void {
+        if (!this._deckLit()) {
+            this.stale.add(deck.deckId);
+            return;
+        }
+        this._paintSurface(deck).catch((e) =>
+            console.warn(`[streamdeck] paint deckId=${deck.deckId}:`, e),
+        );
+    }
+
+    /** The home surface after a takeover or on demand: a full paint on
+     *  a lit deck, else the deck is marked stale. */
+    private async _paintHome(deck: DeckInfo): Promise<void> {
+        if (!this._deckLit()) {
+            this.stale.add(deck.deckId);
+            return;
+        }
+        await this._paintSurface(deck).catch((e) =>
+            console.warn(`[streamdeck] paint deckId=${deck.deckId}:`, e),
+        );
+    }
+
+    /** A deck (re)connected. It is painted only when lit: during the
+     *  phone's sleep without keep-awake, USB OTG re-enumerates the deck
+     *  at each micro-wakeup and fires deckConnected, and a paint would
+     *  flash the keys before USB suspends again; such a deck is marked
+     *  stale and painted at the next visible. */
+    private async _attach(info: DeckInfo): Promise<void> {
+        if (!this._deckLit()) {
+            this.stale.add(info.deckId);
+            return;
+        }
+        // Re-applied on every (re)connect so a deck reopened by
+        // restartSessions picks up the user's pre-sleep brightness — the
+        // firmware resets to its default on session reopen.
+        StreamDeckPlugin.setBrightness({
+            deckId: info.deckId,
+            percent: this.getBrightness(info.deckId),
+        }).catch((e) =>
+            console.warn(`[streamdeck] brightness on attach deckId=${info.deckId}:`, e),
+        );
+        if (this.cameraStreaming) return;
+        if (this.galleryActive) {
+            if (this._isHidden()) return;
+            await this._paintGallery(info).catch((e) =>
+                console.warn(`[streamdeck] gallery paint on attach deckId=${info.deckId}:`, e),
+            );
+            return;
+        }
+        await this._paintSurface(info).catch((e) =>
+            console.warn(`[streamdeck] paint on attach deckId=${info.deckId}:`, e),
+        );
+    }
+
+    /** Whether the home surface of deck may be written now. */
+    private _homeWritable(deck: DeckInfo): boolean {
+        return !this.cameraStreaming && !this.galleryActive && this._deckLit()
+            && this.decks.get(deck.deckId) === deck;
+    }
+
+    /** The face of key k of deck's current page, in the current state. */
+    private _faceAt(deck: DeckInfo, k: number): KeyFace {
+        const pages = this._pagesOf(deck);
+        const page = this._pageOf(deck.deckId, pages.length);
+        return keyFace(pages[page]?.keys[k] ?? null, {
+            noteActive: this.noteActive,
+            page,
+            pageCount: pages.length,
+            pageNames: pages.map((p) => p.name),
+            keyPx: Math.min(deck.keyImage.w, deck.keyImage.h),
+            t,
+            player: null,
+            album: () => ({ kind: "unknown" }),
         });
     }
 
-    /** Paint or blank keys 1-3 according to noteActive. Called on
-     *  setNoteActive, on (re)connect, on visibility:visible, and from
-     *  repaintAll after the camera streamer stops. */
-    private async _paintNotePageKeys(deck: DeckInfo): Promise<void> {
-        const { w, h, rotation } = deck.keyImage;
-        const fmt = tileFormat(deck.keyImage);
-        for (const keyStr of Object.keys(NOTE_PAGE_TILES)) {
-            const key = Number(keyStr);
-            if (this.noteActive) {
-                const t = NOTE_PAGE_TILES[key];
-                const bytes = this._renderTile(fmt, w, h, rotation ?? 0, t.icon, t.label, t.bg);
-                await StreamDeckPlugin.setKeyImage({
-                    deckId: deck.deckId, key, bytes, format: fmt,
-                });
-            } else {
-                await this._blankKey(deck, key);
+    /** Writes face on key k; records it in cache once the write went
+     *  through, so a rejected or dropped write is retried by the next
+     *  refresh. Never throws. */
+    private async _writeFace(deck: DeckInfo, k: number, face: KeyFace, cache: Map<number, string>): Promise<void> {
+        try {
+            const bytes = renderFaceTile(deck.keyImage, face, null);
+            const r = await StreamDeckPlugin.setKeyImage({
+                deckId: deck.deckId, key: k, bytes, format: tileFormat(deck.keyImage),
+            });
+            if (r?.dropped) return;
+            cache.set(k, faceKey(face));
+        } catch (e) {
+            console.warn(`[streamdeck] key ${k} paint deckId=${deck.deckId}:`, e);
+        }
+    }
+
+    /**
+     * Full paint of deck's home surface: every key of its current page,
+     * after the stored layouts are read, so a deck is never painted from
+     * the default while its stored layout loads. A later full paint of
+     * the same deck stops this one between two keys. Run to its end, it
+     * clears the stale mark and runs one state refresh, which writes
+     * what changed while it painted.
+     */
+    private async _paintSurface(deck: DeckInfo): Promise<void> {
+        const id = deck.deckId;
+        const gen = (this.paintGen.get(id) ?? 0) + 1;
+        this.paintGen.set(id, gen);
+        this.painting.set(id, gen);
+        let ended = false;
+        try {
+            if (!this.layouts.isReady()) await this.layouts.ready();
+            const cache = new Map<number, string>();
+            for (let k = 0; k < deck.keyCount; k++) {
+                if (this.paintGen.get(id) !== gen) return;
+                if (!this._homeWritable(deck)) {
+                    if (this.decks.get(id) === deck) this.stale.add(id);
+                    return;
+                }
+                if (k === 0) this.faces.set(id, cache);
+                await this._writeFace(deck, k, this._faceAt(deck, k), cache);
             }
+            if (this.paintGen.get(id) !== gen) return;
+            this.stale.delete(id);
+            ended = true;
+        } finally {
+            if (this.painting.get(id) === gen) this.painting.delete(id);
+        }
+        if (ended) await this._refreshFaces(deck);
+    }
+
+    /** State refresh of deck: writes only the keys whose face differs
+     *  from the face cache. Skipped while a full paint of the deck
+     *  runs (its closing refresh covers it), while dimmed, while a
+     *  takeover owns the deck, and before the stored layouts are read.
+     *  At most one runs per deck: the cache records a face only once its
+     *  write went through, so a second refresh would skip a key whose
+     *  write is still under way. Asked for while one runs, it makes that
+     *  one pass over the keys again, and resolves when that one ends. */
+    private _refreshFaces(deck: DeckInfo): Promise<void> {
+        const id = deck.deckId;
+        if (this.painting.has(id) || !this.layouts.isReady()) return Promise.resolve();
+        const running = this.refreshing.get(id);
+        if (running) {
+            running.again = deck;
+            return running.done;
+        }
+        const run: RefreshRun = { done: Promise.resolve(), again: deck };
+        this.refreshing.set(id, run);
+        run.done = (async () => {
+            try {
+                // A disconnect drops the run from the map: it then stops.
+                while (run.again && this.refreshing.get(id) === run) {
+                    const next: DeckInfo = run.again;
+                    run.again = undefined;
+                    await this._refreshPass(next);
+                }
+            } finally {
+                if (this.refreshing.get(id) === run) this.refreshing.delete(id);
+            }
+        })();
+        return run.done;
+    }
+
+    /** One pass of a state refresh over the keys of deck; it stops at
+     *  a takeover, a dimmed deck, a full paint or a new face cache. */
+    private async _refreshPass(deck: DeckInfo): Promise<void> {
+        const id = deck.deckId;
+        if (this.painting.has(id)) return;
+        const gen = this.paintGen.get(id) ?? 0;
+        let cache = this.faces.get(id);
+        if (!cache) {
+            cache = new Map<number, string>();
+            this.faces.set(id, cache);
+        }
+        for (let k = 0; k < deck.keyCount; k++) {
+            if (!this._homeWritable(deck) || this.painting.has(id)
+                || (this.paintGen.get(id) ?? 0) !== gen || this.faces.get(id) !== cache) return;
+            const face = this._faceAt(deck, k);
+            if (cache.get(k) === faceKey(face)) continue;
+            await this._writeFace(deck, k, face, cache);
         }
     }
 
     private async _blankKey(deck: DeckInfo, key: number): Promise<void> {
-        const { w, h, rotation } = deck.keyImage;
-        const fmt = tileFormat(deck.keyImage);
-        const bytes = this._renderTile(fmt, w, h, rotation ?? 0, "", "", "#000000");
+        const bytes = renderTextTile(deck.keyImage, "", "", "#000000");
         await StreamDeckPlugin.setKeyImage({
             deckId: deck.deckId,
             key,
             bytes,
-            format: fmt,
-        });
-    }
-
-    private _renderTile(
-        format: TileFormat,
-        w: number,
-        h: number,
-        rotationDeg: number,
-        icon: string,
-        label: string,
-        bg: string,
-    ): string {
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("canvas 2d context unavailable");
-
-        // Some Stream Deck models (XL, MK.2, Original v2…) have their LCD
-        // mounted upside-down. Rotate the entire context BEFORE drawing so
-        // the bytes we ship out come pre-flipped — the user sees it
-        // upright when looking at the deck normally.
-        if (rotationDeg !== 0) {
-            ctx.translate(w / 2, h / 2);
-            ctx.rotate((rotationDeg * Math.PI) / 180);
-            ctx.translate(-w / 2, -h / 2);
-        }
-
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, w, h);
-
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-
-        // Icon (emoji): big, top half.
-        ctx.font = `${Math.floor(h * 0.42)}px sans-serif`;
-        ctx.fillText(icon, w / 2, h * 0.4);
-
-        // Label: smaller, bottom quarter.
-        ctx.font = `bold ${Math.floor(h * 0.18)}px sans-serif`;
-        ctx.fillText(label, w / 2, h * 0.78);
-
-        return encodeCanvas(canvas, format, 0.9);
-    }
-
-    /** Paint the persistent Gallery shortcut on the key `galleryKeyFor`
-     *  picks; no-op on a deck without one. Called whenever the home
-     *  surface is repainted (deck attach, visibility:visible,
-     *  exit-from-gallery). Skipped while a gallery remote is active —
-     *  in that mode the key is owned by `_paintGallery`. */
-    private async _paintGalleryKey(deck: DeckInfo): Promise<void> {
-        const key = galleryKeyFor(deck);
-        if (key === null) return;
-        const { w, h, rotation } = deck.keyImage;
-        const fmt = tileFormat(deck.keyImage);
-        const bytes = this._renderTile(
-            fmt, w, h, rotation ?? 0,
-            GALLERY_TILE.icon, GALLERY_TILE.label, GALLERY_TILE.bg,
-        );
-        await StreamDeckPlugin.setKeyImage({
-            deckId: deck.deckId,
-            key,
-            bytes,
-            format: fmt,
+            format: tileFormat(deck.keyImage),
         });
     }
 
@@ -725,12 +981,10 @@ export class StreamDeckController {
         label: string,
         bg: string,
     ): Promise<void> {
-        const { w, h, rotation } = deck.keyImage;
-        const fmt = tileFormat(deck.keyImage);
-        const bytes = this._renderTile(fmt, w, h, rotation ?? 0, icon, label, bg);
+        const bytes = renderTextTile(deck.keyImage, icon, label, bg);
         await StreamDeckPlugin.setKeyImage({
             deckId: deck.deckId, key, bytes,
-            format: fmt,
+            format: tileFormat(deck.keyImage),
         });
     }
 
@@ -745,63 +999,15 @@ export class StreamDeckController {
         url: string,
         index: number,
     ): Promise<void> {
-        const { w, h, rotation } = deck.keyImage;
-        const fmt = tileFormat(deck.keyImage);
         let bytes: string;
         try {
-            bytes = await this._renderThumbnailTile(fmt, w, h, rotation ?? 0, url);
+            bytes = renderCoverTile(deck.keyImage, await loadImage(url));
         } catch {
-            bytes = this._renderTile(
-                fmt, w, h, rotation ?? 0, "🖼️", `#${index + 1}`, "#1f2937",
-            );
+            bytes = renderTextTile(deck.keyImage, "🖼️", `#${index + 1}`, "#1f2937");
         }
         await StreamDeckPlugin.setKeyImage({
             deckId: deck.deckId, key, bytes,
-            format: fmt,
-        });
-    }
-
-    private async _renderThumbnailTile(
-        format: TileFormat, w: number, h: number, rotationDeg: number, url: string,
-    ): Promise<string> {
-        const img = await this._loadImage(url);
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("canvas 2d context unavailable");
-        if (rotationDeg !== 0) {
-            ctx.translate(w / 2, h / 2);
-            ctx.rotate((rotationDeg * Math.PI) / 180);
-            ctx.translate(-w / 2, -h / 2);
-        }
-        ctx.fillStyle = "#000000";
-        ctx.fillRect(0, 0, w, h);
-        // "cover" crop — zoom the smaller axis, centre the larger.
-        const srcRatio = img.naturalWidth / img.naturalHeight;
-        const dstRatio = w / h;
-        let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight;
-        if (srcRatio > dstRatio) {
-            sw = img.naturalHeight * dstRatio;
-            sx = (img.naturalWidth - sw) / 2;
-        } else {
-            sh = img.naturalWidth / dstRatio;
-            sy = (img.naturalHeight - sh) / 2;
-        }
-        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-        return encodeCanvas(canvas, format, 0.85);
-    }
-
-    private _loadImage(url: string): Promise<HTMLImageElement> {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            // Capacitor file:// URLs are same-origin to the WebView via
-            // its custom scheme — no CORS attribute needed and toDataURL()
-            // does not taint the canvas. http(s) thumbs would need this
-            // but the gallery only ships local note images today.
-            img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error(`load failed: ${url}`));
-            img.src = url;
+            format: tileFormat(deck.keyImage),
         });
     }
 

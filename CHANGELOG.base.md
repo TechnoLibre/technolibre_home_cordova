@@ -746,6 +746,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   default. A key press wakes the screen only with the lock-screen option.
   A session that closes itself while its deck stays plugged in reopens
   after 2, 4 then 8 s, and stops at once on a missing permission
+- **Stream Deck keys follow a layout per model** — the keys of each Stream
+  Deck model come from a stored layout of one to ten pages; page keys move
+  between them, also with the phone locked when the deck is kept lit during
+  sleep, and a deck keeps its page across a reconnect. Without a stored
+  layout a deck shows the keys it had before: Note, the note keys in an
+  open note, the gallery. Migration 2026122503
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3185,6 +3191,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   défaut. Une touche ne réveille l'écran qu'avec l'option d'écran
   verrouillé. Une session qui se ferme seule, deck toujours branché, se
   rouvre après 2, 4 puis 8 s, et s'arrête aussitôt sans permission
+- **Touches du Stream Deck selon une disposition par modèle** — les touches
+  de chaque modèle de Stream Deck viennent d'une disposition enregistrée
+  d'une à dix pages ; des touches de page passent de l'une à l'autre, aussi
+  téléphone verrouillé quand le deck reste allumé en veille, et un deck
+  garde sa page après une reconnexion. Sans disposition enregistrée, un
+  deck garde ses touches d'avant : Note, les touches de note dans une note
+  ouverte, la galerie. Migration 2026122503
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -1207,14 +1207,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                 howItWorks: {
                     en: "Subscribes to keyChanged on every connected deck, "
                         + "throttled at 150 ms to dodge the WebView IME-storm "
-                        + "crash. Key 0 always navigates to a fresh /note/<id>; "
-                        + "keys 1-3 are painted only while a NoteComponent is "
+                        + "crash. The home surface is the current page of the "
+                        + "deck's model layout (streamdeck.keys); without a "
+                        + "stored layout it is the Notes profile: key 0 a new "
+                        + "note, keys 1-3 painted only while a NoteComponent is "
                         + "mounted (notified via the STREAMDECK_NOTE_PAGE_ACTIVE "
-                        + "bus event) and fire STREAMDECK_ADD_VIDEO/AUDIO/"
+                        + "bus event) and firing STREAMDECK_ADD_VIDEO/AUDIO/"
                         + "LOCATION events that the note re-uses to add an "
                         + "entry. On visibilitychange:hidden each deck dims to "
-                        + "0 %; a brief hide only restores brightness and "
-                        + "repaints. After a hide over 5 s the controller asks "
+                        + "0 %, unless keep-awake keeps it lit, and then it is "
+                        + "still painted. A brief hide restores brightness and "
+                        + "rewrites only the keys whose face changed; only a "
+                        + "deck that missed a full paint while dimmed is "
+                        + "painted whole. After a hide over 5 s the controller asks "
                         + "getSessionHealth and restarts only the decks the "
                         + "plugin reports sick (no session and no automatic "
                         + "reopen pending, reader or writer thread ended, two "
@@ -1235,14 +1240,22 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "boot are painted only after that call, so their "
                         + "USB writes do not age the held presses.",
                     fr: "S'abonne à keyChanged sur chaque deck, throttlé à 150 "
-                        + "ms pour éviter le crash IME du WebView. La touche 0 "
-                        + "navigue toujours vers /note/<id>; les touches 1-3 ne "
-                        + "sont peintes que si une NoteComponent est montée "
-                        + "(notifiée via l'event bus STREAMDECK_NOTE_PAGE_ACTIVE) "
-                        + "et émettent STREAMDECK_ADD_VIDEO/AUDIO/LOCATION que "
+                        + "ms pour éviter le crash IME du WebView. La surface "
+                        + "d'accueil est la page courante de la disposition du "
+                        + "modèle du deck (streamdeck.keys) ; sans disposition "
+                        + "enregistrée, c'est le profil Notes : la touche 0 une "
+                        + "nouvelle note, les touches 1-3 peintes seulement si "
+                        + "une NoteComponent est montée (notifiée via l'event "
+                        + "bus STREAMDECK_NOTE_PAGE_ACTIVE) et qui émettent "
+                        + "STREAMDECK_ADD_VIDEO/AUDIO/LOCATION que "
                         + "la note ré-utilise pour ajouter une entrée. Sur "
-                        + "visibilitychange:hidden chaque deck dimme à 0 %; "
-                        + "un masquage bref restaure la luminosité et repeint. "
+                        + "visibilitychange:hidden chaque deck dimme à 0 %, "
+                        + "sauf si le maintien éveillé le garde allumé, et il "
+                        + "est alors encore peint. Un masquage bref restaure la "
+                        + "luminosité et ne réécrit que les touches dont la face "
+                        + "a changé ; seul un deck qui a manqué une peinture "
+                        + "complète pendant qu'il était dimmé est repeint en "
+                        + "entier. "
                         + "Après plus de 5 s masqué, le contrôleur interroge "
                         + "getSessionHealth et ne redémarre que les decks que "
                         + "le plugin déclare malades (pas de session et aucune "
@@ -1853,6 +1866,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/services/streamdeck/deckProfiles.ts",
                     "src/services/streamdeck/deckLayoutStore.ts",
                     "src/services/migrations/addStreamDeckLayoutsTable.ts",
+                    "src/services/streamdeck/deckKeyFaces.ts",
+                    "src/services/streamdeck/deckActions.ts",
+                    "src/services/streamdeck/deckTileRenderer.ts",
                 ],
                 tests: [
                     "src/__tests__/deckModels.test.ts",
@@ -1860,6 +1876,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/deckProfiles.test.ts",
                     "src/__tests__/deckLayoutStore.test.ts",
                     "src/__tests__/migrations.test.ts",
+                    "src/__tests__/deckKeyFaces.test.ts",
+                    "src/__tests__/deckActions.test.ts",
+                    "src/__tests__/streamDeckControllerLayout.test.ts",
                 ],
             },
         ],

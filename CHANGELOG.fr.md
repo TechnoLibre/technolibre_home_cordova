@@ -834,6 +834,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   défaut. Une touche ne réveille l'écran qu'avec l'option d'écran
   verrouillé. Une session qui se ferme seule, deck toujours branché, se
   rouvre après 2, 4 puis 8 s, et s'arrête aussitôt sans permission
+- **Touches du Stream Deck selon une disposition par modèle** — les touches
+  de chaque modèle de Stream Deck viennent d'une disposition enregistrée
+  d'une à dix pages ; des touches de page passent de l'une à l'autre, aussi
+  téléphone verrouillé quand le deck reste allumé en veille, et un deck
+  garde sa page après une reconnexion. Sans disposition enregistrée, un
+  deck garde ses touches d'avant : Note, les touches de note dans une note
+  ouverte, la galerie. Migration 2026122503
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
