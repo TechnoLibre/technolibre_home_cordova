@@ -766,6 +766,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fill it in one tap, after a confirmation; pages are added (ten at most),
   renamed, moved and deleted, and a page key that led to a deleted page
   leads to the next one. The page chosen in the editor shows on the deck
+- **Stream Deck keys chosen one by one** — in the key editor, tapping a
+  key chooses its action from a closed list (notes, gallery, media library,
+  playback, an album, pages), then its icon from 24 and an optional label
+  of up to 24 characters; an album key shows its cover by default. Two
+  keys of a page swap places. An album no longer in the library is said on
+  its key, which stays, in case the album comes back
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3228,6 +3234,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pages s'ajoutent (dix au plus), se renomment, se déplacent et se
   suppriment, et une touche qui menait à une page supprimée mène à la
   suivante. La page choisie dans l'éditeur s'affiche sur le deck
+- **Touches du Stream Deck choisies une à une** — dans l'éditeur, toucher
+  une touche choisit son action dans une liste fermée (notes, galerie,
+  bibliothèque média, lecture, un album, pages), puis son icône parmi 24 et
+  un libellé facultatif de 24 caractères au plus ; une touche d'album
+  montre sa pochette par défaut. Deux touches d'une page échangent leur
+  place. Un album qui n'est plus dans la bibliothèque est signalé sur sa
+  touche, qui reste, au cas où l'album revient
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

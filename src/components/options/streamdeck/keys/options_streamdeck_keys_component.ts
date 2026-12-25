@@ -2,7 +2,7 @@ import { onMounted, onWillUnmount, useState, xml } from "@odoo/owl";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 
 import { EnhancedComponent } from "../../../../js/enhancedComponent";
-import { ActionSheetComponent, type SheetGroup } from "../../../action_sheet/action_sheet_component";
+import { ActionSheetComponent, type SheetAction, type SheetGroup } from "../../../action_sheet/action_sheet_component";
 import { HeadingComponent } from "../../../heading/heading_component";
 import { StreamDeckPlugin, type DeckInfo, type DeckModel } from "../../../../plugins/streamDeckPlugin";
 import type { MediaAlbum, MediaLibraryStore, MediaRoot } from "../../../../services/media/mediaLibraryStore";
@@ -10,7 +10,19 @@ import type { StreamDeckController } from "../../../../services/streamDeckContro
 import type { DeckAlbumState } from "../../../../services/streamdeck/deckActions";
 import { resolveDeckAlbum } from "../../../../services/streamdeck/deckAlbum";
 import { keyFace, type KeyFace } from "../../../../services/streamdeck/deckKeyFaces";
-import { type DeckAlbumRef, type DeckKey, type DeckLayout, MAX_PAGE_NAME, MAX_PAGES } from "../../../../services/streamdeck/deckLayout";
+import {
+    DECK_ACTIONS,
+    type DeckActionId,
+    type DeckAlbumRef,
+    type DeckIconId,
+    type DeckKey,
+    type DeckLayout,
+    ICON_GLYPHS,
+    ICON_IDS,
+    MAX_LABEL,
+    MAX_PAGE_NAME,
+    MAX_PAGES,
+} from "../../../../services/streamdeck/deckLayout";
 import {
     addPage,
     applyProfile,
@@ -19,10 +31,14 @@ import {
     movePage,
     removePage,
     renamePage,
+    setAction,
+    setKeyLook,
+    swapKeys,
 } from "../../../../services/streamdeck/deckLayoutEdit";
 import { LayoutRefused, type DeckLayoutStore } from "../../../../services/streamdeck/deckLayoutStore";
 import { DECK_GRIDS, DECK_MODEL_NAMES, DECK_MODELS, EDITOR_MODEL_ORDER, isDeckModel } from "../../../../services/streamdeck/deckModels";
 import { PROFILE_IDS, type ProfileId } from "../../../../services/streamdeck/deckProfiles";
+import { DeckAlbumPickerComponent } from "./deck_album_picker_component";
 
 /** What the page reads and writes of the stored layouts. */
 type EditorLayouts = Pick<DeckLayoutStore, "ready" | "layoutFor" | "stored" | "invalid" | "save" | "reset">;
@@ -31,7 +47,49 @@ type EditorDecks = Pick<StreamDeckController, "showPage">;
 /** What the key previews read of the media library. */
 type EditorLibrary = Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
 
-type SheetId = "profile" | "reset" | "removePage";
+type SheetId = "profile" | "reset" | "removePage" | "action" | "pageGo";
+
+/** The actions a key takes with no parameter: every action but an album and a page. */
+type SimpleActionId = Exclude<DeckActionId, "media_album" | "page_go">;
+
+function isSimpleAction(id: string): id is SimpleActionId {
+    return id !== "media_album" && id !== "page_go" && DECK_ACTIONS.some((a) => a === id);
+}
+
+/** The glyph of each action in the action sheet: its key's default icon. */
+const ACTION_ICONS: Readonly<Record<DeckActionId, DeckIconId>> = {
+    note_new: "note",
+    note_add_video: "video",
+    note_add_audio: "audio",
+    note_add_location: "place",
+    open_gallery: "gallery",
+    open_media: "library",
+    media_toggle: "play_pause",
+    media_next: "next",
+    media_previous: "previous",
+    media_volume_down: "volume_down",
+    media_volume_up: "volume_up",
+    media_shuffle: "shuffle",
+    media_repeat: "repeat",
+    media_album: "album",
+    page_next: "page_next",
+    page_previous: "page_previous",
+    page_go: "page",
+};
+
+/** The groups of the action sheet, in their order; the empty key comes last, in a group of its own. */
+const ACTION_GROUPS: ReadonlyArray<{ id: "notes" | "open" | "media" | "pages"; actions: readonly DeckActionId[] }> = [
+    { id: "notes", actions: ["note_new", "note_add_video", "note_add_audio", "note_add_location"] },
+    { id: "open", actions: ["open_gallery", "open_media"] },
+    {
+        id: "media",
+        actions: ["media_toggle", "media_previous", "media_next", "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "media_album"],
+    },
+    { id: "pages", actions: ["page_next", "page_previous", "page_go"] },
+];
+
+/** The id of a page in the page_go sheet. */
+const PAGE_CHOICE = "page:";
 
 /** An edit refusal, or a refusal of the layout validation, with where it applies. */
 interface Refusal {
@@ -58,6 +116,12 @@ interface KeysState {
     error: string;
     sheet: SheetId | null;
     pendingProfile: ProfileId | null;
+    /** The key of the page shown whose panel is open, null for none. */
+    selected: number | null;
+    /** The key a swap started from, null outside swap mode. */
+    swapFrom: number | null;
+    /** The album picker is open, for the selected key. */
+    picker: boolean;
     /** The library the album keys resolve against, null until read or when it cannot be. */
     library: { roots: MediaRoot[]; albums: MediaAlbum[] } | null;
 }
@@ -73,6 +137,16 @@ interface SheetView {
     title: string;
     text: string;
     groups: SheetGroup[];
+}
+
+/** One of the 25 icon choices of the key panel: the action's default (icon null), then ICON_IDS. */
+interface IconChoice {
+    value: string;
+    icon: DeckIconId | null;
+    /** The glyph, "" for the default choice, which shows its name. */
+    glyph: string;
+    name: string;
+    checked: boolean;
 }
 
 function noDecks(): Record<DeckModel, number> {
@@ -114,6 +188,23 @@ function noDecks(): Record<DeckModel, number> {
  *
  * The grid keeps every key at 48 px or more, and scrolls sideways (the
  * XL's 8 columns on a narrow phone) rather than shrinking them.
+ *
+ * A tap on a key selects it and opens its panel under the grid: its
+ * action, « Changer l'action », the icon (the action's default, the
+ * album's cover for an album key, or one of ICON_IDS), the label, the
+ * swap and the clear. An empty key opens the action sheet at once. Every
+ * choice is closed: the actions of DECK_ACTIONS in the action sheet, a
+ * page of the layout in the page sheet, an album of the library's index
+ * in DeckAlbumPickerComponent, an icon of ICON_IDS; the label field is
+ * bounded at MAX_LABEL. The editor therefore writes only what
+ * validateLayout accepts, and the edit still goes through it. A choice
+ * that opens a second sheet (an album, a page) runs once the first
+ * sheet's popstate has landed, so the two never share a history entry,
+ * and the focus comes back to the key. In swap mode, the next key tapped
+ * changes places with the selected one; Escape or « Annuler l'échange »
+ * leaves it. An album key whose album the library no longer holds is
+ * said in the panel and kept as it is: it plays again once the album is
+ * back.
  */
 export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     static template = xml`
@@ -187,8 +278,9 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                t-att-aria-labelledby="'deck-keys-tab-' + state.pageIndex" t-att-aria-label="gridLabel()"
                t-att-style="gridStyle()">
             <button t-foreach="keyViews()" t-as="view" t-key="view.index" type="button" class="deck-keys__key"
-                    t-att-class="{ 'deck-keys__key--blank': view.face.blank, 'deck-keys__key--playing': view.face.mark === 'playing' }"
-                    t-att-aria-label="view.aria" t-att-style="view.style">
+                    t-att-class="{ 'deck-keys__key--blank': view.face.blank, 'deck-keys__key--playing': view.face.mark === 'playing', 'deck-keys__key--selected': view.index === state.selected }"
+                    t-att-aria-label="view.aria" t-att-style="view.style" t-att-data-key="view.index"
+                    t-on-click="() => this.tapKey(view.index)">
               <img t-if="view.face.cover" class="deck-keys__cover" t-att-src="view.face.cover" alt=""/>
               <span t-elif="view.face.icon" class="deck-keys__glyph" aria-hidden="true" t-esc="view.face.icon"/>
               <span t-if="view.face.label" class="deck-keys__label" aria-hidden="true" t-esc="view.face.label"/>
@@ -197,25 +289,76 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
           </div>
         </div>
 
+        <p class="deck-keys__swap" role="status">
+          <t t-if="state.swapFrom !== null" t-esc="t('streamdeck.keys.swap_status', { key: state.swapFrom + 1 })"/>
+        </p>
+        <button t-if="state.swapFrom !== null" type="button" class="deck-keys__action"
+                t-on-click="() => this.cancelSwap()" t-esc="t('streamdeck.keys.swap_cancel')"/>
+
+        <section t-if="!state.loading and state.selected !== null" class="deck-keys__section deck-keys__panel"
+                 aria-labelledby="deck-keys-panel-title">
+          <h2 id="deck-keys-panel-title" class="deck-keys__heading" aria-live="polite" t-esc="panelTitle()"/>
+          <p class="deck-keys__panel-line" t-esc="t('streamdeck.keys.action_current', { name: actionName(selectedKey()) })"/>
+          <p t-if="albumText()" class="deck-keys__panel-line deck-keys__panel-line--warn" t-esc="albumText()"/>
+          <button type="button" class="deck-keys__action" t-on-click="() => this.openActionSheet()"
+                  t-esc="t('streamdeck.keys.change_action')"/>
+          <t t-if="selectedKey()">
+            <fieldset class="deck-keys__icons">
+              <legend class="deck-keys__field-label" t-esc="t('streamdeck.keys.icon')"/>
+              <label t-foreach="iconChoices()" t-as="choice" t-key="choice.value" class="deck-keys__icon-choice">
+                <input type="radio" class="deck-keys__icon-input" name="deck-keys-icon" t-att-value="choice.value"
+                       t-att-checked="choice.checked" t-on-change="() => this.chooseIcon(choice.icon)"/>
+                <span class="deck-keys__icon-box">
+                  <span t-if="choice.glyph" class="deck-keys__icon-glyph" aria-hidden="true" t-esc="choice.glyph"/>
+                  <span t-att-class="choice.glyph ? 'sr-only' : 'deck-keys__icon-name'" t-esc="choice.name"/>
+                </span>
+              </label>
+            </fieldset>
+            <label class="deck-keys__field" for="deck-keys-label">
+              <span class="deck-keys__field-label" t-esc="t('streamdeck.keys.label')"/>
+              <input id="deck-keys-label" class="deck-keys__name" type="text" t-att-maxlength="maxLabel"
+                     t-att-value="labelValue()" t-att-placeholder="labelPlaceholder()" aria-describedby="deck-keys-label-hint"
+                     t-on-change="(ev) => this.setLabel(ev.target.value)"/>
+              <span id="deck-keys-label-hint" class="deck-keys__hint" t-esc="t('streamdeck.keys.label_hint', { max: maxLabel })"/>
+            </label>
+            <div class="deck-keys__page-actions">
+              <button type="button" class="deck-keys__action" t-att-disabled="state.swapFrom !== null"
+                      t-on-click="() => this.startSwap()" t-esc="t('streamdeck.keys.swap')"/>
+              <button type="button" class="deck-keys__action deck-keys__action--danger"
+                      t-on-click="() => this.clearKey()" t-esc="t('streamdeck.keys.clear')"/>
+            </div>
+          </t>
+        </section>
+
         <p class="deck-keys__saved" role="status" t-esc="state.status"/>
         <p class="deck-keys__error" role="alert" t-esc="state.error"/>
       </div>
       <ActionSheetComponent t-if="state.sheet" t-key="state.sheet" title="sheetView().title" text="sheetView().text"
                             groups="sheetView().groups" onChoose.bind="onSheetChoose" onClose.bind="onSheetClose"/>
+      <DeckAlbumPickerComponent t-if="state.picker" title="t('streamdeck.keys.album_title')"
+                                onChoose.bind="onAlbumChoose" onClose.bind="onAlbumClose"/>
     </div>
   `;
 
-    static components = { HeadingComponent, ActionSheetComponent };
+    static components = { HeadingComponent, ActionSheetComponent, DeckAlbumPickerComponent };
 
     declare state: KeysState;
 
     readonly maxPages = MAX_PAGES;
     readonly maxPageName = MAX_PAGE_NAME;
+    readonly maxLabel = MAX_LABEL;
 
     private listeners: PluginListenerHandle[] = [];
     private unmounted = false;
     /** The edit running now; the next one starts when it ends. */
     private queue: Promise<void> = Promise.resolve();
+    /** The row chosen in the action or page sheet, run once the sheet has closed. */
+    private chosen: { sheet: SheetId; id: string } | null = null;
+    /** The album chosen in the picker, set on the key once the picker has closed. */
+    private pickedAlbum: DeckAlbumRef | null = null;
+    private onKey = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape" && this.state.swapFrom !== null && !this.state.sheet && !this.state.picker) this.cancelSwap();
+    };
 
     setup(): void {
         this.state = useState<KeysState>({
@@ -230,14 +373,19 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             error: "",
             sheet: null,
             pendingProfile: null,
+            selected: null,
+            swapFrom: null,
+            picker: false,
             library: null,
         });
         onMounted(() => {
+            document.addEventListener("keydown", this.onKey);
             void this.wireListeners();
             void this.start();
         });
         onWillUnmount(() => {
             this.unmounted = true;
+            document.removeEventListener("keydown", this.onKey);
             for (const h of this.listeners) void h.remove().catch(() => {});
             this.listeners = [];
         });
@@ -363,6 +511,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.state.model = value;
         this.state.layout = this.layouts.layoutFor(value);
         this.state.pageIndex = 0;
+        this.unselect();
         this.state.status = "";
         this.state.error = "";
     }
@@ -435,6 +584,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                     text: "",
                     groups: [{ title: null, actions: [{ id: "reset", label: this.t("streamdeck.keys.reset_apply"), icon: "🗑️", danger: true }] }],
                 };
+            case "action":
+                return this.actionSheetView();
+            case "pageGo":
+                return this.pageGoSheetView();
             default:
                 return {
                     title: this.t("streamdeck.keys.page_remove_title", { page: this.state.pageIndex + 1 }),
@@ -444,16 +597,33 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         }
     }
 
-    /** The confirmed action of the open sheet; it runs inside the tap, before the sheet closes. */
+    /**
+     * The row chosen in the open sheet, inside the tap. A confirmation
+     * runs at once, before the sheet closes. A key's action or page is
+     * kept and runs in onSheetClose, once the sheet's popstate has landed,
+     * so the sheet or the picker it may open never shares its history
+     * entry.
+     */
     onSheetChoose(id: string): void {
+        const sheet = this.state.sheet;
+        if (sheet === "action" || sheet === "pageGo") {
+            this.chosen = { sheet, id };
+            return;
+        }
         if (id === "apply") void this.applyProfile();
         else if (id === "reset") void this.reset();
         else if (id === "remove") void this.removePage();
     }
 
+    /** The sheet's popstate landed: the sheet goes, then the action or page chosen in it runs. */
     onSheetClose(): void {
+        const chosen = this.chosen;
+        this.chosen = null;
         this.state.sheet = null;
         this.state.pendingProfile = null;
+        if (!chosen || this.unmounted) return;
+        if (chosen.sheet === "action") this.chooseAction(chosen.id);
+        else this.choosePage(chosen.id);
     }
 
     /**
@@ -477,6 +647,18 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      */
     private edit(edit: (layout: DeckLayout) => EditResult, pageAfter?: (layout: DeckLayout) => number): Promise<void> {
         return this.enqueue((model) => this.commit(edit(this.state.layout ?? this.layouts.layoutFor(model)), pageAfter));
+    }
+
+    /**
+     * Applies edit, a change of keys on page p, after the edits queued
+     * before it. It does nothing when the page shown is no longer p: its
+     * key indexes would name the keys of another page.
+     */
+    private editKeys(p: number, edit: (layout: DeckLayout) => EditResult): Promise<void> {
+        return this.enqueue(async (model) => {
+            if (this.state.pageIndex !== p) return;
+            await this.commit(edit(this.state.layout ?? this.layouts.layoutFor(model)));
+        });
     }
 
     /**
@@ -510,8 +692,13 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.state.error = this.errorText(r);
     }
 
-    /** layout becomes the one shown, at page, and the plugged decks of its model show that page. */
+    /**
+     * layout becomes the one shown, at page, and the plugged decks of its
+     * model show that page. The key panel stays open only on a change of
+     * keys; a change of pages closes it.
+     */
     private shown(layout: DeckLayout, page: number): void {
+        if (page !== this.state.pageIndex) this.unselect();
         this.state.layout = layout;
         this.state.pageIndex = page;
         this.state.error = "";
@@ -530,6 +717,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             } catch {
                 // An unreadable library leaves the album slots empty.
             }
+            this.unselect();
             await this.commit(applyProfile(id, model, albums), () => 0);
         });
     }
@@ -544,6 +732,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 this.state.error = this.t("streamdeck.keys.save_failed");
                 return;
             }
+            this.unselect();
             this.shown(this.layouts.layoutFor(model), 0);
         });
     }
@@ -567,6 +756,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
 
     selectPage(i: number): void {
         if (this.state.loading || !this.state.layout || i < 0 || i >= this.state.layout.pages.length) return;
+        if (i !== this.state.pageIndex) this.unselect();
         this.state.pageIndex = i;
         this.decks?.showPage(this.state.model, i);
     }
@@ -581,12 +771,14 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         const from = this.state.pageIndex;
         const to = from + delta;
         if (to < 0 || to >= this.pageCount()) return Promise.resolve();
+        this.unselect();
         return this.edit((l) => movePage(l, from, to), () => to);
     }
 
     removePage(): Promise<void> {
         if (this.state.loading) return Promise.resolve();
         const p = this.state.pageIndex;
+        this.unselect();
         return this.edit((l) => removePage(l, p), (l) => Math.min(p, l.pages.length - 1));
     }
 
@@ -595,6 +787,271 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         const p = this.state.pageIndex;
         if (name.trim() === (this.state.layout?.pages[p]?.name ?? "")) return Promise.resolve();
         return this.edit((l) => renamePage(l, p, name));
+    }
+
+    // ── The keys ────────────────────────────────────────────────────────────
+
+    private unselect(): void {
+        this.state.selected = null;
+        this.state.swapFrom = null;
+    }
+
+    /**
+     * A tap on key i. In swap mode it swaps the key the swap started from
+     * with i (a tap on that same key cancels), and i becomes the key
+     * selected. Otherwise i is selected and its panel opens; an empty key
+     * opens the action sheet at once, since an action is all it can take.
+     */
+    tapKey(i: number): void {
+        if (this.state.loading || !this.state.layout) return;
+        const from = this.state.swapFrom;
+        if (from !== null) {
+            this.state.swapFrom = null;
+            if (from === i) return;
+            this.state.selected = i;
+            const p = this.state.pageIndex;
+            void this.editKeys(p, (l) => swapKeys(l, p, from, i));
+            return;
+        }
+        this.state.selected = i;
+        if (this.keyAt(i) === null) this.openActionSheet();
+    }
+
+    openActionSheet(): void {
+        if (this.state.loading || this.state.selected === null) return;
+        this.state.sheet = "action";
+    }
+
+    selectedKey(): DeckKey | null {
+        return this.state.selected === null ? null : this.keyAt(this.state.selected);
+    }
+
+    /**
+     * Gives the selected key the action id chosen in the action sheet:
+     * « none » empties it, an album opens the album picker, « page_go »
+     * the sheet of the other pages; any other action is set at once.
+     */
+    chooseAction(id: string): void {
+        if (this.state.selected === null) return;
+        if (id === "none") void this.editSelected(null);
+        else if (id === "media_album") this.state.picker = true;
+        else if (id === "page_go") this.state.sheet = "pageGo";
+        else if (isSimpleAction(id)) void this.editSelected({ action: id });
+    }
+
+    /** The page chosen in the page_go sheet, as « page:<index> ». */
+    private choosePage(id: string): void {
+        if (!id.startsWith(PAGE_CHOICE)) return;
+        const page = Number(id.slice(PAGE_CHOICE.length));
+        if (Number.isInteger(page)) void this.editSelected({ action: "page_go", page });
+    }
+
+    /** Inside the picker's tap: the album is kept, and set once the picker has closed. */
+    onAlbumChoose(ref: DeckAlbumRef): void {
+        this.pickedAlbum = ref;
+    }
+
+    /** The picker's popstate landed: the picker goes, then its album goes on the key. */
+    onAlbumClose(): void {
+        const album = this.pickedAlbum;
+        this.pickedAlbum = null;
+        this.state.picker = false;
+        if (album && !this.unmounted) void this.editSelected({ action: "media_album", album });
+    }
+
+    /** Sets what the selected key does: see setAction, which keeps the look of a key that already did it. */
+    private editSelected(key: DeckKey | null): Promise<void> {
+        const k = this.state.selected;
+        if (k === null) return Promise.resolve();
+        const p = this.state.pageIndex;
+        return this.editKeys(p, (l) => setAction(l, p, k, key));
+    }
+
+    /** The icon of the selected key; null gives back the action's default (the cover for an album). */
+    chooseIcon(icon: DeckIconId | null): Promise<void> {
+        const k = this.state.selected;
+        if (k === null) return Promise.resolve();
+        const p = this.state.pageIndex;
+        return this.editKeys(p, (l) => setKeyLook(l, p, k, { icon }));
+    }
+
+    /** The label of the selected key, trimmed; a blank one gives back the action's label. */
+    setLabel(text: string): Promise<void> {
+        const k = this.state.selected;
+        const key = this.selectedKey();
+        if (k === null || key === null || text.trim() === (key.label ?? "")) return Promise.resolve();
+        const p = this.state.pageIndex;
+        return this.editKeys(p, (l) => setKeyLook(l, p, k, { label: text }));
+    }
+
+    startSwap(): void {
+        if (this.state.selected !== null) this.state.swapFrom = this.state.selected;
+    }
+
+    cancelSwap(): void {
+        this.state.swapFrom = null;
+    }
+
+    /** Empties the selected key; the key that is a page's last way out is refused, and said. */
+    clearKey(): Promise<void> {
+        return this.editSelected(null);
+    }
+
+    panelTitle(): string {
+        const k = this.state.selected ?? 0;
+        const cols = DECK_GRIDS[this.state.model].cols;
+        return this.t("streamdeck.keys.key_panel_title", { key: k + 1, row: Math.floor(k / cols) + 1, col: (k % cols) + 1 });
+    }
+
+    /** Why the selected album key plays nothing, "" when its album is found or the key is not an album. */
+    albumText(): string {
+        const key = this.selectedKey();
+        if (key?.action !== "media_album") return "";
+        const state = this.albumState(key.album);
+        if (state.kind === "missing") return this.t("streamdeck.keys.album_missing_text");
+        if (state.kind === "ambiguous") return this.t("streamdeck.keys.album_ambiguous_text");
+        return "";
+    }
+
+    /** The default choice (the cover for an album), then the 24 icons; the key's own icon is checked. */
+    iconChoices(): IconChoice[] {
+        const key = this.selectedKey();
+        const defaultName = key?.action === "media_album"
+            ? this.t("streamdeck.keys.icon_cover")
+            : this.t("streamdeck.keys.icon_default");
+        return [
+            { value: "default", icon: null, glyph: "", name: defaultName, checked: key?.icon === undefined },
+            ...ICON_IDS.map((id) => ({ value: id, icon: id, glyph: ICON_GLYPHS[id], name: this.iconName(id), checked: key?.icon === id })),
+        ];
+    }
+
+    labelValue(): string {
+        return this.selectedKey()?.label ?? "";
+    }
+
+    /** The label the selected key shows without one of its own, as the deck draws it. */
+    labelPlaceholder(): string {
+        const key = this.selectedKey();
+        if (key === null || this.state.selected === null) return "";
+        const bare: DeckKey = { ...key };
+        delete bare.label;
+        return this.faceFor(bare).label;
+    }
+
+    private actionLabel(id: DeckActionId): string {
+        switch (id) {
+            case "note_new": return this.t("streamdeck.keys.action.note_new");
+            case "note_add_video": return this.t("streamdeck.keys.action.note_add_video");
+            case "note_add_audio": return this.t("streamdeck.keys.action.note_add_audio");
+            case "note_add_location": return this.t("streamdeck.keys.action.note_add_location");
+            case "open_gallery": return this.t("streamdeck.keys.action.open_gallery");
+            case "open_media": return this.t("streamdeck.keys.action.open_media");
+            case "media_toggle": return this.t("streamdeck.keys.action.media_toggle");
+            case "media_next": return this.t("streamdeck.keys.action.media_next");
+            case "media_previous": return this.t("streamdeck.keys.action.media_previous");
+            case "media_volume_down": return this.t("streamdeck.keys.action.media_volume_down");
+            case "media_volume_up": return this.t("streamdeck.keys.action.media_volume_up");
+            case "media_shuffle": return this.t("streamdeck.keys.action.media_shuffle");
+            case "media_repeat": return this.t("streamdeck.keys.action.media_repeat");
+            case "media_album": return this.t("streamdeck.keys.action.media_album");
+            case "page_next": return this.t("streamdeck.keys.action.page_next");
+            case "page_previous": return this.t("streamdeck.keys.action.page_previous");
+            case "page_go": return this.t("streamdeck.keys.action.page_go");
+        }
+    }
+
+    private groupTitle(id: (typeof ACTION_GROUPS)[number]["id"]): string {
+        switch (id) {
+            case "notes": return this.t("streamdeck.keys.group.notes");
+            case "open": return this.t("streamdeck.keys.group.open");
+            case "media": return this.t("streamdeck.keys.group.media");
+            case "pages": return this.t("streamdeck.keys.group.pages");
+        }
+    }
+
+    private iconName(id: DeckIconId): string {
+        switch (id) {
+            case "note": return this.t("streamdeck.keys.icon.note");
+            case "video": return this.t("streamdeck.keys.icon.video");
+            case "audio": return this.t("streamdeck.keys.icon.audio");
+            case "place": return this.t("streamdeck.keys.icon.place");
+            case "gallery": return this.t("streamdeck.keys.icon.gallery");
+            case "library": return this.t("streamdeck.keys.icon.library");
+            case "play_pause": return this.t("streamdeck.keys.icon.play_pause");
+            case "next": return this.t("streamdeck.keys.icon.next");
+            case "previous": return this.t("streamdeck.keys.icon.previous");
+            case "volume_down": return this.t("streamdeck.keys.icon.volume_down");
+            case "volume_up": return this.t("streamdeck.keys.icon.volume_up");
+            case "shuffle": return this.t("streamdeck.keys.icon.shuffle");
+            case "repeat": return this.t("streamdeck.keys.icon.repeat");
+            case "album": return this.t("streamdeck.keys.icon.album");
+            case "music": return this.t("streamdeck.keys.icon.music");
+            case "star": return this.t("streamdeck.keys.icon.star");
+            case "heart": return this.t("streamdeck.keys.icon.heart");
+            case "bear": return this.t("streamdeck.keys.icon.bear");
+            case "moon": return this.t("streamdeck.keys.icon.moon");
+            case "sun": return this.t("streamdeck.keys.icon.sun");
+            case "page_next": return this.t("streamdeck.keys.icon.page_next");
+            case "page_previous": return this.t("streamdeck.keys.icon.page_previous");
+            case "page": return this.t("streamdeck.keys.icon.page");
+            case "home": return this.t("streamdeck.keys.icon.home");
+        }
+    }
+
+    /** Whether the library read holds an album an album key can name. */
+    private hasAlbums(): boolean {
+        const lib = this.state.library;
+        if (!lib) return false;
+        const roots = new Set(lib.roots.map((r) => r.id));
+        return lib.albums.some((a) => roots.has(a.rootId));
+    }
+
+    /**
+     * The action sheet of the selected key: the closed list of actions in
+     * its groups, then « Touche vide » apart, the current action marked by
+     * ✓. An album needs an album in the library, « Aller à une page »
+     * another page; each says so when it cannot be chosen.
+     */
+    private actionSheetView(): SheetView {
+        const current = this.selectedKey();
+        const mark = (id: DeckActionId | "none", icon: string) => ((current?.action ?? "none") === id ? "✓" : icon);
+        const row = (id: DeckActionId): SheetAction => {
+            const action: SheetAction = { id, label: this.actionLabel(id), icon: mark(id, ICON_GLYPHS[ACTION_ICONS[id]]) };
+            if (id === "note_add_video" || id === "note_add_audio" || id === "note_add_location") {
+                action.hint = this.t("streamdeck.keys.in_note_hint");
+            } else if (id === "media_album") {
+                action.chevron = true;
+                if (!this.hasAlbums()) {
+                    action.disabled = true;
+                    action.hint = this.t("streamdeck.keys.no_album_hint");
+                }
+            } else if (id === "page_go") {
+                action.chevron = true;
+                if (this.pageCount() === 1) {
+                    action.disabled = true;
+                    action.hint = this.t("streamdeck.keys.one_page_hint");
+                }
+            }
+            return action;
+        };
+        return {
+            title: this.t("streamdeck.keys.action_sheet_title", { key: (this.state.selected ?? 0) + 1 }),
+            text: "",
+            groups: [
+                ...ACTION_GROUPS.map((g) => ({ title: this.groupTitle(g.id), actions: g.actions.map(row) })),
+                { title: null, actions: [{ id: "none", label: this.t("streamdeck.keys.action.none"), icon: mark("none", "⬛") }] },
+            ],
+        };
+    }
+
+    /** The sheet of the pages a page_go key can lead to: every page but the one shown, its current target marked. */
+    private pageGoSheetView(): SheetView {
+        const current = this.selectedKey();
+        const target = current?.action === "page_go" ? current.page : null;
+        const actions = this.pageTabs()
+            .filter((tab) => tab.index !== this.state.pageIndex)
+            .map((tab) => ({ id: PAGE_CHOICE + tab.index, label: tab.label, icon: tab.index === target ? "✓" : ICON_GLYPHS.page }));
+        return { title: this.t("streamdeck.keys.page_go_title"), text: "", groups: [{ title: null, actions }] };
     }
 
     gridLabel(): string {
@@ -617,15 +1074,20 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return resolveDeckAlbum(ref, lib.roots, lib.albums, (uri) => Capacitor.convertFileSrc(uri));
     }
 
-    /**
-     * The face key i shows on the deck. The note-page keys are drawn as
-     * inside a note, since the deck shows them there, and the media keys
-     * as with the player at rest.
-     */
+    /** The face key i of the page shown has on the deck: see faceFor. */
     faceOf(i: number): KeyFace {
+        return this.faceFor(this.keyAt(i));
+    }
+
+    /**
+     * The face key shows on the deck, on the page shown. The note-page
+     * keys are drawn as inside a note, since the deck shows them there,
+     * and the media keys as with the player at rest.
+     */
+    private faceFor(key: DeckKey | null): KeyFace {
         const layout = this.state.layout;
         const grid = DECK_GRIDS[this.state.model];
-        return keyFace(this.keyAt(i), {
+        return keyFace(key, {
             noteActive: true,
             page: this.state.pageIndex,
             pageCount: layout?.pages.length ?? 1,

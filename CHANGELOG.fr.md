@@ -857,6 +857,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pages s'ajoutent (dix au plus), se renomment, se déplacent et se
   suppriment, et une touche qui menait à une page supprimée mène à la
   suivante. La page choisie dans l'éditeur s'affiche sur le deck
+- **Touches du Stream Deck choisies une à une** — dans l'éditeur, toucher
+  une touche choisit son action dans une liste fermée (notes, galerie,
+  bibliothèque média, lecture, un album, pages), puis son icône parmi 24 et
+  un libellé facultatif de 24 caractères au plus ; une touche d'album
+  montre sa pochette par défaut. Deux touches d'une page échangent leur
+  place. Un album qui n'est plus dans la bibliothèque est signalé sur sa
+  touche, qui reste, au cas où l'album revient
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -1873,6 +1873,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/services/streamdeck/deckLayoutEdit.ts",
                     "src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts",
                     "src/components/options/streamdeck/keys/options_streamdeck_keys_component.scss",
+                    "src/components/options/streamdeck/keys/deck_album_picker_component.ts",
+                    "src/components/options/streamdeck/keys/deck_album_picker_component.scss",
                 ],
                 tests: [
                     "src/__tests__/deckModels.test.ts",
@@ -1888,6 +1890,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/deckLayoutEdit.test.ts",
                     "src/__tests__/optionsStreamDeckKeys.test.ts",
                     "src/__tests__/optionsStreamDeckLog.test.ts",
+                    "src/__tests__/optionsStreamDeckKeyPanel.test.ts",
+                    "src/__tests__/deckAlbumPicker.test.ts",
                 ],
             },
         ],

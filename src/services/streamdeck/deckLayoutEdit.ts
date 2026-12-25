@@ -9,11 +9,14 @@
  * to page 0 from every page: addPage places the page keys that rule
  * needs, removePage and movePage carry the page_go keys along, and an
  * operation whose result still breaks the rule is refused with page_exit,
- * naming the page that would be stuck.
+ * naming the page that would be stuck. The key operations (setKey,
+ * setAction, swapKeys) are refused the same way when they take away a
+ * page's last way out or its way back to page 0.
  */
 import type { DeckModel } from "../../plugins/streamDeckPlugin";
 import {
     exitsPage,
+    type DeckIconId,
     type DeckKey,
     type DeckLayout,
     type DeckPage,
@@ -33,8 +36,9 @@ export type EditResult =
 
 const NEXT_PAGE: DeckKey = { action: "page_next" };
 
-function refuse(error: EditError, page?: number): EditResult {
-    return page === undefined ? { ok: false, error } : { ok: false, error, page };
+function refuse(error: EditError, page?: number, key?: number): EditResult {
+    if (page === undefined) return { ok: false, error };
+    return key === undefined ? { ok: false, error, page } : { ok: false, error, page, key };
 }
 
 /** The result of validateLayout on the layout of model made of pages. */
@@ -143,6 +147,62 @@ export function setKey(layout: DeckLayout, p: number, k: number, key: DeckKey | 
         return withKeys(page, keys);
     });
     return checked(layout.model, pages);
+}
+
+/** Whether a and b do the same thing: the same action, on the same album or page. */
+function sameTarget(a: DeckKey, b: DeckKey): boolean {
+    if (a.action === "media_album" && b.action === "media_album") {
+        return a.album.rootId === b.album.rootId && a.album.relPath === b.album.relPath && a.album.name === b.album.name;
+    }
+    if (a.action === "page_go" && b.action === "page_go") return a.page === b.page;
+    return a.action === b.action;
+}
+
+/** key without its icon and label: the bare action, with its album or page. */
+function bare(key: DeckKey): DeckKey {
+    switch (key.action) {
+        case "media_album": return { action: "media_album", album: { ...key.album } };
+        case "page_go": return { action: "page_go", page: key.page };
+        default: return { action: key.action };
+    }
+}
+
+/**
+ * The layout with key k of page p doing what key does. A key that already
+ * does it (same action, same album or page) stays as it is, its icon and
+ * label kept; any other change starts from the bare action, without an
+ * icon or a label, since those described what the key did before. null
+ * empties the key.
+ */
+export function setAction(layout: DeckLayout, p: number, k: number, key: DeckKey | null): EditResult {
+    if (!inRange(p, layout.pages.length) || !inRange(k, keyCountOf(layout.model))) return setKey(layout, p, k, key);
+    const current = layout.pages[p].keys[k];
+    if (key !== null && current !== null && sameTarget(current, key)) return setKey(layout, p, k, current);
+    return setKey(layout, p, k, key === null ? null : bare(key));
+}
+
+/** A change of a key's look: an icon (null for the action's default) or a label ("" or blank removes it). */
+export type KeyLookChange = { icon: DeckIconId | null } | { label: string };
+
+/**
+ * The layout with the icon or the label of key k of page p changed. A
+ * label is trimmed, and validateLayout bounds it. An empty key has no
+ * look: it is refused with action.
+ */
+export function setKeyLook(layout: DeckLayout, p: number, k: number, change: KeyLookChange): EditResult {
+    if (!inRange(p, layout.pages.length) || !inRange(k, keyCountOf(layout.model))) return setKey(layout, p, k, null);
+    const current = layout.pages[p].keys[k];
+    if (current === null) return refuse("action", p, k);
+    const next: DeckKey = { ...current };
+    if ("icon" in change) {
+        if (change.icon === null) delete next.icon;
+        else next.icon = change.icon;
+    } else {
+        const text = change.label.trim();
+        if (text === "") delete next.label;
+        else next.label = text;
+    }
+    return setKey(layout, p, k, next);
 }
 
 /** The layout with keys a and b of page p exchanged. */

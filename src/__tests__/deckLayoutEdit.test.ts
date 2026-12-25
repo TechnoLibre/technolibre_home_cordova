@@ -16,7 +16,9 @@ import {
     movePage,
     removePage,
     renamePage,
+    setAction,
     setKey,
+    setKeyLook,
     swapKeys,
 } from "../services/streamdeck/deckLayoutEdit";
 import { DECK_MODELS, keyCountOf } from "../services/streamdeck/deckModels";
@@ -151,6 +153,8 @@ describe("deckLayoutEdit — pages", () => {
         expect(movePage(l, 0, 2)).toEqual({ ok: false, error: "page" });
         expect(renamePage(l, -1, "x")).toEqual({ ok: false, error: "page" });
         expect(setKey(l, 0, keyCountOf("mk2"), null)).toEqual({ ok: false, error: "key_count", page: 0 });
+        expect(setAction(l, 2, 0, NOTE)).toEqual({ ok: false, error: "page" });
+        expect(setKeyLook(l, 0, -1, { icon: "star" })).toEqual({ ok: false, error: "key_count", page: 0 });
     });
 
     it("renaming trims and an empty name removes it", () => {
@@ -173,6 +177,69 @@ describe("deckLayoutEdit — keys and profiles", () => {
         expect(swapped.pages[0].keys[0]).toEqual(set.pages[0].keys[14]);
         expect(swapped.pages[0].keys[14]).toEqual(NOTE);
         expect(encodeLayout(l)).toBe(before);
+    });
+
+    it("an edit that removes a page's last exit is refused", () => {
+        const l = ok(addPage(defaultLayout("mk2")));
+        const last = keyCountOf("mk2") - 1;
+        expect(l.pages[0].keys[last]).toEqual(NEXT);
+        // Moved within the page, or replaced by another exit, the page keeps its way out.
+        expect(ok(swapKeys(l, 0, last, 7)).pages[0].keys[7]).toEqual(NEXT);
+        expect(ok(setKey(l, 0, last, { action: "page_previous" })).pages[0].keys[last]).toEqual({ action: "page_previous" });
+        const before = encodeLayout(l);
+        expect(setKey(l, 0, last, null)).toEqual({ ok: false, error: "page_exit", page: 0 });
+        expect(setAction(l, 0, last, NOTE)).toEqual({ ok: false, error: "page_exit", page: 0 });
+        expect(encodeLayout(l)).toBe(before);
+    });
+
+    it("an edit that makes pages cycle away from page 1 is refused", () => {
+        const l = layoutOf([page([NEXT]), page([goTo(2)]), page([NEXT])]);
+        const before = encodeLayout(l);
+        // Page 2 (index 2) would lead only to page 1, and page 1 only to page 2.
+        expect(setKey(l, 2, 0, goTo(1))).toEqual({ ok: false, error: "page_exit", page: 1 });
+        expect(setAction(l, 2, 0, goTo(1))).toEqual({ ok: false, error: "page_exit", page: 1 });
+        expect(encodeLayout(l)).toBe(before);
+        // Leading back to page 0 instead passes.
+        expect(ok(setAction(l, 2, 0, goTo(0))).pages[2].keys[0]).toEqual(goTo(0));
+    });
+
+    it("a new action resets icon and label", () => {
+        const l = layoutOf([page([{ action: "media_toggle", icon: "star", label: "Lecture" }])]);
+        expect(ok(setAction(l, 0, 0, { action: "media_next" })).pages[0].keys[0]).toEqual({ action: "media_next" });
+        // The same action, chosen again, keeps its look.
+        expect(ok(setAction(l, 0, 0, { action: "media_toggle" })).pages[0].keys[0])
+            .toEqual({ action: "media_toggle", icon: "star", label: "Lecture" });
+        // Another album or another page is a new action too: the old label named the old target.
+        const albumKey = layoutOf([page([{ action: "media_album", album: REF, icon: "bear", label: "Comptines" }])]);
+        const other = ALBUMS[1];
+        expect(ok(setAction(albumKey, 0, 0, { action: "media_album", album: other })).pages[0].keys[0])
+            .toEqual({ action: "media_album", album: other });
+        expect(ok(setAction(albumKey, 0, 0, { action: "media_album", album: { ...REF } })).pages[0].keys[0])
+            .toEqual({ action: "media_album", album: REF, icon: "bear", label: "Comptines" });
+        // An icon or a label given with the new action is dropped.
+        expect(ok(setAction(l, 0, 0, { action: "media_next", icon: "moon", label: "x" })).pages[0].keys[0])
+            .toEqual({ action: "media_next" });
+        expect(ok(setAction(l, 0, 0, null)).pages[0].keys[0]).toBeNull();
+    });
+
+    it("setKeyLook sets or removes the icon and the label", () => {
+        const l = layoutOf([page([{ action: "media_toggle" }])]);
+        const starred = ok(setKeyLook(l, 0, 0, { icon: "star" }));
+        expect(starred.pages[0].keys[0]).toEqual({ action: "media_toggle", icon: "star" });
+        const labelled = ok(setKeyLook(starred, 0, 0, { label: "  Pause  " }));
+        expect(labelled.pages[0].keys[0]).toEqual({ action: "media_toggle", icon: "star", label: "Pause" });
+        expect(ok(setKeyLook(labelled, 0, 0, { icon: null })).pages[0].keys[0]).toEqual({ action: "media_toggle", label: "Pause" });
+        expect(ok(setKeyLook(labelled, 0, 0, { label: "   " })).pages[0].keys[0]).toEqual({ action: "media_toggle", icon: "star" });
+        expect(setKeyLook(l, 0, 0, { label: "x".repeat(25) })).toEqual({ ok: false, error: "label", page: 0, key: 0 });
+        expect(setKeyLook(l, 0, 1, { icon: "star" })).toEqual({ ok: false, error: "action", page: 0, key: 1 });
+    });
+
+    it("swapKeys swaps within the page", () => {
+        const l = layoutOf([page([NOTE, { action: "media_toggle", icon: "star" }, NEXT]), page([NEXT])]);
+        const out = ok(swapKeys(l, 0, 0, 1));
+        expect(out.pages[0].keys.slice(0, 3)).toEqual([{ action: "media_toggle", icon: "star" }, NOTE, NEXT]);
+        expect(out.pages[1]).toEqual(l.pages[1]);
+        expect(ok(swapKeys(l, 0, 1, 1))).toEqual(l);
     });
 
     it("applyProfile is buildProfile", () => {
@@ -213,12 +280,14 @@ describe("deckLayoutEdit — property", () => {
                 ];
                 const before = encodeLayout(l);
                 let result: EditResult;
-                switch (int(7)) {
+                switch (int(9)) {
                     case 0: result = addPage(l); break;
                     case 1: result = removePage(l, int(count)); break;
                     case 2: result = movePage(l, int(count), int(count)); break;
                     case 3: result = renamePage(l, int(count), int(3) === 0 ? "" : `P${step}`); break;
                     case 4: result = swapKeys(l, int(count), int(keyCount), int(keyCount)); break;
+                    case 5: result = setAction(l, int(count), int(keyCount), pool[int(pool.length)]); break;
+                    case 6: result = setKeyLook(l, int(count), int(keyCount), int(2) === 0 ? { icon: int(2) === 0 ? null : "moon" } : { label: int(2) === 0 ? "" : `K${step}` }); break;
                     default: result = setKey(l, int(count), int(keyCount), pool[int(pool.length)]); break;
                 }
                 expect(encodeLayout(l), `seed ${seed} step ${step}: the input changed`).toBe(before);

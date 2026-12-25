@@ -1,0 +1,50 @@
+// The album picker of the Stream Deck key editor: the action sheet's panel
+// and rows, plus a 48 px search field, a 56 px row per album with its
+// 40 px cover, and the line shown when no album matches. Colours from
+// theme variables only.
+.deck-album-picker__search {
+	box-sizing: border-box;
+	width: calc(100% - 1rem);
+	min-height: 3rem;
+	margin: 0.5rem 0.5rem 0;
+	padding: 0 0.75rem;
+	border: 1px solid var(--input-border);
+	border-radius: 0.5rem;
+	background: var(--input-bg);
+	color: var(--text);
+	font: inherit;
+}
+
+.deck-album-picker__list {
+	max-height: 50vh;
+	overflow-y: auto;
+}
+
+.deck-album-picker__row {
+	min-height: 3.5rem;
+}
+
+.deck-album-picker__cover,
+.deck-album-picker__icon {
+	flex: none;
+	width: 2.5rem;
+	height: 2.5rem;
+	border-radius: 0.375rem;
+}
+
+.deck-album-picker__cover {
+	object-fit: cover;
+}
+
+.deck-album-picker__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 1.5rem;
+}
+
+.deck-album-picker__none {
+	margin: 0.5rem;
+	font-size: 0.9rem;
+	color: var(--text-greyed-out);
+}
