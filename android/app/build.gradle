@@ -80,6 +80,13 @@ def shizuku = !project.hasProperty('noShizuku')
 // of src/mediadrop/java (the HTTPS server, its certificate and its TLS),
 // and BuildConfig.MEDIA_DROP is false.
 def mediaDrop = !project.hasProperty('noMediaDrop')
+// `-PnoMediaOdoo` removes the media transfers with Odoo: every variant
+// compiles src/nomediaodoo/java, whose MediaTransfers refuses every call,
+// instead of src/mediaodoo/java (the native RPC client, the chunked upload,
+// the range download and the transfer service), and BuildConfig.MEDIA_ODOO
+// is false, so the Odoo pages of the media library say « Retiré de cette
+// version ».
+def mediaOdoo = !project.hasProperty('noMediaOdoo')
 
 android {
     namespace = "ca.erplibre.home"
@@ -108,6 +115,7 @@ android {
         buildConfigField "boolean", "NFC_TRANSFER", "${nfcTransfer}"
         buildConfigField "boolean", "SHIZUKU", "${shizuku}"
         buildConfigField "boolean", "MEDIA_DROP", "${mediaDrop}"
+        buildConfigField "boolean", "MEDIA_ODOO", "${mediaOdoo}"
 
         // `-PlanCleartext` produit un APK de DEMONSTRATION qui tolere le HTTP
         // en clair, pour joindre un Odoo du reseau local en Wi-Fi.
@@ -399,6 +407,14 @@ androidComponents {
 }
 if (!mediaDrop) {
     logger.lifecycle("noMediaDrop : page de dépôt sur le réseau local retirée de l'APK")
+}
+
+// One of the two MediaTransfers classes, and the transfer engines with the
+// real one, joins every variant's sources.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.java.addStaticSourceDirectory(mediaOdoo ? 'src/mediaodoo/java' : 'src/nomediaodoo/java')
+    }
 }
 
 repositories {
