@@ -158,6 +158,29 @@ describe("MapViewComponent camera", () => {
         expect(options).toHaveProperty("bearing", 37);
     });
 
+    it("fitRequest fits the same lines again, once per increment", () => {
+        const map = fakeMap();
+        const c = make({ follow: false, position: POS, lines: [LIVE], fitRequest: 2 });
+        c.syncCamera(map);
+        expect(map.fitBounds).toHaveBeenCalledTimes(1);
+        // the user pans away; the line set is the same, so nothing refits by itself
+        c.syncCamera(map);
+        expect(map.fitBounds).toHaveBeenCalledTimes(1);
+        c.props = { ...c.props, fitRequest: 3 };
+        c.syncCamera(map);
+        c.syncCamera(map);
+        expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    });
+
+    it("the first fitRequest seen only sets the baseline", () => {
+        const map = fakeMap();
+        const c = make({ follow: true, position: POS, lines: [LIVE], fitRequest: 5 });
+        c.syncCamera(map);
+        c.props = { ...c.props, follow: false };
+        c.syncCamera(map);
+        expect(map.fitBounds).not.toHaveBeenCalled();
+    });
+
     it("northRequest resets the bearing once", () => {
         const map = fakeMap();
         const c = make({ follow: false, position: POS, lines: [], camera: CAR, northRequest: 3 });

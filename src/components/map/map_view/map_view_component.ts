@@ -257,7 +257,8 @@ function linesBounds(lines: MapViewLine[]): [[number, number], [number, number]]
  * position with the `camera` tilt and bearing; a drag, or a rotate, tilt or
  * zoom started by the user, calls `onUserPan`. Each increment of
  * `northRequest` turns the map north. Without `follow`, the camera fits the
- * lines whenever the set of line ids changes. An interactive map reports
+ * lines whenever the set of line ids changes, and at each increment of
+ * `fitRequest` on the same lines. An interactive map reports
  * its frame to `onMove` once loaded and after each move. A failure that
  * leaves the map unable to draw (see `isFatalMapError`), or a failure to
  * create it, is shown over the frame; the next `style.load` clears it.
@@ -296,6 +297,8 @@ export class MapViewComponent extends EnhancedComponent {
     private northLocked = false;
     private seenAlign: MapViewCamera["align"] | undefined = undefined;
     private fittedIds = "";
+    /** Last `fitRequest` seen; undefined until the first sync. */
+    private seenFitRequest: number | undefined = undefined;
     private recognizer = new GestureRecognizer();
     /** Most fingers down at once in the current touch session. */
     private touchFingers = 0;
@@ -730,10 +733,16 @@ export class MapViewComponent extends EnhancedComponent {
      * (a user gesture) keeps the camera where it is. The bearing is the
      * heading for a heading-aligned camera that knows it and is not held
      * north, else 0. Otherwise fits the lines when their set of ids differs
-     * from the last one fitted or followed; bearing and pitch stay as they are.
+     * from the last one fitted or followed, or when `fitRequest` grew since
+     * the last sync; bearing and pitch stay as they are. The first
+     * `fitRequest` seen only sets the baseline, and an increment while
+     * following is spent without fitting.
      */
     private syncCamera(map: MapLibreMap): void {
         this.syncNorth(map);
+        const request: number = this.props.fitRequest ?? 0;
+        const refit = this.seenFitRequest !== undefined && request > this.seenFitRequest;
+        this.seenFitRequest = request;
         const p: MapViewPosition | null = this.props.position;
         const lines: MapViewLine[] = this.props.lines;
         const ids = lines.map((l) => l.id).join("\n");
@@ -753,7 +762,7 @@ export class MapViewComponent extends EnhancedComponent {
             return;
         }
         this.followedAt = "";
-        if (ids === this.fittedIds) return;
+        if (ids === this.fittedIds && !refit) return;
         this.fittedIds = ids;
         const bounds = linesBounds(lines);
         // fitBounds turns the map north unless given a bearing; pitch it keeps.

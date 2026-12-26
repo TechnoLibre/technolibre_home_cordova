@@ -10823,7 +10823,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                             en: "Each call goes to the native ChatPushPlugin; state changes run there "
                                 + "one at a time in call order, and a refusal comes back as an Error "
                                 + "naming the method. A notification tap carries a per-install secret "
-                                + "and one of three app paths, and is ignored otherwise. Each account "
+                                + "and one of the app paths of chat, the security log or the map, and "
+                                + "is ignored otherwise. Each account "
                             + "has its chat_push row: the link stores the token natively, the "
                             + "subscription gives the endpoint mail.push.device registers once per "
                             + "foreground session, and a removal unregisters it online or leaves it "
@@ -10836,8 +10837,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                             fr: "Chaque appel passe au ChatPushPlugin natif ; les changements d'état "
                                 + "y passent un à la fois dans l'ordre des appels, et un refus revient "
                                 + "en Error qui nomme la méthode. Le toucher d'une notification porte "
-                                + "un secret propre à l'installation et l'un de trois chemins de "
-                                + "l'app, sans quoi il est ignoré. Chaque compte a sa ligne chat_push : "
+                                + "un secret propre à l'installation et l'un des chemins de l'app du "
+                                + "clavardage, du journal de sécurité ou de la carte, sans quoi il est "
+                                + "ignoré. Chaque compte a sa ligne chat_push : "
                             + "le lien applique le jeton côté natif, l'abonnement donne le point de "
                             + "terminaison que mail.push.device enregistre une fois par session au "
                             + "premier plan, et un retrait le désinscrit en ligne ou le laisse au "
@@ -13439,8 +13441,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                     fr: "Enregistre les points GPS dans un service au premier plan, écran éteint compris.",
                 },
                 howItWorks: {
-                    en: "LocationManager GPS fixes at 1 s; fixes over 30 m accuracy or within 5 m of the last kept one are dropped. Kept points go to a per-entry journal sealed with AES-GCM under an Android Keystore key, then to the app as events; the app acknowledges what it stored.",
-                    fr: "Positions GPS de LocationManager à 1 s ; celles de plus de 30 m de précision ou à moins de 5 m du dernier point gardé sont écartées. Les points gardés vont dans un journal par entrée scellé en AES-GCM sous une clé du Keystore Android, puis à l'application en événements ; l'application acquitte ce qu'elle a stocké.",
+                    en: "LocationManager GPS fixes at 1 s; fixes over 30 m accuracy or within 5 m of the last kept one are dropped. Kept points go to a per-entry journal sealed with AES-GCM under an Android Keystore key, then to the app as events; the app acknowledges what it stored. A tap on the recording notification (« Trace en cours d'enregistrement ») brings the running app forward (MainActivity is singleTask) through ChatPushOpen.mapTrack: an immutable PendingIntent whose extras carry /map/track/<entryId> and the per-install open key. ChatPushPlugin hands the path to wirePushOpen, at once while the app runs, or through takeLaunchUrl after mount on a cold start or a rebuilt activity; the Maps screen then opens on the recorded entry, its live line drawn and fitted. A Maps screen already shown, on /map or on any track, stays mounted: Events.MAP_SHOW_TRACK has it select the live track and fit the camera to its line once.",
+                    fr: "Positions GPS de LocationManager à 1 s ; celles de plus de 30 m de précision ou à moins de 5 m du dernier point gardé sont écartées. Les points gardés vont dans un journal par entrée scellé en AES-GCM sous une clé du Keystore Android, puis à l'application en événements ; l'application acquitte ce qu'elle a stocké. Un toucher sur la notification « Trace en cours d'enregistrement » ramène l'application au premier plan (MainActivity est singleTask) par ChatPushOpen.mapTrack : un PendingIntent immuable dont les extras portent /map/track/<entryId> et la clé d'ouverture propre à l'installation. ChatPushPlugin passe le chemin à wirePushOpen, aussitôt quand l'application tourne, ou par takeLaunchUrl après le montage lors d'un démarrage à froid ou d'une activité recréée ; l'écran Cartes s'ouvre alors sur l'entrée enregistrée, sa ligne en direct tracée et cadrée. Un écran Cartes déjà affiché, sur /map ou sur n'importe quelle trace, reste monté : Events.MAP_SHOW_TRACK lui fait sélectionner la trace en direct et cadrer sa ligne une fois.",
                 },
                 permissions: ["location", "notifications"],
                 status: "experimental",
@@ -13454,11 +13456,16 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/main/java/ca/erplibre/home/track/JournalCipher.java",
                     "android/app/src/main/java/ca/erplibre/home/track/KeystoreJournalCipher.java",
                     "android/app/src/main/java/ca/erplibre/home/track/JournalBase64.java",
+                    "android/app/src/main/java/ca/erplibre/home/chatpush/ChatPushOpen.java",
+                    "src/services/chat/chatPushOpen.ts",
                 ],
                 tests: [
                     "android/app/src/test/java/ca/erplibre/home/track/TrackFilterTest.java",
                     "android/app/src/test/java/ca/erplibre/home/track/TrackJournalTest.java",
                     "android/app/src/test/java/ca/erplibre/home/track/TrackRecorderServiceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/track/TrackNotificationOpenSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/chatpush/ChatPushOpenTest.java",
+                    "src/__tests__/mapTrackNotificationOpen.test.ts",
                 ],
             },
             {

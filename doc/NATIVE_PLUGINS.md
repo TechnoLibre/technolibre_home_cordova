@@ -238,6 +238,8 @@ with the screen off or the app in the background.
 
 `ACCESS_FINE_LOCATION` (checked by `start`; the app requests it), `FOREGROUND_SERVICE_LOCATION`
 and `POST_NOTIFICATIONS` for the ongoing notification, which carries a Stop action.
+A tap on the notification brings the app forward on `/map/track/<entryId>`, the map
+open on the live track, through `ChatPushOpen.mapTrack` (see `chatPushOpen.ts`).
 
 ### Journal and recovery
 

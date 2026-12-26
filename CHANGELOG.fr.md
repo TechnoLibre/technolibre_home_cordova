@@ -1852,6 +1852,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4,5:1 dans les huit thèmes avec chaque accent
 
 ### Corrigé
+- **La notification d'enregistrement de trace ouvre la carte** — un
+  toucher sur « Trace en cours d'enregistrement » ramène l'application sur
+  la carte, sur la trace en cours, sa ligne en direct tracée ; avant, le
+  toucher ne faisait rien. Une carte déjà ouverte, sur une autre trace ou
+  déplacée, reste ouverte et passe à la trace en direct, sa ligne cadrée
 - **Démarrage après une installation ou une mise à jour** — l'historique
   des migrations est une table de la base, une ligne insérée par
   migration, au lieu d'une valeur du stockage sécurisé relue et réécrite

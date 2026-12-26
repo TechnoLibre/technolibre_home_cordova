@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { allowedOpenUrl, listeningOf, openFromPush, reasonText, threadOfUrl, wirePushOpen } from "../services/chat/chatPushOpen";
+import { allowedOpenUrl, listeningOf, mapTapInPlace, openFromPush, reasonText, threadOfUrl, wirePushOpen } from "../services/chat/chatPushOpen";
 import { fakeChatPushNative } from "../__mocks__/chatPushNative";
 import type { PushHealth } from "../plugins/chatPushPlugin";
 import type { ChatPushRow } from "../models/chat";
@@ -91,6 +91,17 @@ describe("allowedOpenUrl", () => {
     ]) expect(allowedOpenUrl(u), u).toBe(false);
   });
 
+  it("the map, alone or on one track, passes", () => {
+    for (const u of ["/map", "/map/track/3f2b6c1e-9a4d-4e8b-b1c2-0d5e6f7a8b9c", "/map/track/e1", `/map/track/${"a".repeat(128)}`]) {
+      expect(allowedOpenUrl(u), u).toBe(true);
+    }
+    for (const u of [
+      "/map/", "/map/track", "/map/track/", "/map/track/e1/stats", "/map/track/e1?x=1",
+      "/map/track/../note", "/map/track/e%2F1", "/map/track/e1\n", `/map/track/${"a".repeat(129)}`,
+      "/map/zones", "//evil/map",
+    ]) expect(allowedOpenUrl(u), u).toBe(false);
+  });
+
   it("the decoded thread of a conversation url", () => {
     expect(threadOfUrl(`/chat/${ID}/42`)).toEqual({ configId: A, channelId: 42 });
     expect(threadOfUrl("/chat")).toBeNull();
@@ -131,6 +142,66 @@ describe("opening from a tap", () => {
     expect(nav).not.toHaveBeenCalled();
     expect(openFromPush("javascript:alert(1)", native, nav)).toBe(false);
     expect(native.callsOf("clear")).toEqual([]);
+  });
+
+  it("a launch url of the track notification opens its track on the map, once the listener is in place", async () => {
+    const native = fakeChatPushNative();
+    native.launchUrl = "/map/track/e1";
+    const order: string[] = [];
+    const addListener = native.addListener.bind(native);
+    native.addListener = (async (event: never, fn: never) => {
+      order.push(`listen:${event}`);
+      return addListener(event, fn);
+    }) as typeof native.addListener;
+    const nav = vi.fn((url: string) => order.push(`navigate:${url}`));
+    await wirePushOpen(native, nav, { path: () => "/", showTrack: vi.fn() });
+    expect(order).toEqual(["listen:pushOpen", "navigate:/map/track/e1"]);
+    expect(native.callsOf("clear")).toEqual([]);
+    expect(native.launchUrl).toBeNull();
+  });
+
+  it("a tap of the track notification on the Maps screen shows the live track there, without navigating", async () => {
+    const native = fakeChatPushNative();
+    const nav = vi.fn();
+    const showTrack = vi.fn();
+    let path = "/map";
+    await wirePushOpen(native, nav, { path: () => path, showTrack });
+    native.emitPushOpen("/map/track/e1");
+    // on the live track itself, or on another track of the map, the screen stays and refits
+    path = "/map/track/e1";
+    native.emitPushOpen("/map/track/e1");
+    path = "/map/track/e0";
+    native.emitPushOpen("/map/track/e1");
+    expect(nav).not.toHaveBeenCalled();
+    expect(showTrack.mock.calls).toEqual([["e1"], ["e1"], ["e1"]]);
+    // another screen, even another screen of the map, navigates
+    for (path of ["/notes", "/map/zones", "/map/track/e1/stats"]) native.emitPushOpen("/map/track/e1");
+    expect(nav.mock.calls).toEqual([["/map/track/e1"], ["/map/track/e1"], ["/map/track/e1"]]);
+    expect(showTrack).toHaveBeenCalledTimes(3);
+  });
+
+  it("only a map url stays on the Maps screen: a chat url opens as before", () => {
+    const nav = vi.fn();
+    const showTrack = vi.fn();
+    expect(openFromPush("/chat", null, nav, { path: () => "/map", showTrack })).toBe(true);
+    expect(nav).toHaveBeenCalledWith("/chat");
+    expect(showTrack).not.toHaveBeenCalled();
+    expect(mapTapInPlace("/chat", "/chat")).toBe(false);
+    expect(mapTapInPlace("/chat", "/map")).toBe(false);
+    expect(mapTapInPlace("/map/track/e1", "/map")).toBe(true);
+    expect(mapTapInPlace("/map/track/e1", "/map/track/e1")).toBe(true);
+    expect(mapTapInPlace("/map/track/e1", "/map/track/e0")).toBe(true);
+    expect(mapTapInPlace("/map", "/map/track/e0")).toBe(true);
+    expect(mapTapInPlace("/map/track/e1", "/map/zones")).toBe(false);
+    expect(mapTapInPlace("/map/track/e1", "/")).toBe(false);
+  });
+
+  it("the bare map url on the Maps screen keeps it as it is", () => {
+    const nav = vi.fn();
+    const showTrack = vi.fn();
+    expect(openFromPush("/map", null, nav, { path: () => "/map/track/e0", showTrack })).toBe(true);
+    expect(nav).not.toHaveBeenCalled();
+    expect(showTrack).not.toHaveBeenCalled();
   });
 
   it("off a native platform nothing is wired", async () => {
