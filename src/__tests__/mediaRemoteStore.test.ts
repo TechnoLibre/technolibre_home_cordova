@@ -31,8 +31,8 @@ const refusal = (over: Partial<FileRefusal> = {}): FileRefusal => ({
 const link = (over: Partial<RemoteLink> = {}): RemoteLink => ({
     id: "l1", server: S1, remoteId: 1, remoteUuid: "u-1", albumId: "a1", rootId: "r1", relPath: "Live",
     name: "Live", isOwner: true, sharing: { scope: "users", userIds: [8, 9], right: "add", mode: "on_demand" },
-    lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: NOW.toISOString(),
-    ...over,
+    lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false,
+    updatedAt: NOW.toISOString(), ...over,
 });
 
 const remote = (id: number, deleted = false): RemoteAlbum => ({
@@ -73,6 +73,17 @@ describe("MediaRemoteStore", () => {
         await s.setLastState("l1", { ...SUMMARY, label: "added_here", toSend: 1 }, "2026-12-26 09:00:00");
         expect(await s.linkOf(S1, 7)).toMatchObject({ remoteUuid: "u-7", albumId: "a9", rootId: "r2", relPath: "Disc",
             lastState: { ...SUMMARY, label: "added_here", toSend: 1 }, remoteWriteDate: "2026-12-26 09:00:00" });
+    });
+
+    it("an unconfirmed sharing round-trips and setSharing writes it with the sharing", async () => {
+        const s = await store();
+        await s.putLink(link({ sharingUnconfirmed: true }));
+        expect((await s.linkOf(S1, 1))?.sharingUnconfirmed).toBe(true);
+        const company = { scope: "company" as const, userIds: [], right: "add" as const, mode: "on_demand" as const };
+        await s.setSharing("l1", "Disc", true, company, false);
+        expect(await s.linkOf(S1, 1)).toMatchObject({ name: "Disc", sharing: company, sharingUnconfirmed: false });
+        await s.setSharing("l1", "Disc", true, company, true);
+        expect((await s.linkOf(S1, 1))?.sharingUnconfirmed).toBe(true);
     });
 
     it("markGone flags deleted and unshared, and clears a return", async () => {

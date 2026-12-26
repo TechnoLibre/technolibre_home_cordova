@@ -15871,6 +15871,31 @@ export const FEATURE_TREE: FeatureNode[] = [
                 permissions: ["internet", "notifications"],
                 dependsOn: ["media.odoo-transfer", "media.odoo-albums"],
             },
+            {
+                id: "media.odoo-download",
+                label: { en: "Download an album from Odoo", fr: "Télécharger un album depuis Odoo" },
+                description: {
+                    en: "Media › « Albums sur Odoo » lists the albums kept in Odoo, one's own and those shared with one, and downloads one into a folder of the library, a new one or the album already there, fetching only the files it lacks; each file is checked against its SHA-256 before it appears, and a cut download resumes where it stopped.",
+                    fr: "Médias › « Albums sur Odoo » liste les albums gardés dans Odoo, les siens et ceux qu'on partage avec soi, et en télécharge un dans un dossier de la bibliothèque, nouveau ou l'album déjà là, en ne prenant que les fichiers qui manquent ; chaque fichier est vérifié par son SHA-256 avant d'apparaître, et un téléchargement coupé reprend là où il s'était arrêté.",
+                },
+                howItWorks: {
+                    en: "MediaOdooService.remoteAlbums reads mobile_albums (deleted ones left out); downloadTargets offers the linked album, the local albums of the same name on writable roots, then a new folder per writable root. download compares the album state with the local files, writes the link with its root first, hands the key and enqueues one download job per missing track; at the batch's end the root is rescanned, the folder attached to the link and the files' hashes cached. The screen shows the chosen root's free space against the album's size plus the 512 MiB the phone keeps.",
+                    fr: "MediaOdooService.remoteAlbums lit mobile_albums (les supprimés laissés de côté) ; downloadTargets propose l'album lié, les albums locaux du même nom sur les racines modifiables, puis un nouveau dossier par racine modifiable. download compare l'état de l'album aux fichiers locaux, écrit d'abord le lien avec sa racine, remet la clé et met en file une tâche de téléchargement par piste qui manque ; à la fin du lot la racine est rebalayée, le dossier rattaché au lien et les hachages des fichiers gardés. L'écran montre l'espace libre de la racine choisie face à la taille de l'album plus les 512 Mio que garde le téléphone.",
+                },
+                status: "experimental",
+                files: [
+                    "src/components/media/odoo_albums/media_odoo_albums_component.ts",
+                    "src/components/media/albums/media_albums_component.ts",
+                    "src/services/media/odoo/mediaOdooService.ts",
+                ],
+                tests: [
+                    "src/__tests__/mediaOdooAlbumsScreen.test.ts",
+                    "src/__tests__/mediaOdooService.test.ts",
+                ],
+                demo: { kind: "route", url: "/media/odoo" },
+                permissions: ["internet", "notifications"],
+                dependsOn: ["media.odoo-transfer", "media.odoo-albums"],
+            },
         ],
     },
 ];

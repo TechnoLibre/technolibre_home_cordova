@@ -1897,6 +1897,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   utilisateurs choisis ou toute la société, écoute seule ou aussi ajout de
   fichiers, à la demande ou gardé synchronisé (suivi dans une prochaine
   version) ; un serveur en mode mot de passe dit d'appairer l'appareil
+- **Télécharger un album depuis Odoo** — Médias › « Albums sur Odoo »
+  liste les albums gardés dans Odoo, les siens et ceux qu'on partage avec
+  soi, et en télécharge un dans un dossier de la bibliothèque, nouveau ou
+  l'album déjà là, en ne prenant que les fichiers qui manquent ; chaque
+  fichier est vérifié par son SHA-256 avant d'apparaître, et un
+  téléchargement coupé reprend là où il s'était arrêté
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

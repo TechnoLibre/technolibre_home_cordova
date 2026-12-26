@@ -14,6 +14,10 @@ import type { RecipientRight, RemoteAlbum, ShareScope, Sharing, SyncMode } from 
  * album. remoteId stays null until the create answers; albumId, rootId and
  * relPath are null when the album is not on this phone. A server holds at
  * most one link per remote album and one per local album (unique indexes).
+ * sharingUnconfirmed marks a link to an album of mine shared beyond my
+ * devices whose sharing the person never confirmed: one a download wrote,
+ * or one the server now holds that differs from the last confirmed. A send
+ * through it asks first; setSharing writes it with each sharing stored.
  *
  * A hash is valid only while the file's size and mtime equal the ones it
  * was computed for, the library's signature of the file (validHash).
@@ -45,6 +49,8 @@ export interface RemoteLink {
     remoteWriteDate: string | null;
     lastRemovalId: number;
     gone: GoneReason | null;
+    /** My album's sharing beyond my devices was never confirmed by the person: a send asks first. */
+    sharingUnconfirmed: boolean;
     updatedAt: string;
 }
 
@@ -104,6 +110,7 @@ interface LinkRow {
     remote_write_date: string | null;
     last_removal_id: number;
     gone: string | null;
+    sharing_unconfirmed: number;
     updated_at: string;
 }
 
@@ -156,6 +163,7 @@ function rowToLink(r: LinkRow): RemoteLink {
         remoteWriteDate: r.remote_write_date,
         lastRemovalId: r.last_removal_id,
         gone: r.gone === "deleted" || r.gone === "unshared" ? r.gone : null,
+        sharingUnconfirmed: r.sharing_unconfirmed === 1,
         updatedAt: r.updated_at,
     };
 }
@@ -240,12 +248,12 @@ export class MediaRemoteStore {
         if (others.length) throw new Error("media link: another link of this server names that album");
         const before = await this.linkById(l.id);
         await this.db.rawRun(
-            "INSERT OR REPLACE INTO media_remote_album (id, server, remote_id, remote_uuid, album_id, root_id, rel_path, name, is_owner, share_scope, share_user_ids, recipient_right, sync_mode, last_state, remote_write_date, last_removal_id, gone, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO media_remote_album (id, server, remote_id, remote_uuid, album_id, root_id, rel_path, name, is_owner, share_scope, share_user_ids, recipient_right, sync_mode, last_state, remote_write_date, last_removal_id, gone, sharing_unconfirmed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 l.id, l.server, l.remoteId, l.remoteUuid, l.albumId, l.rootId, l.relPath, l.name, l.isOwner ? 1 : 0,
                 l.sharing.scope, JSON.stringify(l.sharing.userIds), l.sharing.right, l.sharing.mode,
                 l.lastState === null ? null : JSON.stringify(l.lastState),
-                l.remoteWriteDate, l.lastRemovalId, l.gone, l.updatedAt,
+                l.remoteWriteDate, l.lastRemovalId, l.gone, l.sharingUnconfirmed ? 1 : 0, l.updatedAt,
             ]);
         await this.dropStaleRefusals(before, l);
     }
@@ -271,11 +279,11 @@ export class MediaRemoteStore {
             [summary === null ? null : JSON.stringify(summary), writeDate, this.stamp(), id]);
     }
 
-    /** The sharing and name the server answered for a linked album. */
-    async setSharing(id: string, name: string, isOwner: boolean, sharing: Sharing): Promise<void> {
+    /** The sharing and name the server answered for a linked album, with whether that sharing still needs confirming. */
+    async setSharing(id: string, name: string, isOwner: boolean, sharing: Sharing, unconfirmed: boolean): Promise<void> {
         await this.db.rawRun(
-            "UPDATE media_remote_album SET name = ?, is_owner = ?, share_scope = ?, share_user_ids = ?, recipient_right = ?, sync_mode = ?, updated_at = ? WHERE id = ?",
-            [name, isOwner ? 1 : 0, sharing.scope, JSON.stringify(sharing.userIds), sharing.right, sharing.mode, this.stamp(), id]);
+            "UPDATE media_remote_album SET name = ?, is_owner = ?, share_scope = ?, share_user_ids = ?, recipient_right = ?, sync_mode = ?, sharing_unconfirmed = ?, updated_at = ? WHERE id = ?",
+            [name, isOwner ? 1 : 0, sharing.scope, JSON.stringify(sharing.userIds), sharing.right, sharing.mode, unconfirmed ? 1 : 0, this.stamp(), id]);
     }
 
     /**

@@ -20,9 +20,11 @@ vi.mock("@capacitor/local-notifications", () => ({ LocalNotifications: notes }))
 import { EventBus, mount } from "@odoo/owl";
 import { Capacitor } from "@capacitor/core";
 import { t } from "../i18n";
+import { translations as en } from "../i18n/en";
+import { translations as fr } from "../i18n/fr";
 import { Events } from "../constants/events";
 import { MediaOdooComponent } from "../components/media/odoo/media_odoo_component";
-import type { AlbumOdooView, MediaOdooEvent, SendPlan } from "../services/media/odoo/mediaOdooService";
+import { SharingNotAppliedError, SharingNotConfirmedError, type AlbumOdooView, type MediaOdooEvent, type SendPlan } from "../services/media/odoo/mediaOdooService";
 import type { MediaServer } from "../services/media/odoo/mediaOdooServers";
 import type { AlbumSummary, FileState } from "../services/media/odoo/albumSyncState";
 import type { MediaAlbum, MediaRoot, MediaTrack } from "../services/media/mediaLibraryStore";
@@ -66,7 +68,7 @@ const file = (name: string, status: FileState["status"], sha: string | null = "a
 const LINK: RemoteLink = {
     id: "l1", server: "https://odoo.example.test|alice|db1", remoteId: 12, remoteUuid: "u", albumId: "a1", rootId: "r1", relPath: "Live",
     name: "Live", isOwner: true, sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
-    remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "",
+    remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "",
 };
 
 function view(over: Partial<AlbumOdooView> = {}): AlbumOdooView {
@@ -81,7 +83,7 @@ function remoteState(owner: { isOwner: boolean; right: "read" | "add" }) {
     return {
         album: {
             id: 12, uuid: "u", name: "Live", owner: { id: 5, name: "Alice Example" }, isOwner: owner.isOwner,
-            sharing: { scope: "users" as const, userIds: [], right: owner.right, mode: "on_demand" as const },
+            sharing: { scope: "users" as const, userIds: [] as number[], right: owner.right, mode: "on_demand" as const },
             trackCount: 0, totalSize: 0, hasCover: false, writeDate: "", deleted: false, follow: null,
         },
         tracks: [], removals: [], removalsTruncated: false, space: { used: 0, quota: 0 },
@@ -118,6 +120,7 @@ function fakeOdoo(v: AlbumOdooView | (() => AlbumOdooView) = view(), servers: Me
         share: vi.fn(async (_s: MediaServer, l: RemoteLink, sharing: RemoteLink["sharing"]) => ({ ...l, sharing })),
         deleteLocal: vi.fn(async () => {}),
         searchUsers: vi.fn(async () => []),
+        download: vi.fn(async () => ({ batchId: "b2", files: 3, bytes: 30, skipped: [], started: true })),
     };
 }
 
@@ -309,6 +312,121 @@ describe("media Odoo page", () => {
         $<HTMLButtonElement>("#media-odoo-transfers")!.click();
         await settle();
         expect(navigations).toContain("/media/transfers");
+    });
+
+    it("new files on Odoo download into a linked writable album", async () => {
+        const st = remoteState({ isOwner: true, right: "read" });
+        const odoo = fakeOdoo(view({ link: LINK, state: st, summary: SUM({ label: "newer_on_odoo", toSend: 0, toDownload: 3, downloadBytes: 3 * GIB }) }));
+        await mountPage(odoo);
+        const btn = $<HTMLButtonElement>("#media-odoo-download")!;
+        expect(btn.textContent).toBe("Télécharger les nouveautés (3 fichiers, 3,0\u00a0Gio)");
+        btn.click();
+        await settle();
+        expect(odoo.download).toHaveBeenCalledWith(expect.anything(), { ...st.album, server: "https://odoo.example.test|alice|db1" }, expect.objectContaining({ kind: "linked", albumId: "a1" }));
+        destroy?.();
+        host.textContent = "";
+        await mountPage(fakeOdoo(view({ link: LINK, state: st, summary: SUM({ toDownload: 3 }) })), { ...ROOT, writable: false });
+        expect($("#media-odoo-download")).toBeNull();
+    });
+
+    it("new files asked for a server left write nothing on the page of the server chosen", async () => {
+        const a = server();
+        const b = server("ready", { key: "https://b.example.test|alice|db1", label: "b.example.test · alice" });
+        const st = remoteState({ isOwner: true, right: "read" }) as unknown as AlbumOdooView["state"];
+        const odoo = fakeOdoo(view(), [a, b]);
+        odoo.view.mockImplementation(async (_id: string, s: MediaServer) =>
+            view({ server: s, link: { ...LINK, server: s.key }, state: st, summary: SUM({ label: "newer_on_odoo", toSend: 0, toDownload: 3 }) }));
+        let release!: () => void;
+        odoo.download.mockImplementationOnce(async () => {
+            await new Promise<void>((r) => { release = r; });
+            return { batchId: "b2", files: 3, bytes: 30, skipped: [], started: true };
+        });
+        await mountPage(odoo);
+        $<HTMLButtonElement>("#media-odoo-download")!.click();
+        await settle();
+        const sel = $<HTMLSelectElement>("#media-odoo-server")!;
+        sel.value = b.key;
+        sel.dispatchEvent(new Event("change"));
+        await settle();
+        release();
+        await settle();
+        expect($("#media-odoo-progress")).toBeNull();
+        expect($("#media-odoo-status")!.textContent).toBe("");
+    });
+
+    it("a linked album whose sharing a download left unconfirmed shows it before a send or a resend", async () => {
+        const shared = remoteState({ isOwner: true, right: "add" });
+        shared.album.sharing = { scope: "users", userIds: [5], right: "add", mode: "on_demand" };
+        const link = { ...LINK, sharing: shared.album.sharing, sharingUnconfirmed: true };
+        const odoo = fakeOdoo(view({
+            link, state: shared as unknown as AlbumOdooView["state"], summary: SUM({ label: "added_here" }),
+            files: [file("01.mp3", "to_send"), file("old.mp3", "removed_in_odoo")],
+        }));
+        await mountPage(odoo);
+        $<HTMLButtonElement>("#media-odoo-send")!.click();
+        await settle();
+        expect(odoo.send).not.toHaveBeenCalled();
+        expect($("#media-share-title")!.textContent).toBe(t("media.odoo.share.title_same"));
+        expect($<HTMLInputElement>("#media-share-scope-users")!.checked).toBe(true);
+        $<HTMLButtonElement>("#media-share-confirm")!.click();
+        await settle();
+        expect(odoo.send).toHaveBeenCalledWith("a1", expect.anything(),
+            { linkTo: 12, sharing: { scope: "users", userIds: [5], right: "add", mode: "on_demand" } }, undefined);
+        $<HTMLButtonElement>("#media-odoo-resend-0")!.click();
+        await settle();
+        expect(odoo.send).toHaveBeenCalledTimes(1);
+        $<HTMLButtonElement>("#media-share-confirm")!.click();
+        await settle();
+        expect(odoo.send).toHaveBeenLastCalledWith("a1", expect.anything(),
+            { linkTo: 12, sharing: { scope: "users", userIds: [5], right: "add", mode: "on_demand" } }, ["old.mp3"]);
+    });
+
+    it("a send the service stops for a sharing found unconfirmed reads the album again, so the next send shows it", async () => {
+        const sharing: RemoteLink["sharing"] = { scope: "company", userIds: [], right: "add", mode: "on_demand" };
+        const base = remoteState({ isOwner: true, right: "add" });
+        const st = { ...base, album: { ...base.album, sharing } } as unknown as AlbumOdooView["state"];
+        let link: RemoteLink = { ...LINK, sharing };
+        const odoo = fakeOdoo(() => view({ link, state: st, summary: SUM({ label: "added_here" }) }));
+        odoo.send.mockImplementationOnce(async () => {
+            link = { ...link, sharingUnconfirmed: true };
+            throw new SharingNotConfirmedError();
+        });
+        await mountPage(odoo);
+        const views = odoo.view.mock.calls.length;
+        $<HTMLButtonElement>("#media-odoo-send")!.click();
+        await settle();
+        expect(odoo.view.mock.calls.length).toBe(views + 1);
+        expect($("#media-odoo-status")!.textContent).toBe(t("media.odoo.share_not_confirmed"));
+        $<HTMLButtonElement>("#media-odoo-send")!.click();
+        await settle();
+        expect(odoo.send).toHaveBeenCalledTimes(1);
+        expect($("#media-share-title")!.textContent).toBe(t("media.odoo.share.title_same"));
+        expect($<HTMLInputElement>("#media-share-scope-company")!.checked).toBe(true);
+    });
+
+    it("a sharing change the server keeps otherwise reads the album again and says so", async () => {
+        const odoo = fakeOdoo(view({ link: LINK, state: remoteState({ isOwner: true, right: "read" }) as unknown as AlbumOdooView["state"] }));
+        odoo.share.mockRejectedValueOnce(new SharingNotAppliedError());
+        await mountPage(odoo);
+        $<HTMLButtonElement>("#media-odoo-share")!.click();
+        await settle();
+        const company = $<HTMLInputElement>("#media-share-scope-company")!;
+        company.checked = true;
+        company.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+        const views = odoo.view.mock.calls.length;
+        $<HTMLButtonElement>("#media-share-confirm")!.click();
+        await settle();
+        expect(odoo.share).toHaveBeenCalledTimes(1);
+        expect(odoo.view.mock.calls.length).toBe(views + 1);
+        expect($("#media-share-confirm")).toBeNull();
+        expect($("#media-odoo-status")!.textContent).toBe(t("media.odoo.share_change_not_applied"));
+    });
+
+    it("a sharing change Odoo does not keep is not said as a send: no file goes with a change", () => {
+        expect(fr["media.odoo.share_change_not_applied"]).not.toContain("envoyé");
+        expect(en["media.odoo.share_change_not_applied"]).not.toContain("sent");
+        expect(fr["media.odoo.share_change_not_applied"]).not.toBe(fr["media.odoo.share_not_applied"]);
     });
 
     it("a recipient sees who shares and the right, and cannot change it", async () => {

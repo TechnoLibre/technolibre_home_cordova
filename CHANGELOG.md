@@ -1687,6 +1687,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   company, listen only or also add files, on demand or kept in sync
   (followed in a later version); a password-mode server says to pair the
   device
+- **Download an album from Odoo** — Media › « Albums sur Odoo » lists the
+  albums kept in Odoo, one's own and those shared with one, and downloads
+  one into a folder of the library, a new one or the album already there,
+  fetching only the files it lacks; each file is checked against its
+  SHA-256 before it appears, and a cut download resumes where it stopped
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

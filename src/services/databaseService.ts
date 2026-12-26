@@ -314,13 +314,16 @@ function serverSyncValues(autoSync: boolean | null | undefined, pollIntervalMinu
  * root_id and rel_path name the local album, null when it is not on this
  * phone; share_user_ids is a JSON array; last_state the JSON of the last
  * AlbumSummary; last_removal_id the highest tombstone id seen; gone
- * "deleted" or "unshared" once the server stops listing the album. One
- * remote album and one local album per server at most. media_file_hash
- * keeps the SHA-256 of a library file, valid while its size and mtime are
- * unchanged.
+ * "deleted" or "unshared" once the server stops listing the album;
+ * sharing_unconfirmed 1 while an album of mine is shared beyond my
+ * devices under a sharing the person never confirmed (a link a download
+ * wrote, a sharing changed on the server), until a send or a share
+ * confirms it. One remote album and one local album per server at most.
+ * media_file_hash keeps the SHA-256 of a library file, valid while its
+ * size and mtime are unchanged.
  */
 export const MEDIA_ODOO_TABLES: readonly string[] = [
-  "CREATE TABLE IF NOT EXISTS media_remote_album (id TEXT PRIMARY KEY NOT NULL, server TEXT NOT NULL, remote_id INTEGER, remote_uuid TEXT, album_id TEXT, root_id TEXT, rel_path TEXT, name TEXT NOT NULL, is_owner INTEGER NOT NULL DEFAULT 1, share_scope TEXT NOT NULL, share_user_ids TEXT NOT NULL DEFAULT '[]', recipient_right TEXT NOT NULL, sync_mode TEXT NOT NULL, last_state TEXT, remote_write_date TEXT, last_removal_id INTEGER NOT NULL DEFAULT 0, gone TEXT, updated_at TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS media_remote_album (id TEXT PRIMARY KEY NOT NULL, server TEXT NOT NULL, remote_id INTEGER, remote_uuid TEXT, album_id TEXT, root_id TEXT, rel_path TEXT, name TEXT NOT NULL, is_owner INTEGER NOT NULL DEFAULT 1, share_scope TEXT NOT NULL, share_user_ids TEXT NOT NULL DEFAULT '[]', recipient_right TEXT NOT NULL, sync_mode TEXT NOT NULL, last_state TEXT, remote_write_date TEXT, last_removal_id INTEGER NOT NULL DEFAULT 0, gone TEXT, sharing_unconfirmed INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS media_remote_album_remote ON media_remote_album (server, remote_id) WHERE remote_id IS NOT NULL",
   "CREATE UNIQUE INDEX IF NOT EXISTS media_remote_album_local ON media_remote_album (server, album_id) WHERE album_id IS NOT NULL",
   "CREATE TABLE IF NOT EXISTS media_file_hash (album_id TEXT NOT NULL, file_name TEXT NOT NULL, root_id TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL, sha256 TEXT NOT NULL, hashed_at TEXT NOT NULL, PRIMARY KEY (album_id, file_name))",

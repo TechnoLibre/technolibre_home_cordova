@@ -20,6 +20,7 @@ import type { CapabilityService } from "../../odoo/capabilityService";
 import { assertUrlAllowed, isHttpAllowed } from "../../odoo/httpPolicy";
 import { credentialsOf, type KeyGuard, type SyncCredentials } from "../../odoo/odooRpcClient";
 import { albumIdOf, sha256Hex } from "../mediaIds";
+import { validFolderName, writableRoots } from "../mediaImportService";
 import type { MediaAlbum, MediaLibraryStore, MediaTrack } from "../mediaLibraryStore";
 import {
     compareAlbum,
@@ -60,8 +61,15 @@ import { nameKey, sendRefusal } from "./odooNames";
  * applied (share) before the link is written, so a sharing the server
  * does not keep leaves the album unlinked and the next send asks again;
  * an album of mine of the same name shared beyond my devices takes files
- * only with its sharing confirmed. A view, a link and a send
- * belong to one server: a link of another one is refused.
+ * only with its sharing confirmed, and so does a link to an album of mine
+ * shared beyond my devices under a sharing never confirmed
+ * (sharingUnconfirmed): one a download wrote, or one whose sharing the
+ * server now holds differs from the last confirmed (each view and each
+ * download compare them). A send checks the flag again after its view, so
+ * a sharing changed meanwhile stops it. An album shared with me takes
+ * files under its owner's sharing: the right add gates it, and its
+ * recipients are not mine to confirm. A view, a link and a send belong to
+ * one server: a link of another one is refused.
  *
  * The pairing key goes to native memory only (handToNative), with the
  * http policy checked here and again natively. Native code loses it with
@@ -107,6 +115,27 @@ export interface AlbumOdooView {
  */
 export type SendChoice = { sharing: Sharing } | { linkTo: number; sharing?: Sharing } | { link: RemoteLink };
 
+/**
+ * Where a download goes: the local album linked to the remote one, a
+ * local album of the same name on a writable root, or a new folder at the
+ * top of a writable root. rootName and name are what a list shows.
+ */
+export type DownloadTarget =
+    | { kind: "linked"; albumId: string; rootName: string; name: string }
+    | { kind: "same_name"; albumId: string; rootName: string; name: string }
+    | { kind: "new"; rootId: string; rootName: string; folder: string };
+
+/** A remote album as one server listed it: server is that server's key. */
+export type ServerAlbum = RemoteAlbum & { server: string };
+
+export interface DownloadResult {
+    batchId: string;
+    files: number;
+    bytes: number;
+    skipped: Array<{ name: string; reason: "conflict" | "synced" }>;
+    started: boolean;
+}
+
 export type MediaOdooEvent =
     | { kind: "state"; data: TransferStateEvent }
     | { kind: "progress"; data: TransferProgressEvent }
@@ -123,9 +152,10 @@ export interface MediaOdooDeps {
     store: Pick<
         MediaRemoteStore,
         | "linksOfAlbum" | "linkOf" | "linksOfServer" | "putLink" | "setRemote" | "attachLocal" | "setLastState"
-        | "setSharing" | "markGone" | "deleteLink" | "hashesOf" | "putHash" | "refusalsOf" | "putRefusal" | "dropRefusal"
+        | "setSharing" | "markGone" | "deleteLink" | "hashesOf" | "putHash" | "refusalsOf" | "putRefusal"
+        | "dropRefusal"
     >;
-    library: Pick<MediaLibraryStore, "getAlbum" | "listTracks" | "getRoot">;
+    library: Pick<MediaLibraryStore, "getAlbum" | "listTracks" | "getRoot" | "listRoots" | "rootAlbums">;
     rescan: (rootId: string) => Promise<unknown>;
     plugin: MediaSyncPluginApi;
     /** Whether the native plugin exists (Android). */
@@ -156,7 +186,23 @@ export function sameSharing(a: Sharing, b: Sharing): boolean {
     return x.length === y.length && x.every((v, i) => v === y[i]);
 }
 
-/** The server did not keep the sharing chosen for a send: nothing was uploaded. */
+/** Whether a send into an album needs its sharing confirmed: one of mine shared beyond my devices. */
+function asksConfirmation(isOwner: boolean, sharing: Sharing): boolean {
+    return isOwner && sharing.scope !== "devices";
+}
+
+/**
+ * Whether a link stored as prev (null when there is none yet) reads
+ * unconfirmed once the server holds sharing for the album: an album that
+ * asks confirmation, never confirmed before or held under another sharing
+ * than the last stored.
+ */
+function unconfirmedUnder(prev: RemoteLink | null, isOwner: boolean, sharing: Sharing): boolean {
+    if (!asksConfirmation(isOwner, sharing)) return false;
+    return !prev || prev.sharingUnconfirmed || !sameSharing(prev.sharing, sharing);
+}
+
+/** The server did not keep the sharing chosen for a send or a share: nothing was uploaded. */
 export class SharingNotAppliedError extends Error {
     constructor() {
         super("media: sharing not applied");
@@ -186,6 +232,11 @@ function finished(j: TransferJobInfo): boolean {
 /** A link belongs to the server it was made on; any other refuses it. */
 function assertServer(link: RemoteLink, server: Pick<MediaServer, "key">): void {
     if (link.server !== server.key) throw new Error("media: link of another server");
+}
+
+/** A remote album belongs to the server that listed it; any other refuses it (its id means another album there). */
+function assertRemoteServer(remote: ServerAlbum, server: Pick<MediaServer, "key">): void {
+    if (remote.server !== server.key) throw new Error("media: album of another server");
 }
 
 function metaOf(track: MediaTrack): UploadFile["meta"] {
@@ -306,7 +357,10 @@ export class MediaOdooService {
         const summary = summarize(files, { linked: !!state, hasLocal: true, gone: link?.gone ?? null });
         if (link) {
             await this.deps.store.setLastState(link.id, summary, state?.album.writeDate ?? null);
-            if (state) await this.deps.store.setSharing(link.id, state.album.name, state.album.isOwner, state.album.sharing);
+            if (state) {
+                const a = state.album;
+                await this.deps.store.setSharing(link.id, a.name, a.isOwner, a.sharing, unconfirmedUnder(link, a.isOwner, a.sharing));
+            }
         }
         let sameName: RemoteAlbum | null = null;
         if (!linked) {
@@ -442,13 +496,17 @@ export class MediaOdooService {
      * which reads not linked, so the next send opens the sheet again and
      * retries the create under that uuid). A link of another server, an
      * album of the same name shared beyond my devices without its sharing
-     * confirmed, and a choice of another remote album than the one the
-     * album is linked to are refused before anything is written.
+     * confirmed, a link whose sharing is unconfirmed (sharingUnconfirmed,
+     * as stored) chosen without a sharing, and a choice of another remote
+     * album than the one the album is linked to are refused before
+     * anything is written; that sharing, once chosen, confirms the link.
      */
     private async resolveLink(album: MediaAlbum, server: MediaServer, choice: SendChoice): Promise<RemoteLink> {
         const store = this.deps.store;
         if ("link" in choice) {
             assertServer(choice.link, server);
+            const stored = (await store.linksOfAlbum(album.id)).find((l) => l.id === choice.link.id);
+            if ((stored ?? choice.link).sharingUnconfirmed) throw new SharingNotConfirmedError();
             return choice.link;
         }
         const remotes = await this.deps.api.albums(server.creds);
@@ -460,24 +518,29 @@ export class MediaOdooService {
         }
         if (link && link.remoteId !== null && !link.gone) {
             if ("linkTo" in choice && choice.linkTo !== link.remoteId) throw new Error("media: album linked to another remote album");
-            if (!choice.sharing) return link;
+            if (!choice.sharing) {
+                if (link.sharingUnconfirmed) throw new SharingNotConfirmedError();
+                return link;
+            }
             const held = remotes.find((x) => x.id === link?.remoteId)?.sharing ?? null;
             const kept = await this.applySharing(server, link.remoteId, held, choice.sharing);
-            if (kept) await store.setSharing(link.id, kept.name, kept.isOwner, kept.sharing);
-            return kept ? { ...link, name: kept.name, isOwner: kept.isOwner, sharing: kept.sharing } : link;
+            const now = kept ?? { name: link.name, isOwner: link.isOwner, sharing: held ?? choice.sharing };
+            await store.setSharing(link.id, now.name, now.isOwner, now.sharing, false);
+            return { ...link, name: now.name, isOwner: now.isOwner, sharing: now.sharing, sharingUnconfirmed: false };
         }
         const stamp = this.now().toISOString();
         if ("linkTo" in choice) {
             const r = remotes.find((x) => x.id === choice.linkTo);
             if (!r) throw new Error("media: no such remote album");
-            if (r.sharing.scope !== "devices" && !choice.sharing) throw new SharingNotConfirmedError();
+            if (asksConfirmation(r.isOwner, r.sharing) && !choice.sharing) throw new SharingNotConfirmedError();
             const kept = choice.sharing ? await this.applySharing(server, r.id, r.sharing, choice.sharing) : null;
             const now = kept ?? r;
             if (link) await store.deleteLink(link.id);
             const made: RemoteLink = {
                 id: this.uuid(), server: server.key, remoteId: r.id, remoteUuid: r.uuid, albumId: album.id,
                 rootId: album.rootId, relPath: album.relPath, name: now.name, isOwner: now.isOwner, sharing: now.sharing,
-                lastState: null, remoteWriteDate: r.writeDate, lastRemovalId: 0, gone: null, updatedAt: stamp,
+                lastState: null, remoteWriteDate: r.writeDate, lastRemovalId: 0, gone: null, sharingUnconfirmed: false,
+                updatedAt: stamp,
             };
             await store.putLink(made);
             return made;
@@ -486,7 +549,8 @@ export class MediaOdooService {
             link = {
                 id: this.uuid(), server: server.key, remoteId: null, remoteUuid: null, albumId: album.id,
                 rootId: album.rootId, relPath: album.relPath, name: album.name, isOwner: true, sharing: choice.sharing,
-                lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: stamp,
+                lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false,
+                updatedAt: stamp,
             };
             await store.putLink(link);
         }
@@ -495,7 +559,7 @@ export class MediaOdooService {
         const held = (await this.deps.api.albumState(server.creds, made.id)).album;
         const kept = (await this.applySharing(server, made.id, held.sharing, choice.sharing)) ?? held;
         await store.setRemote(link.id, made.id, made.uuid);
-        await store.setSharing(link.id, kept.name, kept.isOwner, kept.sharing);
+        await store.setSharing(link.id, kept.name, kept.isOwner, kept.sharing, false);
         return { ...link, remoteId: made.id, remoteUuid: made.uuid, name: kept.name, isOwner: kept.isOwner, sharing: kept.sharing };
     }
 
@@ -504,7 +568,9 @@ export class MediaOdooService {
      * or the remote album chosen) with the sharing chosen made the
      * album's (SharingNotAppliedError when the server keeps another), the
      * plan, the key handed, then one upload job per file. An empty plan
-     * enqueues nothing (batchId "").
+     * enqueues nothing (batchId ""). SharingNotConfirmedError when the view
+     * taken after the link finds the album's sharing unconfirmed (changed
+     * on the server meanwhile): nothing is enqueued.
      */
     async send(albumId: string, server: MediaServer, choice: SendChoice, resend?: string[]): Promise<{ batchId: string; plan: SendPlan; started: boolean }> {
         this.requirePaired(server);
@@ -512,6 +578,7 @@ export class MediaOdooService {
         if (!album) throw new Error("media: no such album");
         const link = await this.resolveLink(album, server, choice);
         const view = await this.view(albumId, server);
+        if (view.link?.sharingUnconfirmed) throw new SharingNotConfirmedError();
         const plan = this.planSend(view, resend);
         setLastServer(server.key);
         if (!plan.files.length || link.remoteId === null) return { batchId: "", plan, started: false };
@@ -537,14 +604,140 @@ export class MediaOdooService {
         return kept;
     }
 
-    /** Changes the sharing of a linked album; answers the link with what the server kept. */
+    /**
+     * Changes the sharing of a linked album and stores what the server
+     * kept. Only the sharing chosen, kept as chosen, confirms the link:
+     * another one kept is stored unconfirmed when it asks confirmation
+     * (unconfirmedUnder), then SharingNotAppliedError. Answers the link as
+     * stored.
+     */
     async share(server: MediaServer, link: RemoteLink, sharing: Sharing): Promise<RemoteLink> {
         this.requirePaired(server);
         assertServer(link, server);
         if (link.remoteId === null) throw new Error("media: album not on Odoo yet");
         const album = await this.deps.api.share(server.creds, link.remoteId, sharing);
-        await this.deps.store.setSharing(link.id, album.name, album.isOwner, album.sharing);
-        return { ...link, name: album.name, isOwner: album.isOwner, sharing: album.sharing };
+        const applied = sameSharing(album.sharing, sharing);
+        const prev = (await this.deps.store.linkOf(server.key, link.remoteId)) ?? link;
+        const unconfirmed = !applied && unconfirmedUnder(prev, album.isOwner, album.sharing);
+        await this.deps.store.setSharing(link.id, album.name, album.isOwner, album.sharing, unconfirmed);
+        if (!applied) throw new SharingNotAppliedError();
+        return { ...link, name: album.name, isOwner: album.isOwner, sharing: album.sharing, sharingUnconfirmed: false };
+    }
+
+    /** The albums server lists for me, mine and those shared with me, deleted ones left out, with their link and last summary. */
+    async remoteAlbums(server: MediaServer): Promise<Array<{ remote: ServerAlbum; link: RemoteLink | null; summary: AlbumSummary | null }>> {
+        this.requirePaired(server);
+        const remotes = await this.deps.api.albums(server.creds);
+        await this.deps.store.markGone(server.key, remotes);
+        const out = [];
+        for (const remote of remotes) {
+            if (remote.deleted) continue;
+            const link = await this.deps.store.linkOf(server.key, remote.id);
+            out.push({ remote: { ...remote, server: server.key }, link, summary: link?.lastState ?? null });
+        }
+        return out;
+    }
+
+    /**
+     * Where remote may be downloaded: its linked album first (on a
+     * writable root), then the local albums of the same name on writable
+     * roots, then a new folder per writable root, named after the album
+     * (« Album <id> » when that name cannot be a folder). A root that is not
+     * a chosen folder held with write is never offered. A remote album
+     * another server listed is refused.
+     */
+    async downloadTargets(server: MediaServer, remote: ServerAlbum): Promise<DownloadTarget[]> {
+        assertRemoteServer(remote, server);
+        const roots = writableRoots(await this.deps.library.listRoots());
+        const writable = new Map(roots.map((r) => [r.id, r]));
+        const out: DownloadTarget[] = [];
+        const link = await this.deps.store.linkOf(server.key, remote.id);
+        let linkedId: string | null = null;
+        if (link?.albumId && link.rootId && writable.has(link.rootId)) {
+            const album = await this.deps.library.getAlbum(link.albumId);
+            if (album) {
+                linkedId = album.id;
+                out.push({ kind: "linked", albumId: album.id, rootName: writable.get(link.rootId)?.name ?? "", name: album.name });
+            }
+        }
+        const key = nameKey(remote.name);
+        for (const root of roots) {
+            for (const album of await this.deps.library.rootAlbums(root.id)) {
+                if (album.id !== linkedId && nameKey(album.name) === key) {
+                    out.push({ kind: "same_name", albumId: album.id, rootName: root.name, name: album.name });
+                }
+            }
+        }
+        const folder = validFolderName(remote.name) ?? `Album ${remote.id}`;
+        for (const root of roots) out.push({ kind: "new", rootId: root.id, rootName: root.name, folder });
+        return out;
+    }
+
+    /**
+     * Downloads remote into target: every track for a new folder, only the
+     * missing ones for an album already here (synced and conflicting files
+     * are left and listed). The link is written first, with the root, so
+     * the batch's end attaches the folder it made. The link takes the
+     * sharing the album state answers, unconfirmed (unconfirmedUnder) for
+     * an album of mine shared beyond my devices that no link confirmed
+     * under that very sharing, so a send through it shows the sharing
+     * first; an album shared with me never asks. The key is handed, then
+     * one download job per file. A remote album another server listed is
+     * refused before any call.
+     */
+    async download(server: MediaServer, remote: ServerAlbum, target: DownloadTarget): Promise<DownloadResult> {
+        this.requirePaired(server);
+        assertRemoteServer(remote, server);
+        const state = await this.deps.api.albumState(server.creds, remote.id);
+        const store = this.deps.store;
+        let rootId: string;
+        let folder: { relPath: string } | { newAlbum: string };
+        let tracks = state.tracks;
+        const skipped: DownloadResult["skipped"] = [];
+        let albumId: string | null = null;
+        let relPath: string | null = null;
+        if (target.kind === "new") {
+            rootId = target.rootId;
+            folder = { newAlbum: target.folder };
+        } else {
+            const album = await this.deps.library.getAlbum(target.albumId);
+            if (!album) throw new Error("media: no such album");
+            rootId = album.rootId;
+            albumId = album.id;
+            relPath = album.relPath;
+            folder = { relPath: album.relPath };
+            const { files: local } = await this.localFiles(album.id);
+            const files = compareAlbum(local, state);
+            tracks = [];
+            for (const f of files) {
+                if (!f.remote) continue;
+                if (f.status === "to_download") tracks.push(f.remote);
+                else if (f.status === "synced") skipped.push({ name: f.remote.name, reason: "synced" });
+                else skipped.push({ name: f.remote.name, reason: "conflict" });
+            }
+        }
+        const root = await this.deps.library.getRoot(rootId);
+        if (!root || writableRoots([root]).length !== 1) throw new Error("media: the folder cannot be written");
+        const existing = await store.linkOf(server.key, remote.id);
+        const held = state.album;
+        const link: RemoteLink = {
+            id: existing?.id ?? this.uuid(), server: server.key, remoteId: remote.id, remoteUuid: remote.uuid,
+            albumId, rootId, relPath, name: held.name, isOwner: held.isOwner, sharing: held.sharing,
+            lastState: existing?.lastState ?? null, remoteWriteDate: remote.writeDate, lastRemovalId: existing?.lastRemovalId ?? 0,
+            gone: null, sharingUnconfirmed: unconfirmedUnder(existing, held.isOwner, held.sharing),
+            updatedAt: this.now().toISOString(),
+        };
+        await store.putLink(link);
+        const bytes = tracks.reduce((n, tr) => n + tr.size, 0);
+        if (!tracks.length) return { batchId: "", files: 0, bytes: 0, skipped, started: false };
+        if (!(await this.handToNative(server))) throw new KeyNotHandedError();
+        const batchId = this.uuid();
+        const { started } = await this.deps.plugin.enqueueDownload({
+            batchId, server: server.key, albumId: remote.id, albumName: remote.name, rootUri: root.uri, folder,
+            files: tracks.map((tr) => ({ trackId: tr.id, name: tr.name, size: tr.size, sha256: tr.sha256 })),
+        });
+        this.emit({ kind: "batch", data: { batchId, started } });
+        return { batchId, files: tracks.length, bytes, skipped, started };
     }
 
     /** Internal users of server whose name matches term, to share an album with. */

@@ -286,7 +286,7 @@ describe("2026122601 media Odoo tables", () => {
         expect(await cols("media_remote_album")).toEqual([
             "id", "server", "remote_id", "remote_uuid", "album_id", "root_id", "rel_path", "name", "is_owner",
             "share_scope", "share_user_ids", "recipient_right", "sync_mode", "last_state", "remote_write_date",
-            "last_removal_id", "gone", "updated_at",
+            "last_removal_id", "gone", "sharing_unconfirmed", "updated_at",
         ]);
         expect(await cols("media_file_hash")).toEqual(["album_id", "file_name", "root_id", "size", "mtime", "sha256", "hashed_at"]);
     });

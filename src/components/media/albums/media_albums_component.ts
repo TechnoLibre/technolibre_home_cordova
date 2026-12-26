@@ -7,6 +7,7 @@ import { t } from "../../../i18n";
 import { HeadingComponent } from "../../heading/heading_component";
 import type { HeadingAction } from "../../heading/heading_actions";
 import { scanDoneText, scanPhaseText, scanStatusText } from "../roots/media_roots_component";
+import { mediaSyncAvailable } from "../../../plugins/mediaSyncPlugin";
 import { mediaLibraryAvailable } from "../../../plugins/mediaLibraryPlugin";
 import { albumMatches } from "../../../services/media/mediaIndex";
 import { albumMeta } from "../../../services/media/mediaFormat";
@@ -105,6 +106,8 @@ export class MediaAlbumsComponent extends EnhancedComponent {
                     t-on-click="onImport" t-esc="t('media.import.title')"/>
             <button t-if="state.canImport" type="button" id="media-drop" class="media-albums__btn"
                     t-on-click="onDrop" t-esc="t('media.drop.title')"/>
+            <button t-if="odoo" type="button" id="media-albums-odoo" data-testid="media-albums-odoo" class="media-albums__btn"
+                    t-on-click="onOdoo" t-esc="t('media.albums.odoo')"/>
           </div>
           <p class="sr-only" role="status" t-esc="liveText"/>
           <p class="media-albums__status" t-esc="scanText"/>
@@ -145,6 +148,8 @@ export class MediaAlbumsComponent extends EnhancedComponent {
 
     declare state: AlbumsState;
     readonly available = mediaLibraryAvailable();
+    /** Whether « Albums sur Odoo » exists here: Android, where the transfers run. */
+    readonly odoo = mediaSyncAvailable();
     private unsubscribe: (() => void) | null = null;
 
     get breadcrumbs(): Array<{ label: string; url: string }> {
@@ -237,6 +242,11 @@ export class MediaAlbumsComponent extends EnhancedComponent {
 
     onDrop(): void {
         this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/media/drop" });
+    }
+
+    /** Opens « Albums sur Odoo »: the albums a paired server keeps, to download one. */
+    onOdoo(): void {
+        this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/media/odoo" });
     }
 
     onRescan(): void {

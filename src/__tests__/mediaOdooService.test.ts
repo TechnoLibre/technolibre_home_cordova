@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Application } from "../models/application";
 import type { MediaAlbum, MediaRoot, MediaTrack } from "../services/media/mediaLibraryStore";
 import { albumIdOf } from "../services/media/mediaIds";
-import { MediaOdooService, SharingNotAppliedError, SharingNotConfirmedError, sameSharing, type MediaOdooDeps } from "../services/media/odoo/mediaOdooService";
+import { MediaOdooService, SharingNotAppliedError, SharingNotConfirmedError, sameSharing, type MediaOdooDeps, type ServerAlbum } from "../services/media/odoo/mediaOdooService";
 import { PairingRequiredError, type AlbumStateAnswer, type RemoteAlbum, type Sharing } from "../services/media/odoo/mediaOdooApi";
 import type { FileHash, FileRefusal, RemoteLink } from "../services/media/odoo/mediaRemoteStore";
 import type { ServerCapability } from "../services/databaseService";
@@ -52,6 +52,11 @@ function remote(id: number, over: Partial<RemoteAlbum> = {}): RemoteAlbum {
     };
 }
 
+/** remote as server S1 listed it. */
+function served(r: RemoteAlbum, server = S1): ServerAlbum {
+    return { ...r, server };
+}
+
 function emptyState(id: number): AlbumStateAnswer {
     return { album: remote(id), tracks: [], removals: [], removalsTruncated: false, space: { used: 0, quota: 0 } };
 }
@@ -67,7 +72,9 @@ class FakeStore {
     async setRemote(id: string, remoteId: number, remoteUuid: string) { this.patch(id, { remoteId, remoteUuid }); }
     async attachLocal(id: string, albumId: string, rootId: string, relPath: string) { this.patch(id, { albumId, rootId, relPath }); }
     async setLastState() {}
-    async setSharing(id: string, name: string, isOwner: boolean, sharing: Sharing) { this.patch(id, { name, isOwner, sharing }); }
+    async setSharing(id: string, name: string, isOwner: boolean, sharing: Sharing, sharingUnconfirmed: boolean) {
+        this.patch(id, { name, isOwner, sharing, sharingUnconfirmed });
+    }
     async markGone(server: string, present: RemoteAlbum[]) {
         for (const l of this.links) {
             if (l.server !== server || l.remoteId === null) continue;
@@ -131,10 +138,13 @@ function setup(opts: { apps?: Application[]; tracks?: MediaTrack[] } = {}) {
         addListener: vi.fn(async (name: string, fn: (e: unknown) => void) => { listeners.set(name, fn); return { remove: async () => {} }; }),
     };
     const tracks = opts.tracks ?? [trackOf("01.mp3"), trackOf("02.mp3")];
+    const roots: MediaRoot[] = [ROOT, { ...ROOT, id: "r2", name: "Card", writable: false }, { ...ROOT, id: "ms", kind: "mediastore", name: "Phone", writable: false }];
     const library = {
         getAlbum: vi.fn(async (id: string) => (id === "a1" ? ALBUM : id === ALBUM2.id ? ALBUM2 : null)),
         listTracks: vi.fn(async (id: string) => (id === "a1" ? tracks : [])),
-        getRoot: vi.fn(async () => ROOT),
+        getRoot: vi.fn(async (id: string) => roots.find((r) => r.id === id) ?? null),
+        listRoots: vi.fn(async () => roots),
+        rootAlbums: vi.fn(async (rootId: string) => (rootId === "r1" ? [ALBUM, ALBUM2] : rootId === "r2" ? [{ ...ALBUM, id: "a9", rootId: "r2" }] : [])),
     };
     const rescan = vi.fn(async () => ({}));
     let n = 0;
@@ -197,7 +207,7 @@ describe("MediaOdooService send", () => {
         await t.store.putLink({
             id: "old", server: S1, remoteId: 3, remoteUuid: "u-3", albumId: "a1", rootId: "r1", relPath: "Live", name: "Live",
             isOwner: true, sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
-            remoteWriteDate: null, lastRemovalId: 0, gone: "deleted", updatedAt: "",
+            remoteWriteDate: null, lastRemovalId: 0, gone: "deleted", sharingUnconfirmed: false, updatedAt: "",
         });
         t.api.albums.mockResolvedValue([remote(3, { deleted: true })]);
         await t.svc.send("a1", server, { sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" } });
@@ -225,7 +235,7 @@ describe("MediaOdooService send", () => {
         await t.store.putLink({
             id: "l1", server: S1, remoteId: 12, remoteUuid: "u-12", albumId: "a1", rootId: "r1", relPath: "Live", name: "Live",
             isOwner: true, sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
-            remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "",
+            remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "",
         });
         t.api.albums.mockResolvedValue([remote(12)]);
         t.api.albumState.mockResolvedValue({
@@ -254,7 +264,7 @@ describe("MediaOdooService send", () => {
         const sharing: Sharing = { scope: "devices", userIds: [], right: "read", mode: "on_demand" };
         await expect(t.svc.view("a1", server)).rejects.toBeInstanceOf(PairingRequiredError);
         await expect(t.svc.send("a1", server, { sharing })).rejects.toBeInstanceOf(PairingRequiredError);
-        const l = { id: "l", server: S1, remoteId: 1, remoteUuid: "u", albumId: "a1", rootId: "r1", relPath: "", name: "", isOwner: true, sharing, lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "" };
+        const l = { id: "l", server: S1, remoteId: 1, remoteUuid: "u", albumId: "a1", rootId: "r1", relPath: "", name: "", isOwner: true, sharing, lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "" };
         await expect(t.svc.share(server, l, sharing)).rejects.toBeInstanceOf(PairingRequiredError);
         expect(t.api.albums).not.toHaveBeenCalled();
         expect(t.api.share).not.toHaveBeenCalled();
@@ -267,7 +277,7 @@ describe("MediaOdooService send", () => {
         await t.store.putLink({
             id: "l1", server: S1, remoteId: 12, remoteUuid: "u-12", albumId: "a1", rootId: "r1", relPath: "Live", name: "Live",
             isOwner: true, sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
-            remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "",
+            remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "",
         });
         const view = await t.svc.view("a1", server);
         expect(view.link?.gone).toBe("unshared");
@@ -288,7 +298,7 @@ describe("MediaOdooService send", () => {
         const t = setup();
         const [server] = await t.svc.servers();
         const sharing: Sharing = { scope: "users", userIds: [8], right: "add", mode: "followed" };
-        const l = { id: "l1", server: S1, remoteId: 12, remoteUuid: "u", albumId: "a1", rootId: "r1", relPath: "Live", name: "Live", isOwner: true, sharing: { scope: "devices" as const, userIds: [], right: "read" as const, mode: "on_demand" as const }, lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "" };
+        const l = { id: "l1", server: S1, remoteId: 12, remoteUuid: "u", albumId: "a1", rootId: "r1", relPath: "Live", name: "Live", isOwner: true, sharing: { scope: "devices" as const, userIds: [], right: "read" as const, mode: "on_demand" as const }, lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "" };
         await t.store.putLink(l);
         const out = await t.svc.share(server, l, sharing);
         expect(t.api.share).toHaveBeenCalledWith(expect.anything(), 12, sharing);
@@ -303,7 +313,7 @@ function linkOf(over: Partial<RemoteLink> = {}): RemoteLink {
     return {
         id: "l1", server: S1, remoteId: 12, remoteUuid: "u-12", albumId: "a1", rootId: "r1", relPath: "Live", name: "Live",
         isOwner: true, sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
-        remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "", ...over,
+        remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "", ...over,
     };
 }
 
@@ -434,10 +444,59 @@ describe("MediaOdooService sharing on send", () => {
         const t = setup();
         const [server] = await t.svc.servers();
         t.api.albums.mockResolvedValue([remote(40, { sharing: COMPANY })]);
-        t.api.albumState.mockResolvedValue({ ...emptyState(40), album: remote(40, { sharing: COMPANY }) });
+        // The state the send's view reads is the album once shared as chosen
+        t.api.albumState.mockResolvedValue({ ...emptyState(40), album: remote(40, { sharing: USERS }) });
         await t.svc.send("a1", server, { linkTo: 40, sharing: USERS });
         expect(t.api.share).toHaveBeenCalledWith(server.creds, 40, USERS);
         expect(t.plugin.enqueueUpload).toHaveBeenCalledTimes(1);
+    });
+
+    it("a link whose sharing is unconfirmed takes files only once a sharing is chosen, which confirms it", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.store.putLink(linkOf({ sharing: COMPANY, sharingUnconfirmed: true }));
+        t.api.albums.mockResolvedValue([remote(12, { sharing: COMPANY })]);
+        t.api.albumState.mockResolvedValue({ ...emptyState(12), album: remote(12, { sharing: COMPANY }) });
+        await expect(t.svc.send("a1", server, { link: linkOf({ sharing: COMPANY }) })).rejects.toBeInstanceOf(SharingNotConfirmedError);
+        await expect(t.svc.send("a1", server, { linkTo: 12 })).rejects.toBeInstanceOf(SharingNotConfirmedError);
+        expect(t.plugin.enqueueUpload).not.toHaveBeenCalled();
+        await t.svc.send("a1", server, { linkTo: 12, sharing: COMPANY });
+        expect(t.api.share).not.toHaveBeenCalled();
+        expect(t.store.links[0].sharingUnconfirmed).toBe(false);
+        expect(t.plugin.enqueueUpload).toHaveBeenCalledTimes(1);
+        await t.svc.send("a1", server, { link: t.store.links[0] });
+        expect(t.plugin.enqueueUpload).toHaveBeenCalledTimes(2);
+    });
+
+    it("a share of a link whose sharing is unconfirmed confirms it", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.store.putLink(linkOf({ sharing: COMPANY, sharingUnconfirmed: true }));
+        const out = await t.svc.share(server, t.store.links[0], USERS);
+        expect(out.sharingUnconfirmed).toBe(false);
+        expect(t.store.links[0]).toMatchObject({ sharing: USERS, sharingUnconfirmed: false });
+    });
+
+    it("a share the server keeps otherwise confirms nothing and says so", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.store.putLink(linkOf({ sharing: COMPANY, sharingUnconfirmed: true }));
+        t.api.share.mockResolvedValueOnce(remote(12, { sharing: { ...USERS, userIds: [9] } }));
+        await expect(t.svc.share(server, t.store.links[0], USERS)).rejects.toBeInstanceOf(SharingNotAppliedError);
+        expect(t.store.links[0]).toMatchObject({ sharing: { ...USERS, userIds: [9] }, sharingUnconfirmed: true });
+        // A confirmed link the server moves elsewhere beyond my devices reads unconfirmed too
+        await t.store.putLink(linkOf({ sharing: COMPANY }));
+        t.api.share.mockResolvedValueOnce(remote(12, { sharing: { ...USERS, userIds: [9] } }));
+        await expect(t.svc.share(server, t.store.links[0], USERS)).rejects.toBeInstanceOf(SharingNotAppliedError);
+        expect(t.store.links[0].sharingUnconfirmed).toBe(true);
+        // Kept on my devices or as last confirmed, nothing is left to confirm, and the share still fails
+        await t.store.putLink(linkOf({ sharing: COMPANY }));
+        t.api.share.mockResolvedValueOnce(remote(12, { sharing: COMPANY }));
+        await expect(t.svc.share(server, t.store.links[0], USERS)).rejects.toBeInstanceOf(SharingNotAppliedError);
+        expect(t.store.links[0]).toMatchObject({ sharing: COMPANY, sharingUnconfirmed: false });
+        t.api.share.mockResolvedValueOnce(remote(12));
+        await expect(t.svc.share(server, t.store.links[0], USERS)).rejects.toBeInstanceOf(SharingNotAppliedError);
+        expect(t.store.links[0]).toMatchObject({ sharing: { scope: "devices" }, sharingUnconfirmed: false });
     });
 
     it("a link of another server is refused by send and share", async () => {
@@ -680,7 +739,7 @@ describe("MediaOdooService start and events", () => {
         await t.store.putLink({
             id: "l9", server: S1, remoteId: 12, remoteUuid: "u-12", albumId: null, rootId: "r1", relPath: null, name: "Live",
             isOwner: false, sharing: { scope: "users", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
-            remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: "",
+            remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "",
         });
         const a2 = await albumIdOf("r1", "Live (2)");
         t.library.listTracks.mockImplementation(async (id: string) => (id === a2 ? [trackOf("t.flac", 30, { albumId: a2 }), trackOf("u.flac", 31, { albumId: a2 })] : []));
@@ -728,5 +787,169 @@ describe("MediaOdooService start and events", () => {
         const asked = (t.plugin.hashFiles.mock.calls[0][0] as unknown as { files: Array<{ uri: string }> }).files;
         expect(asked.map((f) => f.uri)).toEqual(["content://tree/root/document/02.mp3"]);
         expect(t.store.hashes.find((h) => h.fileName === "02.mp3")?.sha256).toBe(SHA("e"));
+    });
+});
+
+const TRACK = (name: string, sha: string, size = 10) => ({
+    id: name.length, name, size, sha256: sha, kind: "audio" as const, mimetype: null, duration: null, title: null, artist: null,
+    addedBy: null, originDevice: null, writeDate: "",
+});
+
+describe("MediaOdooService download", () => {
+    it("download into a new folder sends newAlbum and links at batch end", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        const r = remote(30, { name: "Live", isOwner: false, totalSize: 300 });
+        t.api.albumState.mockResolvedValue({ ...emptyState(30), album: r, tracks: [TRACK("01.flac", SHA("a"), 100), TRACK("02.flac", SHA("b"), 200)] });
+        const out = await t.svc.download(server, served(r), { kind: "new", rootId: "r1", rootName: "Music", folder: "Live" });
+        const call = t.plugin.enqueueDownload.mock.calls[0] as unknown as [{ folder: unknown; rootUri: string; albumId: number; files: unknown[]; server: string }];
+        expect(call[0]).toMatchObject({ folder: { newAlbum: "Live" }, rootUri: "content://tree/root", albumId: 30, server: S1 });
+        expect(call[0].files).toEqual([
+            { trackId: 7, name: "01.flac", size: 100, sha256: SHA("a") },
+            { trackId: 7, name: "02.flac", size: 200, sha256: SHA("b") },
+        ]);
+        expect(out).toMatchObject({ files: 2, bytes: 300, skipped: [] });
+        expect(t.store.links[0]).toMatchObject({ remoteId: 30, albumId: null, rootId: "r1", isOwner: false });
+        expect(t.calls.indexOf("setServer")).toBeGreaterThanOrEqual(0);
+    });
+
+    it("download into an existing album fetches only what is missing", async () => {
+        const t = setup({ tracks: [trackOf("01.mp3"), trackOf("02.mp3")] });
+        const [server] = await t.svc.servers();
+        await t.store.putHash({ albumId: "a1", fileName: "01.mp3", rootId: "r1", size: 10, mtime: 100, sha256: SHA("a"), hashedAt: "" });
+        await t.store.putHash({ albumId: "a1", fileName: "02.mp3", rootId: "r1", size: 10, mtime: 100, sha256: SHA("b"), hashedAt: "" });
+        t.api.albumState.mockResolvedValue({ ...emptyState(30), tracks: [TRACK("01.mp3", SHA("a")), TRACK("02.mp3", SHA("c")), TRACK("03.mp3", SHA("d"), 40)] });
+        const out = await t.svc.download(server, served(remote(30)), { kind: "same_name", albumId: "a1", rootName: "Music", name: "Live" });
+        const call = t.plugin.enqueueDownload.mock.calls[0] as unknown as [{ folder: unknown; files: Array<{ name: string }> }];
+        expect(call[0].folder).toEqual({ relPath: "Live" });
+        expect(call[0].files.map((f) => f.name)).toEqual(["03.mp3"]);
+        expect(out.skipped).toEqual([{ name: "01.mp3", reason: "synced" }, { name: "02.mp3", reason: "conflict" }]);
+        expect(out.bytes).toBe(40);
+        expect(t.store.links[0]).toMatchObject({ remoteId: 30, albumId: "a1", rootId: "r1", relPath: "Live" });
+    });
+
+    it("a download that links an album shared beyond my devices leaves its sharing to confirm before a send", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        const r = remote(40, { sharing: COMPANY });
+        t.api.albums.mockResolvedValue([r]);
+        t.api.albumState.mockResolvedValue({ ...emptyState(40), album: r, tracks: [TRACK("09.mp3", SHA("z"))] });
+        await t.svc.download(server, served(r), { kind: "same_name", albumId: "a1", rootName: "Music", name: "Live" });
+        expect(t.store.links[0]).toMatchObject({ remoteId: 40, albumId: "a1", sharingUnconfirmed: true });
+        const v = await t.svc.view("a1", server);
+        await expect(t.svc.send("a1", server, { link: v.link! })).rejects.toBeInstanceOf(SharingNotConfirmedError);
+        expect(t.plugin.enqueueUpload).not.toHaveBeenCalled();
+        // A send that chooses the sharing confirms it, and a later download under that sharing keeps it confirmed
+        await t.svc.send("a1", server, { linkTo: 40, sharing: COMPANY });
+        expect(t.store.links[0].sharingUnconfirmed).toBe(false);
+        await t.svc.download(server, served(r), { kind: "linked", albumId: "a1", rootName: "Music", name: "Live" });
+        expect(t.store.links[0].sharingUnconfirmed).toBe(false);
+        // One of an album on my devices only asks nothing
+        const mine = remote(41, { name: "Live (2)" });
+        t.api.albumState.mockResolvedValue({ ...emptyState(41), album: mine, tracks: [TRACK("09.mp3", SHA("z"))] });
+        await t.svc.download(server, served(mine), { kind: "same_name", albumId: "a2", rootName: "Music", name: "Live (2)" });
+        expect(t.store.links.find((l) => l.remoteId === 41)?.sharingUnconfirmed).toBe(false);
+    });
+
+    it("a recipient's download asks nothing, and the recipient sends under the owner's sharing", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        // The server hides the recipients of an album from anyone but its owner
+        const theirs = remote(44, { isOwner: false, sharing: { scope: "users", userIds: [], right: "add", mode: "on_demand" } });
+        t.api.albums.mockResolvedValue([theirs]);
+        t.api.albumState.mockResolvedValue({ ...emptyState(44), album: theirs, tracks: [TRACK("09.mp3", SHA("z"))] });
+        await t.svc.download(server, served(theirs), { kind: "same_name", albumId: "a1", rootName: "Music", name: "Live" });
+        expect(t.store.links[0]).toMatchObject({ remoteId: 44, isOwner: false, sharingUnconfirmed: false });
+        const v = await t.svc.view("a1", server);
+        expect(v.link?.sharingUnconfirmed).toBe(false);
+        await t.svc.send("a1", server, { link: v.link! });
+        expect(t.api.share).not.toHaveBeenCalled();
+        expect(t.plugin.enqueueUpload).toHaveBeenCalledTimes(1);
+    });
+
+    it("a link confirmed on my devices reads unconfirmed once the album is shared beyond them, and a send stops", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.store.putLink(linkOf({ remoteId: 40, remoteUuid: "u-40" }));
+        const widened = remote(40, { sharing: COMPANY });
+        t.api.albums.mockResolvedValue([widened]);
+        t.api.albumState.mockResolvedValue({ ...emptyState(40), album: widened, tracks: [TRACK("09.mp3", SHA("z"))] });
+        await t.svc.download(server, served(remote(40)), { kind: "linked", albumId: "a1", rootName: "Music", name: "Live" });
+        expect(t.store.links[0]).toMatchObject({ sharing: COMPANY, sharingUnconfirmed: true });
+        // The same through a view, and through a send whose own view finds it
+        await t.store.putLink(linkOf({ remoteId: 40, remoteUuid: "u-40" }));
+        const stale = t.store.links[0];
+        await expect(t.svc.send("a1", server, { link: stale })).rejects.toBeInstanceOf(SharingNotConfirmedError);
+        expect(t.store.links[0]).toMatchObject({ sharing: COMPANY, sharingUnconfirmed: true });
+        expect(t.plugin.enqueueUpload).not.toHaveBeenCalled();
+        await expect(t.svc.send("a1", server, { link: stale })).rejects.toBeInstanceOf(SharingNotConfirmedError);
+        expect((await t.svc.view("a1", server)).link?.sharingUnconfirmed).toBe(true);
+        // Back on my devices, nothing is left to confirm
+        t.api.albumState.mockResolvedValue({ ...emptyState(40), album: remote(40) });
+        expect((await t.svc.view("a1", server)).link?.sharingUnconfirmed).toBe(false);
+    });
+
+    it("a view finds a link unconfirmed when the server holds another sharing beyond my devices than the one confirmed", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.store.putLink(linkOf({ sharing: USERS }));
+        t.api.albums.mockResolvedValue([remote(12, { sharing: USERS })]);
+        t.api.albumState.mockResolvedValue({ ...emptyState(12), album: remote(12, { sharing: { ...USERS, userIds: [8, 9] } }) });
+        expect((await t.svc.view("a1", server)).link?.sharingUnconfirmed).toBe(false);
+        t.api.albumState.mockResolvedValue({ ...emptyState(12), album: remote(12, { sharing: { ...USERS, userIds: [8, 9, 4] } }) });
+        expect((await t.svc.view("a1", server)).link?.sharingUnconfirmed).toBe(true);
+        // The server going back to the confirmed sharing still asks, until a send or a share confirms it
+        t.api.albumState.mockResolvedValue({ ...emptyState(12), album: remote(12, { sharing: USERS }) });
+        expect((await t.svc.view("a1", server)).link?.sharingUnconfirmed).toBe(true);
+        await t.svc.share(server, t.store.links[0], USERS);
+        expect((await t.svc.view("a1", server)).link?.sharingUnconfirmed).toBe(false);
+    });
+
+    it("the targets list the linked album, same-name albums, then new folders", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.store.putLink({
+            id: "l1", server: S1, remoteId: 30, remoteUuid: "u", albumId: "a2", rootId: "r1", relPath: "Live (2)", name: "Live",
+            isOwner: true, sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, lastState: null,
+            remoteWriteDate: null, lastRemovalId: 0, gone: null, sharingUnconfirmed: false, updatedAt: "",
+        });
+        const targets = await t.svc.downloadTargets(server, served(remote(30, { name: "live" })));
+        expect(targets).toEqual([
+            { kind: "linked", albumId: "a2", rootName: "Music", name: "Live (2)" },
+            { kind: "same_name", albumId: "a1", rootName: "Music", name: "Live" },
+            { kind: "new", rootId: "r1", rootName: "Music", folder: "live" },
+        ]);
+        expect(await t.svc.downloadTargets(server, served(remote(31, { name: ".x:" })))).toContainEqual({ kind: "new", rootId: "r1", rootName: "Music", folder: "Album 31" });
+    });
+
+    it("a remote album another server listed is refused by downloadTargets and download", async () => {
+        const t = setup({ apps: [app(), app({ url: "https://other.example.test" })] });
+        const servers = await t.svc.servers();
+        const other = servers.find((s) => s.key !== S1)!;
+        const r = served(remote(30));
+        await expect(t.svc.downloadTargets(other, r)).rejects.toThrow("media: album of another server");
+        await expect(t.svc.download(other, r, { kind: "new", rootId: "r1", rootName: "Music", folder: "Live" })).rejects.toThrow("media: album of another server");
+        expect(t.api.albumState).not.toHaveBeenCalled();
+        expect(t.plugin.enqueueDownload).not.toHaveBeenCalled();
+        expect(t.store.links).toEqual([]);
+    });
+
+    it("remoteAlbums lists the albums not deleted with their stored summary", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        t.api.albums.mockResolvedValue([remote(30), remote(31, { deleted: true })]);
+        const list = await t.svc.remoteAlbums(server);
+        expect(list.map((x) => x.remote.id)).toEqual([30]);
+        expect(list[0].remote.server).toBe(S1);
+        expect(list[0].link).toBeNull();
+    });
+
+    it("a password server is refused before any call", async () => {
+        const t = setup({ apps: [app({ authMode: "password", password: "p", apiKey: "" })] });
+        const [server] = await t.svc.servers();
+        await expect(t.svc.remoteAlbums(server)).rejects.toBeInstanceOf(PairingRequiredError);
+        await expect(t.svc.download(server, served(remote(30)), { kind: "new", rootId: "r1", rootName: "Music", folder: "Live" })).rejects.toBeInstanceOf(PairingRequiredError);
+        expect(t.api.albums).not.toHaveBeenCalled();
+        expect(t.api.albumState).not.toHaveBeenCalled();
     });
 });
