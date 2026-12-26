@@ -10,6 +10,7 @@ import { IntentService } from "../services/intentService";
 import { NoteService } from "../services/note/noteService";
 import { releaseUnusedGrants } from "../services/note/noteFileGrants";
 import { MediaLibraryStore } from "../services/media/mediaLibraryStore";
+import { MediaRemoteStore } from "../services/media/odoo/mediaRemoteStore";
 import { MediaLibraryService } from "../services/media/mediaLibraryService";
 import { MediaLibrary } from "../plugins/mediaLibraryPlugin";
 import { MediaPlayer, mediaPlayerAvailable } from "../plugins/mediaPlayerPlugin";
@@ -383,10 +384,19 @@ async function startApp() {
 	const mediaLibrary = new MediaLibraryService(mediaLibraryStore, MediaLibrary);
 	// The player's snapshot: start() reads the native state and plays nothing.
 	const mediaPlayer = new MediaPlayerService(MediaPlayer, mediaLibraryStore);
-	if (isNative && mediaPlayerAvailable()) {
-		// A removed root (or the phone source turned off) stops its album and
-		// takes its native positions and last queue.
-		mediaLibrary.onRootRemoved = (id) => mediaPlayer.forgetRoot(id);
+	const mediaRemoteStore = new MediaRemoteStore(db);
+	const playerOn = isNative && mediaPlayerAvailable();
+	// A removed root (or the phone source turned off) stops its album and
+	// takes its native positions and last queue; its albums keep their links
+	// to Odoo but lose their local side, and its files' hashes go.
+	mediaLibrary.onRootRemoved = async (id) => {
+		try {
+			if (playerOn) await mediaPlayer.forgetRoot(id);
+		} finally {
+			await mediaRemoteStore.forgetRoot(id);
+		}
+	};
+	if (playerOn) {
 		// Each run and each removal copies the library natively, for the
 		// media tags read with the app closed.
 		mediaLibrary.onIndexChanged = () => mediaPlayer.mirrorLibrary();

@@ -1,0 +1,113 @@
+import { describe, it, expect } from "vitest";
+import { SecureStoragePlugin } from "../__mocks__/capacitor-secure-storage-plugin";
+import { DatabaseService } from "../services/databaseService";
+import { addMediaOdooTables } from "../services/migrations/addMediaOdooTables";
+import { MediaRemoteStore, type FileHash, type RemoteLink } from "../services/media/odoo/mediaRemoteStore";
+import type { RemoteAlbum } from "../services/media/odoo/mediaOdooApi";
+
+const S1 = "https://odoo.example.test|alice|db1";
+const NOW = new Date("2026-12-26T10:00:00.000Z");
+
+async function store(): Promise<MediaRemoteStore> {
+    SecureStoragePlugin._store.clear();
+    const db = new DatabaseService();
+    await db.initialize();
+    await addMediaOdooTables(db);
+    return new MediaRemoteStore(db, () => NOW);
+}
+
+const link = (over: Partial<RemoteLink> = {}): RemoteLink => ({
+    id: "l1", server: S1, remoteId: 1, remoteUuid: "u-1", albumId: "a1", rootId: "r1", relPath: "Live",
+    name: "Live", isOwner: true, sharing: { scope: "users", userIds: [8, 9], right: "add", mode: "on_demand" },
+    lastState: null, remoteWriteDate: null, lastRemovalId: 0, gone: null, updatedAt: NOW.toISOString(),
+    ...over,
+});
+
+const remote = (id: number, deleted = false): RemoteAlbum => ({
+    id, uuid: `u-${id}`, name: "x", owner: { id: 5, name: "Alice Example" }, isOwner: true,
+    sharing: { scope: "devices", userIds: [], right: "read", mode: "on_demand" }, trackCount: 0, totalSize: 0,
+    hasCover: false, writeDate: "", deleted, follow: null,
+});
+
+const hash = (over: Partial<FileHash> = {}): FileHash => ({
+    albumId: "a1", fileName: "01.mp3", rootId: "r1", size: 10, mtime: 20, sha256: "a".repeat(64),
+    hashedAt: NOW.toISOString(), ...over,
+});
+
+describe("MediaRemoteStore", () => {
+    it("a link round-trips with its sharing", async () => {
+        const s = await store();
+        await s.putLink(link({ lastState: { label: "up_to_date" } }));
+        expect(await s.linksOfAlbum("a1")).toEqual([link({ lastState: { label: "up_to_date" } })]);
+        expect(await s.linkOf(S1, 1)).toEqual(link({ lastState: { label: "up_to_date" } }));
+        expect(await s.linkOf(S1, 2)).toBeNull();
+        expect((await s.linksOfServer(S1)).map((l) => l.id)).toEqual(["l1"]);
+    });
+
+    it("two links of one server cannot name the same remote album", async () => {
+        const s = await store();
+        await s.putLink(link());
+        await expect(s.putLink(link({ id: "l2", albumId: "a2" }))).rejects.toThrow();
+        await s.putLink(link({ id: "l3", albumId: "a3", remoteId: null, remoteUuid: null }));
+        await s.putLink(link({ id: "l4", albumId: "a4", remoteId: null, remoteUuid: null }));
+        expect((await s.linksOfServer(S1)).length).toBe(3);
+    });
+
+    it("setRemote, attachLocal and setLastState change one link", async () => {
+        const s = await store();
+        await s.putLink(link({ remoteId: null, remoteUuid: null, albumId: null, rootId: null, relPath: null }));
+        await s.setRemote("l1", 7, "u-7");
+        await s.attachLocal("l1", "a9", "r2", "Disc");
+        await s.setLastState("l1", { label: "added_here" }, "2026-12-26 09:00:00");
+        expect(await s.linkOf(S1, 7)).toMatchObject({ remoteUuid: "u-7", albumId: "a9", rootId: "r2", relPath: "Disc",
+            lastState: { label: "added_here" }, remoteWriteDate: "2026-12-26 09:00:00" });
+    });
+
+    it("markGone flags deleted and unshared, and clears a return", async () => {
+        const s = await store();
+        await s.putLink(link({ id: "l1", remoteId: 1, albumId: "a1" }));
+        await s.putLink(link({ id: "l2", remoteId: 2, albumId: "a2" }));
+        await s.putLink(link({ id: "l3", remoteId: null, remoteUuid: null, albumId: "a3" }));
+        await s.markGone(S1, [remote(1, true)]);
+        const gone = async (id: string) => (await s.linksOfServer(S1)).find((l) => l.id === id)?.gone;
+        expect(await gone("l1")).toBe("deleted");
+        expect(await gone("l2")).toBe("unshared");
+        expect(await gone("l3")).toBeNull();
+        await s.markGone(S1, [remote(1, true), remote(2)]);
+        expect(await gone("l2")).toBeNull();
+        expect(await gone("l1")).toBe("deleted");
+    });
+
+    it("forgetRoot detaches links and drops hashes of that root only", async () => {
+        const s = await store();
+        await s.putLink(link({ id: "l1", remoteId: 1, albumId: "a1", rootId: "r1" }));
+        await s.putLink(link({ id: "l2", remoteId: 2, albumId: "a2", rootId: "r2" }));
+        await s.putHash(hash());
+        await s.putHash(hash({ albumId: "a2", rootId: "r2" }));
+        await s.forgetRoot("r1");
+        const l1 = await s.linkOf(S1, 1);
+        expect(l1).toMatchObject({ albumId: null, rootId: null, relPath: null, remoteId: 1 });
+        expect((await s.linkOf(S1, 2))?.albumId).toBe("a2");
+        expect((await s.hashesOf("a1")).size).toBe(0);
+        expect((await s.hashesOf("a2")).get("01.mp3")?.sha256).toBe("a".repeat(64));
+    });
+
+    it("deleteLink removes it; putHash replaces the file's hash", async () => {
+        const s = await store();
+        await s.putLink(link());
+        await s.deleteLink("l1");
+        expect(await s.linksOfServer(S1)).toEqual([]);
+        await s.putHash(hash());
+        await s.putHash(hash({ sha256: "b".repeat(64), size: 11 }));
+        expect((await s.hashesOf("a1")).get("01.mp3")).toEqual(hash({ sha256: "b".repeat(64), size: 11 }));
+    });
+
+    it("validHash needs the same size and mtime", () => {
+        const h = hash();
+        expect(MediaRemoteStore.validHash(h, { size: 10, lastModified: 20 })).toBe("a".repeat(64));
+        expect(MediaRemoteStore.validHash(h, { size: 11, lastModified: 20 })).toBeNull();
+        expect(MediaRemoteStore.validHash(h, { size: 10, lastModified: 21 })).toBeNull();
+        expect(MediaRemoteStore.validHash(h, { size: null, lastModified: 20 })).toBeNull();
+        expect(MediaRemoteStore.validHash(undefined, { size: 10, lastModified: 20 })).toBeNull();
+    });
+});

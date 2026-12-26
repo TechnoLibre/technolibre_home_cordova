@@ -908,10 +908,14 @@ describe("MediaLibraryService.onIndexChanged", () => {
 });
 
 describe("the library in the app", () => {
-    it("app.ts hands every removed root to the player", () => {
+    it("app.ts hands every removed root to the player and to the Odoo links", () => {
         const here = dirname(fileURLToPath(import.meta.url));
         const app = readFileSync(resolve(here, "..", "js", "app.ts"), "utf8");
-        expect(app).toContain("mediaLibrary.onRootRemoved = (id) => mediaPlayer.forgetRoot(id);");
+        const hook = app.slice(app.indexOf("mediaLibrary.onRootRemoved = async (id) => {"));
+        expect(hook.length).toBeLessThan(app.length);
+        const body = hook.slice(0, hook.indexOf("\n\t};"));
+        expect(body).toContain("if (playerOn) await mediaPlayer.forgetRoot(id);");
+        expect(body.indexOf("finally")).toBeLessThan(body.indexOf("await mediaRemoteStore.forgetRoot(id);"));
     });
 
     it("app.ts mirrors the library natively after each change of the index", () => {
