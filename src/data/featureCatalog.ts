@@ -15796,6 +15796,32 @@ export const FEATURE_TREE: FeatureNode[] = [
                 permissions: ["internet", "notifications"],
                 dependsOn: ["media.import"],
             },
+            {
+                id: "media.odoo-albums",
+                label: { en: "Albums with Odoo", fr: "Albums avec Odoo" },
+                description: {
+                    en: "A paired phone sends a library album to its Odoo and downloads an Odoo album into a library folder, on demand; each album shows its state against Odoo, the sharing is chosen when sharing, and the server's space and quota are shown. A server signed in with a password says to pair the device first.",
+                    fr: "Un téléphone appairé envoie un album de la bibliothèque dans son Odoo et télécharge un album d'Odoo dans un dossier de la bibliothèque, à la demande ; chaque album montre son état avec Odoo, le partage se choisit au moment de partager, et l'espace et le quota du serveur sont affichés. Un serveur connecté par mot de passe demande d'abord d'appairer l'appareil.",
+                },
+                howItWorks: {
+                    en: "MediaOdooApi calls the module erplibre_mobile_media through callKw in key mode only (mobile_albums, mobile_album_create with a client_uuid, mobile_share, mobile_album_state, mobile_space), with positional arguments as the contract orders them; a refusal carries the contract's code in error.data.context. A server can take an album when CapabilityService finds erplibre.media.album with the read and create rights.",
+                    fr: "MediaOdooApi appelle le module erplibre_mobile_media par callKw en mode clé seulement (mobile_albums, mobile_album_create avec un client_uuid, mobile_share, mobile_album_state, mobile_space), avec les arguments positionnels dans l'ordre du contrat ; un refus porte le code du contrat dans error.data.context. Un serveur peut recevoir un album quand CapabilityService trouve erplibre.media.album avec les droits de lecture et de création.",
+                },
+                status: "experimental",
+                files: [
+                    "src/services/media/odoo/mediaOdooApi.ts",
+                    "src/services/media/odoo/mediaOdooServers.ts",
+                    "src/services/odoo/odooRpcClient.ts",
+                ],
+                tests: [
+                    "src/__tests__/mediaOdooApi.test.ts",
+                    "src/__tests__/mediaOdooServers.test.ts",
+                    "src/__tests__/odooRpcClient.test.ts",
+                ],
+                demo: { kind: "none", reason: { en: "Its screens come with the album's Odoo page.", fr: "Ses écrans viennent avec la page Odoo de l'album." } },
+                permissions: ["internet"],
+                dependsOn: ["media.odoo-transfer"],
+            },
         ],
     },
 ];

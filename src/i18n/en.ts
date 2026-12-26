@@ -3683,6 +3683,7 @@ export const translations: Record<string, string> = {
   "media.drop.open_gallery": "Open the gallery",
   "media.drop.storage_denied": "Android 9 or older: the photo album needs the Storage permission. Allow it for ERPLibre, then try again.",
   "media.drop.gallery_crumb": "Gallery",
+  "media.odoo.pair_required": "Pair this device to back up to Odoo",
   "media.target.title": "Into which album?",
   "media.target.root_album": "The folder itself",
   "media.target.new": "New album",

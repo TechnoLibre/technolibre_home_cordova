@@ -218,6 +218,25 @@ describe("OdooRpcClient helpers", () => {
     expect(calls[1].params.kwargs.attributes).toEqual(["type"]);
   });
 
+  it("keeps error.data.context of a refused key-mode call", async () => {
+    const keyed: SyncCredentials = { ...CREDS, password: "", authMode: "apikey", key: { uid: 2, key: "k-invented", deviceUuid: "d-example" } };
+    rpc.setKeyGuard({ fresh: async (c) => c, noteServerState: async () => {} });
+    const calls = server(() => ({
+      error: { code: 200, message: "Odoo Server Error", data: { name: "odoo.exceptions.UserError", message: "taken", context: { code: "name_taken" } } },
+    }));
+    const err = await rpc.callKw(keyed, "erplibre.media.album", "mobile_album_create", []).catch((e) => e);
+    expect(calls[0].url).toBe("https://odoo.example.com/jsonrpc");
+    expect(err).toBeInstanceOf(OdooRpcError);
+    expect(err.context).toEqual({ code: "name_taken" });
+  });
+
+  it("keeps error.data.context of a refused session call, and null without one", async () => {
+    server(() => ({ error: { code: 200, message: "x", data: { name: "odoo.exceptions.UserError", message: "full", context: { code: "server_full" } } } }));
+    expect((await rpc.callKw(CREDS, "erplibre.media.album", "mobile_space", []).catch((e) => e)).context).toEqual({ code: "server_full" });
+    server(() => rpcError("builtins.KeyError", "x.y"));
+    expect((await rpc.callKw(CREDS, "x.y", "read", []).catch((e) => e)).context).toBeNull();
+  });
+
   it("an unknown model reaches the caller as an OdooRpcError, not a wrapped Error", async () => {
     server(() => rpcError("builtins.KeyError", "x.y"));
     const err = await rpc.fieldsGet(CREDS, "x.y").catch((e) => e);
