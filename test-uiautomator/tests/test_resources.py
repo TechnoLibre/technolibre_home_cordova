@@ -239,10 +239,15 @@ class RankingsTest(unittest.TestCase):
     def test_all_sections_present(self):
         self.assertEqual(resources.missing_top_sections(page(*resources.TOP_SECTION_TITLES)), [])
 
+    def test_section_titles_follow_the_dictionary(self):
+        keys = ("network", "screen", "shell", "own")
+        self.assertEqual(resources.TOP_SECTION_TITLES, tuple(fr_value(f"resources.top.section.{k}") for k in keys))
+        self.assertEqual(resources.SHELL_TOP_TITLE, fr_value("resources.top.section.shell"))
+
     def test_missing_sections_are_named(self):
         self.assertEqual(
             resources.missing_top_sections(page("Processus d'ERPLibre")),
-            ["Données réseau par appli", "Temps d'écran par appli"],
+            ["Données réseau par appli", "Temps d'écran par appli", "Mémoire et processeur par appli (Shizuku)"],
         )
 
     def test_usage_access_missing(self):

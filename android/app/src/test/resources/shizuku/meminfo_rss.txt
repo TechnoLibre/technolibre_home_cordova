@@ -1,0 +1,7 @@
+Applications Memory Usage (in Kilobytes):
+
+Total RSS by process:
+    307,200K: com.exemple.notes (pid 4100 / activities)
+    204,800K: system (pid 1500)
+
+Total RAM: 2,097,152K (status normal)

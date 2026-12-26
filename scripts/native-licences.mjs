@@ -39,6 +39,14 @@ const GOOGLE_TERMS_URLS = [
 ];
 
 /**
+ * Licences a POM names only by the link to their text, which Licensee
+ * cannot match to an SPDX id: the URL, then the id its text is.
+ */
+const LICENCE_URLS = {
+    "https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE": "MIT",
+};
+
+/**
  * A repository URL a browser opens: "git+" and "git://" become https, a
  * trailing ".git" (repeated or not) is dropped, and the "owner/repo" or
  * "github:owner/repo" shorthand of package.json points to GitHub. null for
@@ -56,14 +64,18 @@ export function browsableUrl(raw) {
 
 /**
  * The notices of a parsed Licensee artifacts.json, origin "maven": the first
- * SPDX identifier of each artifact, LicenseRef-Google-Terms when its only
- * licences are Google's SDK or ML Kit terms, LicenseRef-Undeclared when
- * nothing else names one. The link is the SCM URL, else the first licence URL.
+ * SPDX identifier of each artifact, else the id of LICENCE_URLS when its
+ * only licences are links listed there to one same id,
+ * LicenseRef-Google-Terms when its only licences are Google's SDK or ML Kit
+ * terms, LicenseRef-Undeclared when nothing else names one. The link is the
+ * SCM URL, else the first licence URL.
  */
 export function fromLicensee(artifacts) {
     return artifacts.map((a) => {
-        const spdx = a.spdxLicenses?.[0]?.identifier;
         const unknown = a.unknownLicenses ?? [];
+        const byUrl = new Set(unknown.map((l) => LICENCE_URLS[l.url ?? ""]));
+        const linked = unknown.length > 0 && byUrl.size === 1 && !byUrl.has(undefined) ? [...byUrl][0] : undefined;
+        const spdx = a.spdxLicenses?.[0]?.identifier ?? linked;
         const google = unknown.length > 0
             && unknown.every((l) => GOOGLE_TERMS_URLS.some((u) => (l.url ?? "").startsWith(u)));
         return {

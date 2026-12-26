@@ -1,0 +1,26 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 1234567 Realtime: 2345678
+
+Total RSS by process:
+    412,000K: system (pid 1500)
+    300,000K: com.exemple.notes (pid 4100 / activities)
+    120,000K: com.exemple.notes:sync (pid 4120)
+
+Total RSS by OOM adjustment:
+    900,000K: Native
+
+Total PSS by process:
+    250,880K: system (pid 1500)
+    204,800K: com.exemple.notes (pid 4100 / activities)
+     51,200K: com.exemple.notes:sync (pid 4120)
+    102,400K: org.exemple.cartes (pid 4200 / activities)
+      1,024K: surfaceflinger (pid 600)
+
+Total PSS by OOM adjustment:
+    500,000K: Native
+        250,880K: system (pid 1500)
+
+Total RAM: 3,145,728K (status normal)
+ Free RAM: 1,048,576K (  524,288K cached pss +   262,144K cached kernel +   262,144K free)
+ Used RAM: 2,097,152K (1,572,864K used pss +   524,288K kernel)
+ Lost RAM:    10,000K

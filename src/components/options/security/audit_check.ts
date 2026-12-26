@@ -18,6 +18,9 @@ export type AuditSection = (typeof AUDIT_SECTIONS)[number];
 /** The section of the system apps that hold a sensitive permission or a powerful access. */
 export const SYSTEM_SECTION = "system";
 
+/** The section of what the shell sees through Shizuku and the visibility gate hides (shell_audit_check.ts). */
+export const SHELL_SECTION = "shell";
+
 /** The findings of each section, the system one included. */
 export type AuditFindings = Record<AuditSection | typeof SYSTEM_SECTION, Finding[]>;
 
@@ -41,8 +44,8 @@ export function auditRule(source: AuditSource, accesses: readonly AuditAccess[])
 }
 
 /** The section a finding belongs to, from its id `<section>_<rest>`. */
-export function sectionOf(id: string): AuditSection | typeof SYSTEM_SECTION {
-    return id.slice(0, id.indexOf("_")) as AuditSection | typeof SYSTEM_SECTION;
+export function sectionOf(id: string): AuditSection | typeof SYSTEM_SECTION | typeof SHELL_SECTION {
+    return id.slice(0, id.indexOf("_")) as AuditSection | typeof SYSTEM_SECTION | typeof SHELL_SECTION;
 }
 
 /** The finding id of an app in a section: `<section>_<packageName with dots as _>`. */
@@ -58,7 +61,8 @@ function accessLabels(accesses: readonly AuditAccess[], t: Translate): string {
     return accesses.map((a) => t(`security.audit.access.${a}`)).join(", ");
 }
 
-function groupLabels(groups: readonly string[], t: Translate): string {
+/** The labels of permission groups, joined by ", ". */
+export function groupLabels(groups: readonly string[], t: Translate): string {
     return groups.map((g) => t(`security.audit.permissions.group.${g}`)).join(", ");
 }
 

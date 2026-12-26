@@ -1,0 +1,8 @@
+## tcp
+cat: /proc/net/tcp: Permission denied
+## tcp6
+cat: /proc/net/tcp6: Permission denied
+## udp
+cat: /proc/net/udp: Permission denied
+## udp6
+cat: /proc/net/udp6: Permission denied

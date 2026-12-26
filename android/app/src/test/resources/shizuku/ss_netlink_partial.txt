@@ -1,0 +1,4 @@
+Netid State     Recv-Q Send-Q          Local Address:Port            Peer Address:Port Process
+Cannot open netlink socket: Permission denied
+udp    �C�{ 0      0      0.0.0.0:41000   0.0.0.0:*
+udp    UNCONN     0      0      0.0.0.0:5353    0.0.0.0:*

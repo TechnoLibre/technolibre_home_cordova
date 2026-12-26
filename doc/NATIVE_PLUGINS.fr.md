@@ -1412,3 +1412,161 @@ comme un `TransferFailure` (`no_activity`, `no_settings`, `no_picker` et
 - Un relais qui transmet les trames sans les changer n'est pas détecté
   par le code, avec ou sans `verifyDevice`, mais il ne lit rien : les clés
   restent entre les deux téléphones.
+
+
+## ShizukuPlugin
+
+**Fichiers :**
+- Pont TS : `src/plugins/shizukuPlugin.ts`
+- Implémentation Java : `android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java`
+- Règle des états et constantes, pures et testables : `android/app/src/main/java/ca/erplibre/home/ShizukuMath.java`
+- Le pont vers la bibliothèque Shizuku : `android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java` ;
+  sa souche d'une construction `-PnoShizuku` : `android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java`
+- Le service shell et son protocole : `android/app/src/shizuku/java/ca/erplibre/home/ShellService.java`,
+  `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
+- La lecture des ports, pure et testable : `android/app/src/main/java/ca/erplibre/home/PortsMath.java` ;
+  les interfaces : `NetworkLinks.java`
+- La lecture de la mémoire et du processeur, pure et testable : `android/app/src/main/java/ca/erplibre/home/TopMath.java`
+- La lecture du vidage des paquets, pure et testable : `android/app/src/main/java/ca/erplibre/home/PackageDumpMath.java`
+- Appelants : Options › Sécurité › Accès étendu par Shizuku, Ports du téléphone, Audit des applis ; Options › Ressources › Classements
+
+**Nom d'enregistrement :** `ShizukuPlugin`.
+
+Shizuku est une appli libre qui prête à d'autres applis les droits du shell
+adb tant qu'elle tourne. Le plugin lit son état et demande son accord ; il
+n'appelle jamais la bibliothèque Shizuku lui-même, seulement
+`ShizukuBridge`, que la construction choisit.
+
+### API
+
+| Méthode | Description |
+|---------|-------------|
+| `getShizuku()` | Rend `{ inBuild, status, uid, version }`. `uid` (2000 par le débogage, 0 en root) et `version` sont ceux du serveur de Shizuku une fois autorisé, sinon null. |
+| `requestShizuku()` | Rend l'état aussitôt s'il vaut `granted` ; sinon ouvre le dialogue d'autorisation de Shizuku et rend l'état lu après la réponse, après l'arrêt de Shizuku, ou après 60 s. Rejette `removed`, `not_running` ou `unsupported`. |
+| `openShizuku()` | Lance l'appli Shizuku. Rejette `not_installed` (cachée par la visibilité des paquets, ou absente) ou `open_failed`. |
+| `readPorts()` | Rend `ShellPorts` : `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, chaque socket à l'écoute avec son propriétaire (`package`, `system`, `removed`, `tethering`, `unknown`), son exposition et sa règle de risque TCP, et une ligne par propriétaire avec ses connexions. `names` vaut `read`, `option_off` (« Voir toutes les applis installées » coupée : aucune liste de paquets lue, aucune appli nommée) ou `unread`. Rejette un état autre que `granted`, `bind_failed` ou `read_failed`. |
+| `readTop()` | Rend `ShellTop` : `{ cpuSource, cpuCapacity, cpu, ramKind, ram, totalRamKb, usedRamKb, ramSumKb, error, names, readAt }`, les 15 premiers rangs `{ name, label, value, processes }` du processeur (pour cent d'un cœur) et de la mémoire (Ko), chaque processus replié sur son paquet. `cpuSource` vaut `top`, `cpuinfo` ou null, `ramKind` `PSS`, `RSS` ou null. Avec `names` à `option_off` (« Voir toutes les applis installées » coupée), les applis que la visibilité des paquets cache se fondent en un rang nommé `""` avant que les 15 soient gardés. Rejette comme `readPorts()`. |
+| `readPackages()` | Rend `ShellPackages` : `{ read, error, apps, readAt }`, les paquets de l'utilisateur Android de l'appli que la visibilité des paquets cache, qui sont masqués sur le téléphone ou qui ont une permission sensible accordée d'office, chacun `{ packageName, label, uid, system, source, installer, hiddenByGate, hiddenOnPhone, sharedUser, defaultGranted }` avec des groupes de permissions ; un paquet masqué sur le téléphone n'est jamais `hiddenByGate`. `read` vaut false quand le vidage n'a pas sa section, échoue ou ne liste pas l'appli elle-même. Rejette `option_off` quand « Voir toutes les applis installées » est coupée, avant d'appeler Shizuku, puis comme `readPorts()`. |
+| `addListener("shizukuState", fn)` | `fn` reçoit l'état chaque fois que le binder de Shizuku arrive ou meurt, et chaque fois que l'utilisateur répond au dialogue. |
+
+### Le service shell
+
+Un relevé tourne dans `ShellService`, un service utilisateur de Shizuku :
+le code de l'APK dans un processus à lui sous l'uid du shell (2000),
+démarré par `ShizukuBridge.call` (étiquette `erplibre-shell`,
+`daemon(false)`, version `ShellProtocol.VERSION`) et terminé par
+`release`. C'est un `Binder` écrit à la main, sans AIDL : une transaction
+porte le jeton d'interface et deux entiers, une opération (`OP_PORTS`, `OP_TOP`, `OP_PACKAGES`) et
+son argument (`FLAG_PACKAGES`, un numéro d'utilisateur) ; la réponse porte l'absence d'exception et
+une chaîne JSON. Le service ne lit aucune chaîne de l'appli : chaque
+opération ne lance que les commandes fixes de son analyseur.
+
+| Opération | Commandes, dans l'ordre |
+|-----------|-------------------------|
+| `OP_PORTS` | `ss -tuanpe`, sinon `netstat -tuanWep`, sinon `cat /proc/net/{tcp,tcp6,udp,udp6}` ; avec `FLAG_PACKAGES`, `cmd package list packages -U`, sinon `pm list packages -U` ; puis `ps -A -o UID,PID,USER,NAME` |
+| `OP_TOP` | `top -b -n 1 -o PID,USER,%CPU,%MEM,RES,NAME`, sinon `dumpsys cpuinfo` ; puis `dumpsys meminfo` (60 s) ; puis `ps -A -o UID,PID,USER,NAME` quand une entrée a été lue |
+| `OP_PACKAGES` | `dumpsys -t 55 package packages` (60 s), sinon, quand il finit par 0 sans son en-tête `Packages:`, `dumpsys -t 55 package` (60 s) ; puis `cmd package list packages -i -U --user N`, sinon `pm`, sinon les deux sans `-i` ; puis `cmd package list packages --apex-only -U --user N`, sinon `pm` ; puis `cmd package list packages -s -u -U --user N`, sinon `pm` |
+
+ss est écarté quand il dit que netlink est refusé ; ss et netstat ne servent
+qu'avec le code 0 et au moins une socket ; /proc/net sert même vide, dès
+qu'un de ses fichiers a écrit l'en-tête de sa table, et un fichier ni lu ni
+absent rend la lecture `incomplete`.
+L'analyse se fait dans le processus shell (`PortsMath`, le portage de TODO
+› Mobile [19] d'ERPLibre), si bien que seul un JSON compact traverse le
+binder ; une réponse de plus de 200 000 caractères rend `too_large`, une
+opération inconnue `bad_op`, un échec `failed`. `ShellRun` lit la sortie et
+les erreurs à part, 30 s par commande, 4 Mi caractères par flux, et rend la
+main au délai même quand une tâche de fond garde un tube ouvert. Le
+processus de l'appli nomme ensuite chaque propriétaire, lit les interfaces
+par `NetworkInterface` (une socket de lien local est exposée sur un lien
+Wi-Fi, de partage de connexion ou Ethernet, locale sur les données mobiles
+ou un VPN, et d'exposition inconnue, jamais locale, sur un autre lien ou
+quand les interfaces ne se lisent pas) et applique l'option « Voir toutes
+les applis installées ». La sortie de ss se coupe sur « \n » seulement, et
+l'uid du propriétaire se lit après la section `users:((…))`, dont ss écrit
+les noms de processus sans rien échapper.
+
+Pour `OP_TOP` (`TopMath`, le portage de TODO › Mobile [18]), cpuinfo sert
+quand top refuse ses options ou ne liste aucun processus ; meminfo est
+sauté quand ni top ni cpuinfo ne répond, et lit sa section PSS avant sa
+section RSS. Le shell rend tous les rangs : le processus de l'appli fond
+d'abord les applis cachées, puis en garde 15, si bien qu'une appli cachée
+ne pousse jamais un rang visible hors de la liste. ps donne à chaque
+entrée son uid par pid, quand il liste ce pid sous le même nom : un app id
+de 10000 ou plus est le processus d'une appli ; un uid inconnu se rabat sur
+un nom à point, le côté qui cache.
+
+Pour `OP_PACKAGES` (`PackageDumpMath`), le vidage de plusieurs mégaoctets
+se lit ligne à ligne (`ShellRunner.lines`, un fil de lecture qui ne garde
+aucune ligne) jusqu'à sa fin, et seule sa section `Packages:` donne des
+paquets. dumpsys écrit le nom de version d'une appli tel quel, si bien
+qu'une appli peut écrire des lignes dans le vidage, un en-tête de section
+compris : dumpsys imprime `pkgFlags=` et les lignes `User N:` après le nom
+de version, si bien que la vraie fin du bloc de l'appli suit un en-tête
+qu'elle écrit. Toute ligne non indentée autre que
+`Hidden system packages:` (puis `Shared users:` dans le vidage complet,
+après lequel le reste ne s'analyse pas), un en-tête connu deux fois ou
+non suivi de son premier bloc (`  Package [` ou `  SharedUser [`), un bloc
+système caché dont `pkgFlags=` n'a pas `SYSTEM`, une ligne `*** SERVICE`,
+un paquet deux fois, un bloc sans sa ligne `User N:`, un champ donné deux
+fois avec deux valeurs ou une ligne `sharedUser=` après la ligne
+`versionName=` du bloc (dumpsys l'imprime avant) rend la lecture
+`dump_malformed`. Les paquets doivent ensuite concorder avec
+`pm list packages -i -U --user N` : un paquet listé absent du vidage ou
+masqué dans celui-ci, un paquet du vidage que la liste ne connaît pas
+(sauf masqué sur le téléphone, ce que la liste omet, ou module APEX) ou un
+autre app id la rend `list_mismatch`. dumpsys n'imprime
+`installerPackageName=` que s'il est défini, si bien qu'une appli peut en
+écrire un : l'installateur gardé est celui que la liste et le vidage
+nomment tous deux, sinon aucun, et la source se lit alors `unknown`,
+jamais un magasin que la liste n'a pas confirmé ; un téléphone qui refuse
+`-i` liste sans lui, et aucun installateur n'est confirmé. De même, un
+paquet ne se lit `system` que si son `pkgFlags=` et
+`pm list packages -s -u -U --user N` le disent tous deux : un paquet listé
+pour lequel ils divergent rend la lecture `list_mismatch`, et sans cette
+liste aucun paquet ne se lit `system`. Pour
+l'utilisateur donné,
+chaque paquet garde ses drapeaux, son installateur, s'il est installé et
+masqué, s'il partage son identifiant d'utilisateur (`sharedUser=`), et ses
+permissions sensibles accordées marquées `GRANTED_BY_DEFAULT`,
+`SYSTEM_FIXED` ou `POLICY_FIXED`, en groupes ; un paquet non installé pour
+cet utilisateur est écarté. La section imprime les permissions d'un paquet
+à identifiant partagé sous son utilisateur partagé, qu'elle n'imprime pas :
+un tel paquet se lit `sharedUser`, sans accord d'office, affiché « non
+lues ». Le JSON du shell omet tout champ à sa valeur par défaut, environ
+70 caractères par paquet, si bien que deux mille paquets tiennent sous
+`MAX_REPLY_CHARS`. Le processus de l'appli
+garde ensuite les paquets que le filtre cache, ceux masqués sur le
+téléphone et ceux accordés d'office ; une appli que l'audit liste déjà
+reçoit ses accords d'office sur sa propre ligne, pas une seconde.
+
+### États
+
+Dans cet ordre (`ShizukuMath.status`) : `removed` dans une construction
+`-PnoShizuku` ; avec un binder vivant, `unsupported` (un serveur antérieur à
+Shizuku 11), `granted`, `denied` (Shizuku refuse sans plus demander) ou
+`not_granted` ; sans binder, `not_running` quand l'appli Shizuku
+(`moe.shizuku.privileged.api`) est installée, sinon `not_installed`. Un
+binder vivant l'emporte sur le paquet : un Shizuku sous un autre nom de
+paquet se lit quand même comme lancé.
+
+### Fonctionnement
+
+- Shizuku appelle ses écouteurs sur la boucle principale, aussitôt quand son
+  binder est déjà là : le plugin ne fait que confier la lecture à
+  `stateExec`, un seul fil, qui envoie `shizukuState` et rend les demandes en
+  attente.
+- Une lecture de l'état interroge `pingBinder` toutes les 100 ms pendant au
+  plus 1,5 s quand Shizuku est installé, son binder rejoignant une appli
+  qui vient de démarrer un instant plus tard.
+- Chaque appel `Shizuku.*` est sous `catch (RuntimeException)` : la
+  bibliothèque lève `IllegalStateException` sans binder, et change un binder
+  qui meurt pendant l'appel en `RuntimeException` nue ; l'état se lit alors
+  `not_running`.
+- `readExec`, un groupe de 3 fils, lance les relevés du shell, si bien
+  qu'un long relevé ne retarde jamais l'état d'une page. Le service shell
+  est lié une seule fois, sous un verrou ; ses rappels arrivent sur la
+  boucle principale et ne prennent aucun verrou.
+- `-PnoShizuku` compile la souche à la place : les mêmes méthodes statiques,
+  aucune classe de Shizuku, l'état `removed` ; `src/noshizuku/AndroidManifest.xml`
+  retire le fournisseur, la permission et la meta-data.

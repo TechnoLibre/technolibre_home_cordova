@@ -700,15 +700,16 @@ et le champ de recherche. Le mode développeur reste tel que trouvé.
 | `tout_fermer` | « Tout fermer » replie toutes les sections : aucun de ces sept textes ne reste, et les treize titres de section sont toujours là |
 | `niveau_batterie` | la section Batterie et charge, ouverte si elle est repliée, montre une ligne « Niveau » dont la valeur se lit « N % » (0 à 100) ; « Non disponible » est consigné et passe |
 | `port_usb` | la section Port USB, ouverte si elle est repliée, répond par sa carte « Courant et charge » : sa ligne « Charge » se lit « En charge », « Se décharge », « Branché, ne charge pas », « Pleine » ou « Inconnue » (attendue 15 s tant que la carte lit « … ») ; « Non disponible » fait échouer ; la charge, le courant et la ligne « Débogage USB » sont consignés, « Ouvrir les options pour les développeurs » n'est jamais touché |
-| `classements` | le bouton Classement des applis de Système ouvre l'écran à trois sections ; la mémoire PSS de chaque processus d'ERPLibre se lit « N Mo » ou « Non disponible » ; l'accès aux données d'utilisation manquant est consigné et passe, jamais accordé |
+| `classements` | le bouton Classement des applis de Système ouvre l'écran à quatre sections, dont « Mémoire et processeur par appli (Shizuku) », montrée avec ou sans Shizuku ; la mémoire PSS de chaque processus d'ERPLibre se lit « N Mo » ou « Non disponible » ; l'accès aux données d'utilisation manquant est consigné et passe, jamais accordé |
 
 Les valeurs des capteurs en direct et la liste des satellites demandent une
 main qui bouge le téléphone et un ciel dégagé ; les classements qui se
 remplissent au retour du réglage, une fois l'accès aux données
-d'utilisation accordé, demandent une main dans ce réglage ; le port USB
-avec un câble, un ordinateur ou un appareil OTG branché demande une main
-qui branche ; ce que TalkBack lit après un bouton de « Sur cette page »
-demande une oreille : sept lignes `À LA MAIN :`. Rien n'est modifié ni
+d'utilisation accordé, demandent une main dans ce réglage ; les
+classements lus par Shizuku demandent l'appli Shizuku et son autorisation ;
+le port USB avec un câble, un ordinateur ou un appareil OTG branché demande
+une main qui branche ; ce que TalkBack lit après un bouton de « Sur cette
+page » demande une oreille : huit lignes `À LA MAIN :`. Rien n'est modifié ni
 accordé. La page garde les sections ouvertes : elles restent comme les
 vérifications les laissent, toutes repliées après `tout_fermer`, puis
 celles que les suivantes ouvrent.
@@ -933,10 +934,11 @@ regardent à l'œil : le scénario ne lit pas les couleurs.
 | `reseau` | l'outil « Réseau Wi-Fi courant » ouvre le bilan du réseau, qui montre sa ligne « OK : n · À corriger : n · Inconnu : n », sa première ligne « Wi-Fi courant » et un état en mots |
 | `serveurs` | l'outil « Serveurs Odoo et TLS » ouvre la vérification des serveurs, qui montre un bouton « Vérifier › » par serveur, ou dit qu'aucun serveur n'est configuré |
 | `appli` | l'outil « Sécurité de l'appli ERPLibre » ouvre le bilan de l'appli, qui montre sa ligne « OK : n · À corriger : n · Inconnu : n », sa première ligne « Base de données locale » et un état en mots |
-| `ports_telephone` | l'outil « Ports du téléphone » ouvre le balayage des ports ; « Balayer les ports » balaie les ports TCP du téléphone lui-même jusqu'à « Balayage terminé », puis la page montre la ligne qui dit qu'ERPLibre n'ouvre aucun port et un état en mots ; rien ne sort du téléphone. Sur Android 13 et plus, la demande d'autorisation des notifications du premier balayage est écartée par retour, ce qui ne refuse rien |
+| `ports_telephone` | l'outil « Ports du téléphone » ouvre le balayage des ports ; « Balayer les ports » balaie les ports TCP du téléphone lui-même jusqu'à « Balayage terminé », puis la page montre la ligne qui dit qu'ERPLibre n'ouvre aucun port et un état en mots, et la section « Qui écoute sur le téléphone (Shizuku) » plus bas, dont « Lire avec Shizuku » n'est pas touché ; rien ne sort du téléphone. Sur Android 13 et plus, la demande d'autorisation des notifications du premier balayage est écartée par retour, ce qui ne refuse rien |
 | `reseau_local` | l'outil « Réseau local » ouvre le balayage du réseau local, qui montre ses deux modes « Appareils et services à risque » et « Appareils et tous les ports » ; aucun n'est touché, rien ne contacte le réseau |
 | `option_applis` | la ligne « Permissions » des Options s'ouvre sur la case « Voir toutes les applis installées » ; la case n'est jamais touchée, rien n'est écrit |
-| `audit_applis` | l'outil « Audit des applis » ouvre l'audit des applis installées, qui montre son premier volet « Accès puissants » et sa ligne « OK : n · À corriger : n · Inconnu : n » ; aucun « Corriger › » n'est touché |
+| `audit_applis` | l'outil « Audit des applis » ouvre l'audit des applis installées, qui montre son premier volet « Accès puissants » et sa ligne « OK : n · À corriger : n · Inconnu : n », puis sa section « Vu par Shizuku » plus bas, montrée avec ou sans Shizuku ; aucun « Corriger › » n'est touché |
+| `shizuku` | l'outil « Accès étendu par Shizuku » ouvre le guide de Shizuku, qui montre sa section « État de Shizuku » et l'une de ses lignes d'état, notée au journal, puis, sauf si Shizuku est retiré de la version, sa section « Ce que Shizuku débloque » plus bas ; aucun bouton n'est touché : « Autoriser ERPLibre dans Shizuku » ouvrirait le dialogue de Shizuku, « Ouvrir Shizuku » quitterait l'appli, et les raccourcis sont des lignes MANUAL |
 | `journal_securite` | l'outil « Journal de sécurité » ouvre le journal de sécurité, qui montre sa ligne sur les 90 jours gardés ; ni « Exporter » ni « Vider le journal » ne sont touchés |
 | `mot_de_passe_divulgue` | l'outil « Mot de passe divulgué » ouvre la vérification des mots de passe divulgués, qui montre sa section « Vérifier un mot de passe » ; aucun bouton n'est touché, chaque vérification contactant Have I Been Pwned |
 | `telephone_perdu` | l'outil « Téléphone perdu ou volé » ouvre son guide sur sa première partie, « Avant : préparer le téléphone », et sa première étape, « Un code de verrouillage » ; « Sur cette page » liste la dernière partie, « Après » |
@@ -954,9 +956,13 @@ l'export du Journal de sécurité, qui ouvrirait la feuille de partage,
 demandent de changer un réglage d'Android (débogage USB, tâche
 quotidienne lancée par `adb`, premier lancement silencieux, toucher d'une
 alerte, notifications refusées), comme le déverrouillage biométrique
-refusé au démarrage, qui demande un doigt, et la vérification d'un mot de
+refusé au démarrage, qui demande un doigt, la vérification d'un mot de
 passe divulgué (saisi, proposé à l'enregistrement, option décochée, APK
-`-PnoHibp`), qui contacte un tiers. N'écrit rien d'autre que ce que l'appli
+`-PnoHibp`), qui contacte un tiers, et le chemin de Shizuku (l'autoriser,
+lire les ports et l'audit par lui, leurs relevés au Journal de sécurité,
+couper le débogage sans fil ou les
+options pour développeurs), qui demande
+l'appli Shizuku. N'écrit rien d'autre que ce que l'appli
 note elle-même : le journal de sécurité garde le balayage des ports et
 l'audit que lisent les vérifications, et l'appli garde les réglages du
 téléphone qu'elle compare au bilan suivant.
@@ -1459,11 +1465,13 @@ Python standard library only, nothing installed on the phone.
   « Charge » row reads a charge status (the charge, the current and the
   « Débogage USB » row logged, the developer options button never
   touched); the « Classement des
-  applis » button of System opens the rankings screen with its three
-  sections, and the PSS memory of each ERPLibre process reads « N Mo » or
+  applis » button of System opens the rankings screen with its four
+  sections, « Mémoire et processeur par appli (Shizuku) » shown with or
+  without Shizuku, and the PSS memory of each ERPLibre process reads « N Mo » or
   « Non disponible »; a missing usage access is logged and passes, never
   granted. Live sensor values, GNSS satellites, the rankings filling
-  in on returning from the granted usage access setting, the USB port
+  in on returning from the granted usage access setting, the Shizuku
+  rankings, which need the Shizuku app, the USB port
   with a cable, a computer or an OTG device plugged in and what TalkBack
   reads after a « Sur cette page » button are MANUAL lines.
 - `data_map`: Options › Synchronisation & Odoo › « Où sont mes
@@ -1630,14 +1638,22 @@ Python standard library only, nothing installed on the phone.
   tool opens the phone port scan, whose « Balayer les ports » scans the
   phone's own TCP ports, contacting nothing outside the phone, until the
   page says « Balayage terminé » and shows the line that ERPLibre opens no
-  port and a status word (on Android 13 and later, the notification
+  port and a status word, then the section « Qui écoute sur le téléphone
+  (Shizuku) » further down, whose « Lire avec Shizuku » is not touched
+  (on Android 13 and later, the notification
   permission request of the first scan is dismissed with back, which
   refuses nothing); the « Réseau local » tool opens the local network
   scan, which shows its two modes, neither touched, so nothing contacts
   the network; the Options row « Permissions » opens on its switch « Voir
   toutes les applis installées », never touched; the « Audit des applis »
   tool opens the app audit, which shows its first section « Accès
-  puissants » and its score line; the « Journal de sécurité » tool opens
+  puissants » and its score line, then its section « Vu par Shizuku »
+  further down; the « Accès étendu par Shizuku » tool
+  opens the Shizuku guide, which shows its section « État de Shizuku » and
+  one of its status lines, logged, then, unless Shizuku is removed from
+  the build, its section « Ce que Shizuku débloque » further down, no
+  button touched; the « Journal de
+  sécurité » tool opens
   the security log, which shows its line on the 90 days kept, neither
   « Exporter » nor « Vider le journal » touched; the « Mot de passe
   divulgué » tool opens the leaked password check, which shows its
@@ -1654,7 +1670,11 @@ Python standard library only, nothing installed on the phone.
   the silent first launch, the tap of an alert, notifications refused),
   and the biometric unlock refused at start, which needs a finger, and
   the leaked password checks (typed, offered at save, option off, a
-  `-PnoHibp` APK), which contact a third party. Writes nothing but what the app logs itself: the security log keeps
+  `-PnoHibp` APK), which contact a third party, and the Shizuku path
+  (granting it, reading the ports and the audit through it, their
+  readings in the Security log, turning
+  wireless debugging or developer options off),
+  which needs the Shizuku app. Writes nothing but what the app logs itself: the security log keeps
   the port scan and the audit the checks read, and the app keeps the
   phone's settings it compares at the next check.
 - `media_library`: Options searched for « musique », the row

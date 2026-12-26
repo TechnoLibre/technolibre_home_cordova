@@ -54,6 +54,7 @@ import { OptionsSecurityAppComponent } from "../components/options/security/opti
 import { OptionsSecurityPortsComponent } from "../components/options/security/options_security_ports_component";
 import { OptionsSecurityLanComponent } from "../components/options/security/options_security_lan_component";
 import { OptionsSecurityAuditComponent } from "../components/options/security/options_security_audit_component";
+import { OptionsSecurityShizukuComponent } from "../components/options/security/options_security_shizuku_component";
 import { OptionsSecurityLogComponent } from "../components/options/security/options_security_log_component";
 import { OptionsSecurityHibpComponent } from "../components/options/security/options_security_hibp_component";
 import { OptionsSecurityLostComponent } from "../components/options/security/options_security_lost_component";
@@ -161,6 +162,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/options/security/ports", component: OptionsSecurityPortsComponent },
 	{ pathname: "/options/security/lan", component: OptionsSecurityLanComponent },
 	{ pathname: "/options/security/audit", component: OptionsSecurityAuditComponent },
+	{ pathname: "/options/security/shizuku", component: OptionsSecurityShizukuComponent },
 	{ pathname: "/options/security/log", component: OptionsSecurityLogComponent },
 	{ pathname: "/options/security/hibp", component: OptionsSecurityHibpComponent },
 	{ pathname: "/options/security/lost", component: OptionsSecurityLostComponent },

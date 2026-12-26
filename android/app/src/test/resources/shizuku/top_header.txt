@@ -1,0 +1,5 @@
+Tasks: 412 total,   1 running, 411 sleeping,   0 stopped,   0 zombie
+  Mem:  3145728K total,  2097152K used,  1048576K free,    40960K buffers
+ Swap:  1048576K total,        0K used,  1048576K free,  1048576K cached
+800%cpu  20%user   0%nice  15%sys 765%idle   0%iow   0%irq   0%sirq   0%host
+  PID USER        [%CPU]%MEM  RES NAME

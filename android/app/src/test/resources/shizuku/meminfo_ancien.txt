@@ -1,0 +1,13 @@
+Applications Memory Usage (kB):
+Uptime: 1234567 Realtime: 2345678
+
+Total PSS by process:
+    153600 kB: com.exemple.notes (pid 3100 / activities)
+     51200 kB: com.exemple.notes:remote (pid 3120)
+    102400 kB: system (pid 900)
+
+Total PSS by OOM adjustment:
+    300000 kB: Native
+
+Total RAM: 1048576 kB (status moderate)
+ Used RAM: 524288 kB (400000 kB used pss + 124288 kB kernel)

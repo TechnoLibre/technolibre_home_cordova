@@ -1,0 +1,4 @@
+package:com.exemple.notes  installer=com.android.vending uid:10123
+package:com.exemple.systeme  installer=null uid:10050
+package:com.exemple.outil  installer=null uid:10052
+package:com.exemple.agenda  installer=null uid:10060

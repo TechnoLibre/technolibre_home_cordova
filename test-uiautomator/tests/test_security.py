@@ -170,6 +170,14 @@ class PortsReadyTest(unittest.TestCase):
         self.assertNotRegex(fr_value("security.ports.status.cancelled").replace("{open}", "3"), security.PORTS_DONE_RE)
         self.assertRegex(fr_value("security.status.review"), security.STATUS_RE)
         self.assertRegex("•" + fr_value("security.status.review"), security.STATUS_RE)
+        self.assertEqual(security.SHELL_TITLE, fr_value("security.ports.shell.title"))
+
+    def test_check_reaches_the_shizuku_section(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_ports("):source.index("def lan_ready(")]
+        at = body.index("scroll_to(text=SHELL_TITLE)")
+        # Nothing is tapped in the section: « Lire avec Shizuku » is MANUAL
+        self.assertNotIn("tap", body[at:])
 
     def test_no_port_line_and_status(self):
         self.assertTrue(security.ports_ready(page(
@@ -259,6 +267,14 @@ class AuditReadyTest(unittest.TestCase):
         self.assertRegex(title, security.AUDIT_TOOL_RE)
         self.assertRegex(f"{title} {fr_value('security.tools.audit')}", security.AUDIT_TOOL_RE)
         self.assertEqual(security.AUDIT_FIRST_SECTION, fr_value("security.audit.access.title"))
+        self.assertEqual(security.AUDIT_SHELL_SECTION, fr_value("security.audit.shell.title"))
+
+    def test_check_reaches_the_shizuku_section(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_audit("):source.index("def check_all_apps_option(")]
+        at = body.index("scroll_to(text=AUDIT_SHELL_SECTION)")
+        # Nothing is tapped in the section: its lines are MANUAL
+        self.assertNotIn("tap", body[at:])
 
     def test_first_section_and_score(self):
         self.assertTrue(security.audit_ready(page("Audit des applis", "OK : 1 · À corriger : 0 · Inconnu : 0", "Accès puissants")))
@@ -321,6 +337,49 @@ class HibpReadyTest(unittest.TestCase):
         self.assertIn("text=HIBP_TYPED_TITLE", body)
 
 
+class ShizukuReadyTest(unittest.TestCase):
+    STATUSES = ("removed", "not_installed", "not_running", "unsupported", "not_granted", "denied", "granted", "unread")
+
+    def test_shizuku_constants_follow_the_dictionary(self):
+        title = fr_value("security.shizuku.title")
+        self.assertRegex(title, security.SHIZUKU_TOOL_RE)
+        self.assertRegex(f"{title} {fr_value('security.tools.shizuku')}", security.SHIZUKU_TOOL_RE)
+        self.assertEqual(security.SHIZUKU_STATUS_TITLE, fr_value("security.shizuku.status_title"))
+        self.assertEqual(
+            security.SHIZUKU_STATUS_TEXTS, tuple(fr_value(f"security.shizuku.status.{s}") for s in self.STATUSES)
+        )
+
+    def test_status_is_read_from_the_dump(self):
+        line = fr_value("security.shizuku.status.not_running")
+        self.assertRegex(line, security.SHIZUKU_STATUS_RE)
+        self.assertEqual(security.shizuku_status(page("État de Shizuku", line)), line)
+        self.assertIsNone(security.shizuku_status(page("État de Shizuku")))
+
+    def test_check_runs_after_the_audit_and_before_the_log(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        at = source.index('ctx.check("shizuku"')
+        self.assertLess(source.index('ctx.check("audit_applis"'), at)
+        self.assertLess(at, source.index('ctx.check("journal_securite"'))
+
+    def test_check_touches_only_the_tool(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_shizuku("):source.index("def check_hibp(")]
+        self.assertEqual(body.count("app.tap_in_view("), 1)
+        self.assertIn("regex=SHIZUKU_TOOL_RE", body)
+
+    def test_unlocks_constants_follow_the_dictionary(self):
+        self.assertEqual(security.SHIZUKU_UNLOCKS_TITLE, fr_value("security.shizuku.unlocks.title"))
+        self.assertEqual(security.SHIZUKU_REMOVED, fr_value("security.shizuku.status.removed"))
+
+    def test_check_reaches_the_unlocks_section_unless_removed(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_shizuku("):source.index("def check_hibp(")]
+        at = body.index("scroll_to(text=SHIZUKU_UNLOCKS_TITLE)")
+        self.assertIn("if status != SHIZUKU_REMOVED:", body[:at])
+        # Nothing is tapped in the section: its shortcuts are MANUAL
+        self.assertNotIn("tap", body[at:])
+
+
 class RegistryTest(unittest.TestCase):
     def test_registered_and_default(self):
         self.assertIs(SCENARIOS["security"], security)
@@ -347,6 +406,11 @@ class RegistryTest(unittest.TestCase):
     def test_refused_unlock_is_a_manual_line(self):
         french = " ".join(item[0] for item in security.MANUAL)
         self.assertIn(fr_value("security.log.type.biometry_failed"), french)
+
+    def test_shizuku_log_is_a_manual_line(self):
+        french = " ".join(item[0] for item in security.MANUAL)
+        self.assertIn(fr_value("security.log.type.scan_shizuku_ports"), french)
+        self.assertIn(fr_value("security.status.review"), french)
 
 
 if __name__ == "__main__":

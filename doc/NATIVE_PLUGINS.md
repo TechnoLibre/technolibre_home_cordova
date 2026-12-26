@@ -1340,3 +1340,151 @@ Every method but `getStatus` rejects `removed` in a build made with
 - A relay that forwards the frames unchanged is not detected by the code,
   with or without `verifyDevice`, but it reads nothing: the keys stay
   between the two phones.
+
+
+## ShizukuPlugin
+
+**Files:**
+- TS bridge: `src/plugins/shizukuPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java`
+- Status rule and constants, pure and testable: `android/app/src/main/java/ca/erplibre/home/ShizukuMath.java`
+- The bridge to the Shizuku library: `android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java`;
+  its stub of a `-PnoShizuku` build: `android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java`
+- The shell service and its protocol: `android/app/src/shizuku/java/ca/erplibre/home/ShellService.java`,
+  `android/app/src/main/java/ca/erplibre/home/ShellProtocol.java`, `ShellRun.java`
+- The port reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/PortsMath.java`;
+  the interfaces: `NetworkLinks.java`
+- The memory and processor reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/TopMath.java`
+- The package dump reading, pure and testable: `android/app/src/main/java/ca/erplibre/home/PackageDumpMath.java`
+- Callers: Options › Security › Extended access through Shizuku, Phone ports, App audit; Options › Resources › Rankings
+
+**Registration name:** `ShizukuPlugin`.
+
+Shizuku is a free app that lends other apps the rights of the adb shell
+while it runs. The plugin reads its state and asks for its permission; it
+never calls the Shizuku library itself, only `ShizukuBridge`, which the
+build picks.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `getShizuku()` | Resolves `{ inBuild, status, uid, version }`. `uid` (2000 through debugging, 0 as root) and `version` are those of the Shizuku server once granted, else null. |
+| `requestShizuku()` | Resolves the state at once when `granted`; otherwise opens Shizuku's permission dialog and resolves the state read after the answer, after Shizuku stops, or after 60 s. Rejects `removed`, `not_running` or `unsupported`. |
+| `openShizuku()` | Starts the Shizuku app. Rejects `not_installed` (hidden by the package visibility gate, or absent) or `open_failed`. |
+| `readPorts()` | Resolves `ShellPorts`: `{ source, error, names, sockets, apps, unnamed, truncated, incomplete, readAt }`, each listening socket with its owner (`package`, `system`, `removed`, `tethering`, `unknown`), exposure and TCP risk rule, and one row per owner with its connections. `names` is `read`, `option_off` (« See every installed app » off: no package list read, no app named) or `unread`. Rejects a status other than `granted`, `bind_failed` or `read_failed`. |
+| `readTop()` | Resolves `ShellTop`: `{ cpuSource, cpuCapacity, cpu, ramKind, ram, totalRamKb, usedRamKb, ramSumKb, error, names, readAt }`, the first 15 ranks `{ name, label, value, processes }` of the processor (percent of one core) and of the memory (kB), each process folded into its package. `cpuSource` is `top`, `cpuinfo` or null, `ramKind` `PSS`, `RSS` or null. With `names` `option_off` (« See every installed app » off), the apps the package visibility gate hides merge into one rank named `""` before the 15 are kept. Rejects as `readPorts()`. |
+| `readPackages()` | Resolves `ShellPackages`: `{ read, error, apps, readAt }`, the packages of this app's Android user that the package visibility gate hides, that are hidden on the phone, or that hold a sensitive permission granted by default, each `{ packageName, label, uid, system, source, installer, hiddenByGate, hiddenOnPhone, sharedUser, defaultGranted }` with permission groups; a package hidden on the phone is never `hiddenByGate`. `read` is false when the dump lacks its section, fails, or does not list this app. Rejects `option_off` when « See every installed app » is off, before Shizuku is called, then as `readPorts()`. |
+| `addListener("shizukuState", fn)` | `fn` receives the state each time Shizuku's binder comes or dies and each time the user answers the dialog. |
+
+### The shell service
+
+A reading runs in `ShellService`, a Shizuku user service: the APK's code
+in a process of its own under the shell's uid (2000), started by
+`ShizukuBridge.call` (tag `erplibre-shell`, `daemon(false)`, version
+`ShellProtocol.VERSION`) and ended by `release`. It is a hand-written
+`Binder`, no AIDL: a transaction carries the interface token and two ints,
+an op (`OP_PORTS`, `OP_TOP`, `OP_PACKAGES`) and its argument (`FLAG_PACKAGES`, a user id); the reply carries no
+exception and one JSON string. The service reads no string from the app:
+each op runs only the fixed commands of its parser.
+
+| Op | Commands, in order |
+|----|--------------------|
+| `OP_PORTS` | `ss -tuanpe`, else `netstat -tuanWep`, else `cat /proc/net/{tcp,tcp6,udp,udp6}`; with `FLAG_PACKAGES`, `cmd package list packages -U`, else `pm list packages -U`; then `ps -A -o UID,PID,USER,NAME` |
+| `OP_TOP` | `top -b -n 1 -o PID,USER,%CPU,%MEM,RES,NAME`, else `dumpsys cpuinfo`; then `dumpsys meminfo` (60 s); then `ps -A -o UID,PID,USER,NAME` when an entry was read |
+| `OP_PACKAGES` | `dumpsys -t 55 package packages` (60 s), else, when it ends with 0 without its `Packages:` header, `dumpsys -t 55 package` (60 s); then `cmd package list packages -i -U --user N`, else `pm`, else both without `-i`; then `cmd package list packages --apex-only -U --user N`, else `pm`; then `cmd package list packages -s -u -U --user N`, else `pm` |
+
+ss is skipped when it says netlink is refused; ss and netstat serve only
+with code 0 and at least one socket; /proc/net serves even empty, once one
+of its files printed its table header, and a file neither read nor absent
+marks the reading `incomplete`. The
+parsing happens in the shell process (`PortsMath`, the port of ERPLibre's
+TODO › Mobile [19]), so that only compact JSON crosses the binder; a reply
+over 200,000 characters answers `too_large`, an unknown op `bad_op`, a
+failure `failed`. `ShellRun` reads stdout and stderr apart, 30 s per
+command, 4 Mi characters per stream, and returns at the deadline even when
+a background job keeps a pipe open. The app process then names each owner,
+reads the interfaces through `NetworkInterface` (a link-local socket is
+exposed on a Wi-Fi, tethering or Ethernet link, local on mobile data or a
+VPN, and of unknown exposure, never local, on another link or when the
+interfaces are unread) and applies the option « See every installed
+app ». ss output splits on "\n" only, and its owner's uid is read after
+the `users:((…))` section, whose process names ss prints unescaped.
+
+For `OP_TOP` (`TopMath`, the port of TODO › Mobile [18]), cpuinfo serves
+when top refuses its options or lists no process; meminfo is skipped when
+neither top nor cpuinfo answers, and reads its PSS section before its RSS
+one. The shell answers every rank: the app process merges the hidden apps
+first, then keeps 15, so that a hidden app never pushes a visible rank
+out. ps gives each entry its uid by pid, when it lists the pid under the
+same name: an app id of 10000 or more is an app's process; an unknown uid
+falls back to a dotted name, the side that hides.
+
+For `OP_PACKAGES` (`PackageDumpMath`), the dump of several megabytes is
+read line by line (`ShellRunner.lines`, a reader thread that keeps no
+line) to its end, and only its `Packages:` section gives packages.
+dumpsys prints an app's version name as it is, so an app can write lines
+into the dump, a section header included: dumpsys prints `pkgFlags=` and
+the `User N:` lines after the version name, so the real end of the app's
+block follows a header it writes. Any line that is not indented other
+than `Hidden system packages:` (then `Shared users:` in the whole dump,
+after which the rest is not parsed), a known header twice or not followed
+by its first block (`  Package [` or `  SharedUser [`), a hidden system
+block whose `pkgFlags=` lacks `SYSTEM`, a `*** SERVICE` line, a package
+twice, a block without its `User N:` line, a field given twice with two
+values or a `sharedUser=` line after the block's `versionName=` line
+(dumpsys prints it before) makes the reading `dump_malformed`. The
+packages must then match `pm list packages -i -U --user N`: a listed
+package missing from the dump or hidden in it, a dumped one the list does
+not know (unless hidden on the phone, which the list leaves out, or an
+APEX module), or another app id makes it `list_mismatch`. dumpsys prints
+`installerPackageName=` only when set, so an app can write one: the
+installer kept is the one the list and the dump both name, else none, and
+the source then reads `unknown`, never a store the list did not confirm;
+a phone that refuses `-i` lists without it, and no installer is
+confirmed. Likewise a package reads `system` only when its `pkgFlags=`
+and `pm list packages -s -u -U --user N` both say so: a listed package
+for which they disagree makes the reading `list_mismatch`, and without
+that list no package reads `system`. For the user
+given, each package keeps its flags, its installer,
+whether it is installed and hidden, whether it shares its user id
+(`sharedUser=`), and its granted sensitive permissions flagged
+`GRANTED_BY_DEFAULT`, `SYSTEM_FIXED` or `POLICY_FIXED`, as groups; a
+package not installed for that user is dropped. The section prints the
+runtime permissions of a package with a shared user id under its shared
+user, which it does not print: such a package reads `sharedUser` and no
+default grant, shown as « not read ». The shell's JSON leaves out every
+field at its default, about 70 characters a package, so that two thousand
+packages fit under `MAX_REPLY_CHARS`. The app process then keeps the
+packages the gate hides, those hidden on the phone and those granted by
+default; an app the audit already lists gets its default grants on its
+own line, not a second one.
+
+### States
+
+In this order (`ShizukuMath.status`): `removed` in a `-PnoShizuku` build;
+with a live binder, `unsupported` (a server older than Shizuku 11),
+`granted`, `denied` (Shizuku refuses without asking again) or
+`not_granted`; without one, `not_running` when the Shizuku app
+(`moe.shizuku.privileged.api`) is installed, else `not_installed`. A live
+binder wins over the package check, so a Shizuku under another package name
+still reads as running.
+
+### Implementation
+
+- Shizuku calls its listeners on the main looper, at once when its binder
+  is already there: the plugin only posts the read to `stateExec`, a single
+  thread, which sends `shizukuState` and resolves the pending requests.
+- A state read polls `pingBinder` every 100 ms for up to 1.5 s when Shizuku
+  is installed, as its binder reaches a freshly started app a moment later.
+- Every `Shizuku.*` call sits inside `catch (RuntimeException)`: the library
+  throws `IllegalStateException` without a binder, and turns a binder that
+  dies mid-call into a bare `RuntimeException`; the state then reads
+  `not_running`.
+- `readExec`, a pool of 3 threads, runs the shell readings, so that a long
+  reading never delays the state of a page. The bind of the shell service
+  is made once, under a lock; its callbacks come on the main looper and
+  take no lock.
+- `-PnoShizuku` compiles the stub instead: the same static methods, no
+  Shizuku class, the state `removed`; `src/noshizuku/AndroidManifest.xml`
+  removes the provider, the permission and the meta-data.

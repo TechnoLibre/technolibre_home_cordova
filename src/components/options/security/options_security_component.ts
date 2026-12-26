@@ -40,6 +40,9 @@ export const SECURITY_LAN_ROUTE = "/options/security/lan";
 /** The audit of the installed apps and their powerful access, opened from the tool list. */
 export const SECURITY_AUDIT_ROUTE = "/options/security/audit";
 
+/** The Shizuku guide and status, opened from the tool list and from the cards of the pages that read through it. */
+export const SECURITY_SHIZUKU_ROUTE = "/options/security/shizuku";
+
 /** The security log of the scans, the phone's changes and the app's events, opened from the tool list. */
 export const SECURITY_LOG_ROUTE = "/options/security/log";
 
@@ -121,6 +124,13 @@ export const SECURITY_TOOLS: readonly SecurityTool[] = [
         icon: "list",
         titleKey: "security.audit.title",
         textKey: "security.tools.audit",
+    },
+    {
+        id: "shizuku",
+        url: SECURITY_SHIZUKU_ROUTE,
+        icon: "power",
+        titleKey: "security.shizuku.title",
+        textKey: "security.tools.shizuku",
     },
     {
         id: "log",

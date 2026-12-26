@@ -48,6 +48,20 @@ describe("native-licences script — Maven report", () => {
         expect(notices[1].url).toBe("https://example.com/odd/LICENSE");
     });
 
+    it("a licence named only by a listed link takes the id of its text", () => {
+        const url = "https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE";
+        const [linked, mixed] = fromLicensee([
+            { groupId: "com.example", artifactId: "linked", version: "1.0", unknownLicenses: [{ name: "MIT License", url }] },
+            {
+                groupId: "com.example", artifactId: "mixed", version: "1.0",
+                unknownLicenses: [{ name: "MIT License", url }, { name: "Custom", url: "https://example.com/LICENSE" }],
+            },
+        ]);
+        expect(linked.license).toBe("MIT");
+        expect(linked.url).toBe(url);
+        expect(mixed.license).toBe("LicenseRef-Undeclared");
+    });
+
     it("Google artifacts with the Android SDK terms URL are LicenseRef-Google-Terms", () => {
         const [sdk, mlkit] = fromLicensee([
             { groupId: "com.example.gms", artifactId: "base", version: "18.0.0", unknownLicenses: [{ name: "Android Software Development Kit License", url: "https://developer.android.com/studio/terms.html" }] },

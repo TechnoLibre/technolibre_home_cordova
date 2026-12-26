@@ -42,9 +42,15 @@ Each check starts from the home screen, the Options page opened:
   « Voir toutes les applis installées ». The box is never touched: the
   check writes nothing.
 - ``audit_applis``: the tool « Audit des applis » opens the app audit,
-  which shows its first section « Accès puissants » and its score line.
-  No « Corriger › » is touched: each would leave the app for the
-  settings.
+  which shows its first section « Accès puissants » and its score line,
+  then its section « Vu par Shizuku » further down. No « Corriger › » is
+  touched: each would leave the app for the settings.
+- ``shizuku``: the tool « Accès étendu par Shizuku » opens the Shizuku
+  guide, which shows its section « État de Shizuku » and one of its status
+  lines, logged, then, unless Shizuku is removed from the build, its
+  section « Ce que Shizuku débloque » further down. No button is touched:
+  « Autoriser ERPLibre dans Shizuku » opens Shizuku's dialog, « Ouvrir
+  Shizuku » leaves the app, and the shortcuts are MANUAL;
 - ``journal_securite``: the tool « Journal de sécurité » opens the
   security log, which shows its line on the 90 days kept. Neither
   « Exporter » nor « Vider le journal » is touched: the first opens
@@ -132,6 +138,8 @@ PORTS_APP_NONE = (  # security.ports.app_none
     "ERPLibre n'ouvre lui-même aucun port d'écoute, sauf pendant qu'il envoie un fichier par Wi-Fi Direct, "
     "sur ce seul lien."
 )
+#: The title of the Shizuku section, under the scan: shown with or without Shizuku.
+SHELL_TITLE = "Qui écoute sur le téléphone (Shizuku)"  # security.ports.shell.title
 #: Seconds a full phone scan may take: 65535 ports, each on the loopback and the Wi-Fi address.
 PORT_SCAN_WAIT = 180
 #: The local network's tool: its title, alone or followed by its line (security.lan.title, security.tools.lan).
@@ -146,6 +154,27 @@ WAIT = 15
 #: The app audit's tool: its title, alone or followed by its line (security.audit.title, security.tools.audit).
 AUDIT_TOOL_RE = re.compile(r"^\s*Audit des applis(\s|$)")
 AUDIT_FIRST_SECTION = "Accès puissants"  # security.audit.access.title
+#: The audit's Shizuku section, before the system fold: shown with or without Shizuku.
+AUDIT_SHELL_SECTION = "Vu par Shizuku"  # security.audit.shell.title
+
+#: The Shizuku guide's tool: its title, alone or followed by its line (security.shizuku.title, security.tools.shizuku).
+SHIZUKU_TOOL_RE = re.compile(r"^\s*Accès étendu par Shizuku(\s|$)")
+SHIZUKU_STATUS_TITLE = "État de Shizuku"  # security.shizuku.status_title
+SHIZUKU_STATUS_TEXTS = (  # security.shizuku.status.*
+    "Retiré de cette version de l'appli.",
+    "Shizuku n'est pas installé.",
+    "Shizuku est installé mais ne tourne pas : lancez-le depuis son appli.",
+    "Cette version de Shizuku est trop ancienne : mettez-la à jour.",
+    "Shizuku tourne ; ERPLibre n'a pas encore son accord.",
+    "Shizuku a refusé ERPLibre : autorisez-la dans la liste des applis de Shizuku.",
+    "Shizuku tourne et ERPLibre y a accès.",
+    "L'état de Shizuku n'a pas pu se lire.",
+)
+SHIZUKU_STATUS_RE = re.compile("^(" + "|".join(re.escape(text) for text in SHIZUKU_STATUS_TEXTS) + ")$")
+#: The status line of a build without Shizuku, whose guide hides what Shizuku unlocks.
+SHIZUKU_REMOVED = SHIZUKU_STATUS_TEXTS[0]
+#: The guide's section on the readings Shizuku unlocks, under the status (security.shizuku.unlocks.title).
+SHIZUKU_UNLOCKS_TITLE = "Ce que Shizuku débloque"
 
 #: The security log's tool: its title, alone or followed by its line (security.log.title, security.tools.log).
 LOG_TOOL_RE = re.compile(r"^\s*Journal de sécurité(\s|$)")
@@ -272,6 +301,38 @@ MANUAL = (
     (
         "dans Audit des applis, « Applis système (n) » s'ouvre au toucher et liste les applis système qui ont une permission sensible",
         "in App audit, « Applis système (n) » opens when touched and lists the system apps holding a sensitive permission",
+    ),
+    (
+        "avec Shizuku démarré, « Autoriser ERPLibre dans Shizuku » ouvre le dialogue de Shizuku ; après « Autoriser », la page dit « Shizuku tourne et ERPLibre y a accès. »",
+        "with Shizuku started, « Allow ERPLibre in Shizuku » opens Shizuku's dialog; after « Allow », the page says « Shizuku is running and ERPLibre has access. »",
+    ),
+    (
+        "dans Accès étendu par Shizuku › Ce que Shizuku débloque, chaque raccourci ouvre sa page : Ports du téléphone, Classements et Audit des applis sur leur section Shizuku, encadrée, le Journal de sécurité en haut ; « Ouvrir l'option » mène à « Voir toutes les applis installées »",
+        "in Extended access through Shizuku › What Shizuku unlocks, each shortcut opens its page: Phone ports, Rankings and App audit on their Shizuku section, outlined, the Security log at its top; « Open the option » leads to « See every installed app »",
+    ),
+    (
+        "avec TalkBack, chaque raccourci de « Ce que Shizuku débloque » se lit par sa page, puis par sa ligne ; arrivé par un raccourci, TalkBack lit le titre de la section Shizuku",
+        "with TalkBack, each shortcut of « What Shizuku unlocks » reads its page, then its line; reached through a shortcut, TalkBack reads the Shizuku section's title",
+    ),
+    (
+        "avec Shizuku autorisé, « Lire avec Shizuku » nomme l'appli ou le service de chaque port ouvert, puis les connexions par appli",
+        "with Shizuku granted, « Read with Shizuku » names the app or service of each open port, then the connections per app",
+    ),
+    (
+        "avec Shizuku autorisé, Audit des applis › Vu par Shizuku liste les applis cachées et les permissions accordées d'office ; option désactivée, la section le dit",
+        "with Shizuku granted, App audit › Seen through Shizuku lists hidden apps and permissions granted by default; with the option off, the section says so",
+    ),
+    (
+        "avec Shizuku autorisé, adb shell dumpsys package packages : noter si une appli système à sharedUser= (le fournisseur de contacts, par exemple) a des « runtime permissions: » sous sa ligne User 0 ; sinon, Audit des applis dit ses accords d'office « non lues »",
+        "with Shizuku granted, adb shell dumpsys package packages: note whether a system app with sharedUser= (the contacts provider, for example) has « runtime permissions: » under its User 0 line; if not, App audit reads its default grants « not read »",
+    ),
+    (
+        "Shizuku autorisé, couper le seul débogage sans fil puis rouvrir la page : noter si elle dit encore « Shizuku tourne… » ou « …ne tourne pas » ; couper les options pour développeurs : la page dit « …ne tourne pas »",
+        "with Shizuku granted, turn off only wireless debugging and reopen the page: note whether it still says « Shizuku is running… » or « …not running »; turn off developer options: the page says « …not running »",
+    ),
+    (
+        "après « Lire avec Shizuku », le Journal de sécurité montre « Ports lus par Shizuku » ; une seconde lecture après l'ouverture d'un port par une appli le dit « À examiner » avec la clé ajoutée",
+        "after « Read with Shizuku », the Security log shows « Ports read through Shizuku »; a second reading after an app opens a port says « To review » with the added key",
     ),
     (
         "après un balayage des ports, le Journal de sécurité le liste avec son nombre « à corriger » ; un second balayage dit ce qui est nouveau",
@@ -489,7 +550,11 @@ def wait_past_notice(d, timeout: float, regex: re.Pattern[str]) -> list[Node]:
 
 
 def check_ports(ctx) -> None:
-    """Opens Ports du téléphone, scans, waits for « Balayage terminé »; asserts the no-port line and a status word."""
+    """Opens Ports du téléphone, scans, waits for « Balayage terminé »; asserts the no-port line and a status word.
+
+    Then scrolls to the Shizuku section, which shows with or without
+    Shizuku; its « Lire avec Shizuku » is not touched (MANUAL).
+    """
     d = ctx.device
     nodes = open_security(d)
     app.tap_in_view(d, nodes=nodes, regex=PORTS_TOOL_RE)
@@ -498,6 +563,7 @@ def check_ports(ctx) -> None:
     nodes = wait_past_notice(d, PORT_SCAN_WAIT, PORTS_DONE_RE)
     if not ports_ready(nodes):
         raise UiError(tr("Ports du téléphone n'affiche pas sa ligne et ses états", "Phone ports lacks its line and statuses"))
+    d.scroll_to(text=SHELL_TITLE)
 
 
 def lan_ready(nodes: list[Node]) -> bool:
@@ -513,6 +579,31 @@ def check_lan(ctx) -> None:
     nodes = d.wait_dump(timeout=WAIT, regex=LAN_RISKY_RE)
     if not lan_ready(nodes):
         raise UiError(tr("Réseau local n'affiche pas ses deux modes", "Local network lacks its two modes"))
+
+
+def shizuku_status(nodes: list[Node]) -> str | None:
+    """The Shizuku status line the dump shows, or None."""
+    return next((text for text in SHIZUKU_STATUS_TEXTS if find_all(nodes, text=text)), None)
+
+
+def check_shizuku(ctx) -> None:
+    """Opens Accès étendu par Shizuku from its tool; asserts a status line shows under « État de Shizuku », logs which.
+
+    Then, unless Shizuku is removed from the build, scrolls to « Ce que
+    Shizuku débloque ». No button is touched: « Autoriser ERPLibre dans
+    Shizuku » opens Shizuku's own dialog, « Ouvrir Shizuku » leaves the
+    app, and the shortcuts are MANUAL.
+    """
+    d = ctx.device
+    nodes = open_security(d)
+    app.tap_in_view(d, nodes=nodes, regex=SHIZUKU_TOOL_RE)
+    d.wait_dump(timeout=WAIT, text=SHIZUKU_STATUS_TITLE)
+    status = shizuku_status(d.wait_dump(timeout=WAIT, regex=SHIZUKU_STATUS_RE))
+    if status is None:
+        raise UiError(tr("Accès étendu par Shizuku n'affiche aucun état", "Extended access through Shizuku shows no status"))
+    ctx.log(tr(f"Shizuku : {status}", f"Shizuku: {status}"))
+    if status != SHIZUKU_REMOVED:
+        d.scroll_to(text=SHIZUKU_UNLOCKS_TITLE)
 
 
 def check_hibp(ctx) -> None:
@@ -545,13 +636,19 @@ def audit_ready(nodes: list[Node]) -> bool:
 
 
 def check_audit(ctx) -> None:
-    """Opens Audit des applis from its tool; asserts its first section and its score line, touching no button."""
+    """Opens Audit des applis from its tool; asserts its first section and its score line, touching no button.
+
+    Then scrolls to « Vu par Shizuku », which shows with or without
+    Shizuku; scroll_to fails when the section is absent. Its lines are
+    MANUAL: they need the Shizuku app.
+    """
     d = ctx.device
     nodes = open_security(d)
     app.tap_in_view(d, nodes=nodes, regex=AUDIT_TOOL_RE)
     nodes = d.wait_dump(timeout=WAIT, text=AUDIT_FIRST_SECTION)
     if not audit_ready(nodes):
         raise UiError(tr("Audit des applis n'affiche pas son premier volet et son bilan chiffré", "App audit lacks its first section and its score"))
+    d.scroll_to(text=AUDIT_SHELL_SECTION)
 
 
 def check_all_apps_option(ctx) -> None:
@@ -577,6 +674,7 @@ def run(ctx) -> None:
     ctx.check("reseau_local", lambda: check_lan(ctx))
     ctx.check("option_applis", lambda: check_all_apps_option(ctx))
     ctx.check("audit_applis", lambda: check_audit(ctx))
+    ctx.check("shizuku", lambda: check_shizuku(ctx))
     ctx.check("journal_securite", lambda: check_log(ctx))
     ctx.check("mot_de_passe_divulgue", lambda: check_hibp(ctx))
     ctx.check("telephone_perdu", lambda: check_lost(ctx))

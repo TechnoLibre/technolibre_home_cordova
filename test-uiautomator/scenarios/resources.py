@@ -32,8 +32,9 @@ fail alone:
   développeurs » is never touched, as it leaves the app;
 - ``classements``: the « Classement des applis » button of « Système »
   (opened when folded) leads to the rankings screen, which shows its
-  three sections, « Données réseau par appli », « Temps d'écran par
-  appli » and « Processus d'ERPLibre »; the « Mémoire (PSS) » of each
+  four sections, « Données réseau par appli », « Temps d'écran par
+  appli », « Mémoire et processeur par appli (Shizuku) », shown with or
+  without Shizuku, and « Processus d'ERPLibre »; the « Mémoire (PSS) » of each
   ERPLibre process reads « N Mo » (o, Ko, Mo or Go) or « Non disponible ».
   A missing usage access, whose card replaces both rankings, is logged and
   passes: the check never taps « Ouvrir le réglage », so nothing is granted.
@@ -41,7 +42,7 @@ fail alone:
 Left to a person (MANUAL): the live sensor values and the satellite list,
 which need a hand moving the phone and a sky in view; the rankings
 filling in on returning from the usage access setting once it is granted;
-the USB port with a cable, a computer or an OTG device plugged in; and
+the Shizuku rankings, which need the Shizuku app and its grant; the USB port with a cable, a computer or an OTG device plugged in; and
 what TalkBack reads after a « Sur cette page » button.
 """
 
@@ -121,7 +122,8 @@ USB_WAIT = 15
 LEVEL_RE = re.compile(r"^(\d{1,3}) %$")
 TOP_BUTTON = "Classement des applis"  # resources.top.open
 #: The rankings screen's section titles (resources.top.section.*).
-TOP_SECTION_TITLES = ("Données réseau par appli", "Temps d'écran par appli", "Processus d'ERPLibre")
+SHELL_TOP_TITLE = "Mémoire et processeur par appli (Shizuku)"  # resources.top.section.shell
+TOP_SECTION_TITLES = ("Données réseau par appli", "Temps d'écran par appli", SHELL_TOP_TITLE, "Processus d'ERPLibre")
 OWN_TITLE = "Processus d'ERPLibre"  # resources.top.section.own
 ACCESS_TITLE = "Accès aux données d'utilisation"  # resources.top.access_title
 MEMORY_LABEL = "Mémoire (PSS)"  # resources.top.own.memory
@@ -147,6 +149,12 @@ MANUAL = (
         "accès aux données d'utilisation accordé dans le réglage : au retour, "
         "les deux classements se remplissent sans toucher Actualiser",
         "usage access granted in the setting: on returning, both rankings fill in without touching Refresh",
+    ),
+    (
+        "avec Shizuku autorisé, Classements liste le processeur et la mémoire de chaque appli et processus "
+        "système ; « 100 % vaut un cœur »",
+        "with Shizuku granted, Rankings lists the processor and memory of each app and system process; "
+        "« 100% is one core »",
     ),
     (
         "Port USB, câble branché sur un ordinateur : « Ordinateur » se lit « Relié » ; choisir « Transfert de "

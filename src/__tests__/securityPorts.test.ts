@@ -242,6 +242,12 @@ beforeEach(() => {
         openSettings: vi.fn(async () => undefined),
     };
     __setPluginMock("SecurityPlugin", sec);
+    // The Shizuku section of the page shows its card: these tests cover the scan
+    __setPluginMock("ShizukuPlugin", {
+        getShizuku: vi.fn(async () => ({ inBuild: true, status: "not_installed", uid: null, version: null })),
+        addListener: vi.fn(async () => ({ remove: vi.fn(async () => undefined) })),
+        readPorts: vi.fn(async () => { throw new Error("not granted"); }),
+    });
     host = document.createElement("div");
     document.body.appendChild(host);
 });
@@ -391,6 +397,12 @@ describe("OptionsSecurityPortsComponent", () => {
         await mountPage();
         expect(text(host.querySelector(".security__app-none"))).toBe(t("security.ports.app_none"));
         expect(text(host.querySelector(".security__attribution"))).toBe(t("security.ports.attribution"));
+        expect(fr["security.ports.attribution"]).toBe("Android 10 et plus cache quelle appli ouvre un port. "
+            + "La section « Qui écoute sur le téléphone » le lit par Shizuku ; sans Shizuku, TODO › Mobile [19] "
+            + "d'ERPLibre le lit par adb depuis un ordinateur.");
+        expect(en["security.ports.attribution"]).toBe("Android 10 and later hide which app opens a port. "
+            + "The « Who listens on the phone » section reads it through Shizuku; without Shizuku, ERPLibre's "
+            + "TODO › Mobile [19] reads it over adb from a computer.");
     });
 
     it("off Android reads nothing", async () => {

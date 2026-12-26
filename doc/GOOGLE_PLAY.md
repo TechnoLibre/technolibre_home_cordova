@@ -31,7 +31,9 @@ source set with `tools:node="remove"`:
 - `SCHEDULE_EXACT_ALARM`, used by the SMS gateway alone;
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` when the build has no realtime
   (`-PnoChatRealtime`);
-- `QUERY_ALL_PACKAGES`: a Play build passes `-PnoQueryAllPackages`.
+- `QUERY_ALL_PACKAGES`: a Play build passes `-PnoQueryAllPackages`;
+- Shizuku: its library, its exported provider and
+  `moe.shizuku.manager.permission.API_V23`; a Play build passes `-PnoShizuku`.
 
 The Play build decided for now drops levels 1 and 2: it is a
 `-PnoChatRealtime` build, so it needs neither the `specialUse` service of the
@@ -134,6 +136,36 @@ nor Wi-Fi Direct class, and sets `BuildConfig.NFC_TRANSFER` to false.
 `NFC`, `ACCESS_FINE_LOCATION` and `ACCESS_WIFI_STATE` stay: the NFC card
 tool, the notes' geolocation and the Resources page declare them.
 
+## What `-PnoShizuku` removes
+
+Shizuku is a free app that lends other apps the rights of the adb shell
+while it runs, started through wireless debugging or a computer. With it,
+Options › Security › Extended access through Shizuku and the pages that read
+through it see what Android hides from apps: the app behind each open port,
+the memory and processor of every app, the apps package visibility hides.
+The app runs only a fixed list of read commands through it, and only once
+the user has allowed ERPLibre in Shizuku's own dialog.
+
+The default build carries the Shizuku library (`dev.rikka.shizuku:api` and
+`:provider` 13.1.5, MIT); its provider `rikka.shizuku.ShizukuProvider` is
+exported, the app's only exported provider, and guarded by
+`INTERACT_ACROSS_USERS_FULL`, which only the system and the shell hold: it
+is the way the Shizuku server sends its binder. The library also adds the
+permission `moe.shizuku.manager.permission.API_V23`, which the main manifest
+declares too, and the meta-data `moe.shizuku.client.V3_SUPPORT`.
+
+`-PnoShizuku` removes all of it: the library is no longer a dependency,
+every variant compiles `src/noshizuku/java` instead of `src/shizuku/java`,
+whose `ShizukuBridge` is a stub that names no Shizuku class and starts no
+process, and the manifest of `src/noshizuku` removes the provider, the
+permission and the meta-data (`tools:node="remove"`). `BuildConfig.SHIZUKU`
+is false, and the pages then read « Removed from this build ».
+
+Shizuku names apps through the shell, beyond `QUERY_ALL_PACKAGES`: the
+option « See every installed app » governs what it shows, but
+`-PnoQueryAllPackages` does not stop it. A Play build therefore passes
+`-PnoShizuku` as well as `-PnoQueryAllPackages`.
+
 ## If a Play build keeps levels 1 and 2
 
 These two justifications apply only to a build that keeps levels 1 and 2.
@@ -221,6 +253,7 @@ added to the app or to a plugin belongs in this table.
 | `USE_BIOMETRIC` | biometric unlock (plugin) | kept |
 | `USE_FINGERPRINT` | biometric unlock on older Android (plugin) | kept |
 | `QUERY_ALL_PACKAGES` | unknown sources (Device check), App audit, Resources rankings | removed (`-PnoQueryAllPackages`) |
+| `moe.shizuku.manager.permission.API_V23` | the Shizuku provider's library and the main manifest: the grant through Shizuku | removed (`-PnoShizuku`) |
 | `ca.erplibre.home.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | androidx.core: protects the app's non-exported dynamic receivers; signature level, no Play declaration | kept |
 
 Play's photo and video permissions policy admits `READ_MEDIA_VIDEO` for an

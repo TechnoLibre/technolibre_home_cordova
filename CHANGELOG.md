@@ -1366,6 +1366,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   action of a tag; QR codes are read in the open app and are not
   concerned. A message of the tag screen on a locked phone shows over the
   lock screen, where Android hides a Toast
+- **Shizuku** — Options › Security › Extended access through Shizuku
+  explains Shizuku, a free app that lends the rights of the adb shell, and
+  says its status: not installed, not running, too old, not granted,
+  refused or granted, with the user it runs as. Its button asks for
+  Shizuku's permission or opens the Shizuku app; six steps tell how to
+  enable it, and a note why the device check still flags the wireless
+  debugging that starts it. A section « What Shizuku unlocks » lists the
+  four readings below, each with a shortcut that opens its page at its
+  Shizuku section. Through Shizuku the app runs only a fixed list
+  of read commands. Without it, ERPLibre's TODO › Mobile [18] and [19] read
+  the same over adb. A `-PnoShizuku` build removes the library, its
+  exported provider and its permission, and says « Removed from this
+  build »
+- **App behind each port** — with Shizuku granted, Options › Security ›
+  Phone ports has a section « Who listens on the phone », read on demand:
+  each listening port names the app or system service behind it, says
+  whether the network reaches it and flags the risky ones (adb, telnet,
+  ftp…), then the connections of each app, how many hosts and how many on
+  the internet. A link-local port on a link the phone does not identify
+  reads « exposure unknown », never phone-only. With « See every installed
+  app » off, no app is named. A reading that fails or is cut short never
+  says that no app listens; without Shizuku the section points to TODO ›
+  Mobile [19]
+- **Memory and CPU per app** — with Shizuku granted, Options › Resources ›
+  Rankings has a section « Memory and processor per app », read at each
+  refresh without holding up the other lists: the processor (100 % is one
+  core) and the memory (PSS, else RSS) of every app and system process,
+  each process folded into its app. With « See every installed app » off,
+  the hidden apps are summed in one nameless line. Without Shizuku the
+  section points to TODO › Mobile [18]
+- **What the audit could not see** — with Shizuku granted, Options ›
+  Security › App audit has a section « Seen through Shizuku », read with
+  the audit: the apps package visibility hides from it, with their source,
+  the apps hidden on the phone (pm hide or an administrator), and the
+  sensitive permissions the system granted by default. A system app joins
+  the folded system apps; an app the audit already lists gets them on its
+  own line. The system packages that only package visibility hides fold
+  into one line, « N system packages visible only through Shizuku », that
+  lists their names outside the score, a shared user id marked as
+  permissions not read. With « See every installed app »
+  off, nothing is listed and
+  the section says so; a reading that fails, is cut short, or does not
+  match the package list of `pm` never says that nothing is hidden, and
+  no line an app writes into the dump through its version name is
+  trusted. Without Shizuku the section points to
+  TODO › Mobile [19]; a `-PnoShizuku` build adds nothing to the score
+- **Shizuku readings in the security log** — each Shizuku reading of the
+  ports and of the app audit goes to Options › Security › Security log,
+  « Ports read through Shizuku » and « Audit through Shizuku »: the owner,
+  protocol and port of each listening socket, or the hidden apps and the
+  permissions granted by default, never an address, a remote host or a
+  process name, nor the system packages only package visibility hides.
+  Each is compared with the last complete reading in the
+  same naming mode: a new port of an app is to review, a new port open to
+  the network, or of unknown exposure, to fix. A truncated or failed reading is to review and is
+  never compared; the same reading within a day is written once. Memory
+  and CPU readings are not logged
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

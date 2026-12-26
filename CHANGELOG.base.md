@@ -1372,6 +1372,63 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   action of a tag; QR codes are read in the open app and are not
   concerned. A message of the tag screen on a locked phone shows over the
   lock screen, where Android hides a Toast
+- **Shizuku** — Options › Security › Extended access through Shizuku
+  explains Shizuku, a free app that lends the rights of the adb shell, and
+  says its status: not installed, not running, too old, not granted,
+  refused or granted, with the user it runs as. Its button asks for
+  Shizuku's permission or opens the Shizuku app; six steps tell how to
+  enable it, and a note why the device check still flags the wireless
+  debugging that starts it. A section « What Shizuku unlocks » lists the
+  four readings below, each with a shortcut that opens its page at its
+  Shizuku section. Through Shizuku the app runs only a fixed list
+  of read commands. Without it, ERPLibre's TODO › Mobile [18] and [19] read
+  the same over adb. A `-PnoShizuku` build removes the library, its
+  exported provider and its permission, and says « Removed from this
+  build »
+- **App behind each port** — with Shizuku granted, Options › Security ›
+  Phone ports has a section « Who listens on the phone », read on demand:
+  each listening port names the app or system service behind it, says
+  whether the network reaches it and flags the risky ones (adb, telnet,
+  ftp…), then the connections of each app, how many hosts and how many on
+  the internet. A link-local port on a link the phone does not identify
+  reads « exposure unknown », never phone-only. With « See every installed
+  app » off, no app is named. A reading that fails or is cut short never
+  says that no app listens; without Shizuku the section points to TODO ›
+  Mobile [19]
+- **Memory and CPU per app** — with Shizuku granted, Options › Resources ›
+  Rankings has a section « Memory and processor per app », read at each
+  refresh without holding up the other lists: the processor (100 % is one
+  core) and the memory (PSS, else RSS) of every app and system process,
+  each process folded into its app. With « See every installed app » off,
+  the hidden apps are summed in one nameless line. Without Shizuku the
+  section points to TODO › Mobile [18]
+- **What the audit could not see** — with Shizuku granted, Options ›
+  Security › App audit has a section « Seen through Shizuku », read with
+  the audit: the apps package visibility hides from it, with their source,
+  the apps hidden on the phone (pm hide or an administrator), and the
+  sensitive permissions the system granted by default. A system app joins
+  the folded system apps; an app the audit already lists gets them on its
+  own line. The system packages that only package visibility hides fold
+  into one line, « N system packages visible only through Shizuku », that
+  lists their names outside the score, a shared user id marked as
+  permissions not read. With « See every installed app »
+  off, nothing is listed and
+  the section says so; a reading that fails, is cut short, or does not
+  match the package list of `pm` never says that nothing is hidden, and
+  no line an app writes into the dump through its version name is
+  trusted. Without Shizuku the section points to
+  TODO › Mobile [19]; a `-PnoShizuku` build adds nothing to the score
+- **Shizuku readings in the security log** — each Shizuku reading of the
+  ports and of the app audit goes to Options › Security › Security log,
+  « Ports read through Shizuku » and « Audit through Shizuku »: the owner,
+  protocol and port of each listening socket, or the hidden apps and the
+  permissions granted by default, never an address, a remote host or a
+  process name, nor the system packages only package visibility hides.
+  Each is compared with the last complete reading in the
+  same naming mode: a new port of an app is to review, a new port open to
+  the network, or of unknown exposure, to fix. A truncated or failed reading is to review and is
+  never compared; the same reading within a day is written once. Memory
+  and CPU readings are not logged
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -3755,6 +3812,66 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   l'appli ouverte et ne sont pas concernés. Un message de l'écran des
   tags, téléphone verrouillé, s'affiche par-dessus l'écran de
   verrouillage, où Android cache un Toast
+- **Shizuku** — Options › Sécurité › Accès étendu par Shizuku explique
+  Shizuku, une appli libre qui prête les droits du shell adb, et dit son
+  état : pas installé, arrêté, trop ancien, pas autorisé, refusé ou
+  autorisé, avec l'utilisateur sous lequel il tourne. Son bouton demande
+  l'accord de Shizuku ou ouvre l'appli Shizuku ; six étapes disent
+  comment l'activer, et une note pourquoi le bilan de l'appareil signale
+  encore le débogage sans fil qui le démarre. Une section « Ce que Shizuku
+  débloque » liste les quatre lectures ci-dessous, chacune avec un raccourci
+  qui ouvre sa page à sa section Shizuku. Par Shizuku, l'appli ne lance
+  qu'une liste fixe de commandes en lecture. Sans lui, TODO › Mobile [18]
+  et [19] d'ERPLibre lisent la même chose par adb. Une construction
+  `-PnoShizuku` retire la bibliothèque, son fournisseur exporté et sa
+  permission, et dit « Retiré de cette version »
+- **Appli derrière chaque port** — Shizuku autorisé, Options › Sécurité ›
+  Ports du téléphone a une section « Qui écoute sur le téléphone », lue sur
+  demande : chaque port à l'écoute nomme l'appli ou le service système qui
+  le tient, dit si le réseau le joint et signale les risqués (adb, telnet,
+  ftp…), puis les connexions de chaque appli, vers combien d'hôtes et
+  combien sur Internet. Un port de lien local sur un lien que le téléphone
+  n'identifie pas se lit « exposition inconnue », jamais téléphone
+  seulement. « Voir toutes les applis installées » coupée, aucune appli
+  n'est nommée. Une lecture qui échoue ou est tronquée ne dit jamais
+  qu'aucune appli n'écoute ; sans Shizuku, la section renvoie à TODO ›
+  Mobile [19]
+- **Mémoire et processeur par appli** — Shizuku autorisé, Options ›
+  Ressources › Classements a une section « Mémoire et processeur par
+  appli », lue à chaque actualisation sans retenir les autres listes : le
+  processeur (100 % vaut un cœur) et la mémoire (PSS, sinon RSS) de chaque
+  appli et processus système, chaque processus replié sur son appli.
+  « Voir toutes les applis installées » coupée, les applis cachées sont
+  additionnées en une ligne sans nom. Sans Shizuku, la section renvoie à
+  TODO › Mobile [18]
+- **Ce que l'audit ne voyait pas** — Shizuku autorisé, Options ›
+  Sécurité › Audit des applis a une section « Vu par Shizuku », lue avec
+  l'audit : les applis que la visibilité des paquets lui cache, avec leur
+  source, les applis masquées sur le téléphone (pm hide ou administrateur)
+  et les permissions sensibles que le système a accordées d'office. Une
+  appli système rejoint le volet replié des applis système ; une appli que
+  l'audit liste déjà les reçoit sur sa propre ligne. Les paquets système
+  que seule la visibilité des paquets cache se replient en une ligne,
+  « N paquets système visibles seulement par Shizuku », qui liste leurs
+  noms hors du bilan, un identifiant partagé marqué permissions non
+  lues. « Voir toutes les
+  applis installées » coupée, rien n'est listé et la section le dit ; une
+  lecture qui échoue, est tronquée ou ne concorde pas avec la liste des
+  paquets de `pm` ne dit jamais que rien n'est caché, et aucune ligne
+  qu'une appli écrit dans le vidage par son nom de version n'est crue. Sans Shizuku, la section renvoie à TODO › Mobile [19] ; une
+  construction `-PnoShizuku` n'ajoute rien au bilan
+- **Relevés Shizuku au journal de sécurité** — chaque relevé Shizuku des
+  ports et de l'audit des applis entre dans Options › Sécurité › Journal
+  de sécurité, « Ports lus par Shizuku » et « Audit par Shizuku » : le
+  propriétaire, le protocole et le port de chaque socket à l'écoute, ou
+  les applis cachées et les permissions accordées d'office, jamais une
+  adresse, un hôte distant ni un nom de processus, ni les paquets système
+  que seule la visibilité des paquets cache. Chacun est comparé au
+  dernier relevé complet du même mode de noms : un nouveau port d'une
+  appli est à examiner, un nouveau port ouvert au réseau, ou d'exposition
+  inconnue, à corriger. Un relevé tronqué ou en échec est à examiner et
+  n'est jamais comparé ; le même relevé dans la journée s'écrit une fois.
+  Les relevés de mémoire et de processeur ne sont pas notés
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

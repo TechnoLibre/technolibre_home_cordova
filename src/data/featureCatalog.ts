@@ -4482,7 +4482,21 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "never reading « nothing open ». A JUnit source check keeps the app and its "
                         + "plugins free of any listening socket but one: the Wi-Fi Direct group of the file "
                         + "transfer by NFC, bound to the group's own address for one accepted transfer and "
-                        + "absent from a -PnoNfcTransfer build.",
+                        + "absent from a -PnoNfcTransfer build. With Shizuku granted, « Read with "
+                        + "Shizuku » calls ShizukuPlugin.readPorts: the shell service runs the fixed "
+                        + "commands of PortsMath, ported from ERPLibre's TODO › Mobile [19] with its "
+                        + "fixtures (ss, else netstat, else /proc/net, which serves even empty; ss is "
+                        + "skipped when netlink is refused; then the package list and ps), parses them in "
+                        + "the shell process and answers compact JSON. The app process names each uid's "
+                        + "owner (package, system service, unknown), reads the interfaces through "
+                        + "NetworkLinks so that a link-local socket counts as exposed on a shared link, "
+                        + "local on mobile data or a VPN, and of unknown exposure, never local, otherwise "
+                        + "or with the interfaces unread, and gives TCP sockets the phone scan's risk rule. "
+                        + "The owner's uid is read after ss's users:((…)) section, split on \\n only, "
+                        + "so that a process name cannot write a uid or a socket line. With « See every "
+                        + "installed app » off, no package list is read and no app is named. "
+                        + "shell_ports_check.ts never reads « no app listens » after a reading without "
+                        + "source, truncated, or with unnamed states.",
                     fr: "SecurityPlugin.startPhoneScan commence un balayage par SecurityScans, qui n'en "
                         + "permet qu'un à la fois (ScanLock) et garde le dernier état de chaque sorte. "
                         + "PhoneScan sonde chaque port par une connexion TCP (PortScanner, 200 ms, 64 fils) "
@@ -4496,7 +4510,22 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "constats, un balayage partiel ne disant jamais « rien d'ouvert ». Un test JUnit "
                         + "de source garde l'appli et ses greffons sans aucune socket d'écoute sauf une : le "
                         + "groupe Wi-Fi Direct du transfert de fichier par NFC, liée à l'adresse du groupe "
-                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer.",
+                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer. Shizuku "
+                        + "autorisé, « Lire avec Shizuku » appelle ShizukuPlugin.readPorts : le service "
+                        + "shell lance les commandes fixes de PortsMath, porté depuis TODO › Mobile [19] "
+                        + "d'ERPLibre avec ses jeux d'essai (ss, sinon netstat, sinon /proc/net, qui sert "
+                        + "même vide ; ss est écarté quand netlink est refusé ; puis la liste des paquets "
+                        + "et ps), les analyse dans le processus shell et rend un JSON compact. Le "
+                        + "processus de l'appli nomme le propriétaire de chaque uid (paquet, service "
+                        + "système, inconnu), lit les interfaces par NetworkLinks pour qu'une socket de "
+                        + "lien local compte exposée sur un lien partagé, locale sur les données mobiles ou "
+                        + "un VPN, et d'exposition inconnue, jamais locale, sinon ou quand les interfaces "
+                        + "ne se lisent pas, et donne aux sockets TCP la règle de risque du balayage. L'uid "
+                        + "du propriétaire se lit après la section users:((…)) de ss, coupée sur \\n "
+                        + "seulement, pour qu'un nom de processus n'écrive ni uid ni ligne de socket. « Voir toutes les applis installées » coupée, "
+                        + "aucune liste de paquets n'est lue et aucune appli n'est nommée. "
+                        + "shell_ports_check.ts ne dit jamais « aucune appli n'écoute » après une lecture "
+                        + "sans source, tronquée ou avec des états sans nom.",
                 },
                 demo: { kind: "route", url: "/options/security/ports" },
                 files: [
@@ -4512,9 +4541,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/main/java/ca/erplibre/home/PhoneScan.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityScans.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityPlugin.java",
+                    "src/components/options/security/shell_ports_check.ts",
+                    "android/app/src/main/java/ca/erplibre/home/PortsMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/NetworkLinks.java",
                 ],
                 tests: [
                     "src/__tests__/securityPorts.test.ts",
+                    "src/__tests__/shizukuPorts.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/PortsMathTest.java",
                     "android/app/src/test/java/ca/erplibre/home/ScanMathTest.java",
                     "android/app/src/test/java/ca/erplibre/home/PortScannerTest.java",
                     "android/app/src/test/java/ca/erplibre/home/ScanLockTest.java",
@@ -4601,8 +4635,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "security.audit",
                 label: { en: "App audit", fr: "Audit des applis" },
                 description: {
-                    en: "Options › Security › App audit: the installed apps that hold a powerful access (accessibility service, notification access, device admin, display over other apps, default SMS or phone app, VPN), where each comes from, the sensitive permissions each keeps, and those unused for 90 days that still keep one. Only an app installed from outside a known store with accessibility, notification access, device admin or overlay is to fix; every other app listed is to review. The system apps holding a sensitive permission or a powerful access sit in a fold of their own. « Fix › » opens the app's page in the Android settings. A partial list (option off, permission removed or refused) says so and never reads OK.",
-                    fr: "Options › Sécurité › Audit des applis : les applis installées qui détiennent un accès puissant (service d'accessibilité, lecture des notifications, administration de l'appareil, superposition, appli SMS ou téléphone par défaut, VPN), d'où vient chacune, les permissions sensibles que chacune garde, et celles qui, inutilisées depuis 90 jours, en gardent encore une. Seule une appli installée hors d'un magasin connu avec accessibilité, lecture des notifications, administration ou superposition est à corriger ; toute autre appli listée est à examiner. Les applis système qui détiennent une permission sensible ou un accès puissant ont leur propre volet replié. « Corriger › » ouvre la page de l'appli dans les réglages d'Android. Une liste partielle (option coupée, permission retirée ou refusée) le dit et ne se lit jamais OK.",
+                    en: "Options › Security › App audit: the installed apps that hold a powerful access (accessibility service, notification access, device admin, display over other apps, default SMS or phone app, VPN), where each comes from, the sensitive permissions each keeps, and those unused for 90 days that still keep one. Only an app installed from outside a known store with accessibility, notification access, device admin or overlay is to fix; every other app listed is to review. The system apps holding a sensitive permission or a powerful access sit in a fold of their own. « Fix › » opens the app's page in the Android settings. A partial list (option off, permission removed or refused) says so and never reads OK. With Shizuku granted, « Seen through Shizuku » lists the apps package visibility hides, those hidden on the phone and the permissions granted by default.",
+                    fr: "Options › Sécurité › Audit des applis : les applis installées qui détiennent un accès puissant (service d'accessibilité, lecture des notifications, administration de l'appareil, superposition, appli SMS ou téléphone par défaut, VPN), d'où vient chacune, les permissions sensibles que chacune garde, et celles qui, inutilisées depuis 90 jours, en gardent encore une. Seule une appli installée hors d'un magasin connu avec accessibilité, lecture des notifications, administration ou superposition est à corriger ; toute autre appli listée est à examiner. Les applis système qui détiennent une permission sensible ou un accès puissant ont leur propre volet replié. « Corriger › » ouvre la page de l'appli dans les réglages d'Android. Une liste partielle (option coupée, permission retirée ou refusée) le dit et ne se lit jamais OK. Shizuku autorisé, « Vu par Shizuku » liste les applis que la visibilité des paquets cache, celles masquées sur le téléphone et les permissions accordées d'office.",
                 },
                 dependsOn: ["security.page", "system.all-packages"],
                 permissions: ["all_packages", "usage_stats"],
@@ -4621,7 +4655,31 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "install, no entry at all means unreadable) and the one risk rule, "
                         + "sideload_powerful. audit_check.ts turns the audit into the findings of four "
                         + "sections and of the system apps; « Corriger › » opens the app_details screen with "
-                        + "a package: URI, started on a system app only.",
+                        + "a package: URI, started on a system app only. With Shizuku granted, each read "
+                        + "also calls ShizukuPlugin.readPackages, refused option_off when « See every "
+                        + "installed app » is off: the shell service reads dumpsys package packages (else "
+                        + "the whole dump) line by line, its Packages: section only, for this app's Android "
+                        + "user (PackageDumpMath): flags, installer, pm hide, a shared user id, and the "
+                        + "granted sensitive permissions flagged GRANTED_BY_DEFAULT, SYSTEM_FIXED or "
+                        + "POLICY_FIXED, as groups; the section does not detail the permissions of a package "
+                        + "with a shared user id, which read not read. The app process keeps the packages "
+                        + "the gate hides, those hidden on the phone and those granted by default; a dump "
+                        + "without its header, failed, or without this app reads unread. The dump, read to "
+                        + "its end, trusts no free text an app can write into it (a line not indented other "
+                        + "than a known header, a known header twice or not followed by its first block, a "
+                        + "hidden system block without SYSTEM, a *** SERVICE line, a package twice, a block "
+                        + "without its User line, a field given twice or a sharedUser= line after the "
+                        + "version name breaks it), and its packages must match pm list packages -i -U "
+                        + "--user N, else it reads unread; the installer kept is the one the list and the "
+                        + "dump both name, else the source reads unknown, and a package is system only when "
+                        + "its pkgFlags= and pm list packages -s -u -U --user N both say so. "
+                        + "shell_audit_check.ts lists them in « Vu par Shizuku », the system apps in the "
+                        + "fold; an app the audit already lists gets its default grants on its own line. "
+                        + "The system packages only the gate hides fold into one line of package names "
+                        + "(gateOnlySystem), outside the score; one with a shared user id is marked "
+                        + "permissions not read. "
+                        + "The audit's cards show without waiting for the shell; a -PnoShizuku build adds "
+                        + "nothing to the score.",
                     fr: "SecurityPlugin.getAppAudit lance AppAuditReader sur un fil à part. Le lecteur liste les "
                         + "applis par PackageVisibility, dont il donne le mode, et lit les accès sans aucune "
                         + "permission : Settings.Secure pour les services d'accessibilité et les lecteurs de "
@@ -4635,22 +4693,138 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "installation, aucune entrée du tout veut dire illisible) et l'unique règle de "
                         + "risque, sideload_powerful. audit_check.ts fait de l'audit les constats de quatre "
                         + "volets et des applis système ; « Corriger › » ouvre l'écran app_details avec une URI "
-                        + "package:, lancé par une appli système seulement.",
+                        + "package:, lancé par une appli système seulement. Shizuku autorisé, chaque lecture "
+                        + "appelle aussi ShizukuPlugin.readPackages, refusé option_off quand « Voir toutes "
+                        + "les applis installées » est coupée : le service shell lit dumpsys package packages "
+                        + "(sinon le vidage entier) ligne à ligne, sa seule section Packages:, pour "
+                        + "l'utilisateur Android de l'appli (PackageDumpMath) : drapeaux, installateur, pm "
+                        + "hide, un identifiant d'utilisateur partagé, et les permissions sensibles accordées "
+                        + "marquées GRANTED_BY_DEFAULT, SYSTEM_FIXED ou POLICY_FIXED, en groupes ; la section "
+                        + "ne détaille pas les permissions d'un paquet à identifiant partagé, qui se lisent "
+                        + "non lues. Le processus de l'appli garde les paquets que le filtre cache, ceux "
+                        + "masqués sur le téléphone et ceux accordés d'office ; un vidage sans en-tête, en "
+                        + "échec ou sans l'appli elle-même se lit non lu. Le vidage, lu jusqu'à sa fin, ne "
+                        + "croit aucun texte libre qu'une appli peut y écrire (une ligne non indentée autre "
+                        + "qu'un en-tête connu, un en-tête connu deux fois ou non suivi de son premier bloc, "
+                        + "un bloc système caché sans SYSTEM, une ligne *** SERVICE, un paquet deux fois, un "
+                        + "bloc sans sa ligne User, un champ donné deux fois ou une ligne sharedUser= après "
+                        + "le nom de version le casse), et ses paquets doivent concorder avec pm list "
+                        + "packages -i -U --user N, sinon il se lit non lu ; l'installateur gardé est celui "
+                        + "que la liste et le vidage nomment tous deux, sinon la source se lit inconnue, et "
+                        + "un paquet n'est système que si son pkgFlags= et pm list packages -s -u -U --user "
+                        + "N le disent tous deux. shell_audit_check.ts les liste dans "
+                        + "« Vu par Shizuku », les applis système dans le volet replié ; une appli que l'audit "
+                        + "liste déjà reçoit ses accords d'office sur sa propre ligne. Les paquets système que "
+                        + "seule la visibilité cache se replient en une ligne de noms de paquets "
+                        + "(gateOnlySystem), hors du bilan ; un identifiant partagé y est marqué "
+                        + "permissions non lues. Les cartes de l'audit "
+                        + "s'affichent sans attendre le shell ; une construction -PnoShizuku n'ajoute rien "
+                        + "au bilan.",
                 },
                 demo: { kind: "route", url: "/options/security/audit" },
                 files: [
                     "src/components/options/security/options_security_audit_component.ts",
                     "src/components/options/security/audit_check.ts",
+                    "src/components/options/security/shell_audit_check.ts",
                     "src/plugins/securityPlugin.ts",
+                    "src/plugins/shizukuPlugin.ts",
                     "android/app/src/main/java/ca/erplibre/home/AppAuditReader.java",
                     "android/app/src/main/java/ca/erplibre/home/AppAuditMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/PackageDumpMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityMath.java",
                     "android/app/src/main/java/ca/erplibre/home/SecurityPlugin.java",
                 ],
                 tests: [
                     "src/__tests__/securityAudit.test.ts",
+                    "src/__tests__/shizukuAudit.test.ts",
                     "android/app/src/test/java/ca/erplibre/home/AppAuditMathTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/PackageDumpMathTest.java",
                     "android/app/src/test/java/ca/erplibre/home/SecurityMathTest.java",
+                    "test-uiautomator/scenarios/security.py",
+                ],
+            },
+            {
+                id: "security.shizuku",
+                label: { en: "Extended access through Shizuku", fr: "Accès étendu par Shizuku" },
+                description: {
+                    en: "Options › Security › Extended access through Shizuku: with Shizuku, a free app that lends the rights of the adb shell, the app reads what Android hides from apps, through a fixed list of read commands. The page says Shizuku's status (not installed, not running, too old, not granted, refused, granted), asks for its permission or opens it, lists what it unlocks (which app listens on each port, the memory and processor of every app, hidden apps and default grants, its readings of the ports and of the audit in the security log), each with a shortcut to its page, a note until it is granted and the option « See every installed app » that decides whether apps are named, gives the six steps that enable it, from developer options to the pairing code, and why the device check still flags the wireless debugging that starts it. Without Shizuku, ERPLibre's TODO › Mobile [18] and [19] read the same over adb. A -PnoShizuku build removes the library, its provider and its permission, and says « Removed from this build ».",
+                    fr: "Options › Sécurité › Accès étendu par Shizuku : avec Shizuku, une appli libre qui prête les droits du shell adb, l'appli lit ce qu'Android cache aux applis, par une liste fixe de commandes en lecture. La page dit l'état de Shizuku (pas installé, arrêté, trop ancien, pas autorisé, refusé, autorisé), demande son accord ou l'ouvre, liste ce qu'il débloque (quelle appli écoute sur chaque port, la mémoire et le processeur de chaque appli, les applis cachées et les permissions accordées d'office, ses lectures des ports et de l'audit au journal de sécurité), chacun avec un raccourci vers sa page, une note tant qu'il n'est pas autorisé et l'option « Voir toutes les applis installées » qui décide si les applis sont nommées, donne les six étapes qui l'activent, des options pour les développeurs au code d'appairage, et pourquoi le bilan de l'appareil signale encore le débogage sans fil qui le démarre. Sans Shizuku, TODO › Mobile [18] et [19] d'ERPLibre lisent la même chose par adb. Une construction -PnoShizuku retire la bibliothèque, son fournisseur et sa permission, et dit « Retiré de cette version ».",
+                },
+                dependsOn: ["security.page"],
+                permissions: ["shizuku"],
+                status: "experimental",
+                howItWorks: {
+                    en: "ShizukuPlugin goes through ShizukuBridge only. build.gradle compiles src/shizuku/java "
+                        + "(the real bridge: rikka.shizuku 13.1.5, its listeners of binder, death and "
+                        + "permission result, pingBinder polled up to 1.5 s, every Shizuku call under "
+                        + "catch (RuntimeException)) or, with -PnoShizuku, src/noshizuku/java, a stub of the "
+                        + "same static methods that names no Shizuku class and reads removed; the "
+                        + "src/noshizuku/AndroidManifest.xml removal manifest then drops the exported "
+                        + "ShizukuProvider, the API_V23 permission and the V3_SUPPORT meta-data. "
+                        + "ShizukuMath.status orders the states; the state is read on a single thread, apart "
+                        + "from the readings' pool, and each change reaches the page as shizukuState. "
+                        + "requestShizuku waits for the next change or 60 s, never longer. The readings go "
+                        + "through ShellService, a Shizuku user service of the APK run under the shell's "
+                        + "uid: a hand-written Binder that reads two ints, an op and its argument, and "
+                        + "answers ShellProtocol.handle, which runs only fixed commands through ShellRun "
+                        + "(stdout and stderr apart, a deadline that holds even when a grandchild keeps a "
+                        + "pipe open, 4 Mi characters per stream) and refuses a reply over 200 000 "
+                        + "characters. ShizukuBridge.call binds it once under a lock; release sends the "
+                        + "destroy transaction and unbinds it. The page's « What Shizuku unlocks » comes from "
+                        + "SHIZUKU_UNLOCKS, whose addresses are the route constants of each page; Phone ports, "
+                        + "Rankings and App audit follow the hashes #ports-shizuku, #top-shizuku and "
+                        + "#audit-shizuku to their Shizuku section (useAnchorScroll), the security log opens "
+                        + "at its top.",
+                    fr: "ShizukuPlugin ne passe que par ShizukuBridge. build.gradle compile src/shizuku/java "
+                        + "(le vrai pont : rikka.shizuku 13.1.5, ses écouteurs du binder, de sa mort et de la "
+                        + "réponse d'autorisation, pingBinder interrogé jusqu'à 1,5 s, chaque appel à Shizuku "
+                        + "sous catch (RuntimeException)) ou, avec -PnoShizuku, src/noshizuku/java, une souche "
+                        + "aux mêmes méthodes statiques qui ne nomme aucune classe de Shizuku et lit removed ; "
+                        + "le manifeste de retrait src/noshizuku/AndroidManifest.xml retire alors le "
+                        + "ShizukuProvider exporté, la permission API_V23 et la meta-data V3_SUPPORT. "
+                        + "ShizukuMath.status ordonne les états ; l'état se lit sur un seul fil, à part du "
+                        + "groupe des relevés, et chaque changement arrive à la page en shizukuState. "
+                        + "requestShizuku attend le changement suivant ou 60 s, jamais plus. Les relevés "
+                        + "passent par ShellService, un service utilisateur Shizuku de l'APK lancé sous "
+                        + "l'uid du shell : un Binder écrit à la main qui lit deux entiers, une opération "
+                        + "et son argument, et répond ShellProtocol.handle, qui ne lance que des commandes "
+                        + "fixes par ShellRun (sortie et erreurs à part, un délai tenu même quand un "
+                        + "petit-enfant garde un tube ouvert, 4 Mi caractères par flux) et refuse une "
+                        + "réponse de plus de 200 000 caractères. ShizukuBridge.call le lie une fois sous "
+                        + "un verrou ; release envoie la transaction de destruction et le délie. « Ce que "
+                        + "Shizuku débloque » vient de SHIZUKU_UNLOCKS, dont les adresses sont les constantes "
+                        + "de route de chaque page ; Ports du téléphone, Classements et Audit des applis "
+                        + "suivent les ancres #ports-shizuku, #top-shizuku et #audit-shizuku jusqu'à leur "
+                        + "section Shizuku (useAnchorScroll), le journal de sécurité s'ouvre en haut.",
+                },
+                demo: { kind: "route", url: "/options/security/shizuku" },
+                files: [
+                    "src/plugins/shizukuPlugin.ts",
+                    "src/components/options/security/shizuku_check.ts",
+                    "src/components/options/security/shizuku_card.ts",
+                    "src/components/options/security/options_security_shizuku_component.ts",
+                    "src/components/options/security/options_security_component.ts",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java",
+                    "android/app/src/shizuku/java/ca/erplibre/home/ShizukuBridge.java",
+                    "android/app/src/noshizuku/java/ca/erplibre/home/ShizukuBridge.java",
+                    "android/app/src/noshizuku/AndroidManifest.xml",
+                    "android/app/src/main/AndroidManifest.xml",
+                    "android/app/build.gradle",
+                    "android/app/src/main/java/ca/erplibre/home/ShellRunner.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShellRun.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShellProtocol.java",
+                    "android/app/src/shizuku/java/ca/erplibre/home/ShellService.java",
+                ],
+                tests: [
+                    "src/__tests__/securityShizuku.test.ts",
+                    "src/__tests__/permissionsAudit.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/ShizukuMathTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShellRunTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShellProtocolTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShizukuPluginSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/FakeShell.java",
                     "test-uiautomator/scenarios/security.py",
                 ],
             },
@@ -4672,7 +4846,17 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "scan:<kind>:<startedAt> writes it once, and a scan ended before the last clear "
                         + "is skipped. scanKeys turns a scan into port and host keys, compared with the "
                         + "newest earlier done entry of the same type and subnet; the audit page calls "
-                        + "recordAudit, which writes at most once a day when nothing changed. "
+                        + "recordAudit, which writes at most once a day when nothing changed. A Shizuku "
+                        + "reading writes scan_shizuku_ports (Ports page, after « Read with Shizuku ») or "
+                        + "scan_shizuku_audit (App audit page, at each read): keys <owner>|<proto>/<port>/"
+                        + "<network|phone> per listening socket, and <package>:hidden, :hidden_phone, "
+                        + ":default:<group>, never an address, a remote host or a process name; a system "
+                        + "package only the gate hides (isGateOnlySystem) gives no key, as it is outside "
+                        + "the audit's score. Each is "
+                        + "compared with the newest earlier complete reading of the same naming mode; a "
+                        + "truncated, incomplete or failed reading is written for review, compares with "
+                        + "nothing and is never a reference; the same reading within a day writes once; a "
+                        + "new port open to the network is a risk. Memory and CPU readings are not logged. "
                         + "securityLogExport.ts builds the text and the JSON from anonymize(), then shares "
                         + "the file through the share sheet.",
                     fr: "La table security_log (migration 2026122201) tient une ligne par entrée, son détail "
@@ -4684,7 +4868,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "l'écrit une fois, et un balayage fini avant le dernier vidage est sauté. "
                         + "scanKeys fait d'un balayage des clés de ports et d'hôtes, comparées au précédent "
                         + "terminé du même type et du même sous-réseau ; la page d'audit appelle "
-                        + "recordAudit, qui écrit au plus une fois par jour quand rien ne change. "
+                        + "recordAudit, qui écrit au plus une fois par jour quand rien ne change. Un relevé "
+                        + "Shizuku écrit scan_shizuku_ports (page Ports, après « Lire avec Shizuku ») ou "
+                        + "scan_shizuku_audit (page Audit des applis, à chaque lecture) : les clés "
+                        + "<propriétaire>|<proto>/<port>/<network|phone> par socket à l'écoute, et "
+                        + "<paquet>:hidden, :hidden_phone, :default:<groupe>, jamais une adresse, un hôte "
+                        + "distant ni un nom de processus ; un paquet système que seule la visibilité "
+                        + "cache (isGateOnlySystem) ne donne aucune clé, étant hors du bilan de l'audit. "
+                        + "Chacun est comparé au plus récent relevé "
+                        + "complet antérieur du même mode de noms ; un relevé tronqué, incomplet ou en "
+                        + "échec est écrit à examiner, ne se compare à rien et ne sert jamais de "
+                        + "référence ; le même relevé dans la journée s'écrit une fois ; un nouveau port "
+                        + "ouvert au réseau est à corriger. Les relevés de mémoire et de processeur ne "
+                        + "sont pas notés. "
                         + "securityLogExport.ts fait le texte et le JSON à partir d'anonymize(), puis "
                         + "partage le fichier par la feuille de partage.",
                 },
@@ -4703,6 +4899,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/scanJournal.test.ts",
                     "src/__tests__/securityLogExport.test.ts",
                     "src/__tests__/securityLogPage.test.ts",
+                    "src/__tests__/shizukuJournal.test.ts",
                     "src/__tests__/appWiring.test.ts",
                     "test-uiautomator/scenarios/security.py",
                 ],
@@ -5364,8 +5561,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "system.device-resources-top",
                 label: { en: "App rankings", fr: "Classements des applis" },
                 description: {
-                    en: "Options › Resources › Rankings: the top apps by network data and by screen time over 1 h, 24 h or 7 d, and ERPLibre's own processes.",
-                    fr: "Options › Ressources › Classements : les applis en tête par données réseau et par temps d'écran sur 1 h, 24 h ou 7 j, et les processus d'ERPLibre.",
+                    en: "Options › Resources › Rankings: the top apps by network data and by screen time over 1 h, 24 h or 7 d, the memory and processor of every app and system process through Shizuku, and ERPLibre's own processes.",
+                    fr: "Options › Ressources › Classements : les applis en tête par données réseau et par temps d'écran sur 1 h, 24 h ou 7 j, la mémoire et le processeur de chaque appli et processus système par Shizuku, et les processus d'ERPLibre.",
                 },
                 permissions: ["usage_stats", "phone_state"],
                 dependsOn: ["system.device-measures", "system.device-resources"],
@@ -5381,7 +5578,18 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "setting, never a ranking. Below Android 10 the mobile bytes need "
                         + "READ_PHONE_STATE, asked from a line of the network ranking; until then "
                         + "they read « — », not 0. The page states that Android 7+ hides other "
-                        + "apps' processes, and how the WebView renderer is counted.",
+                        + "apps' processes, and how the WebView renderer is counted. With Shizuku "
+                        + "granted, « Memory and processor per app » reads at each refresh, on a list "
+                        + "of its own that the other lists never wait for: ShizukuPlugin.readTop has "
+                        + "the shell service run the fixed commands of TopMath, ported from ERPLibre's "
+                        + "TODO › Mobile [18] with its fixtures: top -b -n 1, else dumpsys cpuinfo "
+                        + "when top refuses its options or lists no process, then dumpsys meminfo "
+                        + "(60 s, PSS before RSS, skipped when neither top nor cpuinfo answers), "
+                        + "then ps, whose uid by pid tells an app's process from a system one. "
+                        + "Processes fold into their package; 100 % is one core. With « See every "
+                        + "installed app » off, the apps the gate hides merge into one nameless rank "
+                        + "before the first 15 are kept. Without Shizuku the section shows its card, "
+                        + "which points to TODO › Mobile [18].",
                     fr: "La page lit à l'ouverture, par le bouton Actualiser, au changement de "
                         + "période et à la reprise de l'application tant que l'accès aux données "
                         + "d'utilisation manque ; aucune minuterie ne tourne entre deux lectures. "
@@ -5394,17 +5602,38 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "Android 10, les octets mobiles exigent READ_PHONE_STATE, demandée depuis "
                         + "une ligne du classement réseau ; d'ici là ils se lisent « — », pas 0. "
                         + "La page dit qu'Android 7+ cache les processus des autres applis, et "
-                        + "comment le moteur de rendu de la WebView est compté.",
+                        + "comment le moteur de rendu de la WebView est compté. Shizuku autorisé, "
+                        + "« Mémoire et processeur par appli » se lit à chaque actualisation, dans une "
+                        + "liste à part que les autres n'attendent jamais : ShizukuPlugin.readTop fait "
+                        + "lancer au service shell les commandes fixes de TopMath, porté depuis "
+                        + "TODO › Mobile [18] d'ERPLibre avec ses jeux d'essai : top -b -n 1, sinon "
+                        + "dumpsys cpuinfo quand top refuse ses options ou ne liste aucun processus, "
+                        + "puis dumpsys meminfo (60 s, PSS avant RSS, sauté quand ni top ni cpuinfo "
+                        + "ne répond), puis ps, dont l'uid par pid distingue le processus d'une appli "
+                        + "d'un processus système. Les processus se replient sur leur paquet ; "
+                        + "100 % vaut un cœur. « Voir toutes les applis installées » coupée, les "
+                        + "applis que le filtre cache se fondent en un rang sans nom avant que les 15 "
+                        + "premiers soient gardés. Sans Shizuku, la section montre sa carte, qui "
+                        + "renvoie à TODO › Mobile [18].",
                 },
                 demo: { kind: "route", url: "/options/resources/top" },
                 files: [
                     "src/components/options/resources/options_resources_top_component.ts",
                     "src/components/options/resources/options_resources_top_component.scss",
                     "src/components/options/resources/resources_top_view.ts",
+                    "src/plugins/shizukuPlugin.ts",
+                    "android/app/src/main/java/ca/erplibre/home/TopMath.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShizukuPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/ShellProtocol.java",
                 ],
                 tests: [
                     "src/__tests__/optionsResourcesTopComponent.test.ts",
                     "src/__tests__/resourcesTopView.test.ts",
+                    "src/__tests__/shizukuTop.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/TopMathTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShellProtocolTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/ShizukuPluginSourceTest.java",
+                    "test-uiautomator/scenarios/resources.py",
                 ],
             },
             {

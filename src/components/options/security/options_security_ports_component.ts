@@ -1,4 +1,4 @@
-import { onMounted, onWillUnmount, useState, xml } from "@odoo/owl";
+import { onMounted, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 import { Capacitor } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
 
@@ -7,12 +7,25 @@ import { getCurrentLocale } from "../../../i18n";
 import { HeadingComponent } from "../../heading/heading_component";
 import { SecurityPlugin } from "../../../plugins/securityPlugin";
 import type { ScanState } from "../../../plugins/securityPlugin";
+import { ShizukuPlugin } from "../../../plugins/shizukuPlugin";
+import type { AppSockets, ShellPorts } from "../../../plugins/shizukuPlugin";
+import { useAnchorScroll } from "../../../utils/anchorScroll";
 import { countFindings, countReview } from "./findings";
 import type { Finding } from "./findings";
 import { askScanNoticePermission, endedLine } from "./lan_check";
-import { SECURITY_ROUTE } from "./options_security_component";
+import { SECURITY_PORTS_ROUTE, SECURITY_ROUTE } from "./options_security_component";
 import { buildPortFindings, portTitle, progressPercent } from "./ports_check";
 import { SecurityFindingCard } from "./security_finding_card";
+import { buildShellFindings, connectionLine, connectionRows, ownerLabel, shellTitle, sourceLabel } from "./shell_ports_check";
+import { ShizukuCard } from "./shizuku_card";
+import { readShizuku } from "./shizuku_check";
+import type { ShizukuView } from "./shizuku_check";
+
+/** The id of the section « Qui écoute sur le téléphone (Shizuku) », a hash the page follows at mount. */
+export const PORTS_SHIZUKU_ID = "ports-shizuku";
+
+/** The page opened on its Shizuku section, from the Shizuku guide. */
+export const SECURITY_PORTS_SHIZUKU_URL = `${SECURITY_PORTS_ROUTE}#${PORTS_SHIZUKU_ID}`;
 
 /**
  * The live region's step, in percent: a screen reader hears the progress
@@ -34,6 +47,16 @@ interface PortsState {
     error: string | null;
     /** The build runs scans in a foreground service; false: only while the page is open. */
     scanService: boolean;
+}
+
+interface ShellState {
+    /** The state of Shizuku: undefined while read, null when unreadable. */
+    shizuku: ShizukuView | undefined;
+    /** The last Shizuku reading of this page, null before the first. */
+    ports: ShellPorts | null;
+    reading: boolean;
+    /** The last reading was rejected. */
+    failed: boolean;
 }
 
 /** The code of a plugin rejection, or null. */
@@ -59,12 +82,27 @@ function errorCode(e: unknown): string | null {
  * leaving the page stops the scan. A live region says the progress by
  * steps of LIVE_STEP percent, then the status line.
  *
+ * Under the scan, « Qui écoute sur le téléphone (Shizuku) » names the app
+ * or system service behind each listening socket of the phone and the
+ * connections of each app, read through Shizuku (ShizukuPlugin.readPorts)
+ * on demand only. The state of Shizuku is read at mount and follows the
+ * `shizukuState` events; until it is `granted` the section shows the
+ * Shizuku card, which points to TODO › Mobile [19]. A reading shows its
+ * source, its score and one card per finding (shell_ports_check.ts), then
+ * the connections per app; a rejected reading says so. The section's own
+ * live region says « Lecture… », then the score or the failure; the read
+ * button stays focusable while reading (aria-disabled), so that keyboard
+ * and TalkBack focus stays on it.
+ *
+ * Opened at #ports-shizuku (PORTS_SHIZUKU_ID), the page brings that
+ * section up and gives it the focus (useAnchorScroll).
+ *
  * Off Android the page says that the scan runs on the phone and reads
  * nothing.
  */
 export class OptionsSecurityPortsComponent extends EnhancedComponent {
     static template = xml`
-    <div id="options-security-ports-component" class="guide security">
+    <div id="options-security-ports-component" class="guide security" t-ref="root">
       <HeadingComponent title="t('security.ports.title')" breadcrumbs="breadcrumbs"/>
       <div class="guide__body">
         <p class="guide__lead" t-esc="t('security.ports.intro')"/>
@@ -97,35 +135,85 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
               <SecurityFindingCard t-foreach="findings" t-as="f" t-key="f.id" finding="f" title="title(f)"/>
             </ul>
           </t>
+          <section t-att-id="shizukuId" class="guide__section security__shell" data-section="shell"
+                   aria-labelledby="security-ports-shell">
+            <h2 id="security-ports-shell" t-esc="t('security.ports.shell.title')"/>
+            <t t-if="shell.shizuku !== undefined">
+              <ShizukuCard t-if="!granted" state="shell.shizuku" todo="'19'"/>
+              <t t-else="">
+                <button type="button" class="guide__action guide__go" data-shell-read=""
+                        t-att-aria-disabled="shell.reading ? 'true' : undefined"
+                        t-att-aria-busy="shell.reading ? 'true' : 'false'"
+                        t-on-click="() => this.readShell()">
+                  <t t-esc="t(shell.reading ? 'security.ports.shell.reading' : 'security.ports.shell.read')"/>
+                </button>
+                <p t-if="shell.failed" class="guide__error" data-shell-failed="" t-esc="t('security.ports.shell.read_failed')"/>
+                <t t-if="shell.ports">
+                  <p t-if="shell.ports.source" class="guide__muted" data-shell-source=""
+                     t-esc="t('security.ports.shell.source', { source: shellSource })"/>
+                  <p class="security__score" data-shell-score="" t-esc="t('security.score', shellCounts)"/>
+                  <p t-if="shellReview" class="security__review-count" data-shell-review=""
+                     t-esc="t('security.review_count', { review: shellReview })"/>
+                  <ul class="guide__checks security__findings">
+                    <SecurityFindingCard t-foreach="shellFindings" t-as="f" t-key="f.id" finding="f"
+                                         title="shellCardTitle(f)" level="3" scope="'shell'"/>
+                  </ul>
+                  <h3 t-esc="t('security.ports.shell.connections.title')"/>
+                  <ul t-if="connections.length" class="guide__checks security__connections">
+                    <li t-foreach="connections" t-as="a" t-key="a_index" class="guide__check" data-shell-app="">
+                      <strong t-esc="appLabel(a)"/>
+                      <span class="guide__muted" t-esc="' · ' + connectionLine(a)"/>
+                    </li>
+                  </ul>
+                  <p t-else="" class="guide__muted" data-shell-connections-none=""
+                     t-esc="t('security.ports.shell.connections.none')"/>
+                </t>
+                <p class="sr-only" role="status" data-shell-live="" t-esc="shellLive"/>
+              </t>
+            </t>
+          </section>
           <p class="sr-only" role="status" t-esc="live"/>
         </t>
       </div>
     </div>
   `;
 
-    static components = { HeadingComponent, SecurityFindingCard };
+    static components = { HeadingComponent, SecurityFindingCard, ShizukuCard };
 
     declare state: PortsState;
+    declare shell: ShellState;
 
     private unmounted = false;
     private listener: Promise<PluginListenerHandle | null> | null = null;
+    private shizukuListener: Promise<PluginListenerHandle | null> | null = null;
 
     setup(): void {
         this.state = useState<PortsState>({
             scan: null, loaded: false, otherRunning: false, starting: false, error: null, scanService: true,
         });
+        this.shell = useState<ShellState>({ shizuku: undefined, ports: null, reading: false, failed: false });
+        const root = useRef("root");
+        useAnchorScroll([PORTS_SHIZUKU_ID], () => root.el, { flashClass: "security__anchor--flash" });
         onMounted(() => {
             if (!this.native) return;
             this.listener = SecurityPlugin.addListener("scanProgress", (s) => this.onProgress(s)).catch((e: unknown) => {
                 console.warn("[security] scan progress not followed:", e);
                 return null;
             });
+            this.shizukuListener = ShizukuPlugin.addListener("shizukuState", (s) => {
+                if (!this.unmounted) this.shell.shizuku = s;
+            }).catch((e: unknown) => {
+                console.warn("[security] Shizuku state not followed:", e instanceof Error ? e.name : typeof e);
+                return null;
+            });
             void this.readCapabilities();
             void this.load();
+            void this.loadShizuku();
         });
         onWillUnmount(() => {
             this.unmounted = true;
             void this.listener?.then((handle) => handle?.remove());
+            void this.shizukuListener?.then((handle) => handle?.remove());
             // Without the scan service a scan lives only while its page is open: it ends interrupted
             if (!this.state.scanService && this.scanning) {
                 SecurityPlugin.leaveScan().catch((e: unknown) => console.warn("[security] scan not stopped:", e));
@@ -135,6 +223,10 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
 
     get native(): boolean {
         return Capacitor.isNativePlatform();
+    }
+
+    get shizukuId(): string {
+        return PORTS_SHIZUKU_ID;
     }
 
     get breadcrumbs(): Array<{ label: string; url: string }> {
@@ -208,6 +300,77 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
 
     title(f: Finding): string {
         return portTitle(f, (key, params) => this.t(key, params));
+    }
+
+    get granted(): boolean {
+        return this.shell.shizuku?.status === "granted";
+    }
+
+    get shellFindings(): Finding[] {
+        return this.shell.ports ? buildShellFindings(this.shell.ports, (key, params) => this.t(key, params)) : [];
+    }
+
+    get shellCounts(): Record<string, number> {
+        return { ...countFindings(this.shellFindings) };
+    }
+
+    get shellReview(): number {
+        return countReview(this.shellFindings);
+    }
+
+    get connections(): AppSockets[] {
+        return this.shell.ports ? connectionRows(this.shell.ports) : [];
+    }
+
+    shellCardTitle(f: Finding): string {
+        return shellTitle(f, (key, params) => this.t(key, params));
+    }
+
+    appLabel(a: AppSockets): string {
+        return ownerLabel(a, (key, params) => this.t(key, params));
+    }
+
+    connectionLine(a: AppSockets): string {
+        return connectionLine(a, (key, params) => this.t(key, params));
+    }
+
+    get shellSource(): string {
+        return sourceLabel(this.shell.ports?.source ?? null) ?? "";
+    }
+
+    /** What the section's live region says: the reading under way, then its score or its failure. */
+    get shellLive(): string {
+        if (this.shell.reading) return this.t("security.ports.shell.reading");
+        if (this.shell.failed) return this.t("security.ports.shell.read_failed");
+        return this.shell.ports ? this.t("security.score", this.shellCounts) : "";
+    }
+
+    /** Reads the state of Shizuku; null when unreadable. */
+    async loadShizuku(): Promise<void> {
+        const s = await readShizuku();
+        if (!this.unmounted) this.shell.shizuku = s;
+    }
+
+    /**
+     * Reads the ports through Shizuku and writes the reading to the
+     * security log; a rejection keeps the last reading, says the read
+     * failed and logs nothing.
+     */
+    async readShell(): Promise<void> {
+        if (this.shell.reading) return;
+        this.shell.reading = true;
+        this.shell.failed = false;
+        try {
+            const ports = await ShizukuPlugin.readPorts();
+            // Logged even when the page has closed meanwhile: the reading was made
+            void this.scanJournal?.recordShellPorts(ports);
+            if (!this.unmounted) this.shell.ports = ports;
+        } catch (e) {
+            console.warn("[security] Shizuku ports not read:", e instanceof Error ? e.name : typeof e);
+            if (!this.unmounted) this.shell.failed = true;
+        } finally {
+            if (!this.unmounted) this.shell.reading = false;
+        }
     }
 
     /** Whether the build has the scan service; an unreadable answer keeps the default, with the service. */

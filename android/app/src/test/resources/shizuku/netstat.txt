@@ -1,0 +1,8 @@
+Active Internet connections (servers and established)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       User       Inode       PID/Program Name
+tcp        0      0 0.0.0.0:5555            0.0.0.0:*               LISTEN      2000       40002       -
+tcp        0      0 127.0.0.1:8080          0.0.0.0:*               LISTEN      10123      40003       -
+tcp6       0      0 ::ffff:192.0.2.10:41000 ::ffff:198.51.100.7:443 ESTABLISHED 10123      40005       4100/com.exemple.notes
+tcp        0      0 192.0.2.10:41002        198.51.100.7:443        TIME_WAIT   0          0           -
+udp        0      0 0.0.0.0:5353            0.0.0.0:*                           10077      40001       -
+udp6       0      0 [::]:5353               [::]:*                              10077      40007       -
