@@ -1903,6 +1903,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   l'album déjà là, en ne prenant que les fichiers qui manquent ; chaque
   fichier est vérifié par son SHA-256 avant d'apparaître, et un
   téléchargement coupé reprend là où il s'était arrêté
+- **Page des transferts et espace Odoo** — Médias › « Transferts » suit
+  chaque album envoyé ou téléchargé (fichiers, octets, ce qu'il attend :
+  Wi-Fi, clé d'appairage, espace plein, accès au dossier, limite
+  quotidienne d'Android) avec pause, reprise, nouvel essai et annulation ;
+  Options › Bibliothèque média montre l'espace et le quota de chaque
+  serveur appairé et permet d'utiliser les données mobiles pour ses
+  transferts
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

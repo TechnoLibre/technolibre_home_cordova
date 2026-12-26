@@ -40,7 +40,7 @@ import {
     type Sharing,
     type Space,
 } from "./mediaOdooApi";
-import { allowMetered, setLastServer } from "./mediaOdooPrefs";
+import { allowMetered, setAllowMetered, setLastServer } from "./mediaOdooPrefs";
 import { mediaServers, type MediaServer } from "./mediaOdooServers";
 import type { MediaRemoteStore, RemoteLink } from "./mediaRemoteStore";
 import { nameKey, sendRefusal } from "./odooNames";
@@ -738,6 +738,56 @@ export class MediaOdooService {
         });
         this.emit({ kind: "batch", data: { batchId, started } });
         return { batchId, files: tracks.length, bytes, skipped, started };
+    }
+
+    /** Every job native code holds, the finished ones reconciled first (an event may have been lost). */
+    async jobs(): Promise<TransferJobInfo[]> {
+        if (!(await this.nativeAvailable())) return [];
+        const { jobs } = await this.deps.plugin.jobs();
+        await this.reconcile(jobs);
+        return jobs;
+    }
+
+    async pause(batchId: string): Promise<void> {
+        await this.deps.plugin.pause({ batchId });
+    }
+
+    /** Resumes a batch by hand: paused, a full phone and a lost folder too, its server's key handed first. */
+    async resume(batchId: string, serverKey: string): Promise<void> {
+        await this.handKeyOf(serverKey);
+        await this.deps.plugin.resume({ batchId, automatic: false });
+    }
+
+    /** Cancels a batch: open uploads are aborted, unfinished download parts deleted. */
+    async cancel(batchId: string): Promise<void> {
+        await this.deps.plugin.cancel({ batchId });
+    }
+
+    /** Tries a stopped batch again (quota, full server, unreachable), its server's key handed first. */
+    async retry(batchId: string, serverKey: string): Promise<void> {
+        await this.handKeyOf(serverKey);
+        await this.deps.plugin.retry({ batchId });
+    }
+
+    async clearFinished(batchId: string): Promise<void> {
+        await this.deps.plugin.clearFinished({ batchId });
+    }
+
+    private async handKeyOf(serverKey: string): Promise<void> {
+        const server = await this.serverOf(serverKey);
+        if (server) await this.handToNative(server).catch((e) => console.warn("[media odoo] key not handed:", e instanceof Error ? e.name : typeof e));
+    }
+
+    /** The caller's space on server. */
+    async space(server: MediaServer): Promise<Space> {
+        this.requirePaired(server);
+        return this.deps.api.space(server.creds);
+    }
+
+    /** Whether server's transfers may use mobile data; native code learns it with the key when jobs wait. */
+    async setMetered(server: MediaServer, on: boolean): Promise<void> {
+        setAllowMetered(server.key, on);
+        if ((await this.unfinishedServers()).has(server.key)) await this.handToNative(server);
     }
 
     /** Internal users of server whose name matches term, to share an album with. */

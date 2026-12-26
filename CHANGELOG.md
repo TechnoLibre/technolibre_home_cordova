@@ -1692,6 +1692,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   one into a folder of the library, a new one or the album already there,
   fetching only the files it lacks; each file is checked against its
   SHA-256 before it appears, and a cut download resumes where it stopped
+- **Media transfers page and Odoo space** — Media › « Transferts » follows
+  each album sent or downloaded (files, bytes, why it waits: Wi-Fi,
+  pairing key, full space, folder access, Android's daily limit) with
+  pause, resume, retry and cancel; Options › Media library shows each
+  paired server's space and quota and lets mobile data be used for its
+  transfers
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

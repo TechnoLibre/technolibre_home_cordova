@@ -4,6 +4,7 @@ import { Dialog } from "@capacitor/dialog";
 import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { t } from "../../../i18n";
 import { HeadingComponent } from "../../heading/heading_component";
+import { MediaOdooServersComponent } from "../odoo/media_odoo_servers_component";
 import { mediaLibraryAvailable } from "../../../plugins/mediaLibraryPlugin";
 import { MediaPlayer, type TagLockMode } from "../../../plugins/mediaPlayerPlugin";
 import { PHONE_ROOT_ID } from "../../../services/media/mediaIds";
@@ -171,11 +172,14 @@ function warn(what: string, e: unknown): void {
  * the drop page does and opens it (`/media/drop`), where the photo album
  * or a music or video album is chosen.
  *
+ * The « Odoo » section (MediaOdooServersComponent) gives each paired
+ * server's space and quota and its mobile-data switch.
+ *
  * Off Android the page says the library exists only in the Android app
  * and calls nothing.
  */
 export class MediaRootsComponent extends EnhancedComponent {
-    static components = { HeadingComponent };
+    static components = { HeadingComponent, MediaOdooServersComponent };
 
     static template = xml`
       <div class="media-roots" id="media-roots">
@@ -268,6 +272,8 @@ export class MediaRootsComponent extends EnhancedComponent {
             </label>
             <p class="media-roots__hint" id="media-tag-lock-hint" t-esc="t('media.roots.tag_lock_hint')"/>
           </fieldset>
+
+          <MediaOdooServersComponent/>
         </t>
       </div>
     `;

@@ -1,6 +1,8 @@
-// The Odoo page of an album (/media/album/:id/odoo), in theme variables
-// only. Every button, the server choice and each list row are at least
-// 48 px high; the primary button is filled with --accent-color.
+// The media library's Odoo screens (an album's Odoo page, « Albums sur
+// Odoo », « Transferts », the Odoo section of the library's options), in
+// theme variables only. Every button, switch, the server choice and each
+// list row are at least 48 px high; the primary button is filled with
+// --accent-color.
 
 .media-odoo {
 	display: flex;
@@ -123,6 +125,34 @@
 	&__name {
 		flex: 1 1 10rem;
 		overflow-wrap: anywhere;
+	}
+
+	&__batch {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		padding: 0.75rem;
+		border: 1px solid var(--section-border-color);
+		border-radius: 0.75rem;
+
+		progress {
+			width: 100%;
+			accent-color: var(--accent-color);
+		}
+	}
+
+	&__switch {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 48px;
+		cursor: pointer;
+
+		input {
+			width: 1.25rem;
+			height: 1.25rem;
+			accent-color: var(--accent-color);
+		}
 	}
 
 	&__confirm {

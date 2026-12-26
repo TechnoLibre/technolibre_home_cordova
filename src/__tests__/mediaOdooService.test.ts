@@ -953,3 +953,35 @@ describe("MediaOdooService download", () => {
         expect(t.api.albumState).not.toHaveBeenCalled();
     });
 });
+
+describe("MediaOdooService transfers controls", () => {
+    it("jobs reconciles finished ones and controls reach the plugin", async () => {
+        const t = setup();
+        t.setJobs([job({ id: "u1", state: "done", sha256: SHA("a") }), job({ id: "u2", state: "paused", batchId: "b2" })]);
+        expect((await t.svc.jobs()).map((j) => j.id)).toEqual(["u1", "u2"]);
+        expect(t.plugin.markProcessed).toHaveBeenCalledWith({ jobIds: ["u1"] });
+        await t.svc.pause("b2");
+        await t.svc.resume("b2", S1);
+        await t.svc.retry("b2", S1);
+        await t.svc.cancel("b2");
+        await t.svc.clearFinished("b2");
+        expect(t.plugin.pause).toHaveBeenCalledWith({ batchId: "b2" });
+        expect(t.plugin.resume).toHaveBeenCalledWith({ batchId: "b2", automatic: false });
+        expect(t.plugin.retry).toHaveBeenCalledWith({ batchId: "b2" });
+        expect(t.plugin.cancel).toHaveBeenCalledWith({ batchId: "b2" });
+        expect(t.plugin.clearFinished).toHaveBeenCalledWith({ batchId: "b2" });
+        expect(t.plugin.setServer).toHaveBeenCalledTimes(2);
+    });
+
+    it("mobile data is stored per server and handed again when jobs wait", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.svc.setMetered(server, true);
+        expect(localStorage.getItem("media.odoo.allowMetered." + S1)).toBe("true");
+        expect(t.plugin.setServer).not.toHaveBeenCalled();
+        t.setJobs([job({ state: "waiting_network" })]);
+        await t.svc.setMetered(server, false);
+        expect(localStorage.getItem("media.odoo.allowMetered." + S1)).toBeNull();
+        expect(t.plugin.setServer.mock.calls[0][0]).toMatchObject({ allowMetered: false });
+    });
+});

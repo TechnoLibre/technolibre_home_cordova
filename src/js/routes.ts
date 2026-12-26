@@ -49,6 +49,7 @@ import { MediaImportComponent } from "../components/media/import/media_import_co
 import { MediaDropComponent } from "../components/media/drop/media_drop_component";
 import { MediaOdooComponent } from "../components/media/odoo/media_odoo_component";
 import { MediaOdooAlbumsComponent } from "../components/media/odoo_albums/media_odoo_albums_component";
+import { MediaTransfersComponent } from "../components/media/transfers/media_transfers_component";
 import { MediaPlayerComponent } from "../components/media/player/media_player_component";
 import { OptionsRepairGuideComponent } from "../components/options/guides/options_repair_guide_component";
 import { OptionsFreeOsGuideComponent } from "../components/options/guides/options_free_os_guide_component";
@@ -149,6 +150,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/media/drop", component: MediaDropComponent },
 	{ pathname: "/media/album/:id/odoo", component: MediaOdooComponent },
 	{ pathname: "/media/album/:id", component: MediaAlbumComponent },
+	{ pathname: "/media/transfers", component: MediaTransfersComponent },
 	{ pathname: "/media/odoo", component: MediaOdooAlbumsComponent },
 	{ pathname: "/media", component: MediaAlbumsComponent },
 	{ pathname: "/phone", component: PhoneDialerComponent },
