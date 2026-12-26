@@ -70,11 +70,12 @@ public final class MediaTransfers {
         return runner;
     }
 
-    static void enqueue(Context c, List<TransferJob> jobs) throws TransferQueue.QueueFull {
+    /** Queues jobs and starts the service; false when Android refused the start now (the jobs stay queued). */
+    static boolean enqueue(Context c, List<TransferJob> jobs) throws TransferQueue.QueueFull {
         TransferRunner r = runner(c);
         r.queue().add(jobs);
         r.clearStop();
-        start(c);
+        return start(c);
     }
 
     static List<TransferJob> jobs(Context c) {

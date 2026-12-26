@@ -28,7 +28,7 @@ public final class MediaTransfers {
         // nothing ever emits
     }
 
-    static void enqueue(Context c, List<TransferJob> jobs) throws TransferQueue.QueueFull {
+    static boolean enqueue(Context c, List<TransferJob> jobs) throws TransferQueue.QueueFull {
         throw new UnsupportedOperationException("removed");
     }
 

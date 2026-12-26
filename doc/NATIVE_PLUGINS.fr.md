@@ -1649,6 +1649,76 @@ plus listées.
 |---------|-------------|
 | `list()` | Rend `{ photos: [{ id, uri, name, mimeType, size, addedAt, modifiedAt, width, height }] }`, les plus récentes d'abord, 2000 au plus : `uri` l'URI `content://` de la ligne, dates en ms, `size`, `width` et `height` `null` s'ils sont inconnus. Un fournisseur qui refuse la requête rend une liste vide. |
 
+## MediaSyncPlugin
+
+**Fichiers :**
+- Pont TS : `src/plugins/mediaSyncPlugin.ts`
+- Implémentation Java : `android/app/src/main/java/ca/erplibre/home/media/MediaSyncPlugin.java`,
+  ses vérifications d'arguments dans `MediaSyncArgs.java`, la file et la
+  clé dans `TransferQueue.java`, `TransferJob.java`, `TransferKeys.java`
+- Moteurs et service, absents d'une construction `-PnoMediaOdoo` :
+  `android/app/src/mediaodoo/java/ca/erplibre/home/media/`
+  (`MediaTransfers`, `MediaTransferService`, `TransferRunner`,
+  `ChunkUploader`, `RangeDownloader`, `MediaRpc`, `SafTransferEnv`) ;
+  cette construction compile le bouchon `src/nomediaodoo/java/ca/erplibre/home/media/MediaTransfers.java`
+
+**Nom d'enregistrement :** `MediaSync`.
+
+Envoie des albums de la bibliothèque dans l'Odoo appairé
+(`erplibre_mobile_media`) et télécharge des albums d'Odoo dans un dossier
+de la bibliothèque, un fichier à la fois, dans le service de premier plan
+`dataSync` `MediaTransferService`. La file des tâches par fichier
+(`media_transfers.json` dans les fichiers de l'appli) survit à un arrêt
+forcé et ne porte aucun secret.
+
+### API
+
+| Méthode | Description |
+|--------|-------------|
+| `available()` | Résout `{ available }` : `false` dans une construction `-PnoMediaOdoo`. |
+| `setStrings({ strings })` | Les textes du service (clés de `TransferStrings`), gardés pour un service qui tourne sans la WebView. |
+| `setServer({ server, url, username, db, uid, key, deviceUuid, allowHttp, allowMetered })` | Remet la clé d'appairage d'un serveur, en mémoire seulement, et lève son arrêt `key_needed`. `server` doit être l'identifiant de configuration de synchro `url|username|db`, son URL telle que l'appli l'a gardée et qui se normalise en `url`, `url` normalisée (un schéma, sans barre oblique finale) et `uid > 0`, sinon `invalid_arguments` et rien n'est gardé. |
+| `forgetServer({ server })` | Retire cette clé de la mémoire. |
+| `enqueueUpload({ batchId, server, albumId, albumName, localAlbumId, files })` | Une tâche par `{ uri, name, size, mtime, sha256, meta }` ; chaque `uri` doit être une URI que la bibliothèque peut lire maintenant (`uri_not_allowed`). `size` `null` est mesurée et `sha256` `null` calculé en natif. Résout `{ jobIds, started }`, `started` `false` quand Android a refusé le service pour l'instant. |
+| `enqueueDownload({ batchId, server, albumId, albumName, rootUri, folder, files })` | `rootUri` un arbre tenu en écriture, `folder` `{ relPath }` ou `{ newAlbum }` (vérifié comme pour un import, `folder_invalid`), chaque fichier `{ trackId, name, size, sha256 }` vérifié en natif : un nom de média simple que l'import garde tel quel, non caché, pas `.erplibre-…`, une taille jusqu'à 4 Gio − 1 et un SHA-256 en hexadécimal minuscule (`invalid_arguments`). |
+| `jobs({ batchId? })` | Résout `{ jobs }`, chacune `{ id, batchId, direction, server, albumId, albumName, localAlbumId, name, uri, size, mtime, confirmed, state, reason, trackId, savedName, relPath, sha256, upload, processed, extra, updatedAt }`. |
+| `pause({ batchId? })`, `resume({ server?, batchId?, automatic? })`, `cancel({ batchId?, jobId? })`, `retry({ batchId })`, `clearFinished({ batchId })` | Commandes ; une annulation met en file le `mobile_abort` d'un envoi ouvert et efface le partiel d'un téléchargement qui n'a pas abouti, de même que `clearFinished` pour une tâche finie. Un partiel reste tant que sa tâche est dans la file, une tâche en échec comprise, si bien qu'un nouvel essai le reprend. Une commande ne démarre le service que si une tâche peut alors tourner, qu'un fichier en vérification est dû d'ici 10 min ou qu'une annulation attend ; revenir dans l'appli avec seulement des tâches arrêtées ne démarre rien. Une reprise automatique remet en file `interrupted`, `time_limit`, `waiting_network`, et `key_needed` d'un serveur dont la clé est en mémoire ; une reprise à la main aussi `paused`, `no_space`, `denied` ; un nouvel essai aussi les échecs qu'un essai peut guérir. |
+| `markProcessed({ jobIds })` | Des tâches finies que JavaScript a réconciliées. |
+| `hashFiles({ hashId, files })`, `cancelHash({ hashId })` | Le SHA-256 de fichiers de la bibliothèque, lu en natif par tampons de 64 Kio sur un fil à part : `{ hashes: [{ uri, sha256, error }] }`, `error` `gone`, `denied`, `uri_not_allowed`, `cancelled` ou `failed`. |
+| `deleteLocal({ uri })` | Efface un document média d'un arbre tenu en écriture, jamais l'arbre, jamais un dossier, après confirmation de la personne. |
+| Événements | `transferProgress { jobId, batchId, server, albumId, state, name, confirmed, size, done, total }` (au plus toutes les 250 ms par tâche), `transferState { jobId, batchId, albumId, localAlbumId, direction, state, reason, trackId, savedName, relPath, extra }`, `keyNeeded { server, reason }` (`missing` ou `refused`, gardé jusqu'à ce qu'un écouteur le prenne), `batchDone { batchId, direction, server, albumId, done, skipped, failed }`, `hashed { localAlbumId, name, uri, size, mtime, sha256 }`, `hashProgress { hashId, index, bytes, size }`. |
+
+Refus : `removed` (toute méthode sauf `available` dans une construction
+`-PnoMediaOdoo`), `invalid_arguments`, `uri_not_allowed`,
+`folder_invalid`, `queue_full` (5000 tâches), `failed`.
+
+États d'une tâche : `queued`, `running`, `interrupted`, `paused`,
+`waiting_network`, `key_needed`, `no_space`, `quota_exceeded`,
+`server_full`, `denied`, `time_limit`, `verifying`, `done`, `skipped`,
+`failed`. `key_needed`, `quota_exceeded`, `server_full` et un `failed`
+`no_route`, `database_mismatch` ou `http_refused` arrêtent toutes les
+tâches de ce serveur ; les autres continuent. Une clé remise de nouveau ne
+lève qu'un arrêt dû à la clé ; les autres arrêts durent jusqu'à un nouvel
+essai. Le service publie un avis pour un arrêt qu'une tâche atteint
+pendant qu'il tourne, pas pour un arrêt déjà présent à son démarrage.
+
+### Choix de sécurité
+
+- La clé d'appairage vit en mémoire native seulement : jamais dans un
+  fichier, une préférence, un journal, un message d'exception ou une
+  tâche. Un processus tué la perd, et l'appli la remet à son prochain
+  démarrage.
+- Chaque appel à Odoo passe par la clé (`Authorization: Bearer` sur les
+  routes `erplibre_mobile_media/api/`, `/jsonrpc execute_kw` pour les
+  méthodes) : aucun témoin de session, aucune redirection suivie,
+  `http://` refusé sauf `allowHttp`.
+- Un statut ne vaut un code du contrat que si son corps est du JSON avec
+  une chaîne `error` : un 404 ou un 409 qui n'est pas du JSON est
+  `no_route` et garde le partiel d'un téléchargement.
+- Un téléchargement n'est renommé dans l'album qu'une fois son SHA-256
+  vérifié et ses premiers octets de son genre, sous son nom exact : un nom
+  pris est un conflit, jamais un suffixe.
+
 
 ## NfcTransferPlugin
 
