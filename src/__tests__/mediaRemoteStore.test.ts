@@ -4,6 +4,11 @@ import { DatabaseService } from "../services/databaseService";
 import { addMediaOdooTables } from "../services/migrations/addMediaOdooTables";
 import { MediaRemoteStore, type FileHash, type RemoteLink } from "../services/media/odoo/mediaRemoteStore";
 import type { RemoteAlbum } from "../services/media/odoo/mediaOdooApi";
+import type { AlbumSummary } from "../services/media/odoo/albumSyncState";
+
+const SUMMARY: AlbumSummary = {
+    label: "up_to_date", synced: 2, toSend: 0, toDownload: 0, conflicts: 0, removedInOdoo: 0, unchecked: 0, refused: 0, sendBytes: 0, downloadBytes: 0,
+};
 
 const S1 = "https://odoo.example.test|alice|db1";
 const NOW = new Date("2026-12-26T10:00:00.000Z");
@@ -37,9 +42,9 @@ const hash = (over: Partial<FileHash> = {}): FileHash => ({
 describe("MediaRemoteStore", () => {
     it("a link round-trips with its sharing", async () => {
         const s = await store();
-        await s.putLink(link({ lastState: { label: "up_to_date" } }));
-        expect(await s.linksOfAlbum("a1")).toEqual([link({ lastState: { label: "up_to_date" } })]);
-        expect(await s.linkOf(S1, 1)).toEqual(link({ lastState: { label: "up_to_date" } }));
+        await s.putLink(link({ lastState: SUMMARY }));
+        expect(await s.linksOfAlbum("a1")).toEqual([link({ lastState: SUMMARY })]);
+        expect(await s.linkOf(S1, 1)).toEqual(link({ lastState: SUMMARY }));
         expect(await s.linkOf(S1, 2)).toBeNull();
         expect((await s.linksOfServer(S1)).map((l) => l.id)).toEqual(["l1"]);
     });
@@ -58,9 +63,9 @@ describe("MediaRemoteStore", () => {
         await s.putLink(link({ remoteId: null, remoteUuid: null, albumId: null, rootId: null, relPath: null }));
         await s.setRemote("l1", 7, "u-7");
         await s.attachLocal("l1", "a9", "r2", "Disc");
-        await s.setLastState("l1", { label: "added_here" }, "2026-12-26 09:00:00");
+        await s.setLastState("l1", { ...SUMMARY, label: "added_here", toSend: 1 }, "2026-12-26 09:00:00");
         expect(await s.linkOf(S1, 7)).toMatchObject({ remoteUuid: "u-7", albumId: "a9", rootId: "r2", relPath: "Disc",
-            lastState: { label: "added_here" }, remoteWriteDate: "2026-12-26 09:00:00" });
+            lastState: { ...SUMMARY, label: "added_here", toSend: 1 }, remoteWriteDate: "2026-12-26 09:00:00" });
     });
 
     it("markGone flags deleted and unshared, and clears a return", async () => {

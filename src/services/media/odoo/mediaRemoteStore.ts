@@ -1,5 +1,6 @@
 import type { DatabaseService } from "../../databaseService";
 import type { MediaTrack } from "../mediaLibraryStore";
+import type { AlbumSummary } from "./albumSyncState";
 import type { RecipientRight, RemoteAlbum, ShareScope, Sharing, SyncMode } from "./mediaOdooApi";
 
 /**
@@ -32,7 +33,7 @@ export interface RemoteLink {
     isOwner: boolean;
     sharing: Sharing;
     /** The last state summary computed for this link, kept for the library list. */
-    lastState: unknown;
+    lastState: AlbumSummary | null;
     remoteWriteDate: string | null;
     lastRemovalId: number;
     gone: GoneReason | null;
@@ -94,6 +95,12 @@ function userIdsOf(text: string): number[] {
     return Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : [];
 }
 
+/** A stored summary, or null when the text is not one (an older or damaged row). */
+function summaryOf(v: unknown): AlbumSummary | null {
+    if (!v || typeof v !== "object" || typeof (v as { label?: unknown }).label !== "string") return null;
+    return v as AlbumSummary;
+}
+
 function rowToLink(r: LinkRow): RemoteLink {
     const scope: ShareScope = r.share_scope === "users" || r.share_scope === "company" ? r.share_scope : "devices";
     const right: RecipientRight = r.recipient_right === "add" ? "add" : "read";
@@ -109,7 +116,7 @@ function rowToLink(r: LinkRow): RemoteLink {
         name: r.name,
         isOwner: r.is_owner === 1,
         sharing: { scope, userIds: userIdsOf(r.share_user_ids), right, mode },
-        lastState: parseJson(r.last_state),
+        lastState: summaryOf(parseJson(r.last_state)),
         remoteWriteDate: r.remote_write_date,
         lastRemovalId: r.last_removal_id,
         gone: r.gone === "deleted" || r.gone === "unshared" ? r.gone : null,
@@ -176,7 +183,7 @@ export class MediaRemoteStore {
             [
                 l.id, l.server, l.remoteId, l.remoteUuid, l.albumId, l.rootId, l.relPath, l.name, l.isOwner ? 1 : 0,
                 l.sharing.scope, JSON.stringify(l.sharing.userIds), l.sharing.right, l.sharing.mode,
-                l.lastState === null || l.lastState === undefined ? null : JSON.stringify(l.lastState),
+                l.lastState === null ? null : JSON.stringify(l.lastState),
                 l.remoteWriteDate, l.lastRemovalId, l.gone, l.updatedAt,
             ]);
     }
@@ -193,7 +200,7 @@ export class MediaRemoteStore {
             [albumId, rootId, relPath, this.stamp(), id]);
     }
 
-    async setLastState(id: string, summary: unknown, writeDate: string | null): Promise<void> {
+    async setLastState(id: string, summary: AlbumSummary | null, writeDate: string | null): Promise<void> {
         await this.db.rawRun("UPDATE media_remote_album SET last_state = ?, remote_write_date = ?, updated_at = ? WHERE id = ?",
             [summary === null ? null : JSON.stringify(summary), writeDate, this.stamp(), id]);
     }
