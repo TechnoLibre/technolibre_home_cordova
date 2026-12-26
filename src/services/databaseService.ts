@@ -327,6 +327,20 @@ export const MEDIA_ODOO_TABLES: readonly string[] = [
   "CREATE INDEX IF NOT EXISTS media_file_hash_root ON media_file_hash (root_id)",
 ];
 
+/**
+ * The files of a library album that a server skipped on a send
+ * (media_odoo_refusal): reason is what Odoo answered (name_taken,
+ * not_media, …) for the file of that name with that size and mtime, sent
+ * into remote album remote_id, so the refusal outlives the transfer job
+ * that brought it and holds for that remote album only. One row per
+ * server, album and file name; root_id lets a root that leaves drop its
+ * rows.
+ */
+export const MEDIA_ODOO_REFUSAL_TABLES: readonly string[] = [
+  "CREATE TABLE IF NOT EXISTS media_odoo_refusal (server TEXT NOT NULL, album_id TEXT NOT NULL, remote_id INTEGER NOT NULL, file_name TEXT NOT NULL, root_id TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL, reason TEXT NOT NULL, refused_at TEXT NOT NULL, PRIMARY KEY (server, album_id, file_name))",
+  "CREATE INDEX IF NOT EXISTS media_odoo_refusal_root ON media_odoo_refusal (root_id)",
+];
+
 export class DatabaseService {
   private sqlite: SQLiteConnection;
   private db: any;
@@ -3765,6 +3779,16 @@ export class DatabaseService {
    */
   async createMediaOdooTables(): Promise<void> {
     for (const sql of MEDIA_ODOO_TABLES) await this.db.execute(sql);
+  }
+
+  /**
+   * The table of the files a server skipped on a send (see
+   * MediaRemoteStore), the statements of MEDIA_ODOO_REFUSAL_TABLES in
+   * order. CREATE … IF NOT EXISTS: a second run changes nothing and keeps
+   * the rows.
+   */
+  async createMediaOdooRefusalTable(): Promise<void> {
+    for (const sql of MEDIA_ODOO_REFUSAL_TABLES) await this.db.execute(sql);
   }
 
   // NFC transfer history

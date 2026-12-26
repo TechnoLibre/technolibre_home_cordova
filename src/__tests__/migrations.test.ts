@@ -59,7 +59,8 @@ import { addSecurityTlsSeenTable } from "../services/migrations/addSecurityTlsSe
 import { addMediaLibraryTables } from "../services/migrations/addMediaLibraryTables";
 import { addNfcTransferHistoryTable } from "../services/migrations/addNfcTransferHistoryTable";
 import { addMediaOdooTables } from "../services/migrations/addMediaOdooTables";
-import { MEDIA_ODOO_TABLES } from "../services/databaseService";
+import { addMediaOdooRefusalTable } from "../services/migrations/addMediaOdooRefusalTable";
+import { MEDIA_ODOO_REFUSAL_TABLES, MEDIA_ODOO_TABLES } from "../services/databaseService";
 import { addStreamDeckLayoutsTable } from "../services/migrations/addStreamDeckLayoutsTable";
 import { encryptExistingCredentials } from "../services/migrations/encryptExistingCredentials";
 import { runMigrations } from "../services/migrationService";
@@ -124,6 +125,7 @@ const cases: Array<{
     { name: "addNfcTransferHistoryTable", migration: addNfcTransferHistoryTable, method: "createNfcTransferHistoryTable" },
     { name: "addStreamDeckLayoutsTable",  migration: addStreamDeckLayoutsTable,  method: "createStreamDeckLayoutsTable" },
     { name: "addMediaOdooTables",         migration: addMediaOdooTables,         method: "createMediaOdooTables" },
+    { name: "addMediaOdooRefusalTable",   migration: addMediaOdooRefusalTable,   method: "createMediaOdooRefusalTable" },
 ];
 
 describe("schema migrations (one-method wrappers)", () => {
@@ -234,10 +236,32 @@ describe("2026122203 media library", () => {
     });
 });
 
-describe("2026122601 media Odoo tables", () => {
-    it("is the last migration and runs twice without loss", async () => {
+describe("2026122602 files Odoo refused", () => {
+    it("is the last migration, follows the Odoo tables, and runs twice without loss", async () => {
         const versions = APP_MIGRATIONS.map((m) => m.version);
-        expect(versions[versions.length - 1]).toBe(2026122601);
+        expect(versions[versions.length - 1]).toBe(2026122602);
+        expect(versions[versions.length - 2]).toBe(2026122601);
+        const migration = APP_MIGRATIONS.find((m) => m.version === 2026122602);
+        expect(migration?.description).toBe("Bibliothèque média : fichiers qu'Odoo a refusés à l'envoi");
+        expect(migration?.run).toBe(addMediaOdooRefusalTable);
+        for (const sql of MEDIA_ODOO_REFUSAL_TABLES) expect(sql).toMatch(/^CREATE (TABLE|INDEX) IF NOT EXISTS /);
+        SecureStoragePlugin._store.clear();
+        const db = new DatabaseService();
+        await db.initialize();
+        await addMediaOdooRefusalTable(db);
+        await db.rawRun(
+            "INSERT INTO media_odoo_refusal (server, album_id, remote_id, file_name, root_id, size, mtime, reason, refused_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ["https://odoo.example.test|alice|db1", "a1", 12, "01.mp3", "r1", 3, 4, "name_taken", "2026-12-26T00:00:00.000Z"]);
+        await addMediaOdooRefusalTable(db);
+        expect(await db.rawQuery("SELECT file_name, reason FROM media_odoo_refusal")).toEqual([{ file_name: "01.mp3", reason: "name_taken" }]);
+        const cols = (await db.rawQuery("PRAGMA table_info(media_odoo_refusal)")).map((c: { name: string }) => c.name);
+        expect(cols).toEqual(["server", "album_id", "remote_id", "file_name", "root_id", "size", "mtime", "reason", "refused_at"]);
+    });
+});
+
+describe("2026122601 media Odoo tables", () => {
+    it("runs twice without loss", async () => {
+        const versions = APP_MIGRATIONS.map((m) => m.version);
         expect(new Set(versions).size).toBe(versions.length);
         expect([...versions].sort((a, b) => a - b)).toEqual(versions);
         const migration = APP_MIGRATIONS.find((m) => m.version === 2026122601);

@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { SecureStoragePlugin } from "../__mocks__/capacitor-secure-storage-plugin";
 import { DatabaseService } from "../services/databaseService";
 import { addMediaOdooTables } from "../services/migrations/addMediaOdooTables";
-import { MediaRemoteStore, type FileHash, type RemoteLink } from "../services/media/odoo/mediaRemoteStore";
+import { addMediaOdooRefusalTable } from "../services/migrations/addMediaOdooRefusalTable";
+import { MediaRemoteStore, type FileHash, type FileRefusal, type RemoteLink } from "../services/media/odoo/mediaRemoteStore";
 import type { RemoteAlbum } from "../services/media/odoo/mediaOdooApi";
 import type { AlbumSummary } from "../services/media/odoo/albumSyncState";
 
@@ -18,8 +19,14 @@ async function store(): Promise<MediaRemoteStore> {
     const db = new DatabaseService();
     await db.initialize();
     await addMediaOdooTables(db);
+    await addMediaOdooRefusalTable(db);
     return new MediaRemoteStore(db, () => NOW);
 }
+
+const refusal = (over: Partial<FileRefusal> = {}): FileRefusal => ({
+    server: S1, albumId: "a1", remoteId: 1, fileName: "01.mp3", rootId: "r1", size: 10, mtime: 20, reason: "name_taken",
+    refusedAt: NOW.toISOString(), ...over,
+});
 
 const link = (over: Partial<RemoteLink> = {}): RemoteLink => ({
     id: "l1", server: S1, remoteId: 1, remoteUuid: "u-1", albumId: "a1", rootId: "r1", relPath: "Live",
@@ -95,6 +102,50 @@ describe("MediaRemoteStore", () => {
         expect((await s.linkOf(S1, 2))?.albumId).toBe("a2");
         expect((await s.hashesOf("a1")).size).toBe(0);
         expect((await s.hashesOf("a2")).get("01.mp3")?.sha256).toBe("a".repeat(64));
+    });
+
+    it("a refusal is kept per server, album and file name, replaced, dropped, and gone with its root", async () => {
+        const s = await store();
+        await s.putRefusal(refusal());
+        await s.putRefusal(refusal({ server: "https://other.example.test|alice|db1", reason: "not_media" }));
+        await s.putRefusal(refusal({ albumId: "a2", rootId: "r2" }));
+        expect(await s.refusalsOf(S1, "a1")).toEqual([refusal()]);
+        await s.putRefusal(refusal({ size: 11, reason: "not_media" }));
+        expect(await s.refusalsOf(S1, "a1")).toEqual([refusal({ size: 11, reason: "not_media" })]);
+        await s.dropRefusal(S1, "a1", "01.mp3");
+        expect(await s.refusalsOf(S1, "a1")).toEqual([]);
+        expect(await s.refusalsOf("https://other.example.test|alice|db1", "a1")).toHaveLength(1);
+        await s.forgetRoot("r2");
+        expect(await s.refusalsOf(S1, "a2")).toEqual([]);
+        expect(await s.refusalsOf("https://other.example.test|alice|db1", "a1")).toHaveLength(1);
+    });
+
+    it("a link written to another remote album, moved or deleted drops the refusals it no longer matches", async () => {
+        const s = await store();
+        const names = async (albumId: string) => (await s.refusalsOf(S1, albumId)).map((r) => `${r.fileName}@${r.remoteId}`);
+        await s.putLink(link({ remoteId: null, remoteUuid: null }));
+        await s.putRefusal(refusal());
+        await s.putRefusal(refusal({ fileName: "02.mp3", remoteId: 2 }));
+        await s.setRemote("l1", 2, "u-2");
+        expect(await names("a1")).toEqual(["02.mp3@2"]);
+        await s.putLink(link({ remoteId: 2 }));
+        expect(await names("a1")).toEqual(["02.mp3@2"]);
+        await s.putLink(link({ remoteId: 3, remoteUuid: "u-3" }));
+        expect(await names("a1")).toEqual([]);
+        await s.putRefusal(refusal({ remoteId: 3 }));
+        await s.attachLocal("l1", "a2", "r1", "Live (2)");
+        expect(await names("a1")).toEqual([]);
+        await s.putRefusal(refusal({ albumId: "a2", remoteId: 3 }));
+        await s.putRefusal(refusal({ server: "https://other.example.test|alice|db1", albumId: "a2", remoteId: 9 }));
+        await s.deleteLink("l1");
+        expect(await names("a2")).toEqual([]);
+        expect(await s.refusalsOf("https://other.example.test|alice|db1", "a2")).toHaveLength(1);
+    });
+
+    it("a refusal row of an unknown reason is left out", async () => {
+        const s = await store();
+        await s.putRefusal(refusal({ reason: "something_new" as FileRefusal["reason"] }));
+        expect(await s.refusalsOf(S1, "a1")).toEqual([]);
     });
 
     it("deleteLink removes it; putHash replaces the file's hash", async () => {

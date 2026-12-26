@@ -1,6 +1,6 @@
 import type { DatabaseService } from "../../databaseService";
 import type { MediaTrack } from "../mediaLibraryStore";
-import type { AlbumSummary } from "./albumSyncState";
+import type { AlbumSummary, Refusal } from "./albumSyncState";
 import type { RecipientRight, RemoteAlbum, ShareScope, Sharing, SyncMode } from "./mediaOdooApi";
 
 /**
@@ -17,6 +17,14 @@ import type { RecipientRight, RemoteAlbum, ShareScope, Sharing, SyncMode } from 
  *
  * A hash is valid only while the file's size and mtime equal the ones it
  * was computed for, the library's signature of the file (validHash).
+ *
+ * A refusal is what a server answered when it skipped a file on a send,
+ * kept per server, album and file name with the size and mtime the file
+ * had then and the remote album it was sent into: it holds for that file
+ * and that remote album while they are unchanged, and is dropped by
+ * whoever sees them change (dropRefusal). A link written to another remote
+ * album, moved to another local album or deleted drops the refusals it no
+ * longer matches.
  */
 
 export type GoneReason = "deleted" | "unshared";
@@ -48,6 +56,34 @@ export interface FileHash {
     mtime: number;
     sha256: string;
     hashedAt: string;
+}
+
+/** A file a server skipped on a send into remote album remoteId: reason, for the bytes of that size and mtime. */
+export interface FileRefusal {
+    server: string;
+    albumId: string;
+    remoteId: number;
+    fileName: string;
+    rootId: string;
+    size: number;
+    mtime: number;
+    reason: Refusal;
+    refusedAt: string;
+}
+
+/** The refusals a server answers on a send, those a row may hold. */
+const REFUSALS: readonly Refusal[] = ["bad_name", "not_media", "too_large", "name_taken"];
+
+interface RefusalRow {
+    server: string;
+    album_id: string;
+    remote_id: number;
+    file_name: string;
+    root_id: string;
+    size: number;
+    mtime: number;
+    reason: string;
+    refused_at: string;
 }
 
 interface LinkRow {
@@ -162,6 +198,30 @@ export class MediaRemoteStore {
         return rows.map(rowToLink);
     }
 
+    private async linkById(id: string): Promise<RemoteLink | null> {
+        const rows: LinkRow[] = await this.db.rawQuery("SELECT * FROM media_remote_album WHERE id = ?", [id]);
+        return rows.length ? rowToLink(rows[0]) : null;
+    }
+
+    /**
+     * After a link was written (after null: deleted), the refusals it no
+     * longer matches go: all those of the local album it left, and those of
+     * its local album answered for another remote album than its own (all
+     * of them while it names none).
+     */
+    private async dropStaleRefusals(before: RemoteLink | null, after: RemoteLink | null): Promise<void> {
+        if (before?.albumId && before.albumId !== after?.albumId) {
+            await this.db.rawRun("DELETE FROM media_odoo_refusal WHERE server = ? AND album_id = ?", [before.server, before.albumId]);
+        }
+        if (!after?.albumId) return;
+        if (after.remoteId === null) {
+            await this.db.rawRun("DELETE FROM media_odoo_refusal WHERE server = ? AND album_id = ?", [after.server, after.albumId]);
+        } else {
+            await this.db.rawRun("DELETE FROM media_odoo_refusal WHERE server = ? AND album_id = ? AND remote_id NOT IN (?)",
+                [after.server, after.albumId, after.remoteId]);
+        }
+    }
+
     /**
      * Inserts l, or rewrites the link of its id whole. A second link of a
      * server to the same remote album or the same local album rejects
@@ -178,6 +238,7 @@ export class MediaRemoteStore {
                 "SELECT id FROM media_remote_album WHERE server = ? AND album_id = ? AND id != ?", [l.server, l.albumId, l.id]));
         }
         if (others.length) throw new Error("media link: another link of this server names that album");
+        const before = await this.linkById(l.id);
         await this.db.rawRun(
             "INSERT OR REPLACE INTO media_remote_album (id, server, remote_id, remote_uuid, album_id, root_id, rel_path, name, is_owner, share_scope, share_user_ids, recipient_right, sync_mode, last_state, remote_write_date, last_removal_id, gone, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
@@ -186,18 +247,23 @@ export class MediaRemoteStore {
                 l.lastState === null ? null : JSON.stringify(l.lastState),
                 l.remoteWriteDate, l.lastRemovalId, l.gone, l.updatedAt,
             ]);
+        await this.dropStaleRefusals(before, l);
     }
 
     /** The create answered: the link names its remote album. */
     async setRemote(id: string, remoteId: number, remoteUuid: string): Promise<void> {
+        const before = await this.linkById(id);
         await this.db.rawRun("UPDATE media_remote_album SET remote_id = ?, remote_uuid = ?, updated_at = ? WHERE id = ?",
             [remoteId, remoteUuid, this.stamp(), id]);
+        if (before) await this.dropStaleRefusals(before, { ...before, remoteId });
     }
 
     /** The remote album now has a local album (a download made it, or the person linked one). */
     async attachLocal(id: string, albumId: string, rootId: string, relPath: string): Promise<void> {
+        const before = await this.linkById(id);
         await this.db.rawRun("UPDATE media_remote_album SET album_id = ?, root_id = ?, rel_path = ?, updated_at = ? WHERE id = ?",
             [albumId, rootId, relPath, this.stamp(), id]);
+        if (before) await this.dropStaleRefusals(before, { ...before, albumId, rootId, relPath });
     }
 
     async setLastState(id: string, summary: AlbumSummary | null, writeDate: string | null): Promise<void> {
@@ -230,15 +296,47 @@ export class MediaRemoteStore {
     }
 
     async deleteLink(id: string): Promise<void> {
+        const before = await this.linkById(id);
         await this.db.rawRun("DELETE FROM media_remote_album WHERE id = ?", [id]);
+        await this.dropStaleRefusals(before, null);
     }
 
-    /** A root left the library: its albums lose their local side, never their link, and its hashes go. */
+    /** A root left the library: its albums lose their local side, never their link, and its hashes and refusals go. */
     async forgetRoot(rootId: string): Promise<void> {
         await this.db.rawRun(
             "UPDATE media_remote_album SET album_id = ?, root_id = ?, rel_path = ?, updated_at = ? WHERE root_id = ?",
             [null, null, null, this.stamp(), rootId]);
         await this.db.rawRun("DELETE FROM media_file_hash WHERE root_id = ?", [rootId]);
+        await this.db.rawRun("DELETE FROM media_odoo_refusal WHERE root_id = ?", [rootId]);
+    }
+
+    /** The files server skipped on a send of albumId; a row of an unknown reason is left out. */
+    async refusalsOf(server: string, albumId: string): Promise<FileRefusal[]> {
+        const rows: RefusalRow[] = await this.db.rawQuery(
+            "SELECT * FROM media_odoo_refusal WHERE server = ? AND album_id = ? ORDER BY file_name", [server, albumId]);
+        const out: FileRefusal[] = [];
+        for (const r of rows) {
+            const reason = REFUSALS.find((x) => x === r.reason);
+            if (!reason) continue;
+            out.push({
+                server: r.server, albumId: r.album_id, remoteId: r.remote_id, fileName: r.file_name, rootId: r.root_id, size: r.size, mtime: r.mtime,
+                reason, refusedAt: r.refused_at,
+            });
+        }
+        return out;
+    }
+
+    /** Records r, replacing the refusal of the same server, album and file name. */
+    async putRefusal(r: FileRefusal): Promise<void> {
+        await this.db.rawRun(
+            "INSERT OR REPLACE INTO media_odoo_refusal (server, album_id, remote_id, file_name, root_id, size, mtime, reason, refused_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [r.server, r.albumId, r.remoteId, r.fileName, r.rootId, r.size, r.mtime, r.reason, r.refusedAt]);
+    }
+
+    /** Drops the refusal of a file: it changed, left the album, or a later send took it. */
+    async dropRefusal(server: string, albumId: string, fileName: string): Promise<void> {
+        await this.db.rawRun(
+            "DELETE FROM media_odoo_refusal WHERE server = ? AND album_id = ? AND file_name = ?", [server, albumId, fileName]);
     }
 
     /** The hashes of an album's files, by file name. */
