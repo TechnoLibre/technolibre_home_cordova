@@ -15791,6 +15791,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/test/java/ca/erplibre/home/media/MediaSyncPluginSourceTest.java",
                     "android/app/src/test/java/ca/erplibre/home/media/MediaSyncArgsTest.java",
                     "src/__tests__/mediaSyncPlugin.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaOdooLiveTest.java",
                 ],
                 demo: { kind: "route", url: "/media/transfers" },
                 permissions: ["internet", "notifications"],
