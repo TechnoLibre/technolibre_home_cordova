@@ -1704,6 +1704,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pause, resume, retry and cancel; Options › Media library shows each
   paired server's space and quota and lets mobile data be used for its
   transfers
+- **UI check of the media transfers with Odoo** — the `media_odoo`
+  scenario of `test-uiautomator` sends an album to a paired Odoo,
+  downloads it back into a new folder, and kills the app during a large
+  upload to check that it resumes where it stopped
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -4487,6 +4491,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Options › Bibliothèque média montre l'espace et le quota de chaque
   serveur appairé et permet d'utiliser les données mobiles pour ses
   transferts
+- **Vérification UI des transferts média avec Odoo** — le scénario
+  `media_odoo` de `test-uiautomator` envoie un album dans un Odoo appairé,
+  le télécharge de nouveau dans un nouveau dossier, et tue l'appli
+  pendant un gros envoi pour vérifier qu'il reprend là où il s'était
+  arrêté
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

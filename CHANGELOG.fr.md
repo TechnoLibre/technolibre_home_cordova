@@ -1910,6 +1910,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Options › Bibliothèque média montre l'espace et le quota de chaque
   serveur appairé et permet d'utiliser les données mobiles pour ses
   transferts
+- **Vérification UI des transferts média avec Odoo** — le scénario
+  `media_odoo` de `test-uiautomator` envoie un album dans un Odoo appairé,
+  le télécharge de nouveau dans un nouveau dossier, et tue l'appli
+  pendant un gros envoi pour vérifier qu'il reprend là où il s'était
+  arrêté
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

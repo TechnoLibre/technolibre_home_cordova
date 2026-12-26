@@ -15866,6 +15866,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: [
                     "src/__tests__/mediaOdooScreen.test.ts",
                     "src/__tests__/mediaShareSheet.test.ts",
+                    "test-uiautomator/tests/test_media_odoo.py",
                 ],
                 demo: { kind: "route", url: "/media" },
                 permissions: ["internet", "notifications"],
@@ -15891,6 +15892,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: [
                     "src/__tests__/mediaOdooAlbumsScreen.test.ts",
                     "src/__tests__/mediaOdooService.test.ts",
+                    "test-uiautomator/tests/test_media_odoo.py",
                 ],
                 demo: { kind: "route", url: "/media/odoo" },
                 permissions: ["internet", "notifications"],
@@ -15912,10 +15914,13 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/components/media/transfers/media_transfers_component.ts",
                     "src/components/media/odoo/media_odoo_servers_component.ts",
                     "src/components/media/roots/media_roots_component.ts",
+                    "test-uiautomator/scenarios/media_odoo.py",
+                    "test-uiautomator/uia/media_odoo.py",
                 ],
                 tests: [
                     "src/__tests__/mediaTransfersScreen.test.ts",
                     "src/__tests__/mediaRootsOdoo.test.ts",
+                    "test-uiautomator/tests/test_media_odoo.py",
                 ],
                 demo: { kind: "route", url: "/media/transfers" },
                 permissions: ["internet"],
