@@ -6,12 +6,36 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { HeadingComponent } from "../../heading/heading_component";
 import { ShizukuPlugin } from "../../../plugins/shizukuPlugin";
 import type { ShizukuState } from "../../../plugins/shizukuPlugin";
-import { SECURITY_ROUTE } from "./options_security_component";
+import { TOP_SHIZUKU_URL } from "../resources/resources_top_view";
+import { PERMISSIONS_OPTIONS_ROUTE } from "./device_check";
+import { SECURITY_AUDIT_SHIZUKU_URL } from "./options_security_audit_component";
+import { SECURITY_LOG_ROUTE, SECURITY_ROUTE } from "./options_security_component";
+import { SECURITY_PORTS_SHIZUKU_URL } from "./options_security_ports_component";
 import { readShizuku, shizukuLine } from "./shizuku_check";
 import type { ShizukuAction, ShizukuView } from "./shizuku_check";
 
 /** The steps of « Activer Shizuku », in order: security.shizuku.steps.step.<id>. */
 export const SHIZUKU_STEPS: readonly string[] = ["install", "developer", "debugging", "pair", "start", "grant"];
+
+/**
+ * One reading Shizuku unlocks: its line, security.shizuku.unlocks.<id>;
+ * the address its shortcut opens, on the page's Shizuku section when the
+ * page follows that anchor; the dictionary keys of the place the shortcut
+ * names, the titles the hub and the page already show.
+ */
+export interface ShizukuUnlock {
+    id: string;
+    url: string;
+    placeKeys: readonly [string, string];
+}
+
+/** The readings Shizuku unlocks, in display order. */
+export const SHIZUKU_UNLOCKS: readonly ShizukuUnlock[] = [
+    { id: "ports", url: SECURITY_PORTS_SHIZUKU_URL, placeKeys: ["security.title", "security.ports.title"] },
+    { id: "top", url: TOP_SHIZUKU_URL, placeKeys: ["heading.resources", "heading.resources_top"] },
+    { id: "audit", url: SECURITY_AUDIT_SHIZUKU_URL, placeKeys: ["security.title", "security.audit.title"] },
+    { id: "log", url: SECURITY_LOG_ROUTE, placeKeys: ["security.title", "security.log.title"] },
+];
 
 interface ShizukuPageState {
     /** undefined while read, null when unreadable. */
@@ -23,17 +47,28 @@ interface ShizukuPageState {
 
 /**
  * Options › Sécurité › Accès étendu par Shizuku: what Shizuku lends the
- * app, its status, the button that moves it on, the six steps that
- * enable it, and why the device check flags the wireless debugging that
- * starts it. The state is read at mount and follows each `shizukuState`
- * event while the page is open; the listener is removed at unmount.
+ * app, its status, the button that moves it on, the readings it unlocks,
+ * the six steps that enable it, and why the device check flags the
+ * wireless debugging that starts it. The state is read at mount and
+ * follows each `shizukuState` event while the page is open; the listener
+ * is removed at unmount.
  *
  * « Autoriser ERPLibre dans Shizuku » shows when Shizuku runs and only
  * waits for its permission; it calls requestShizuku and shows the state
  * it answers. « Ouvrir Shizuku » shows when the next step is in the
- * Shizuku app. A rejection leaves a line under the button. Removed from
- * the build, the page says so and points to TODO › Mobile [18] and [19];
- * off Android it reads nothing.
+ * Shizuku app. A rejection leaves a line under the button.
+ *
+ * « Ce que Shizuku débloque » lists SHIZUKU_UNLOCKS once the state is
+ * read, whatever it is: each reading's line, then a button that opens its
+ * page (navigate), the button's name the place, its description the line.
+ * Until Shizuku is granted, a note says the readings first need « Activer
+ * Shizuku » through to « Autoriser ERPLibre dans Shizuku ». A last line
+ * names the option « Voir toutes les applis installées », which decides
+ * whether the readings name the apps, with a button to it.
+ *
+ * Removed from the build, the page says so and points to TODO › Mobile
+ * [18] and [19], and lists nothing it unlocks; off Android it reads
+ * nothing.
  */
 export class OptionsSecurityShizukuComponent extends EnhancedComponent {
     static template = xml`
@@ -60,6 +95,27 @@ export class OptionsSecurityShizukuComponent extends EnhancedComponent {
               </button>
               <p t-if="state.failed" class="guide__error" t-esc="t(state.failed)"/>
             </t>
+          </section>
+          <section t-if="state.shizuku !== undefined and !removed" class="guide__section" data-shizuku-unlocks=""
+                   aria-labelledby="security-shizuku-unlocks">
+            <h2 id="security-shizuku-unlocks" t-esc="t('security.shizuku.unlocks.title')"/>
+            <p t-if="!granted" class="guide__note" data-shizuku-unlocks-note="" t-esc="notGrantedNote"/>
+            <ul class="security__unlocks">
+              <li t-foreach="unlocks" t-as="u" t-key="u.id" class="security__unlock" t-att-data-shizuku-unlock="u.id">
+                <p t-att-id="'security-shizuku-unlock-' + u.id" t-esc="t('security.shizuku.unlocks.' + u.id)"/>
+                <button type="button" class="guide__action guide__go" t-att-data-shizuku-unlock-open="u.id"
+                        t-att-aria-describedby="'security-shizuku-unlock-' + u.id" t-on-click="() => this.navigate(u.url)">
+                  <t t-esc="t(u.placeKeys[0])"/> <span aria-hidden="true">›</span> <t t-esc="t(u.placeKeys[1])"/> <span aria-hidden="true">›</span>
+                </button>
+              </li>
+            </ul>
+            <div class="security__unlock" data-shizuku-unlocks-option="">
+              <p id="security-shizuku-unlocks-option-line" class="guide__muted" t-esc="optionLine"/>
+              <button type="button" class="guide__action" aria-describedby="security-shizuku-unlocks-option-line"
+                      t-on-click="() => this.navigate(optionRoute)">
+                <t t-esc="t('security.shizuku.unlocks.option_open')"/> <span aria-hidden="true">›</span>
+              </button>
+            </div>
           </section>
           <t t-if="!removed">
             <section class="guide__section" aria-labelledby="security-shizuku-steps">
@@ -126,6 +182,34 @@ export class OptionsSecurityShizukuComponent extends EnhancedComponent {
 
     get removed(): boolean {
         return this.state.shizuku?.status === "removed";
+    }
+
+    get granted(): boolean {
+        return this.state.shizuku?.status === "granted";
+    }
+
+    get unlocks(): readonly ShizukuUnlock[] {
+        return SHIZUKU_UNLOCKS;
+    }
+
+    /** The note shown until Shizuku is granted: the guide's title and the button that ends it, as the page names them. */
+    get notGrantedNote(): string {
+        return this.t("security.shizuku.unlocks.not_granted", {
+            steps: this.t("security.shizuku.steps.title"),
+            request: this.t("security.shizuku.request"),
+        });
+    }
+
+    /** The line on the option that decides whether the readings name the apps, under the names the app shows. */
+    get optionLine(): string {
+        return this.t("security.shizuku.unlocks.option", {
+            option: this.t("permissions.all_packages.label"),
+            audit: this.t("security.audit.shell.title"),
+        });
+    }
+
+    get optionRoute(): string {
+        return PERMISSIONS_OPTIONS_ROUTE;
     }
 
     get uid(): number | null {

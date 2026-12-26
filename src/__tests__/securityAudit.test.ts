@@ -38,7 +38,11 @@ import {
 import type { AuditFindings } from "../components/options/security/audit_check";
 import { countFindings, countReview } from "../components/options/security/findings";
 import type { Finding } from "../components/options/security/findings";
-import { OptionsSecurityAuditComponent } from "../components/options/security/options_security_audit_component";
+import {
+    AUDIT_SHIZUKU_ID,
+    OptionsSecurityAuditComponent,
+    SECURITY_AUDIT_SHIZUKU_URL,
+} from "../components/options/security/options_security_audit_component";
 import { buildShellAuditFindings, withShellFindings } from "../components/options/security/shell_audit_check";
 import { SECURITY_AUDIT_ROUTE, SECURITY_TOOLS } from "../components/options/security/options_security_component";
 import { PERMISSIONS_OPTIONS_ROUTE } from "../components/options/security/device_check";
@@ -744,6 +748,40 @@ describe("OptionsSecurityAuditComponent", () => {
         expect(sec.getAppAudit).not.toHaveBeenCalled();
         expect(shz.getShizuku).not.toHaveBeenCalled();
         expect(text(host.querySelector(".security__native-only"))).toBe(t("security.audit.native_only"));
+    });
+});
+
+describe("OptionsSecurityAuditComponent, Shizuku anchor", () => {
+    let scrolled: Element[];
+    const shell = () => host.querySelector<HTMLElement>(`section[data-section="${SHELL_SECTION}"]`)!;
+
+    beforeEach(() => {
+        scrolled = [];
+        Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    });
+
+    afterEach(() => {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+        history.replaceState(null, "", "/");
+    });
+
+    it("the Shizuku section carries the anchor the Shizuku page links to", async () => {
+        await mountPage();
+        expect(shell().id).toBe(AUDIT_SHIZUKU_ID);
+        expect(scrolled).toEqual([]);
+    });
+
+    it("opened at its anchor, brings the Shizuku section up once the audit is read", async () => {
+        let answer: (a: typeof SAMPLE) => void = () => undefined;
+        sec.getAppAudit.mockReturnValue(new Promise((r) => { answer = r; }));
+        history.replaceState(null, "", SECURITY_AUDIT_SHIZUKU_URL);
+        await mountPage();
+        expect(scrolled).toEqual([]);
+        answer(SAMPLE);
+        await settle();
+        expect(scrolled[0]).toBe(shell());
+        expect(shell().classList.contains("security__anchor--flash")).toBe(true);
+        expect(document.activeElement).toBe(shell());
     });
 });
 

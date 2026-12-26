@@ -18,11 +18,22 @@ import { __clearPluginMocks, __setPluginMock } from "../__mocks__/@capacitor/cor
 import {
     OptionsSecurityShizukuComponent,
     SHIZUKU_STEPS,
+    SHIZUKU_UNLOCKS,
 } from "../components/options/security/options_security_shizuku_component";
 import { ShizukuCard } from "../components/options/security/shizuku_card";
 import { shizukuLine } from "../components/options/security/shizuku_check";
 import type { ShizukuView } from "../components/options/security/shizuku_check";
-import { SECURITY_SHIZUKU_ROUTE, SECURITY_TOOLS } from "../components/options/security/options_security_component";
+import {
+    SECURITY_AUDIT_ROUTE,
+    SECURITY_LOG_ROUTE,
+    SECURITY_PORTS_ROUTE,
+    SECURITY_SHIZUKU_ROUTE,
+    SECURITY_TOOLS,
+} from "../components/options/security/options_security_component";
+import { PORTS_SHIZUKU_ID, SECURITY_PORTS_SHIZUKU_URL } from "../components/options/security/options_security_ports_component";
+import { AUDIT_SHIZUKU_ID, SECURITY_AUDIT_SHIZUKU_URL } from "../components/options/security/options_security_audit_component";
+import { TOP_ROUTE, TOP_SHIZUKU_ID, TOP_SHIZUKU_URL } from "../components/options/resources/resources_top_view";
+import { PERMISSIONS_OPTIONS_ROUTE } from "../components/options/security/device_check";
 import type { ShizukuState, ShizukuStatus } from "../plugins/shizukuPlugin";
 import { FEATURE_TREE, type FeatureNode } from "../data/featureCatalog";
 import { translations as fr } from "../i18n/fr";
@@ -199,6 +210,7 @@ describe("OptionsSecurityShizukuComponent", () => {
         expect(host.textContent).toContain(t("security.shizuku.todo"));
         expect(host.querySelectorAll("button")).toHaveLength(0);
         expect(host.querySelector("[data-shizuku-step]")).toBeNull();
+        expect(host.querySelector("[data-shizuku-unlocks]")).toBeNull();
     });
 
     it("says how to start it and why the device check flags debugging", async () => {
@@ -220,6 +232,123 @@ describe("OptionsSecurityShizukuComponent", () => {
         expect(shizuku.addListener).not.toHaveBeenCalled();
         expect(text(host.querySelector(".security__native-only"))).toBe(t("security.shizuku.native_only"));
         expect(host.querySelector("[data-shizuku-status]")).toBeNull();
+    });
+});
+
+describe("What Shizuku unlocks", () => {
+    const section = () => host.querySelector<HTMLElement>("[data-shizuku-unlocks]");
+    const entries = () => [...host.querySelectorAll<HTMLElement>("[data-shizuku-unlock]")];
+    const note = () => host.querySelector<HTMLElement>("[data-shizuku-unlocks-note]");
+    const ORDER = ["ports", "top", "audit", "log"];
+    // The place each shortcut names, from the titles its page already shows
+    const PLACES = [
+        ["security.title", "security.ports.title"],
+        ["heading.resources", "heading.resources_top"],
+        ["security.title", "security.audit.title"],
+        ["security.title", "security.log.title"],
+    ];
+
+    it("lists the four readings in order, each with its line and the place it opens", async () => {
+        expect(SHIZUKU_UNLOCKS.map((u) => u.id)).toEqual(ORDER);
+        await mountPage(state("granted"));
+        expect(text(section()!.querySelector("h2"))).toBe(t("security.shizuku.unlocks.title"));
+        expect(section()!.getAttribute("aria-labelledby")).toBe(section()!.querySelector("h2")!.id);
+        expect(entries().map((e) => e.dataset.shizukuUnlock)).toEqual(ORDER);
+        entries().forEach((e, i) => {
+            const line = e.querySelector<HTMLElement>("p")!;
+            expect(text(line)).toBe(t(`security.shizuku.unlocks.${ORDER[i]}`));
+            const open = e.querySelector<HTMLButtonElement>("button")!;
+            expect(open.type).toBe("button");
+            expect(text(open)).toBe(`${t(PLACES[i][0])} › ${t(PLACES[i][1])} ›`);
+            // TalkBack reads the line after the button's name; the chevrons stay silent
+            expect(document.getElementById(open.getAttribute("aria-describedby")!)).toBe(line);
+            const silent = [...open.querySelectorAll("[aria-hidden='true']")].map((n) => n.textContent!.trim());
+            expect(silent).toEqual(["›", "›"]);
+        });
+    });
+
+    it("each shortcut opens its page, on its Shizuku section when the page has one", async () => {
+        await mountPage(state("granted"));
+        for (const e of entries()) e.querySelector<HTMLButtonElement>("button")!.click();
+        expect(urls).toEqual([SECURITY_PORTS_SHIZUKU_URL, TOP_SHIZUKU_URL, SECURITY_AUDIT_SHIZUKU_URL, SECURITY_LOG_ROUTE]);
+        expect(SECURITY_PORTS_SHIZUKU_URL).toBe(`${SECURITY_PORTS_ROUTE}#${PORTS_SHIZUKU_ID}`);
+        expect(TOP_SHIZUKU_URL).toBe(`${TOP_ROUTE}#${TOP_SHIZUKU_ID}`);
+        expect(SECURITY_AUDIT_SHIZUKU_URL).toBe(`${SECURITY_AUDIT_ROUTE}#${AUDIT_SHIZUKU_ID}`);
+        expect(SECURITY_LOG_ROUTE).toBe("/options/security/log");
+    });
+
+    it("until Shizuku is granted, says the readings first need « Autoriser ERPLibre dans Shizuku »", async () => {
+        const expected = t("security.shizuku.unlocks.not_granted", {
+            steps: t("security.shizuku.steps.title"), request: t("security.shizuku.request"),
+        });
+        expect(expected).toContain(t("security.shizuku.request"));
+        for (const s of STATUSES.filter((x) => x !== "removed" && x !== "granted")) {
+            await mountPage(state(s));
+            expect(entries(), s).toHaveLength(4);
+            expect(text(note()), s).toBe(expected);
+            owlApp!.destroy();
+            owlApp = null;
+        }
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        await mountPage(new Error("gone"));
+        expect(entries()).toHaveLength(4);
+        expect(text(note())).toBe(expected);
+        owlApp!.destroy();
+        owlApp = null;
+        await mountPage(state("granted"));
+        expect(entries()).toHaveLength(4);
+        expect(note()).toBeNull();
+    });
+
+    it("follows the state: the note leaves once Shizuku grants the app", async () => {
+        await mountPage(state("not_granted"));
+        expect(note()).not.toBeNull();
+        listeners.get("shizukuState")!(state("granted"));
+        await settle();
+        expect(note()).toBeNull();
+        expect(entries()).toHaveLength(4);
+    });
+
+    it("a build without Shizuku hides the section", async () => {
+        await mountPage({ inBuild: false, status: "removed", uid: null, version: null });
+        expect(section()).toBeNull();
+        expect(host.querySelector("[data-shizuku-unlocks-option]")).toBeNull();
+    });
+
+    it("shows nothing before the state is read, nor off Android", async () => {
+        let answer: (s: ShizukuState) => void = () => undefined;
+        vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+        shizuku.getShizuku.mockReturnValue(new Promise<ShizukuState>((r) => { answer = r; }));
+        const owl = new App(OptionsSecurityShizukuComponent, { env: env(), props: {} });
+        await owl.mount(host);
+        owlApp = owl;
+        await settle();
+        expect(section()).toBeNull();
+        answer(state("granted"));
+        await settle();
+        expect(section()).not.toBeNull();
+        owlApp!.destroy();
+        owlApp = null;
+        await mountPage(state("granted"), false);
+        expect(section()).toBeNull();
+    });
+
+    it("names the option that decides whether apps are named, and opens it", async () => {
+        await mountPage(state("granted"));
+        const option = host.querySelector<HTMLElement>("[data-shizuku-unlocks-option]")!;
+        expect(section()!.contains(option)).toBe(true);
+        const line = t("security.shizuku.unlocks.option", {
+            option: t("permissions.all_packages.label"), audit: t("security.audit.shell.title"),
+        });
+        expect(text(option.querySelector("p"))).toBe(line);
+        expect(line).toContain(t("permissions.all_packages.label"));
+        const open = option.querySelector<HTMLButtonElement>("button")!;
+        expect(text(open)).toBe(`${t("security.shizuku.unlocks.option_open")} ›`);
+        const describedBy = open.getAttribute("aria-describedby")!;
+        expect(describedBy).toBeTruthy();
+        expect(document.getElementById(describedBy)).toBe(option.querySelector("p"));
+        open.click();
+        expect(urls).toEqual([PERMISSIONS_OPTIONS_ROUTE]);
     });
 });
 
@@ -291,10 +420,22 @@ describe("Shizuku wiring", () => {
             "steps.title", "debugging_note", "android17", "todo", "card.todo", "card.guide", "native_only",
             "uid.shell", "uid.root", "uid.other"]) keys.add(`security.shizuku.${k}`);
         keys.add("security.tools.shizuku");
+        for (const u of SHIZUKU_UNLOCKS) keys.add(`security.shizuku.unlocks.${u.id}`);
+        for (const k of ["title", "not_granted", "option", "option_open"]) keys.add(`security.shizuku.unlocks.${k}`);
         for (const k of keys) {
             expect(fr[k], `fr ${k}`).toBeTruthy();
             expect(en[k], `en ${k}`).toBeTruthy();
         }
+    });
+
+    it("fills the unlock lines from the titles the app already shows, in each language", () => {
+        for (const dict of [fr, en]) {
+            expect(dict["security.shizuku.unlocks.not_granted"]).toContain("{steps}");
+            expect(dict["security.shizuku.unlocks.not_granted"]).toContain("{request}");
+            expect(dict["security.shizuku.unlocks.option"]).toContain("{option}");
+            expect(dict["security.shizuku.unlocks.option"]).toContain("{audit}");
+        }
+        expect(fr["security.shizuku.unlocks.title"]).toBe("Ce que Shizuku débloque");
     });
 
     it("names the pairing-code menu as Android shows it, in each language", () => {

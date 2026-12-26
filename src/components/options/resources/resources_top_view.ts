@@ -15,6 +15,12 @@ export const DEFAULT_TOP_PERIOD: TopPeriod = "24h";
 /** Route of the rankings page, opened from the Système section of Ressources. */
 export const TOP_ROUTE = "/options/resources/top";
 
+/** The id of the section « Mémoire et processeur par appli (Shizuku) », a hash the page follows at mount. */
+export const TOP_SHIZUKU_ID = "top-shizuku";
+
+/** The rankings opened on their Shizuku section, from the Shizuku guide. */
+export const TOP_SHIZUKU_URL = `${TOP_ROUTE}#${TOP_SHIZUKU_ID}`;
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 

@@ -4748,8 +4748,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "security.shizuku",
                 label: { en: "Extended access through Shizuku", fr: "Accès étendu par Shizuku" },
                 description: {
-                    en: "Options › Security › Extended access through Shizuku: with Shizuku, a free app that lends the rights of the adb shell, the app reads what Android hides from apps, through a fixed list of read commands. The page says Shizuku's status (not installed, not running, too old, not granted, refused, granted), asks for its permission or opens it, gives the six steps that enable it, from developer options to the pairing code, and why the device check still flags the wireless debugging that starts it. Without Shizuku, ERPLibre's TODO › Mobile [18] and [19] read the same over adb. A -PnoShizuku build removes the library, its provider and its permission, and says « Removed from this build ».",
-                    fr: "Options › Sécurité › Accès étendu par Shizuku : avec Shizuku, une appli libre qui prête les droits du shell adb, l'appli lit ce qu'Android cache aux applis, par une liste fixe de commandes en lecture. La page dit l'état de Shizuku (pas installé, arrêté, trop ancien, pas autorisé, refusé, autorisé), demande son accord ou l'ouvre, donne les six étapes qui l'activent, des options pour les développeurs au code d'appairage, et pourquoi le bilan de l'appareil signale encore le débogage sans fil qui le démarre. Sans Shizuku, TODO › Mobile [18] et [19] d'ERPLibre lisent la même chose par adb. Une construction -PnoShizuku retire la bibliothèque, son fournisseur et sa permission, et dit « Retiré de cette version ».",
+                    en: "Options › Security › Extended access through Shizuku: with Shizuku, a free app that lends the rights of the adb shell, the app reads what Android hides from apps, through a fixed list of read commands. The page says Shizuku's status (not installed, not running, too old, not granted, refused, granted), asks for its permission or opens it, lists what it unlocks (which app listens on each port, the memory and processor of every app, hidden apps and default grants, its readings of the ports and of the audit in the security log), each with a shortcut to its page, a note until it is granted and the option « See every installed app » that decides whether apps are named, gives the six steps that enable it, from developer options to the pairing code, and why the device check still flags the wireless debugging that starts it. Without Shizuku, ERPLibre's TODO › Mobile [18] and [19] read the same over adb. A -PnoShizuku build removes the library, its provider and its permission, and says « Removed from this build ».",
+                    fr: "Options › Sécurité › Accès étendu par Shizuku : avec Shizuku, une appli libre qui prête les droits du shell adb, l'appli lit ce qu'Android cache aux applis, par une liste fixe de commandes en lecture. La page dit l'état de Shizuku (pas installé, arrêté, trop ancien, pas autorisé, refusé, autorisé), demande son accord ou l'ouvre, liste ce qu'il débloque (quelle appli écoute sur chaque port, la mémoire et le processeur de chaque appli, les applis cachées et les permissions accordées d'office, ses lectures des ports et de l'audit au journal de sécurité), chacun avec un raccourci vers sa page, une note tant qu'il n'est pas autorisé et l'option « Voir toutes les applis installées » qui décide si les applis sont nommées, donne les six étapes qui l'activent, des options pour les développeurs au code d'appairage, et pourquoi le bilan de l'appareil signale encore le débogage sans fil qui le démarre. Sans Shizuku, TODO › Mobile [18] et [19] d'ERPLibre lisent la même chose par adb. Une construction -PnoShizuku retire la bibliothèque, son fournisseur et sa permission, et dit « Retiré de cette version ».",
                 },
                 dependsOn: ["security.page"],
                 permissions: ["shizuku"],
@@ -4771,7 +4771,11 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "(stdout and stderr apart, a deadline that holds even when a grandchild keeps a "
                         + "pipe open, 4 Mi characters per stream) and refuses a reply over 200 000 "
                         + "characters. ShizukuBridge.call binds it once under a lock; release sends the "
-                        + "destroy transaction and unbinds it.",
+                        + "destroy transaction and unbinds it. The page's « What Shizuku unlocks » comes from "
+                        + "SHIZUKU_UNLOCKS, whose addresses are the route constants of each page; Phone ports, "
+                        + "Rankings and App audit follow the hashes #ports-shizuku, #top-shizuku and "
+                        + "#audit-shizuku to their Shizuku section (useAnchorScroll), the security log opens "
+                        + "at its top.",
                     fr: "ShizukuPlugin ne passe que par ShizukuBridge. build.gradle compile src/shizuku/java "
                         + "(le vrai pont : rikka.shizuku 13.1.5, ses écouteurs du binder, de sa mort et de la "
                         + "réponse d'autorisation, pingBinder interrogé jusqu'à 1,5 s, chaque appel à Shizuku "
@@ -4788,7 +4792,11 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "fixes par ShellRun (sortie et erreurs à part, un délai tenu même quand un "
                         + "petit-enfant garde un tube ouvert, 4 Mi caractères par flux) et refuse une "
                         + "réponse de plus de 200 000 caractères. ShizukuBridge.call le lie une fois sous "
-                        + "un verrou ; release envoie la transaction de destruction et le délie.",
+                        + "un verrou ; release envoie la transaction de destruction et le délie. « Ce que "
+                        + "Shizuku débloque » vient de SHIZUKU_UNLOCKS, dont les adresses sont les constantes "
+                        + "de route de chaque page ; Ports du téléphone, Classements et Audit des applis "
+                        + "suivent les ancres #ports-shizuku, #top-shizuku et #audit-shizuku jusqu'à leur "
+                        + "section Shizuku (useAnchorScroll), le journal de sécurité s'ouvre en haut.",
                 },
                 demo: { kind: "route", url: "/options/security/shizuku" },
                 files: [

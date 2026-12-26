@@ -1372,7 +1372,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   refused or granted, with the user it runs as. Its button asks for
   Shizuku's permission or opens the Shizuku app; six steps tell how to
   enable it, and a note why the device check still flags the wireless
-  debugging that starts it. Through Shizuku the app runs only a fixed list
+  debugging that starts it. A section « What Shizuku unlocks » lists the
+  four readings below, each with a shortcut that opens its page at its
+  Shizuku section. Through Shizuku the app runs only a fixed list
   of read commands. Without it, ERPLibre's TODO › Mobile [18] and [19] read
   the same over adb. A `-PnoShizuku` build removes the library, its
   exported provider and its permission, and says « Removed from this

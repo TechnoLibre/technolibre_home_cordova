@@ -1,4 +1,4 @@
-import { onMounted, onWillUnmount, useState, xml } from "@odoo/owl";
+import { onMounted, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 import { Capacitor } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
 
@@ -9,16 +9,23 @@ import { SecurityPlugin } from "../../../plugins/securityPlugin";
 import type { ScanState } from "../../../plugins/securityPlugin";
 import { ShizukuPlugin } from "../../../plugins/shizukuPlugin";
 import type { AppSockets, ShellPorts } from "../../../plugins/shizukuPlugin";
+import { useAnchorScroll } from "../../../utils/anchorScroll";
 import { countFindings, countReview } from "./findings";
 import type { Finding } from "./findings";
 import { askScanNoticePermission, endedLine } from "./lan_check";
-import { SECURITY_ROUTE } from "./options_security_component";
+import { SECURITY_PORTS_ROUTE, SECURITY_ROUTE } from "./options_security_component";
 import { buildPortFindings, portTitle, progressPercent } from "./ports_check";
 import { SecurityFindingCard } from "./security_finding_card";
 import { buildShellFindings, connectionLine, connectionRows, ownerLabel, shellTitle, sourceLabel } from "./shell_ports_check";
 import { ShizukuCard } from "./shizuku_card";
 import { readShizuku } from "./shizuku_check";
 import type { ShizukuView } from "./shizuku_check";
+
+/** The id of the section « Qui écoute sur le téléphone (Shizuku) », a hash the page follows at mount. */
+export const PORTS_SHIZUKU_ID = "ports-shizuku";
+
+/** The page opened on its Shizuku section, from the Shizuku guide. */
+export const SECURITY_PORTS_SHIZUKU_URL = `${SECURITY_PORTS_ROUTE}#${PORTS_SHIZUKU_ID}`;
 
 /**
  * The live region's step, in percent: a screen reader hears the progress
@@ -87,12 +94,15 @@ function errorCode(e: unknown): string | null {
  * button stays focusable while reading (aria-disabled), so that keyboard
  * and TalkBack focus stays on it.
  *
+ * Opened at #ports-shizuku (PORTS_SHIZUKU_ID), the page brings that
+ * section up and gives it the focus (useAnchorScroll).
+ *
  * Off Android the page says that the scan runs on the phone and reads
  * nothing.
  */
 export class OptionsSecurityPortsComponent extends EnhancedComponent {
     static template = xml`
-    <div id="options-security-ports-component" class="guide security">
+    <div id="options-security-ports-component" class="guide security" t-ref="root">
       <HeadingComponent title="t('security.ports.title')" breadcrumbs="breadcrumbs"/>
       <div class="guide__body">
         <p class="guide__lead" t-esc="t('security.ports.intro')"/>
@@ -125,7 +135,8 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
               <SecurityFindingCard t-foreach="findings" t-as="f" t-key="f.id" finding="f" title="title(f)"/>
             </ul>
           </t>
-          <section class="guide__section security__shell" data-section="shell" aria-labelledby="security-ports-shell">
+          <section t-att-id="shizukuId" class="guide__section security__shell" data-section="shell"
+                   aria-labelledby="security-ports-shell">
             <h2 id="security-ports-shell" t-esc="t('security.ports.shell.title')"/>
             <t t-if="shell.shizuku !== undefined">
               <ShizukuCard t-if="!granted" state="shell.shizuku" todo="'19'"/>
@@ -181,6 +192,8 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
             scan: null, loaded: false, otherRunning: false, starting: false, error: null, scanService: true,
         });
         this.shell = useState<ShellState>({ shizuku: undefined, ports: null, reading: false, failed: false });
+        const root = useRef("root");
+        useAnchorScroll([PORTS_SHIZUKU_ID], () => root.el, { flashClass: "security__anchor--flash" });
         onMounted(() => {
             if (!this.native) return;
             this.listener = SecurityPlugin.addListener("scanProgress", (s) => this.onProgress(s)).catch((e: unknown) => {
@@ -210,6 +223,10 @@ export class OptionsSecurityPortsComponent extends EnhancedComponent {
 
     get native(): boolean {
         return Capacitor.isNativePlatform();
+    }
+
+    get shizukuId(): string {
+        return PORTS_SHIZUKU_ID;
     }
 
     get breadcrumbs(): Array<{ label: string; url: string }> {

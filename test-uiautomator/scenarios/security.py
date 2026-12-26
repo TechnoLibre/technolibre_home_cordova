@@ -47,8 +47,10 @@ Each check starts from the home screen, the Options page opened:
   touched: each would leave the app for the settings.
 - ``shizuku``: the tool « Accès étendu par Shizuku » opens the Shizuku
   guide, which shows its section « État de Shizuku » and one of its status
-  lines, logged. No button is touched: « Autoriser ERPLibre dans
-  Shizuku » opens Shizuku's dialog, « Ouvrir Shizuku » leaves the app;
+  lines, logged, then, unless Shizuku is removed from the build, its
+  section « Ce que Shizuku débloque » further down. No button is touched:
+  « Autoriser ERPLibre dans Shizuku » opens Shizuku's dialog, « Ouvrir
+  Shizuku » leaves the app, and the shortcuts are MANUAL;
 - ``journal_securite``: the tool « Journal de sécurité » opens the
   security log, which shows its line on the 90 days kept. Neither
   « Exporter » nor « Vider le journal » is touched: the first opens
@@ -169,6 +171,10 @@ SHIZUKU_STATUS_TEXTS = (  # security.shizuku.status.*
     "L'état de Shizuku n'a pas pu se lire.",
 )
 SHIZUKU_STATUS_RE = re.compile("^(" + "|".join(re.escape(text) for text in SHIZUKU_STATUS_TEXTS) + ")$")
+#: The status line of a build without Shizuku, whose guide hides what Shizuku unlocks.
+SHIZUKU_REMOVED = SHIZUKU_STATUS_TEXTS[0]
+#: The guide's section on the readings Shizuku unlocks, under the status (security.shizuku.unlocks.title).
+SHIZUKU_UNLOCKS_TITLE = "Ce que Shizuku débloque"
 
 #: The security log's tool: its title, alone or followed by its line (security.log.title, security.tools.log).
 LOG_TOOL_RE = re.compile(r"^\s*Journal de sécurité(\s|$)")
@@ -299,6 +305,14 @@ MANUAL = (
     (
         "avec Shizuku démarré, « Autoriser ERPLibre dans Shizuku » ouvre le dialogue de Shizuku ; après « Autoriser », la page dit « Shizuku tourne et ERPLibre y a accès. »",
         "with Shizuku started, « Allow ERPLibre in Shizuku » opens Shizuku's dialog; after « Allow », the page says « Shizuku is running and ERPLibre has access. »",
+    ),
+    (
+        "dans Accès étendu par Shizuku › Ce que Shizuku débloque, chaque raccourci ouvre sa page : Ports du téléphone, Classements et Audit des applis sur leur section Shizuku, encadrée, le Journal de sécurité en haut ; « Ouvrir l'option » mène à « Voir toutes les applis installées »",
+        "in Extended access through Shizuku › What Shizuku unlocks, each shortcut opens its page: Phone ports, Rankings and App audit on their Shizuku section, outlined, the Security log at its top; « Open the option » leads to « See every installed app »",
+    ),
+    (
+        "avec TalkBack, chaque raccourci de « Ce que Shizuku débloque » se lit par sa page, puis par sa ligne ; arrivé par un raccourci, TalkBack lit le titre de la section Shizuku",
+        "with TalkBack, each shortcut of « What Shizuku unlocks » reads its page, then its line; reached through a shortcut, TalkBack reads the Shizuku section's title",
     ),
     (
         "avec Shizuku autorisé, « Lire avec Shizuku » nomme l'appli ou le service de chaque port ouvert, puis les connexions par appli",
@@ -575,8 +589,10 @@ def shizuku_status(nodes: list[Node]) -> str | None:
 def check_shizuku(ctx) -> None:
     """Opens Accès étendu par Shizuku from its tool; asserts a status line shows under « État de Shizuku », logs which.
 
-    No button is touched: « Autoriser ERPLibre dans Shizuku » opens
-    Shizuku's own dialog, « Ouvrir Shizuku » leaves the app.
+    Then, unless Shizuku is removed from the build, scrolls to « Ce que
+    Shizuku débloque ». No button is touched: « Autoriser ERPLibre dans
+    Shizuku » opens Shizuku's own dialog, « Ouvrir Shizuku » leaves the
+    app, and the shortcuts are MANUAL.
     """
     d = ctx.device
     nodes = open_security(d)
@@ -586,6 +602,8 @@ def check_shizuku(ctx) -> None:
     if status is None:
         raise UiError(tr("Accès étendu par Shizuku n'affiche aucun état", "Extended access through Shizuku shows no status"))
     ctx.log(tr(f"Shizuku : {status}", f"Shizuku: {status}"))
+    if status != SHIZUKU_REMOVED:
+        d.scroll_to(text=SHIZUKU_UNLOCKS_TITLE)
 
 
 def check_hibp(ctx) -> None:

@@ -367,6 +367,18 @@ class ShizukuReadyTest(unittest.TestCase):
         self.assertEqual(body.count("app.tap_in_view("), 1)
         self.assertIn("regex=SHIZUKU_TOOL_RE", body)
 
+    def test_unlocks_constants_follow_the_dictionary(self):
+        self.assertEqual(security.SHIZUKU_UNLOCKS_TITLE, fr_value("security.shizuku.unlocks.title"))
+        self.assertEqual(security.SHIZUKU_REMOVED, fr_value("security.shizuku.status.removed"))
+
+    def test_check_reaches_the_unlocks_section_unless_removed(self):
+        source = Path(security.__file__).read_text(encoding="utf-8")
+        body = source[source.index("def check_shizuku("):source.index("def check_hibp(")]
+        at = body.index("scroll_to(text=SHIZUKU_UNLOCKS_TITLE)")
+        self.assertIn("if status != SHIZUKU_REMOVED:", body[:at])
+        # Nothing is tapped in the section: its shortcuts are MANUAL
+        self.assertNotIn("tap", body[at:])
+
 
 class RegistryTest(unittest.TestCase):
     def test_registered_and_default(self):

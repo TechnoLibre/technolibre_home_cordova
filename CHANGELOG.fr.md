@@ -1544,7 +1544,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   autorisé, avec l'utilisateur sous lequel il tourne. Son bouton demande
   l'accord de Shizuku ou ouvre l'appli Shizuku ; six étapes disent
   comment l'activer, et une note pourquoi le bilan de l'appareil signale
-  encore le débogage sans fil qui le démarre. Par Shizuku, l'appli ne lance
+  encore le débogage sans fil qui le démarre. Une section « Ce que Shizuku
+  débloque » liste les quatre lectures ci-dessous, chacune avec un raccourci
+  qui ouvre sa page à sa section Shizuku. Par Shizuku, l'appli ne lance
   qu'une liste fixe de commandes en lecture. Sans lui, TODO › Mobile [18]
   et [19] d'ERPLibre lisent la même chose par adb. Une construction
   `-PnoShizuku` retire la bibliothèque, son fournisseur exporté et sa

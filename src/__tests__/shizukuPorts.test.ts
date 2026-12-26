@@ -25,7 +25,11 @@ import {
     shellTitle,
     sourceLabel,
 } from "../components/options/security/shell_ports_check";
-import { OptionsSecurityPortsComponent } from "../components/options/security/options_security_ports_component";
+import {
+    OptionsSecurityPortsComponent,
+    PORTS_SHIZUKU_ID,
+    SECURITY_PORTS_SHIZUKU_URL,
+} from "../components/options/security/options_security_ports_component";
 import { PERMISSIONS_OPTIONS_ROUTE } from "../components/options/security/device_check";
 import type { ScanRule } from "../plugins/securityPlugin";
 import type { AppSockets, ShellNames, ShellPorts, ShellSocket, ShizukuState, ShizukuStatus } from "../plugins/shizukuPlugin";
@@ -380,6 +384,35 @@ describe("Ports page, Shizuku section", () => {
         await settle();
         expect(shizuku.getShizuku).not.toHaveBeenCalled();
         expect(host.querySelector('[data-section="shell"]')).toBeNull();
+    });
+});
+
+describe("Ports page, Shizuku anchor", () => {
+    let scrolled: Element[];
+
+    beforeEach(() => {
+        scrolled = [];
+        Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    });
+
+    afterEach(() => {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+        history.replaceState(null, "", "/");
+    });
+
+    it("the Shizuku section carries the anchor the Shizuku page links to", async () => {
+        await mountPage("not_installed");
+        expect(section().id).toBe(PORTS_SHIZUKU_ID);
+        expect(scrolled).toEqual([]);
+    });
+
+    it("opened at its anchor, brings the Shizuku section up, outlines it and gives it the focus", async () => {
+        history.replaceState(null, "", SECURITY_PORTS_SHIZUKU_URL);
+        await mountPage("not_installed");
+        expect(scrolled).toEqual([section()]);
+        expect(section().classList.contains("security__anchor--flash")).toBe(true);
+        expect(document.activeElement).toBe(section());
+        expect(location.hash).toBe("");
     });
 });
 

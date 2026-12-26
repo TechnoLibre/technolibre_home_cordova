@@ -938,7 +938,7 @@ regardent à l'œil : le scénario ne lit pas les couleurs.
 | `reseau_local` | l'outil « Réseau local » ouvre le balayage du réseau local, qui montre ses deux modes « Appareils et services à risque » et « Appareils et tous les ports » ; aucun n'est touché, rien ne contacte le réseau |
 | `option_applis` | la ligne « Permissions » des Options s'ouvre sur la case « Voir toutes les applis installées » ; la case n'est jamais touchée, rien n'est écrit |
 | `audit_applis` | l'outil « Audit des applis » ouvre l'audit des applis installées, qui montre son premier volet « Accès puissants » et sa ligne « OK : n · À corriger : n · Inconnu : n », puis sa section « Vu par Shizuku » plus bas, montrée avec ou sans Shizuku ; aucun « Corriger › » n'est touché |
-| `shizuku` | l'outil « Accès étendu par Shizuku » ouvre le guide de Shizuku, qui montre sa section « État de Shizuku » et l'une de ses lignes d'état, notée au journal ; aucun bouton n'est touché : « Autoriser ERPLibre dans Shizuku » ouvrirait le dialogue de Shizuku, « Ouvrir Shizuku » quitterait l'appli |
+| `shizuku` | l'outil « Accès étendu par Shizuku » ouvre le guide de Shizuku, qui montre sa section « État de Shizuku » et l'une de ses lignes d'état, notée au journal, puis, sauf si Shizuku est retiré de la version, sa section « Ce que Shizuku débloque » plus bas ; aucun bouton n'est touché : « Autoriser ERPLibre dans Shizuku » ouvrirait le dialogue de Shizuku, « Ouvrir Shizuku » quitterait l'appli, et les raccourcis sont des lignes MANUAL |
 | `journal_securite` | l'outil « Journal de sécurité » ouvre le journal de sécurité, qui montre sa ligne sur les 90 jours gardés ; ni « Exporter » ni « Vider le journal » ne sont touchés |
 | `mot_de_passe_divulgue` | l'outil « Mot de passe divulgué » ouvre la vérification des mots de passe divulgués, qui montre sa section « Vérifier un mot de passe » ; aucun bouton n'est touché, chaque vérification contactant Have I Been Pwned |
 | `telephone_perdu` | l'outil « Téléphone perdu ou volé » ouvre son guide sur sa première partie, « Avant : préparer le téléphone », et sa première étape, « Un code de verrouillage » ; « Sur cette page » liste la dernière partie, « Après » |
@@ -1650,7 +1650,9 @@ Python standard library only, nothing installed on the phone.
   puissants » and its score line, then its section « Vu par Shizuku »
   further down; the « Accès étendu par Shizuku » tool
   opens the Shizuku guide, which shows its section « État de Shizuku » and
-  one of its status lines, logged, no button touched; the « Journal de
+  one of its status lines, logged, then, unless Shizuku is removed from
+  the build, its section « Ce que Shizuku débloque » further down, no
+  button touched; the « Journal de
   sécurité » tool opens
   the security log, which shows its line on the 90 days kept, neither
   « Exporter » nor « Vider le journal » touched; the « Mot de passe

@@ -34,7 +34,7 @@ import type {
     TopScreenTimeResult,
 } from "../plugins/deviceStatsPlugin";
 import type { ShellTop, ShizukuState, ShizukuStatus } from "../plugins/shizukuPlugin";
-import { fmtCpuShare } from "../components/options/resources/resources_top_view";
+import { TOP_SHIZUKU_ID, TOP_SHIZUKU_URL, fmtCpuShare } from "../components/options/resources/resources_top_view";
 import { t } from "../i18n";
 import { Events } from "../constants/events";
 
@@ -545,5 +545,35 @@ describe("Options › Ressources › Classements page", () => {
         for (const fn of Object.values(native)) expect(fn).not.toHaveBeenCalled();
         for (const fn of Object.values(shizuku)) expect(fn).not.toHaveBeenCalled();
         expect(appListeners.size).toBe(0);
+    });
+});
+
+describe("Options › Ressources › Classements, Shizuku anchor", () => {
+    let scrolled: Element[];
+
+    beforeEach(() => {
+        scrolled = [];
+        Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    });
+
+    afterEach(() => {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+        history.replaceState(null, "", "/");
+    });
+
+    it("the Shizuku section carries the anchor the Shizuku page links to", async () => {
+        await mountPage();
+        expect(section(SHELL).id).toBe(TOP_SHIZUKU_ID);
+        expect(scrolled).toEqual([]);
+    });
+
+    it("opened at its anchor, brings the Shizuku section up, outlines it and gives it the focus", async () => {
+        history.replaceState(null, "", TOP_SHIZUKU_URL);
+        await mountPage();
+        const shell = section(SHELL);
+        expect(scrolled[0]).toBe(shell);
+        expect(shell.classList.contains("devres__anchor--flash")).toBe(true);
+        expect(document.activeElement).toBe(shell);
+        expect(location.hash).toBe("");
     });
 });

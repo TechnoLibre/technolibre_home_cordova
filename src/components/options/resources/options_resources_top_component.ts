@@ -1,4 +1,4 @@
-import { Component, onMounted, onWillDestroy, useState, xml } from "@odoo/owl";
+import { Component, onMounted, onWillDestroy, useRef, useState, xml } from "@odoo/owl";
 import { Capacitor } from "@capacitor/core";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { App } from "@capacitor/app";
@@ -22,6 +22,7 @@ import { readShizuku } from "../security/shizuku_check";
 import type { ShizukuView } from "../security/shizuku_check";
 import { ShizukuPlugin } from "../../../plugins/shizukuPlugin";
 import type { ShellRank, ShellTop } from "../../../plugins/shizukuPlugin";
+import { useAnchorScroll } from "../../../utils/anchorScroll";
 import { ResourceRowComponent } from "./resource_row_component";
 import type { ResourceRow } from "./resource_row_component";
 import { fmtBytes, fmtPct } from "./resources_view";
@@ -36,6 +37,7 @@ import {
     rankLabel,
     sharePct,
     topFailure,
+    TOP_SHIZUKU_ID,
 } from "./resources_top_view";
 
 /** One list of the page: its read state, its last answer, the failure text. */
@@ -102,11 +104,13 @@ class UsageAccessCard extends Component {
  * into a list of its own: the other lists never wait for meminfo, which
  * may take a minute. The state also follows the `shizukuState` events while
  * mounted; a change to `granted` reads at once. Until then the section
- * shows the Shizuku card, which points to TODO › Mobile [18].
+ * shows the Shizuku card, which points to TODO › Mobile [18]. Opened at
+ * #top-shizuku (TOP_SHIZUKU_ID), the page brings that section up and
+ * gives it the focus (useAnchorScroll).
  */
 export class OptionsResourcesTopComponent extends EnhancedComponent {
     static template = xml`
-        <div id="options-resources-top-component">
+        <div id="options-resources-top-component" t-ref="root">
             <HeadingComponent title="t('heading.resources_top')" breadcrumbs="breadcrumbs" />
 
             <div class="devres__body">
@@ -213,7 +217,7 @@ export class OptionsResourcesTopComponent extends EnhancedComponent {
                     </section>
 
                     <!-- ── Memory and processor per app (Shizuku) ─── -->
-                    <section class="devtop__section devres__card" data-section="shell">
+                    <section t-att-id="shizukuId" class="devtop__section devres__card" data-section="shell">
                         <h2 class="devtop__section-title" t-esc="t('resources.top.section.shell')"/>
                         <p t-if="state.shizuku === undefined" class="devtop__status" t-esc="t('resources.top.loading')"/>
                         <ShizukuCard t-elif="!shizukuGranted" state="state.shizuku" todo="'18'"/>
@@ -348,10 +352,17 @@ export class OptionsResourcesTopComponent extends EnhancedComponent {
             this.shizukuHandle = null;
             if (shizuku) void shizuku.remove();
         });
+
+        const root = useRef("root");
+        useAnchorScroll([TOP_SHIZUKU_ID], () => root.el, { flashClass: "devres__anchor--flash" });
     }
 
     get isNative(): boolean {
         return Capacitor.isNativePlatform();
+    }
+
+    get shizukuId(): string {
+        return TOP_SHIZUKU_ID;
     }
 
     get periods(): readonly TopPeriod[] {

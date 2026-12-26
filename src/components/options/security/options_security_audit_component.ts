@@ -1,9 +1,10 @@
-import { useState, xml } from "@odoo/owl";
+import { useRef, useState, xml } from "@odoo/owl";
 
 import { HeadingComponent } from "../../heading/heading_component";
 import { SecurityPlugin } from "../../../plugins/securityPlugin";
 import type { PackageVisibilityMode } from "../../../plugins/securityPlugin";
 import { ShizukuPlugin } from "../../../plugins/shizukuPlugin";
+import { useAnchorScroll } from "../../../utils/anchorScroll";
 import {
     AUDIT_SECTIONS,
     SHELL_SECTION,
@@ -16,6 +17,7 @@ import {
 import type { AuditSection } from "./audit_check";
 import { countFindings, countReview } from "./findings";
 import type { Finding } from "./findings";
+import { SECURITY_AUDIT_ROUTE } from "./options_security_component";
 import { SecurityFindingCard } from "./security_finding_card";
 import { SecurityFindingsPage } from "./security_findings_page";
 import { gateOnlySystem, shellAuditTitle, withShellFindings } from "./shell_audit_check";
@@ -23,6 +25,12 @@ import type { GateOnlyPackage, ShellAuditInput } from "./shell_audit_check";
 import { ShizukuCard } from "./shizuku_card";
 import { readShizuku } from "./shizuku_check";
 import type { ShizukuView } from "./shizuku_check";
+
+/** The id of the section « Vu par Shizuku », a hash the page follows at mount. */
+export const AUDIT_SHIZUKU_ID = "audit-shizuku";
+
+/** The audit opened on its Shizuku section, from the Shizuku guide. */
+export const SECURITY_AUDIT_SHIZUKU_URL = `${SECURITY_AUDIT_ROUTE}#${AUDIT_SHIZUKU_ID}`;
 
 /** The code of a plugin rejection, or null. */
 function errorCode(e: unknown): string | null {
@@ -56,11 +64,13 @@ function errorCode(e: unknown): string | null {
  * names, outside the score (gateOnlySystem). Until Shizuku is granted,
  * the section shows the Shizuku card, which points to TODO › Mobile
  * [19]; a build without Shizuku shows its removed line and adds nothing
- * to the score.
+ * to the score. Opened at #audit-shizuku (AUDIT_SHIZUKU_ID), the page
+ * brings that section up once the audit renders it, and gives it the
+ * focus (useAnchorScroll).
  */
 export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
     static template = xml`
-    <div t-att-id="pageId" class="guide security">
+    <div t-att-id="pageId" class="guide security" t-ref="root">
       <HeadingComponent title="t(prefix + '.title')" breadcrumbs="breadcrumbs"/>
       <div class="guide__body">
         <p class="guide__lead" t-esc="t(prefix + '.intro')"/>
@@ -86,7 +96,7 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
                                    level="3" scope="section" fixFailed="state.fixFailed === f.id" onFix.bind="fix"/>
             </ul>
           </section>
-          <section class="guide__section security__shell" t-att-data-section="shellSection"
+          <section t-att-id="shizukuId" class="guide__section security__shell" t-att-data-section="shellSection"
                    aria-labelledby="security-audit-shell">
             <h2 id="security-audit-shell" t-esc="t('security.audit.shell.title')"/>
             <p t-if="shellReading" class="guide__muted security__reading" data-shell-reading=""
@@ -148,6 +158,8 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
             shizuku: undefined as ShizukuView | undefined,
             shell: undefined as ShellAuditInput | undefined,
         });
+        const root = useRef("root");
+        useAnchorScroll([AUDIT_SHIZUKU_ID], () => root.el, { flashClass: "security__anchor--flash" });
     }
 
     get prefix(): string {
@@ -168,6 +180,10 @@ export class OptionsSecurityAuditComponent extends SecurityFindingsPage {
 
     get shellSection(): string {
         return SHELL_SECTION;
+    }
+
+    get shizukuId(): string {
+        return AUDIT_SHIZUKU_ID;
     }
 
     get shizuku(): ShizukuView | undefined {
