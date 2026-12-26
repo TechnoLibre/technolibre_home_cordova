@@ -59,7 +59,7 @@ public class AlbumWriterSourceTest {
         assertTrue("the part name is random", src.contains("SecureRandom"));
         String write = body("Saved write(");
         assertTrue(at(write, "renames(doc)") < at(write, "renameDocument("));
-        assertTrue(body("private boolean renames(Uri doc)").contains("Document.FLAG_SUPPORTS_RENAME"));
+        assertTrue(body("boolean renames(Uri doc)").contains("Document.FLAG_SUPPORTS_RENAME"));
     }
 
     @Test
@@ -80,7 +80,7 @@ public class AlbumWriterSourceTest {
         assertTrue(fail.contains("ENOSPC"));
         assertTrue(fail.contains("ImportLimits.NO_SPACE"));
         assertTrue("a failed read is told apart", fail.contains("SKIP_UNREADABLE"));
-        assertTrue(body("private void deleteQuietly(").contains("DocumentsContract.deleteDocument("));
+        assertTrue(body("void deleteQuietly(").contains("DocumentsContract.deleteDocument("));
     }
 
     @Test
@@ -166,5 +166,14 @@ public class AlbumWriterSourceTest {
         assertTrue(drop.contains("f.created"));
         assertTrue(drop.contains("isEmpty()"));
         assertTrue(drop.contains("deleteQuietly("));
+    }
+
+    @Test
+    public void fresh_album_takes_a_free_suffix() throws IOException {
+        String fresh = body("Folder freshAlbum(");
+        assertTrue(fresh.contains("ImportNames.unique("));
+        assertTrue(fresh.indexOf("ImportNames.unique(") < fresh.indexOf("createDocument("));
+        assertFalse("never reuses a child", fresh.contains("return new Folder(c.docId"));
+        assertTrue(fresh.contains(", true);"));
     }
 }

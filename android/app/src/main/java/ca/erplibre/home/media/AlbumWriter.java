@@ -168,6 +168,39 @@ final class AlbumWriter {
     }
 
     /**
+     * The folder of a new album at the root's top, always created
+     * (created: true): a child of the same folded name makes it take the
+     * first free « name (n) », so a download into a new folder never mixes
+     * with an album already there. name is a name ImportNames.folderName
+     * accepted; relPath is the display name read back.
+     */
+    Folder freshAlbum(String name) throws IOException {
+        if (name == null || !name.equals(ImportNames.folderName(name))) {
+            throw new IllegalArgumentException("folder name not checked");
+        }
+        Set<String> folded = new HashSet<>();
+        for (TreeWalk.Child c : children.list(treeDocId)) {
+            if (c.name != null) folded.add(ImportNames.fold(c.name));
+        }
+        String free = name.indexOf('.') < 0 ? ImportNames.unique(name, folded) : suffixed(name, folded);
+        if (free == null) throw new IOException("no free album name");
+        Uri made = DocumentsContract.createDocument(resolver, documentUri(treeDocId), Document.MIME_TYPE_DIR, free);
+        if (made == null) throw new IOException("cannot create the album folder");
+        String shown = displayName(made);
+        return new Folder(DocumentsContract.getDocumentId(made), shown != null ? shown : free, true);
+    }
+
+    /** « name (n) » for the first free n, the whole name kept: a folder has no extension. */
+    private static String suffixed(String name, Set<String> takenFolded) {
+        if (!takenFolded.contains(ImportNames.fold(name))) return name;
+        for (int n = 2; n <= ImportNames.MAX_SUFFIX; n++) {
+            String candidate = name + " (" + n + ")";
+            if (!takenFolded.contains(ImportNames.fold(candidate))) return candidate;
+        }
+        return null;
+    }
+
+    /**
      * The available bytes of the tree's volume, shown before a copy, or null
      * when unknown. First StatFs on the volume FreeSpace.volumeOf names,
      * then the provider's roots table (FreeSpace.of), which
@@ -366,7 +399,7 @@ final class AlbumWriter {
      * The folded names of f's children, read once per folder and swept of
      * old part files then; the set this writer adds its saved names to.
      */
-    private Set<String> namesOf(Folder f) throws IOException {
+    Set<String> namesOf(Folder f) throws IOException {
         Set<String> names = taken.get(f.docId);
         if (names != null) return names;
         List<TreeWalk.Child> listed = children.list(f.docId);
@@ -389,7 +422,7 @@ final class AlbumWriter {
     }
 
     /** Whether the provider can rename doc, read from its COLUMN_FLAGS; false when unknown. */
-    private boolean renames(Uri doc) {
+    boolean renames(Uri doc) {
         String[] columns = {Document.COLUMN_FLAGS};
         try (Cursor c = resolver.query(doc, columns, null, null, null)) {
             return c != null && c.moveToFirst() && !c.isNull(0)
@@ -400,7 +433,7 @@ final class AlbumWriter {
     }
 
     /** COLUMN_DISPLAY_NAME of doc, or null when the provider gives none. */
-    private String displayName(Uri doc) {
+    String displayName(Uri doc) {
         String[] columns = {Document.COLUMN_DISPLAY_NAME};
         try (Cursor c = resolver.query(doc, columns, null, null, null)) {
             if (c == null || !c.moveToFirst() || c.isNull(0)) return null;
@@ -410,7 +443,7 @@ final class AlbumWriter {
         }
     }
 
-    private void deleteQuietly(Uri doc) {
+    void deleteQuietly(Uri doc) {
         try {
             DocumentsContract.deleteDocument(resolver, doc);
         } catch (FileNotFoundException | RuntimeException e) {
@@ -418,7 +451,7 @@ final class AlbumWriter {
         }
     }
 
-    private Uri documentUri(String docId) {
+    Uri documentUri(String docId) {
         return DocumentsContract.buildDocumentUriUsingTree(tree, docId);
     }
 
