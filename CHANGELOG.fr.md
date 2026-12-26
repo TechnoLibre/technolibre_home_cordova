@@ -1890,6 +1890,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   permises, et reprennent là où ils s'étaient arrêtés après une coupure,
   une clé d'appairage renouvelée, un redémarrage de l'appli ou la limite
   quotidienne d'Android
+- **Envoyer un album dans Odoo** — la page « Odoo » d'un album montre son
+  état sur un serveur appairé (à jour, ajoutés ici, nouveaux sur Odoo,
+  retirés dans Odoo, en conflit), l'espace utilisé et le quota, et
+  l'envoie avec le partage choisi à ce moment : mes appareils, des
+  utilisateurs choisis ou toute la société, écoute seule ou aussi ajout de
+  fichiers, à la demande ou gardé synchronisé (suivi dans une prochaine
+  version) ; un serveur en mode mot de passe dit d'appairer l'appareil
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

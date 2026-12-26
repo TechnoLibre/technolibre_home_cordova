@@ -547,6 +547,17 @@ export class MediaOdooService {
         return { ...link, name: album.name, isOwner: album.isOwner, sharing: album.sharing };
     }
 
+    /** Internal users of server whose name matches term, to share an album with. */
+    async searchUsers(server: MediaServer, term: string): Promise<Array<{ id: number; name: string }>> {
+        this.requirePaired(server);
+        return this.deps.api.searchUsers(server.creds, term);
+    }
+
+    /** Deletes one media file of a folder held with write, after the person confirmed it (MediaSync.deleteLocal checks again). */
+    async deleteLocal(uri: string): Promise<void> {
+        await this.deps.plugin.deleteLocal({ uri });
+    }
+
     /**
      * Hands server's key to native memory, through the key guard (which
      * renews it when due, by force with refused). The http policy is

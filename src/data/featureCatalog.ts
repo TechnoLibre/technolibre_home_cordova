@@ -15843,6 +15843,34 @@ export const FEATURE_TREE: FeatureNode[] = [
                 permissions: ["internet"],
                 dependsOn: ["media.odoo-transfer"],
             },
+            {
+                id: "media.odoo-send",
+                label: { en: "Send an album to Odoo", fr: "Envoyer un album dans Odoo" },
+                description: {
+                    en: "An album's « Odoo » page shows its state on a paired server (up to date, added here, new on Odoo, removed in Odoo, in conflict; the files Odoo never takes are listed apart with their reason), the space used and the quota, and sends it with the sharing chosen at that moment: my devices, chosen users or the whole company, listen only or also add files, on demand or kept in sync (followed in a later version). A password-mode server says to pair the device.",
+                    fr: "La page « Odoo » d'un album montre son état sur un serveur appairé (à jour, ajoutés ici, nouveaux sur Odoo, retirés dans Odoo, en conflit ; les fichiers qu'Odoo ne prend jamais sont listés à part avec leur raison), l'espace utilisé et le quota, et l'envoie avec le partage choisi à ce moment : mes appareils, des utilisateurs choisis ou toute la société, écoute seule ou aussi ajout de fichiers, à la demande ou gardé synchronisé (suivi dans une prochaine version). Un serveur en mode mot de passe dit d'appairer l'appareil.",
+                },
+                howItWorks: {
+                    en: "MediaOdooComponent reads MediaOdooService.view: the server's albums, the album state when linked, the local files with their cached hashes, compared by name as Odoo names them. Files not hashed yet are hashed natively on open under 1 GiB, otherwise by « Vérifier les fichiers ». The first send opens MediaShareSheetComponent, then creates the album under the link's client uuid and enqueues one upload job per file; a recipient sends only with the right to add; a file removed in Odoo can be sent again or, in a folder held with write, deleted here after a confirmation (MediaSync.deleteLocal).",
+                    fr: "MediaOdooComponent lit MediaOdooService.view : les albums du serveur, l'état de l'album quand il est lié, les fichiers locaux avec leurs hachages en cache, comparés par nom comme Odoo les nomme. Les fichiers pas encore hachés le sont en natif à l'ouverture sous 1 Gio, sinon par « Vérifier les fichiers ». Le premier envoi ouvre MediaShareSheetComponent, puis crée l'album sous l'uuid client du lien et met en file une tâche d'envoi par fichier ; un destinataire n'envoie qu'avec le droit d'ajouter ; un fichier retiré dans Odoo peut être renvoyé ou, dans un dossier tenu en écriture, effacé ici après confirmation (MediaSync.deleteLocal).",
+                },
+                status: "experimental",
+                files: [
+                    "src/components/media/odoo/media_odoo_component.ts",
+                    "src/components/media/odoo/media_odoo_component.scss",
+                    "src/components/media/odoo/media_share_sheet_component.ts",
+                    "src/components/media/odoo/media_share_sheet_component.scss",
+                    "src/components/media/album/media_album_component.ts",
+                    "src/js/routes.ts",
+                ],
+                tests: [
+                    "src/__tests__/mediaOdooScreen.test.ts",
+                    "src/__tests__/mediaShareSheet.test.ts",
+                ],
+                demo: { kind: "route", url: "/media" },
+                permissions: ["internet", "notifications"],
+                dependsOn: ["media.odoo-transfer", "media.odoo-albums"],
+            },
         ],
     },
 ];

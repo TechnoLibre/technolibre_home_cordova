@@ -275,6 +275,15 @@ describe("MediaOdooService send", () => {
         expect(t.api.albumState).not.toHaveBeenCalled();
     });
 
+    it("searches users and deletes a local file through the plugin", async () => {
+        const t = setup();
+        const [server] = await t.svc.servers();
+        await t.svc.searchUsers(server, "ali");
+        expect(t.api.searchUsers).toHaveBeenCalledWith(server.creds, "ali");
+        await t.svc.deleteLocal("content://tree/root/document/x.mp3");
+        expect(t.plugin.deleteLocal).toHaveBeenCalledWith({ uri: "content://tree/root/document/x.mp3" });
+    });
+
     it("share stores the sharing the server answered", async () => {
         const t = setup();
         const [server] = await t.svc.servers();

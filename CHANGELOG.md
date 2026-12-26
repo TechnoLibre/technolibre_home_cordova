@@ -1680,6 +1680,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   screen off, waits for Wi-Fi unless mobile data is allowed, and resumes
   where it stopped after a cut, a renewed pairing key, a restart of the
   app or Android's daily limit
+- **Send an album to Odoo** — an album's « Odoo » page shows its state on
+  a paired server (up to date, added here, new on Odoo, removed in Odoo,
+  in conflict), the space used and the quota, and sends it with the
+  sharing chosen at that moment: my devices, chosen users or the whole
+  company, listen only or also add files, on demand or kept in sync
+  (followed in a later version); a password-mode server says to pair the
+  device
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

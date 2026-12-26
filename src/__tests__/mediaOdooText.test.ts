@@ -3,9 +3,11 @@ import { describe, it, expect, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { gib, jobReasonText, jobStateText, labelText, spaceText, JOB_REASONS } from "../services/media/odoo/mediaOdooText";
+import { gib, jobReasonText, jobStateText, labelText, mediaErrorText, spaceText, JOB_REASONS } from "../services/media/odoo/mediaOdooText";
 import { JOB_STATES } from "../plugins/mediaSyncPlugin";
-import { MEDIA_CODES } from "../services/media/odoo/mediaOdooApi";
+import { MEDIA_CODES, MediaOdooError, PairingRequiredError } from "../services/media/odoo/mediaOdooApi";
+import { KeyNotHandedError, SharingNotAppliedError, SharingNotConfirmedError } from "../services/media/odoo/mediaOdooService";
+import { InsecureHttpError } from "../services/odoo/httpPolicy";
 import type { AlbumLabel, AlbumSummary } from "../services/media/odoo/albumSyncState";
 import { translations as en } from "../i18n/en";
 import { translations as fr } from "../i18n/fr";
@@ -52,6 +54,18 @@ describe("mediaOdooText", () => {
             expect(en[`media.odoo.reason.${c}`], c).toBeTruthy();
             expect(fr[`media.odoo.reason.${c}`], c).toBeTruthy();
         }
+    });
+
+    it("a failed media action reads its own text", () => {
+        localStorage.setItem("app_lang", "en");
+        expect(mediaErrorText(new MediaOdooError("busy", {}))).toBe(en["media.odoo.reason.busy"]);
+        expect(mediaErrorText(new MediaOdooError("bad_request", {}))).toBe(en["media.odoo.reason.bad_request"]);
+        expect(mediaErrorText(new KeyNotHandedError())).toBe(en["media.odoo.key_unusable"]);
+        expect(mediaErrorText(new SharingNotAppliedError())).toBe(en["media.odoo.share_not_applied"]);
+        expect(mediaErrorText(new SharingNotConfirmedError())).toBe(en["media.odoo.share_not_confirmed"]);
+        expect(mediaErrorText(new InsecureHttpError("refused"))).toBe(en["media.odoo.reason.http_refused"]);
+        expect(mediaErrorText(new PairingRequiredError())).toBe(en["media.odoo.pair_required"]);
+        expect(mediaErrorText(new Error("x"))).toBe(en["media.odoo.failed"]);
     });
 
     it("every reason a native Outcome can carry has a text", () => {

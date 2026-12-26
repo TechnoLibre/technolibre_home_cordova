@@ -1,7 +1,8 @@
 import { t } from "../../../i18n";
 import type { JobState } from "../../../plugins/mediaSyncPlugin";
+import { InsecureHttpError } from "../../odoo/httpPolicy";
 import type { AlbumSummary } from "./albumSyncState";
-import type { Space } from "./mediaOdooApi";
+import { mediaErrorOf, type Space } from "./mediaOdooApi";
 
 /**
  * The texts of the media library's Odoo screens. Every size on them goes
@@ -53,4 +54,21 @@ export function jobReasonText(reason: string): string {
 export function jobStateText(state: JobState, reason: string | null): string {
     const s = t(`media.odoo.job.${state}`);
     return reason && JOB_REASONS.includes(reason) ? `${s} — ${jobReasonText(reason)}` : s;
+}
+
+/**
+ * The status line of a failed media action: a contract code's text, the
+ * pairing to make, the key to renew (KeyNotHandedError), the http:// the
+ * person refused (InsecureHttpError), a sharing Odoo did not keep or that
+ * was not confirmed (nothing sent), else « échec ».
+ */
+export function mediaErrorText(e: unknown): string {
+    const m = mediaErrorOf(e);
+    if (m) return jobReasonText(m.code);
+    if (e instanceof InsecureHttpError) return t("media.odoo.reason.http_refused");
+    if (e instanceof Error && e.name === "PairingRequiredError") return t("media.odoo.pair_required");
+    if (e instanceof Error && e.name === "KeyNotHandedError") return t("media.odoo.key_unusable");
+    if (e instanceof Error && e.name === "SharingNotAppliedError") return t("media.odoo.share_not_applied");
+    if (e instanceof Error && e.name === "SharingNotConfirmedError") return t("media.odoo.share_not_confirmed");
+    return t("media.odoo.failed");
 }
