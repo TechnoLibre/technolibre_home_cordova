@@ -167,6 +167,13 @@ final class TransferQueue {
         return out;
     }
 
+    /** The servers that have a pending abort. */
+    synchronized Set<String> abortServers() {
+        Set<String> out = new java.util.HashSet<>();
+        for (String[] a : aborts) out.add(a[0]);
+        return out;
+    }
+
     synchronized void dropAbort(String upload) {
         for (Iterator<String[]> it = aborts.iterator(); it.hasNext(); ) {
             if (it.next()[1].equals(upload)) it.remove();

@@ -137,6 +137,11 @@ final class FakeMediaServer extends Dispatcher {
         switch (method) {
             case "mobile_begin":
                 declared = args.getLong(2);
+                if ("done".equals(state)) {
+                    received = 0;
+                    stored = new byte[0];
+                    upload = "u" + (++uploadSeq);
+                }
                 if (!"open".equals(state) && !"verifying".equals(state)) state = "open";
                 openUploads++;
                 maxOpenUploads = Math.max(maxOpenUploads, openUploads);
