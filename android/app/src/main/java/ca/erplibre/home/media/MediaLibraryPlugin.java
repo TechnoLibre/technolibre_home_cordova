@@ -15,6 +15,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
+import android.content.Context;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.content.pm.PackageManager;
@@ -192,17 +193,39 @@ public class MediaLibraryPlugin extends Plugin {
      * and the video items when the video permission is granted.
      */
     private MediaUris.Allowed allowed() {
+        return readAllowed(getContext());
+    }
+
+    /**
+     * The URIs the library may read now, for any caller with a Context:
+     * this plugin, MediaSyncPlugin and the transfer service, which has no
+     * plugin to ask a permission state, so that one rule cannot drift. The
+     * aliases name the same permissions as the plugin's @Permission list.
+     */
+    static MediaUris.Allowed readAllowed(Context ctx) {
         List<String> trees = new ArrayList<>();
-        for (UriPermission p : resolver().getPersistedUriPermissions()) {
+        for (UriPermission p : ctx.getContentResolver().getPersistedUriPermissions()) {
             if (p.isReadPermission()) trees.add(p.getUri().toString());
         }
-        return new MediaUris.Allowed(trees, getContext().getPackageName(),
+        int sdk = Build.VERSION.SDK_INT;
+        return new MediaUris.Allowed(trees, ctx.getPackageName(),
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI.toString(),
-            MediaAccess.audioItemsOpen(Build.VERSION.SDK_INT,
-                getPermissionState(MediaAccess.audioAlias(Build.VERSION.SDK_INT)) == PermissionState.GRANTED,
-                getPermissionState(MediaAccess.STORAGE) == PermissionState.GRANTED, writeGranted()),
+            MediaAccess.audioItemsOpen(sdk, granted(ctx, permissionOf(MediaAccess.audioAlias(sdk))),
+                granted(ctx, Manifest.permission.READ_EXTERNAL_STORAGE),
+                granted(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE)),
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI.toString(),
-            getPermissionState(MediaAccess.videoAlias(Build.VERSION.SDK_INT)) == PermissionState.GRANTED);
+            granted(ctx, permissionOf(MediaAccess.videoAlias(sdk))));
+    }
+
+    /** The Android permission of a MediaAccess alias, as the @Permission list maps it. */
+    static String permissionOf(String alias) {
+        if (MediaAccess.AUDIO.equals(alias)) return Manifest.permission.READ_MEDIA_AUDIO;
+        if (MediaAccess.VIDEO.equals(alias)) return Manifest.permission.READ_MEDIA_VIDEO;
+        return Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
+    private static boolean granted(Context ctx, String permission) {
+        return ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED;
     }
 
     /** Whether WRITE_EXTERNAL_STORAGE, which the NFC reception asks below Android 10, is granted. */

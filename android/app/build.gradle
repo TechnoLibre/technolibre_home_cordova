@@ -409,12 +409,19 @@ if (!mediaDrop) {
     logger.lifecycle("noMediaDrop : page de dépôt sur le réseau local retirée de l'APK")
 }
 
-// One of the two MediaTransfers classes, and the transfer engines with the
-// real one, joins every variant's sources.
+// One of the two MediaTransfers classes, and the transfer engines and
+// service with the real one, joins every variant's sources; the removal
+// manifest stacks on a -PnoMediaOdoo variant only.
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.java.addStaticSourceDirectory(mediaOdoo ? 'src/mediaodoo/java' : 'src/nomediaodoo/java')
+        if (!mediaOdoo) {
+            variant.sources.manifests.addStaticManifestFile('src/nomediaodoo/AndroidManifest.xml')
+        }
     }
+}
+if (!mediaOdoo) {
+    logger.lifecycle("noMediaOdoo : transferts avec Odoo retirés de l'APK (service, moteur)")
 }
 
 repositories {

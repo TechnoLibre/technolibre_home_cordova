@@ -134,9 +134,11 @@ public class MediaStoreReceivedTest {
 
     @Test
     public void tags_and_covers_use_the_guard_that_opens_received_tracks() throws IOException {
-        String allowed = body(PLUGIN, "private MediaUris.Allowed allowed()");
-        assertTrue(allowed.contains("MediaAccess.audioItemsOpen(Build.VERSION.SDK_INT,"));
-        assertTrue(allowed.contains("getPermissionState(MediaAccess.STORAGE) == PermissionState.GRANTED, writeGranted()"));
+        assertTrue(body(PLUGIN, "private MediaUris.Allowed allowed()").contains("return readAllowed(getContext());"));
+        String allowed = body(PLUGIN, "static MediaUris.Allowed readAllowed(Context ctx)");
+        assertTrue(allowed.contains("MediaAccess.audioItemsOpen(sdk,"));
+        assertTrue(allowed.contains("granted(ctx, Manifest.permission.READ_EXTERNAL_STORAGE), "
+            + "granted(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE))"));
         assertTrue(body(PLUGIN, "public void makeCover(PluginCall call)").contains("MediaUris.Allowed allowed = allowed();"));
         assertTrue(body(PLUGIN, "public void readTags(PluginCall call)").contains("MediaUris.Allowed allowed = allowed();"));
         assertTrue(body(PLUGIN, "private boolean writeGranted()").contains("Manifest.permission.WRITE_EXTERNAL_STORAGE"));

@@ -223,14 +223,27 @@ public class MediaLibraryPluginSourceTest {
 
     @Test
     public void allowed_reads_the_held_trees_and_the_granted_kinds() throws IOException {
-        String allowed = body(PLUGIN, "private MediaUris.Allowed allowed()");
+        String allowed = body(PLUGIN, "static MediaUris.Allowed readAllowed(Context ctx)");
         assertTrue(allowed.contains("getPersistedUriPermissions()"));
         assertTrue(allowed.contains("isReadPermission()"));
         assertTrue(allowed.contains("getPackageName()"));
         assertTrue(allowed.contains("MediaStore.Audio.Media.EXTERNAL_CONTENT_URI"));
         assertTrue(allowed.contains("MediaStore.Video.Media.EXTERNAL_CONTENT_URI"));
-        assertTrue(allowed.contains("MediaAccess.audioAlias(Build.VERSION.SDK_INT)) == PermissionState.GRANTED"));
-        assertTrue(allowed.contains("MediaAccess.videoAlias(Build.VERSION.SDK_INT)) == PermissionState.GRANTED"));
+        assertTrue(allowed.contains("permissionOf(MediaAccess.audioAlias(sdk))"));
+        assertTrue(allowed.contains("permissionOf(MediaAccess.videoAlias(sdk))"));
+        assertTrue(allowed.contains("MediaAccess.audioItemsOpen(sdk,"));
+    }
+
+    @Test
+    public void read_allowed_is_shared() throws IOException {
+        assertTrue(body(PLUGIN, "private MediaUris.Allowed allowed()").contains("return readAllowed(getContext());"));
+        String map = body(PLUGIN, "static String permissionOf(String alias)");
+        String src = read(PLUGIN);
+        for (String perm : new String[] {"READ_MEDIA_AUDIO", "READ_MEDIA_VIDEO", "READ_EXTERNAL_STORAGE"}) {
+            assertTrue(perm, map.contains("Manifest.permission." + perm));
+            assertTrue(perm, src.contains("strings = { Manifest.permission." + perm + " }"));
+        }
+        assertTrue(body(PLUGIN, "private static boolean granted(").contains("ContextCompat.checkSelfPermission("));
     }
 
     @Test

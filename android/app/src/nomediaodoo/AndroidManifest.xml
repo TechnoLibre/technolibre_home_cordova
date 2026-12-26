@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged only into a -PnoMediaOdoo build (app/build.gradle): the APK then
+     declares no media transfer service, whose class the build leaves out (a
+     service entry without its class would name nothing). No permission
+     changes: FOREGROUND_SERVICE_DATA_SYNC stays for the speech model
+     download. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <service
+            android:name=".media.MediaTransferService"
+            tools:node="remove" />
+    </application>
+</manifest>

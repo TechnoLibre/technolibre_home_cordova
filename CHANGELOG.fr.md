@@ -1884,6 +1884,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   le certificat servi est celui dont le téléphone montre l'empreinte, un
   fichier est reçu, un même nom garde les deux, un fichier non média est
   refusé, cinq codes erronés ferment la page, et quitter l'écran la ferme
+- **Transferts média avec Odoo en arrière-plan** — l'envoi et le
+  téléchargement d'albums tournent dans un service de premier plan qui
+  continue écran éteint, attend le Wi-Fi sauf si les données mobiles sont
+  permises, et reprennent là où ils s'étaient arrêtés après une coupure,
+  une clé d'appairage renouvelée, un redémarrage de l'appli ou la limite
+  quotidienne d'Android
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

@@ -116,6 +116,18 @@ final class DownloadWriter {
         return new SafPartSink(f, doc, false);
     }
 
+    /** Deletes the part j recorded in folder f, by its document id only, and forgets it; nothing is created. */
+    void drop(AlbumWriter.Folder f, TransferJob j) {
+        if (j.partId == null) return;
+        try {
+            TreeWalk.Child c = partOf(children.list(f.docId), j);
+            if (c != null) writer.deleteQuietly(writer.documentUri(c.docId));
+            j.forgetPart();
+        } catch (IOException | RuntimeException e) {
+            // a folder that cannot be listed keeps the part until the next sweep
+        }
+    }
+
     /** Deletes the download parts of f that no live job names. */
     void sweep(AlbumWriter.Folder f, Set<String> liveJobIds) {
         try {

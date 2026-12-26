@@ -187,4 +187,19 @@ public class DownloadWriterSourceTest {
         j.partId = "primary:Live/gone.flac";
         assertNull(DownloadWriter.partOf(listed, j));
     }
+
+    @Test
+    public void drop_deletes_the_recorded_document_and_forgets_it() throws IOException {
+        String src = read();
+        int at = src.indexOf("void drop(");
+        String drop = src.substring(at, src.indexOf("\n    }", at));
+        assertTrue(drop.contains("if (j.partId == null) return;"));
+        assertTrue(drop.contains("partOf(children.list("));
+        assertTrue(drop.contains("j.forgetPart()"));
+        assertFalse(drop.contains("c.name"));
+        int part = src.indexOf("PartSink part(");
+        String p = src.substring(part, src.indexOf("\n    }", part));
+        assertTrue(p.contains("j.partId = DocumentsContract.getDocumentId(doc)"));
+        assertFalse(p.contains("j.partName != null ? j.partName"));
+    }
 }

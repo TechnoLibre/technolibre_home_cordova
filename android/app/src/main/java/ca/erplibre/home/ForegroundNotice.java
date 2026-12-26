@@ -15,9 +15,9 @@ import android.util.Log;
  * service each hold one, independently of the other.
  *
  * start() makes the service a foreground service (type specialUse from
- * Android 14), or re-draws the notification when it already is one;
- * update() re-draws it only while it is held, so a late update after
- * stop() does not bring it back; stop() removes it.
+ * Android 14, or the type the service gave), or re-draws the notification
+ * when it already is one; update() re-draws it only while it is held, so a
+ * late update after stop() does not bring it back; stop() removes it.
  *
  * Android 12 and later may refuse startForeground to an app in the
  * background (ForegroundServiceStartNotAllowedException, an
@@ -114,11 +114,24 @@ public final class ForegroundNotice {
 
     private final Service service;
     private final int id;
+    private final int type;
     private boolean held;
 
+    /** A specialUse notice (the type passed from Android 14). */
     public ForegroundNotice(Service service, int id) {
+        this(service, id, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+    }
+
+    /**
+     * A notice of the foreground service type type, declared by the
+     * service's manifest entry. specialUse is passed from Android 14, where
+     * it appears; any other type from Android 10, where startForeground
+     * takes a type.
+     */
+    public ForegroundNotice(Service service, int id, int type) {
         this.service = service;
         this.id = id;
+        this.type = type;
     }
 
     /**
@@ -158,8 +171,10 @@ public final class ForegroundNotice {
     }
 
     private void startForeground(Notification n) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            service.startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        int since = type == ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            ? Build.VERSION_CODES.UPSIDE_DOWN_CAKE : Build.VERSION_CODES.Q;
+        if (Build.VERSION.SDK_INT >= since) {
+            service.startForeground(id, n, type);
         } else {
             service.startForeground(id, n);
         }

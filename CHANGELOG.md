@@ -1675,6 +1675,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   certificate is the one whose fingerprint the phone shows, a file is
   received, a same name keeps both, a non-media file is refused, five
   wrong codes close the page, and leaving the screen closes it
+- **Media transfers with Odoo in the background** — sending and
+  downloading albums runs in a foreground service that continues with the
+  screen off, waits for Wi-Fi unless mobile data is allowed, and resumes
+  where it stopped after a cut, a renewed pairing key, a restart of the
+  app or Android's daily limit
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

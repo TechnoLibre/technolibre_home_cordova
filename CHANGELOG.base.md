@@ -1681,6 +1681,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   certificate is the one whose fingerprint the phone shows, a file is
   received, a same name keeps both, a non-media file is refused, five
   wrong codes close the page, and leaving the screen closes it
+- **Media transfers with Odoo in the background** — sending and
+  downloading albums runs in a foreground service that continues with the
+  screen off, waits for Wi-Fi unless mobile data is allowed, and resumes
+  where it stopped after a cut, a renewed pairing key, a restart of the
+  app or Android's daily limit
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
@@ -4438,6 +4443,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   le certificat servi est celui dont le téléphone montre l'empreinte, un
   fichier est reçu, un même nom garde les deux, un fichier non média est
   refusé, cinq codes erronés ferment la page, et quitter l'écran la ferme
+- **Transferts média avec Odoo en arrière-plan** — l'envoi et le
+  téléchargement d'albums tournent dans un service de premier plan qui
+  continue écran éteint, attend le Wi-Fi sauf si les données mobiles sont
+  permises, et reprennent là où ils s'étaient arrêtés après une coupure,
+  une clé d'appairage renouvelée, un redémarrage de l'appli ou la limite
+  quotidienne d'Android
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
