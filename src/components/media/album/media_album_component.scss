@@ -106,6 +106,24 @@
 		cursor: pointer;
 	}
 
+	// The ways of adding files to the library, each name over its explanation.
+	&__help {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		margin: 0;
+		font-size: 0.9rem;
+
+		dt {
+			font-weight: 600;
+		}
+
+		dd {
+			margin: 0 0 0.5rem;
+			color: var(--text-greyed-out);
+		}
+	}
+
 	&__hint {
 		margin: 0;
 		color: var(--text-greyed-out);

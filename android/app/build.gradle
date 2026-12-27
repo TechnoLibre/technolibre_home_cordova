@@ -75,6 +75,11 @@ def nfcTransfer = !project.hasProperty('noNfcTransfer')
 // BuildConfig.SHIZUKU is false, and every Shizuku page says « Retiré de
 // cette version ».
 def shizuku = !project.hasProperty('noShizuku')
+// `-PnoMediaDrop` removes the media drop page's server: every variant
+// compiles src/nomediadrop/java, whose DropServers opens nothing, instead
+// of src/mediadrop/java (the HTTPS server, its certificate and its TLS),
+// and BuildConfig.MEDIA_DROP is false.
+def mediaDrop = !project.hasProperty('noMediaDrop')
 
 android {
     namespace = "ca.erplibre.home"
@@ -102,6 +107,7 @@ android {
         buildConfigField "boolean", "HIBP", "${hibp}"
         buildConfigField "boolean", "NFC_TRANSFER", "${nfcTransfer}"
         buildConfigField "boolean", "SHIZUKU", "${shizuku}"
+        buildConfigField "boolean", "MEDIA_DROP", "${mediaDrop}"
 
         // `-PlanCleartext` produit un APK de DEMONSTRATION qui tolere le HTTP
         // en clair, pour joindre un Odoo du reseau local en Wi-Fi.
@@ -382,6 +388,17 @@ androidComponents {
 }
 if (!shizuku) {
     logger.lifecycle("noShizuku : Shizuku retiré de l'APK (bibliothèque, fournisseur, permission)")
+}
+
+// One of the two DropServers classes, and the drop page's server with the
+// real one, joins every variant's sources.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.java.addStaticSourceDirectory(mediaDrop ? 'src/mediadrop/java' : 'src/nomediadrop/java')
+    }
+}
+if (!mediaDrop) {
+    logger.lifecycle("noMediaDrop : page de dépôt sur le réseau local retirée de l'APK")
 }
 
 repositories {

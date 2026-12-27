@@ -185,6 +185,29 @@ l'option « Voir toutes les applis installées » règle ce qu'il montre, mais
 `-PnoQueryAllPackages` ne l'arrête pas. Une construction Play passe donc
 `-PnoShizuku` en plus de `-PnoQueryAllPackages`.
 
+## Ce que `-PnoMediaDrop` retire
+
+La page de dépôt média, Médias › « Par serveur web interne », reçoit des
+fichiers audio et vidéo d'un ordinateur sur le même Wi-Fi, dans un album
+choisi sur le téléphone. Elle n'existe que pendant que son écran est
+ouvert, après un toucher sur « Ouvrir la page de dépôt » : elle n'écoute
+que sur l'adresse Wi-Fi du téléphone, jamais sur le réseau cellulaire, et
+se ferme après 10 minutes sans envoi, quand la personne quitte son écran
+ou l'app, ou quand le Wi-Fi est perdu. Elle est servie en HTTPS avec un
+certificat auto-signé fait à chaque ouverture, sa clé tenue en mémoire
+seulement ; le navigateur avertit d'un certificat inconnu, et la personne
+compare l'empreinte affichée sur le téléphone avant de continuer. Un code
+à 6 chiffres affiché sur le téléphone la déverrouille. Les fichiers vont
+de l'ordinateur au téléphone et ne quittent jamais le téléphone.
+
+`-PnoMediaDrop` compile `src/nomediadrop/java` au lieu de
+`src/mediadrop/java` : son `DropServers` n'ouvre rien et ne nomme aucune
+classe réseau, si bien que l'APK ne porte ni le serveur ni son TLS, et
+`BuildConfig.MEDIA_DROP` vaut false. Médias › « Par serveur web interne »
+dit alors « Retiré de cette version ». La « Copie interne » depuis le
+téléphone, le menu Partager d'Android et l'entrée adb de TODO › Mobile
+restent. Aucune permission ne change : `INTERNET` reste pour Odoo et ntfy.
+
 ## Si une construction Play garde les niveaux 1 et 2
 
 Ces deux justifications ne valent que pour une construction qui garde les
@@ -244,8 +267,8 @@ ajoutée à l'app ou à un plugin a sa place dans ce tableau.
 
 | Permission | Ce qui s'en sert | Dans une construction Play |
 |---|---|---|
-| `INTERNET` | Odoo, ntfy, bundles ; la vérification des mots de passe divulgués (5 caractères d'un SHA-1, voir `-PnoHibp`) | gardée |
-| `ACCESS_NETWORK_STATE` | plugin réseau ; niveau 2 (Wi-Fi) ; reprise de la passerelle SMS ; le réseau Wi-Fi des balayages de sécurité | gardée |
+| `INTERNET` | Odoo, ntfy, bundles ; la vérification des mots de passe divulgués (5 caractères d'un SHA-1, voir `-PnoHibp`) ; la page de dépôt média (réseau local, pendant qu'elle est ouverte, voir `-PnoMediaDrop`) | gardée |
+| `ACCESS_NETWORK_STATE` | plugin réseau ; niveau 2 (Wi-Fi) ; reprise de la passerelle SMS ; le réseau Wi-Fi des balayages de sécurité ; la page de dépôt média (réseau local, pendant qu'elle est ouverte) | gardée |
 | `WAKE_LOCK` | les tâches des notifications et l'attente ; notifications locales ; le service des balayages de sécurité | gardée |
 | `POST_NOTIFICATIONS` | toute notification de l'app | gardée |
 | `RECEIVE_BOOT_COMPLETED` | `ChatPushBootReceiver` ; `SmsBootReceiver` ; les tâches persistantes, dont `SecurityWatchJob` | gardée (clavardage, bilan de sécurité quotidien) |

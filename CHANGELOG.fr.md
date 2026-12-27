@@ -1598,6 +1598,59 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   inconnue, à corriger. Un relevé tronqué ou en échec est à examiner et
   n'est jamais comparé ; le même relevé dans la journée s'écrit une fois.
   Les relevés de mémoire et de processeur ne sont pas notés
+- **Import média : type lu dans les octets** — un fichier importé dans la
+  bibliothèque média n'est pris que si ses premiers octets sont ceux d'un
+  format audio ou vidéo qu'elle lit (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
+  MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), quoi que dise son nom
+- **Import média : noms et limites** — un fichier importé ne remplace
+  jamais celui qui est là : un nom pris reçoit « (2) », « (3) »…, comparé
+  sans casse ; les noms sont nettoyés des caractères que les cartes
+  mémoire refusent ; au plus 4 Gio par fichier, 16 Gio et 500 fichiers par
+  import, et 512 Mio toujours laissés libres sur la cible
+- **Moteur d'import média** — les fichiers choisis sur le téléphone sont
+  copiés en natif dans le dossier d'un album d'un dossier de la
+  bibliothèque que l'appli peut écrire, ou dans un nouveau dossier
+  d'album, sans jamais être tenus entiers en mémoire ; chaque fichier
+  s'écrit sous un nom caché et ne prend le sien qu'une fois complet, si
+  bien qu'une annulation ou un échec ne laisse rien
+- **Import média depuis le téléphone** — Médias › Copie interne,
+  expliquée sous son bouton, choisit des fichiers audio ou vidéo déjà sur
+  le téléphone avec le sélecteur d'Android et les copie dans un album d'un
+  dossier de la bibliothèque que l'appli peut écrire, ou dans un nouvel
+  album ; la page d'un album l'offre aussi ; l'écran montre l'espace
+  libre, la progression de chaque fichier, un bouton Annuler et les
+  fichiers laissés de côté avec leur raison, puis rebalaie et ouvre l'album
+- **Partager vers la bibliothèque média** — « ERPLibre — bibliothèque
+  média » dans le menu Partager d'Android mène un ou plusieurs fichiers
+  audio ou vidéo d'une autre appli à l'écran d'import, où l'album se
+  choisit ; les fichiers de l'appli elle-même et les flux hors de
+  l'autorisation de l'appli qui partage sont refusés, et un partage forgé
+  vers l'écran principal est ignoré
+- **Page de dépôt média : certificat et option de construction** — la
+  page qui reçoit des fichiers d'un ordinateur est servie en HTTPS avec un
+  certificat fait à chaque ouverture, pour l'adresse Wi-Fi du téléphone,
+  sa clé tenue en mémoire seulement ; `-PnoMediaDrop` construit un APK
+  sans le serveur de la page
+- **Serveur de la page de dépôt média** — un ordinateur sur le même Wi-Fi
+  envoie des fichiers audio et vidéo dans un album depuis son navigateur,
+  après avoir tapé le code à 6 chiffres affiché sur le téléphone : une
+  session par ouverture, cinq codes erronés ferment la page, chaque envoi
+  est vérifié (type par ses octets, taille, espace libre) avant et pendant
+  son écriture dans l'album, et un envoi coupé ne laisse rien
+- **Page de dépôt média** — Médias › Par serveur web interne, expliqué
+  sous son bouton, ouvre à la main et en Wi-Fi seulement une page pour un
+  album : le téléphone montre son adresse, son code QR, un code à 6
+  chiffres et l'empreinte du certificat à comparer avec celle du
+  navigateur ; sous un VPN la page s'ouvre avec l'avertissement que
+  l'ordinateur pourrait ne pas la joindre ; la page se ferme après 10
+  minutes sans envoi, à la sortie de l'écran ou de l'appli, à la perte du
+  Wi-Fi ou par Arrêter, et l'écran reste allumé pendant ce temps
+- **Vérification UI de l'import média** — le scénario `media_import` de
+  `test-uiautomator` envoie un partage forgé qui ne doit rien ouvrir,
+  puis, l'ordinateur sur le Wi-Fi du téléphone, vérifie la page de dépôt :
+  le certificat servi est celui dont le téléphone montre l'empreinte, un
+  fichier est reçu, un même nom garde les deux, un fichier non média est
+  refusé, cinq codes erronés ferment la page, et quitter l'écran la ferme
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

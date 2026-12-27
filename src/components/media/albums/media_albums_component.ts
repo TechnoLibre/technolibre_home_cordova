@@ -9,6 +9,7 @@ import { scanDoneText, scanPhaseText, scanStatusText } from "../roots/media_root
 import { mediaLibraryAvailable } from "../../../plugins/mediaLibraryPlugin";
 import { albumMatches } from "../../../services/media/mediaIndex";
 import { albumMeta } from "../../../services/media/mediaFormat";
+import { writableRoots } from "../../../services/media/mediaImportService";
 import type { ScanState } from "../../../services/media/mediaLibraryService";
 import type { MediaAlbum } from "../../../services/media/mediaLibraryStore";
 
@@ -26,6 +27,8 @@ interface AlbumsState {
     rows: AlbumRow[];
     /** Whether the library holds at least one root. */
     hasRoots: boolean;
+    /** Whether a root takes imports: a chosen folder held with write. */
+    canImport: boolean;
     loaded: boolean;
     term: string;
     scan: ScanState;
@@ -70,8 +73,12 @@ function warn(what: string, e: unknown): void {
  * search text (folder, root, artists, album tags), in any order.
  *
  * A touch on an album opens `/media/album/<id>`; « Choisir des dossiers »
- * opens the roots page. Off Android the page says the library exists only
- * in the Android app and calls nothing.
+ * opens the roots page; « Copie interne » and « Par serveur web interne »,
+ * shown when a chosen folder is held with write, open the import screen
+ * and the drop page's screen. Under them, `#media-import-help` names each
+ * way of adding files with its explanation: those two, Android's share
+ * menu and the adb push of ERPLibre's TODO › Mobile. Off Android the page
+ * says the library exists only in the Android app and calls nothing.
  */
 export class MediaAlbumsComponent extends EnhancedComponent {
     static components = { HeadingComponent };
@@ -93,9 +100,23 @@ export class MediaAlbumsComponent extends EnhancedComponent {
             <button t-if="state.hasRoots" type="button" id="media-rescan" class="media-albums__btn"
                     t-att-disabled="state.scan.phase !== 'idle'"
                     t-on-click="onRescan" t-esc="t('media.rescan')"/>
+            <button t-if="state.canImport" type="button" id="media-import" class="media-albums__btn"
+                    t-on-click="onImport" t-esc="t('media.import.title')"/>
+            <button t-if="state.canImport" type="button" id="media-drop" class="media-albums__btn"
+                    t-on-click="onDrop" t-esc="t('media.drop.title')"/>
           </div>
           <p class="sr-only" role="status" t-esc="liveText"/>
           <p class="media-albums__status" t-esc="scanText"/>
+          <dl t-if="state.canImport" id="media-import-help" class="media-albums__help">
+            <dt t-esc="t('media.import.title')"/>
+            <dd t-esc="t('media.import.explain')"/>
+            <dt t-esc="t('media.drop.title')"/>
+            <dd t-esc="t('media.drop.explain')"/>
+            <dt t-esc="t('media.share.help_title')"/>
+            <dd t-esc="t('media.share.explain')"/>
+            <dt t-esc="t('media.import.adb_title')"/>
+            <dd t-esc="t('media.import.adb_explain')"/>
+          </dl>
 
           <ul t-if="shown.length" class="media-albums__list">
             <li t-foreach="shown" t-as="row" t-key="row.album.id">
@@ -148,6 +169,7 @@ export class MediaAlbumsComponent extends EnhancedComponent {
         this.state = useState<AlbumsState>({
             rows: [],
             hasRoots: false,
+            canImport: false,
             loaded: false,
             term: "",
             scan: this.available ? this.mediaLibrary.state() : IDLE,
@@ -180,6 +202,7 @@ export class MediaAlbumsComponent extends EnhancedComponent {
                 this.mediaLibraryStore.listAlbums(),
             ]);
             this.state.hasRoots = roots.length > 0;
+            this.state.canImport = writableRoots(roots).length > 0;
             this.state.rows = albums.map(rowOf);
             if (ended && this.state.scan.phase === "idle") this.state.done = scanDoneText(albums.length);
         } catch (e) {
@@ -199,6 +222,14 @@ export class MediaAlbumsComponent extends EnhancedComponent {
 
     onOpenRoots(): void {
         this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/options/media" });
+    }
+
+    onImport(): void {
+        this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/media/import" });
+    }
+
+    onDrop(): void {
+        this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/media/drop" });
     }
 
     onRescan(): void {

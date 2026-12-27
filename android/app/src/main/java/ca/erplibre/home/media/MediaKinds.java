@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Whether a file is audio, video or neither. A hidden name (leading dot)
@@ -33,6 +34,13 @@ final class MediaKinds {
     /** Whether name starts with a dot: such files and folders are never read. */
     static boolean hidden(String name) {
         return name != null && name.startsWith(".");
+    }
+
+    /** Every extension kindOf reads as audio or video, sorted. */
+    static String[] mediaExtensions() {
+        Set<String> all = new TreeSet<>(AUDIO_EXTENSIONS);
+        all.addAll(VIDEO_EXTENSIONS);
+        return all.toArray(new String[0]);
     }
 
     /** AUDIO, VIDEO, or null when name and mime name no playable media. */

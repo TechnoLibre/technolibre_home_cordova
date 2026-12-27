@@ -74,6 +74,8 @@ docs/_build/
 # PyBuilder
 .pybuilder/
 target/
+# The media import's album chooser is source code, not a build output
+!src/components/media/target/
 
 # Jupyter Notebook
 .ipynb_checkpoints

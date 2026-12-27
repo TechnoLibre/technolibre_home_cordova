@@ -40,4 +40,6 @@
     <string name="nfc_transfer_aid_group">Envoi d\'un fichier à un autre téléphone ERPLibre</string>
     <string name="nfc_transfer_share_label">ERPLibre — envoyer par NFC</string>
     <string name="nfc_transfer_share_refused">Ce fichier ne peut pas être envoyé par NFC</string>
+    <string name="media_share_label">ERPLibre — bibliothèque média</string>
+    <string name="media_share_refused">Aucun fichier audio ou vidéo lisible dans ce partage.</string>
 </resources>

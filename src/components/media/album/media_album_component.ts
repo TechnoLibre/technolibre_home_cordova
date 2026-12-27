@@ -16,6 +16,7 @@ import type { Medium } from "../../../services/card/content";
 import type { WriterContext } from "../../../services/card/writer";
 import { MEDIA_WRITER_ID, fillMediaAlbum, mediaWriter } from "../../../services/card/writers/media";
 import { getNfcSettings } from "../../../services/nfc/nfcSettings";
+import { writableRoots } from "../../../services/media/mediaImportService";
 import type { ScanState } from "../../../services/media/mediaLibraryService";
 import type { PlayOutcome } from "../../../services/media/mediaPlayerService";
 import type {
@@ -49,6 +50,8 @@ interface AlbumState {
     loaded: boolean;
     /** The kind of the album's root, which names how a lost permission comes back. */
     rootKind: MediaRootKind | null;
+    /** Whether the album's root takes imports: a chosen folder held with write. */
+    writable: boolean;
     /** Why the last « Lire » or track touch did not start, "" otherwise. */
     status: string;
     /** Where « Lire » resumes (track and time), "" when the album has no position on one of its files. */
@@ -115,6 +118,11 @@ function warn(what: string, e: unknown): void {
  * after a rescan) shows a « not found » line. Off Android the page says
  * the library exists only in the Android app and calls nothing.
  *
+ * « Copie interne » and « Par serveur web interne », shown when the
+ * album's root is a chosen folder held with write, open the import screen
+ * and the drop page's screen on this album; `#media-album-import-help`
+ * explains each under the buttons.
+ *
  * « Code QR » and, on a native platform, « Tag NFC » hand a media draft
  * bound to the album (its first track, mode « continue ») to the
  * generator of that medium (putHandoff), then open its screen; the QR
@@ -158,7 +166,17 @@ export class MediaAlbumComponent extends EnhancedComponent {
                     t-on-click="() => this.toCard('qr')" t-esc="t('media.album.card_qr')"/>
             <button t-if="native" type="button" id="media-album-nfc" class="media-album__btn"
                     t-on-click="() => this.toCard('nfc')" t-esc="t('media.album.card_nfc')"/>
+            <button t-if="state.writable" type="button" id="media-album-add" class="media-album__btn"
+                    t-on-click="onAddFiles" t-esc="t('media.import.title')"/>
+            <button t-if="state.writable" type="button" id="media-album-drop" class="media-album__btn"
+                    t-on-click="onDrop" t-esc="t('media.drop.title')"/>
           </div>
+          <dl t-if="state.writable" id="media-album-import-help" class="media-album__help">
+            <dt t-esc="t('media.import.title')"/>
+            <dd t-esc="t('media.import.explain')"/>
+            <dt t-esc="t('media.drop.title')"/>
+            <dd t-esc="t('media.drop.explain')"/>
+          </dl>
 
           <ol class="media-album__tracks">
             <li t-foreach="state.rows" t-as="row" t-key="row.track.fileName">
@@ -225,6 +243,7 @@ export class MediaAlbumComponent extends EnhancedComponent {
             rows: [],
             loaded: false,
             rootKind: null,
+            writable: false,
             status: "",
             resume: "",
         });
@@ -266,6 +285,7 @@ export class MediaAlbumComponent extends EnhancedComponent {
             const where = [root?.name ?? "", album.relPath].filter((p) => p !== "").join(" › ");
             this.state.album = album;
             this.state.rootKind = root?.kind ?? null;
+            this.state.writable = root !== null && writableRoots([root]).length === 1;
             this.state.where = where;
             this.state.meta = albumMeta(album);
             this.state.coverSrc = album.coverUri ? Capacitor.convertFileSrc(album.coverUri) : null;
@@ -276,6 +296,18 @@ export class MediaAlbumComponent extends EnhancedComponent {
         } finally {
             this.state.loaded = true;
         }
+    }
+
+    /** Opens the import screen with this album chosen and locked. */
+    onAddFiles(): void {
+        const album = this.state.album;
+        if (album) this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/import/album/${album.id}` });
+    }
+
+    /** Opens the drop page's screen with this album chosen and locked. */
+    onDrop(): void {
+        const album = this.state.album;
+        if (album) this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/drop/album/${album.id}` });
     }
 
     onPlay(): void {

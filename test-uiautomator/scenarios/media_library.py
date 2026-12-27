@@ -147,8 +147,8 @@ class MediaLibraryRun:
         finally:
             self.take_back(path)
 
-    def take_back(self, path: str) -> None:
-        """Deletes the pushed folder, then tells the media scanner and rescans; each part has its own À LA MAIN.
+    def take_back(self, path: str, names: tuple[str, ...] = media_library.TRACK_FILES) -> None:
+        """Deletes the folder, then tells the media scanner of names under it and rescans; each part has its own À LA MAIN.
 
         A removal that fails names the folder to delete; a removal done
         whose rescan fails asks only for « Rebalayer », the folder being
@@ -167,7 +167,7 @@ class MediaLibraryRun:
             return
         ctx.log(tr(f"retiré : {path}", f"removed: {path}"))
         try:
-            media_library.media_scan(d, path)
+            media_library.media_scan(d, path, names)
             time.sleep(media_library.INDEX_SETTLE)
             media_library.open_roots(d)
             media_library.rescan(d)

@@ -1423,6 +1423,55 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the network, or of unknown exposure, to fix. A truncated or failed reading is to review and is
   never compared; the same reading within a day is written once. Memory
   and CPU readings are not logged
+- **Media import: file type from its bytes** — a file imported into the
+  media library is taken only when its first bytes are those of an audio
+  or video format the library plays (MP3, AAC, FLAC, Ogg, Opus, WAV, AMR,
+  MP4/M4A/MOV/3GP, Matroska/WebM, MPEG-TS), whatever its name says
+- **Media import: names and limits** — an imported file never replaces
+  one already there: a taken name gets « (2) », « (3) »…, compared
+  without case; names are cleaned of the characters memory cards refuse;
+  at most 4 GiB per file, 16 GiB and 500 files per import, and 512 MiB
+  always left free on the target
+- **Media import engine** — files picked on the phone are copied
+  natively into an album folder of a library folder the app may write,
+  or into a new album folder, without ever being held whole in memory;
+  each file is written under a hidden name and takes its own only once
+  complete, so a cancel or a failure leaves nothing behind
+- **Media import from the phone** — Media › Internal copy, explained
+  under its button, picks audio or video files already on the phone with
+  Android's picker and copies them into an album of a library folder the
+  app may write, or into a new album; the album page offers it too; the
+  screen shows the free space, each file's progress, a Cancel button and
+  the files left out with their reason, then rescans and opens the album
+- **Share into the media library** — « ERPLibre — media library » in
+  Android's share menu takes one or several audio or video files from
+  another app to the import screen, where the album is chosen; the app's
+  own files and streams outside the sender's grant are refused, and a
+  share forged towards the main screen is ignored
+- **Media drop page: certificate and build switch** — the page that
+  receives files from a computer is served in HTTPS with a certificate
+  made at each opening, for the phone's Wi-Fi address, its key held in
+  memory only; `-PnoMediaDrop` builds an APK without the page's server
+- **Media drop page server** — a computer on the same Wi-Fi sends audio
+  and video files to an album from its browser, after typing the 6-digit
+  code shown on the phone: one session per opening, five wrong codes close
+  the page, each upload is checked (type by its bytes, size, free space)
+  before and while it streams to the album, and a cut upload leaves
+  nothing
+- **Media drop page** — Media › Through the internal web server,
+  explained under its button, opens by hand and on Wi-Fi only a page for
+  one album: the phone shows its address, a QR code of it, a 6-digit code
+  and the certificate fingerprint to compare with the browser's; under a
+  VPN the page opens with a warning that the computer may not reach it;
+  the page closes after 10 minutes without an upload, when the screen or
+  the app is left, when Wi-Fi is lost, or with Stop, and the screen stays
+  on meanwhile
+- **UI check of the media import** — the `media_import` scenario of
+  `test-uiautomator` sends a forged share that must open nothing, then,
+  with the computer on the phone's Wi-Fi, checks the drop page: the served
+  certificate is the one whose fingerprint the phone shows, a file is
+  received, a same name keeps both, a non-media file is refused, five
+  wrong codes close the page, and leaving the screen closes it
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

@@ -127,6 +127,27 @@
             </intent-filter>
         </activity>
 
+        <!-- Audio and video shared by another app, one file or several:
+             this translucent activity checks each stream and forwards the
+             accepted ones to MainActivity under an action of the app's own,
+             with their read grant; the send-intent plugin never sees them. -->
+        <activity
+            android:name=".media.MediaShareActivity"
+            android:label="@string/media_share_label"
+            android:exported="true"
+            android:theme="@style/AppTheme.MediaTag"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".CustomSendIntentActivity"
             android:label="@string/app_name"

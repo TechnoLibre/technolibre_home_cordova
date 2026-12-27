@@ -14,6 +14,9 @@ import { MediaLibraryService } from "../services/media/mediaLibraryService";
 import { MediaLibrary } from "../plugins/mediaLibraryPlugin";
 import { MediaPlayer, mediaPlayerAvailable } from "../plugins/mediaPlayerPlugin";
 import { MediaPlayerService } from "../services/media/mediaPlayerService";
+import { MediaImport, mediaImportAvailable } from "../plugins/mediaImportPlugin";
+import { MediaImportService } from "../services/media/mediaImportService";
+import { receiveMediaShare } from "../services/media/mediaShare";
 import { NoteFile, noteFileAvailable } from "../plugins/noteFilePlugin";
 import { DatabaseService } from "../services/databaseService";
 import { runMigrations } from "../services/migrationService";
@@ -172,6 +175,23 @@ function listenForTransferHistory(db: DatabaseService): void {
 	startTransferJournal(db).catch((e) => console.warn("[boot] NFC transfer history listener failed:", e));
 }
 
+/**
+ * Opens the import screen on audio or video shared to the app from
+ * another one (see receiveMediaShare). Added after mount, like
+ * listenForSharedContacts: the plugin retains the event of a share made
+ * while the app was closed or still locked until this listener exists.
+ * Android only.
+ */
+function listenForMediaShares(): void {
+	if (!mediaImportAvailable()) return;
+	MediaImport.addListener("mediaShare", (ev) => {
+		receiveMediaShare(ev, {
+			navigate: (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url }),
+			currentPath: () => window.location.pathname,
+		});
+	}).catch((e) => console.warn("[boot] media share listener failed:", e instanceof Error ? e.name : typeof e));
+}
+
 function hideBootScreen() {
 	const el = document.getElementById("boot-screen");
 	if (el) el.remove();
@@ -316,6 +336,7 @@ async function startApp() {
 		mediaLibrary.onIndexChanged = () => mediaPlayer.mirrorLibrary();
 		void mediaPlayer.start().catch((e) => console.warn("[boot] media player not started:", e));
 	}
+	const mediaImport = new MediaImportService(MediaImport, mediaLibrary, mediaLibraryStore);
 
 	// The transcription service fires SET_ENTRY_TRANSCRIPTION when a job
 	// ends; this listener lives as long as the app, so the text of an
@@ -455,7 +476,7 @@ async function startApp() {
 		}).catch(() => {});
 	}
 
-	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer };
+	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport };
 
 	if (import.meta.env.MODE === "development") {
 		// ERPLibre's device tests set the app up through it; absent from a production build
@@ -478,6 +499,7 @@ async function startApp() {
 		listenForSharedContacts();
 		listenForTransferShares();
 		listenForTransferHistory(db);
+		listenForMediaShares();
 		void syncCardAlias(getNfcSettings().tool);
 	}
 	hideBootScreen();

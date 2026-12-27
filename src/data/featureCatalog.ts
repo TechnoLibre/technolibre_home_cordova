@@ -4480,9 +4480,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "state reaches the page as scanProgress events and through getScan; the scan goes "
                         + "on when the page closes. ports_check.ts turns it into findings, a partial scan "
                         + "never reading « nothing open ». A JUnit source check keeps the app and its "
-                        + "plugins free of any listening socket but one: the Wi-Fi Direct group of the file "
+                        + "plugins free of any listening socket but two: the Wi-Fi Direct group of the file "
                         + "transfer by NFC, bound to the group's own address for one accepted transfer and "
-                        + "absent from a -PnoNfcTransfer build. With Shizuku granted, « Read with "
+                        + "absent from a -PnoNfcTransfer build, and the media drop page's, in src/mediadrop. "
+                        + "With Shizuku granted, « Read with "
                         + "Shizuku » calls ShizukuPlugin.readPorts: the shell service runs the fixed "
                         + "commands of PortsMath, ported from ERPLibre's TODO › Mobile [19] with its "
                         + "fixtures (ss, else netstat, else /proc/net, which serves even empty; ss is "
@@ -4508,9 +4509,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "sonde terminé. L'état arrive à la page par les événements scanProgress et par "
                         + "getScan ; le balayage continue quand la page se ferme. ports_check.ts en fait des "
                         + "constats, un balayage partiel ne disant jamais « rien d'ouvert ». Un test JUnit "
-                        + "de source garde l'appli et ses greffons sans aucune socket d'écoute sauf une : le "
+                        + "de source garde l'appli et ses greffons sans aucune socket d'écoute sauf deux : le "
                         + "groupe Wi-Fi Direct du transfert de fichier par NFC, liée à l'adresse du groupe "
-                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer. Shizuku "
+                        + "pour un seul transfert accepté et absente d'une version -PnoNfcTransfer, et celle de "
+                        + "la page de dépôt média, dans src/mediadrop. Shizuku "
                         + "autorisé, « Lire avec Shizuku » appelle ShizukuPlugin.readPorts : le service "
                         + "shell lance les commandes fixes de PortsMath, porté depuis TODO › Mobile [19] "
                         + "d'ERPLibre avec ses jeux d'essai (ss, sinon netstat, sinon /proc/net, qui sert "
@@ -14321,6 +14323,127 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "test-uiautomator/uia/media_nfc.py",
                 ],
                 dependsOn: ["media.albums", "nfc.write.media"],
+            },
+            {
+                id: "media.import",
+                label: { en: "Internal copy into the library", fr: "Copie interne dans la bibliothèque" },
+                description: {
+                    en: "« Internal copy » copies audio and video files already on the phone into an album folder, checked by their bytes; a share and the internal web server go through the same checks.",
+                    fr: "« Copie interne » copie des fichiers audio et vidéo déjà sur le téléphone dans le dossier d'un album, vérifiés par leurs octets ; un partage et le serveur web interne passent par les mêmes vérifications.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaSniff.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ImportNames.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ImportLimits.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/FreeSpace.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ImportCopy.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/AlbumWriter.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaImportPlugin.java",
+                    "src/plugins/mediaImportPlugin.ts",
+                    "src/services/media/mediaImportService.ts",
+                    "src/components/media/target/media_target_component.ts",
+                    "src/components/media/target/media_target_component.scss",
+                    "src/components/media/import/media_import_component.ts",
+                    "src/components/media/import/media_import_component.scss",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaSniffTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/ImportNamesTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/ImportLimitsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/FreeSpaceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/ImportCopyTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/AlbumWriterSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaImportPluginSourceTest.java",
+                    "src/__tests__/mediaImportPlugin.test.ts",
+                    "src/__tests__/mediaImportService.test.ts",
+                    "src/__tests__/mediaImportScreen.test.ts",
+                    "src/__tests__/mediaAlbums.test.ts",
+                    "test-uiautomator/scenarios/media_import.py",
+                    "test-uiautomator/uia/media_import.py",
+                    "test-uiautomator/tests/test_media_import.py",
+                ],
+                demo: { kind: "route", url: "/media/import" },
+                dependsOn: ["media.scan"],
+            },
+            {
+                id: "media.share",
+                label: { en: "Share into the library", fr: "Partager vers la bibliothèque" },
+                description: {
+                    en: "« ERPLibre — media library » in Android's share menu takes one or several audio or video files from another app to the import screen, where the album is chosen; streams outside the sender's grant and the app's own files are refused, and a share forged towards the main screen is ignored.",
+                    fr: "« ERPLibre — bibliothèque média » dans le menu Partager d'Android mène un ou plusieurs fichiers audio ou vidéo d'une autre appli à l'écran d'import, où l'album se choisit ; les flux hors de l'autorisation de l'appli qui partage et les fichiers de l'appli elle-même sont refusés, et un partage forgé vers l'écran principal est ignoré.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/ShareStreams.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ShareNonce.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaShareActivity.java",
+                    "src/services/media/mediaShare.ts",
+                    "android/app/src/main/AndroidManifest.xml",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/ShareStreamsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaImportPluginSourceTest.java",
+                    "src/__tests__/mediaShareManifest.test.ts",
+                    "src/__tests__/mediaShare.test.ts",
+                ],
+                demo: {
+                    kind: "none",
+                    reason: { en: "Share an audio file from another app.", fr: "Partagez un fichier audio depuis une autre appli." },
+                },
+                dependsOn: ["media.import"],
+            },
+            {
+                id: "media.drop",
+                label: { en: "Drop through the internal web server", fr: "Dépôt par serveur web interne" },
+                description: {
+                    en: "« Through the internal web server »: a temporary HTTPS page on the phone's Wi-Fi address, through which a computer's browser sends audio and video files to an album; its certificate is made at each opening, its key held in memory only, and a -PnoMediaDrop build carries no server.",
+                    fr: "« Par serveur web interne » : une page HTTPS temporaire sur l'adresse Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des fichiers audio et vidéo dans un album ; son certificat est fait à chaque ouverture, sa clé tenue en mémoire seulement, et une construction -PnoMediaDrop ne porte aucun serveur.",
+                },
+                howItWorks: {
+                    en: "DropServers.open makes an EC P-256 certificate for the phone's Wi-Fi IPv4 address, its key held in memory only, and listens on that address alone, port 8743 or a free one. DropServer answers one HTTP/1.1 request per connection: the Host header must name that address and port, and under /api/ an Origin or Sec-Fetch-Site naming another site is refused. The 6-digit code is spent by the first login (POST /api/login, JSON only), which opens the only session: a 43-character token kept in the browser tab's sessionStorage; from then on, connections from any other address are closed at accept. Five wrong codes, each answered after 1 s, close the page. Each PUT /api/files/<name> is checked before its body (token, name, media extension, size limits, free space, one upload at a time), then streamed in 64 KiB buffers to the album through the import's checks (type by its bytes, unique name, bounds during the copy); a cut upload deletes its part file. At most 16 connections, 4 per address, 8 handlers, 10 s for a TLS handshake and a request head. The page closes after 10 minutes without a login or an upload byte, on « Finish », or from the phone; nothing is kept but the saved files. MediaDropPlugin opens the page only on a tap of « Open the drop page », on a Wi-Fi network with an IPv4 address (WifiLink.read); a VPN opens it all the same, with a warning that the computer may not reach it. A ConnectivityManager callback stops it when that network is lost or loses the address, and it also stops when the app leaves the foreground, when its screen is left and when the plugin is destroyed; openings and stops run on one worker thread. The screen shows the address, its QR code (the address only, never the code), the code in two groups of three, the fingerprint in 4 lines of 8, the countdown and the files received, and keeps the phone's screen on while the page is open, leaving the person's own keep-awake setting as it was.",
+                    fr: "DropServers.open fait un certificat EC P-256 pour l'adresse IPv4 Wi-Fi du téléphone, sa clé tenue en mémoire seulement, et écoute sur cette seule adresse, port 8743 ou un port libre. DropServer répond à une requête HTTP/1.1 par connexion : l'en-tête Host doit nommer cette adresse et ce port, et sous /api/ un Origin ou un Sec-Fetch-Site qui nomme un autre site est refusé. Le code à 6 chiffres est dépensé par la première connexion (POST /api/login, en JSON seulement), qui ouvre la seule session : un jeton de 43 caractères gardé dans le sessionStorage de l'onglet du navigateur ; dès lors, les connexions venues de toute autre adresse sont fermées dès leur acceptation. Cinq codes erronés, chacun répondu après 1 s, ferment la page. Chaque PUT /api/files/<nom> est vérifié avant son corps (jeton, nom, extension média, limites de taille, espace libre, un envoi à la fois), puis écrit en flux par tampons de 64 Kio dans l'album à travers les vérifications de l'import (type par ses octets, nom unique, bornes pendant la copie) ; un envoi coupé efface son fichier partiel. Au plus 16 connexions, 4 par adresse, 8 gestionnaires, 10 s pour une poignée de main TLS et un en-tête de requête. La page se ferme après 10 minutes sans connexion ni octet envoyé, sur « Terminer » ou depuis le téléphone ; rien n'est gardé que les fichiers enregistrés. MediaDropPlugin n'ouvre la page qu'au toucher de « Ouvrir la page de dépôt », sur un réseau Wi-Fi qui a une adresse IPv4 (WifiLink.read) ; un VPN l'ouvre tout de même, avec l'avertissement que l'ordinateur pourrait ne pas la joindre. Un rappel de ConnectivityManager l'arrête quand ce réseau est perdu ou perd l'adresse, et elle s'arrête aussi quand l'appli passe en arrière-plan, quand on quitte son écran et quand le greffon est détruit ; ouvertures et arrêts passent par un seul fil de travail. L'écran montre l'adresse, son code QR (l'adresse seulement, jamais le code), le code en deux groupes de trois, l'empreinte en 4 lignes de 8, le compte à rebours et les fichiers reçus, et garde l'écran du téléphone allumé tant que la page est ouverte, sans toucher au réglage de mise en veille de la personne.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/DropHost.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/DropSink.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/DropEvents.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropServers.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/Der.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/SelfSignedCert.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropTls.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropHttp.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropAuth.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropServer.java",
+                    "android/app/src/mediadrop/java/ca/erplibre/home/media/DropPage.java",
+                    "android/app/src/nomediadrop/java/ca/erplibre/home/media/DropServers.java",
+                    "android/app/build.gradle",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaDropPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/WifiLink.java",
+                    "src/plugins/mediaDropPlugin.ts",
+                    "src/services/media/mediaDrop.ts",
+                    "src/components/media/drop/media_drop_component.ts",
+                    "src/components/media/drop/media_drop_component.scss",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/SelfSignedCertTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropTlsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaDropBuildTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropHttpTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropAuthTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropServerTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropPageTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaDropPluginSourceTest.java",
+                    "src/__tests__/mediaDrop.test.ts",
+                    "src/__tests__/mediaDropScreen.test.ts",
+                    "test-uiautomator/scenarios/media_import.py",
+                    "test-uiautomator/uia/media_import.py",
+                    "test-uiautomator/tests/test_media_import.py",
+                ],
+                demo: { kind: "route", url: "/media/drop" },
+                permissions: ["internet", "wifi_state"],
+                dependsOn: ["media.import"],
             },
         ],
     },

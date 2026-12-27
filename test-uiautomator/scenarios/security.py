@@ -136,7 +136,7 @@ PORTS_START_RE = re.compile(r"^\s*Balayer (les ports|de nouveau)\s*›?\s*$")
 PORTS_DONE_RE = re.compile(r"^\s*Balayage terminé\b")
 PORTS_APP_NONE = (  # security.ports.app_none
     "ERPLibre n'ouvre lui-même aucun port d'écoute, sauf pendant qu'il envoie un fichier par Wi-Fi Direct, "
-    "sur ce seul lien."
+    "sur ce seul lien, et la page de dépôt média pendant que son écran est ouvert."
 )
 #: The title of the Shizuku section, under the scan: shown with or without Shizuku.
 SHELL_TITLE = "Qui écoute sur le téléphone (Shizuku)"  # security.ports.shell.title

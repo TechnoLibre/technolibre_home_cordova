@@ -1182,6 +1182,198 @@ The methods that reach the service (all but `volume`, `adjustVolume`, `positions
   screen, for 3.5 s or until a tap. No permission is added: `NFC` and
   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` are already there.
 
+## MediaImportPlugin
+
+**Files:**
+- TS bridge: `src/plugins/mediaImportPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/MediaImportPlugin.java`
+- Writing into an album folder: `AlbumWriter.java`, in the same folder
+- Share entry: `MediaShareActivity.java`, in the same folder
+- Pure, testable rules: `ShareStreams.java` (which shared streams pass),
+  `ImportCopy.java` (the byte copy and its bounds),
+  `MediaSniff.java` (the type read from the first bytes), `ImportNames.java`
+  (names), `ImportLimits.java` (limits), `FreeSpace.java` (where the free
+  space is read)
+
+**Registration name:** `MediaImport`.
+
+Copies audio and video files chosen on the phone, or shared by another
+app, into an album folder of a library root the app may write, natively
+and in a stream: a file is never held whole in memory.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `pickFiles()` | Opens `ACTION_OPEN_DOCUMENT` for openable `audio/*` and `video/*`, several files at once, and resolves `{ source: { sourceId, files: [{ index, name, size, mime }] } }`, or `{ source: null }` when the picker is closed. `sourceId` is `pick-` and 16 hex digits; `name` is cleaned by `ImportNames.clean` (`media` when nothing is left), `size` is `null` when the provider does not say. Rejects `no_picker` when no picker exists. |
+| `freeSpace({ rootUri })` | Resolves `{ bytes }`, the free space of the root's volume, `null` when unknown. Rejects `uri_not_allowed` for a root not held with write. |
+| `importFiles({ importId, sourceId, indexes?, target })` | Copies the source's files (all, or those of `indexes`) in index order into `target`, `{ rootUri, relPath }` (an album, `""` for the root itself) or `{ rootUri, newAlbum }` (a folder at the root's top), and resolves `{ importId, relPath, createdFolder, saved: [{ index, name, savedAs, size }], skipped: [{ index, name, reason }], cancelled }`. Rejects `invalid_arguments`, `unknown_source`, `uri_not_allowed`, `folder_invalid`, `busy` (another import runs), `denied` (grant withdrawn), `gone` (album or root no longer there), `failed`; the source is then kept. |
+| `cancelImport({ importId })` | The import stops at its next buffer: the file being copied is skipped `cancelled`, the rest are not tried, and the answer has `cancelled: true`. An unknown `importId` is no error. |
+| `forgetSource({ sourceId })` | Forgets the source and its URIs. An unknown one is no error. |
+| `takePendingShare()` | Resolves `{ share: { sourceId, files, dropped } }` for the share not yet taken (`sourceId` is `share-` and 16 hex digits, `files` as for `pickFiles`, `dropped` the files left out past 500), once; `{ share: null }` when there is none or its source is gone. |
+| Event `importProgress` | `{ importId, index, count, name, bytes, size, doneBytes, batchBytes }`: the file's source index, the files of the import, the file's bytes written and announced size, the import's bytes written and announced total (`null` when a size is unknown); at most every 250 ms and once at each file's end. |
+| Event `mediaShare` | `{ sourceId, count, dropped }`: a share is ready, retained until a listener exists (the app adds it once unlocked); the app then opens `/media/import/share`, or reloads that screen when it shows. |
+
+Skip reasons: `not_media` (the first bytes are no audio or video format
+the library plays), `type_mismatch` (the extension contradicts the bytes),
+`name_taken` (every suffix up to « (999) » taken), `too_large` (over 4 GiB
+− 1), `batch_full` (16 GiB or 500 files reached), `no_space` (512 MiB would
+no longer be free, or the storage reports itself full), `unreadable`,
+`gone`, `write_failed`, `cancelled`.
+
+### What JavaScript may name
+
+The plugin reads and writes with the app's identity, so JavaScript never
+passes a file's URI:
+
+- a source is a `sourceId` the plugin made; the picked URIs stay native,
+  read under the picker's temporary grant and never persisted. At most 4
+  sources are kept, the oldest dropped; one is forgotten when its import
+  resolves;
+- a target's `rootUri` must be a tree of a persisted grant that holds read
+  and write (`MediaUris` over those grants only): a read-only root and the
+  « All phone media » source are refused `uri_not_allowed`. `relPath` is
+  resolved as the scan named it (`FolderPath`); a `newAlbum` name passes
+  `ImportNames.folderName` (empty, over 240 UTF-8 bytes, a leading dot, or
+  one of `" * / : < > ? \ |` is refused `folder_invalid`, never changed).
+  A child folder of that exact name is reused, else one of the same name
+  compared without case, else the folder is created.
+
+### Writing a file
+
+- The head (512 bytes) is read and checked before anything is created:
+  type by `MediaSniff`, name by `ImportNames.typed` (a name without a media
+  extension gets the sniffed one), then a free name by `ImportNames.unique`
+  against the folder's names, compared without case: a taken name gets
+  « (2) », « (3) »…, never overwritten.
+- Each file is written to a hidden part file, `.erplibre-part-` and 16 hex
+  digits, created as `application/octet-stream`, then renamed to its name
+  once flushed and synced. A provider that cannot rename gets the final
+  name directly. Any failure or cancel deletes what was created, so a
+  partial file is never visible. Part files over 24 h old in a folder
+  written into are leftovers of a copy the process did not survive, and
+  are deleted.
+- The bounds of each file are checked from its announced size before it is
+  opened, then on the bytes written, before each 64 KiB buffer: 4 GiB − 1
+  per file, 16 GiB and 500 files per import, and 512 MiB left free, read
+  on the descriptor of the part being written (`fstatvfs`) when it is a
+  regular file. The free space shown comes from `StatFs` on the volume of
+  an `ExternalStorageProvider` tree, else from the provider's roots table,
+  which `ExternalStorageProvider` refuses to the app.
+- A new album folder the import saved nothing into is deleted at its end.
+- Copies run one at a time on a thread of their own, names and free space
+  on another. `handleOnDestroy` cancels the import and stops both threads.
+
+### MediaShareActivity
+
+- « ERPLibre — media library » in Android's share menu: `SEND` and
+  `SEND_MULTIPLE` of `audio/*` and `video/*` reach this translucent
+  activity, in a task of its own and out of Recents, never `MainActivity`
+  and never the note share (`CustomSendIntentActivity` keeps `text/plain`,
+  `image/*` and `video/*`, one file at a time). No permission is added.
+- It reads `EXTRA_STREAM` (else the ClipData), inside one catch: the
+  extras come from the sender. Each stream is re-parsed from its string
+  (`Uri.parse(raw.toString())`), since a parcelled `Uri` may name another
+  provider in its parts than in its string; that URI is the one checked,
+  forwarded and opened. A stream is kept when the ClipData carries it (the
+  sender's read grant covers the ClipData only) and `ShareStreams.accepted`
+  takes it: a `content` URI under `FLAG_GRANT_READ_URI_PERMISSION`, from
+  neither the app's own providers nor those of contacts, call log,
+  messages, calendar or settings. At most 500 are kept, the rest counted.
+  Nothing kept: « No readable audio or video file in this share. », then
+  it finishes.
+- It forwards the kept URIs to `MainActivity` in an explicit intent of the
+  app's own action `ca.erplibre.home.action.MEDIA_SHARE`, as ClipData with
+  the read grant, which then belongs to `MainActivity` and outlives this
+  activity, plus a secret of the running process (`ShareNonce`). The
+  plugin ignores that action without the secret, so another app starting
+  `MainActivity` with it opens nothing, skips an intent relaunched from
+  Recents or already taken, and checks each URI again. The files then go
+  through the import screen and `importFiles` like picked ones, their
+  bytes checked by `MediaSniff`.
+
+## MediaDropPlugin
+
+**Files:**
+- TS bridge: `src/plugins/mediaDropPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/MediaDropPlugin.java`
+- Server, absent from a `-PnoMediaDrop` build:
+  `android/app/src/mediadrop/java/ca/erplibre/home/media/` (`DropServers`,
+  `DropServer`, `DropHttp`, `DropAuth`, `DropPage`, `SelfSignedCert`,
+  `Der`, `DropTls`); that build compiles the stub
+  `src/nomediadrop/java/ca/erplibre/home/media/DropServers.java`, which
+  opens nothing
+- Screen: `src/components/media/drop/media_drop_component.ts`, its texts
+  in `src/services/media/mediaDrop.ts`
+
+**Registration name:** `MediaDrop`.
+
+Opens, by hand and for one album, a temporary HTTPS page on the phone's
+Wi-Fi address, through which a computer's browser sends audio and video
+files. Each upload goes through the checks of a phone import
+(`AlbumWriter`); nothing else is stored.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `available()` | Resolves `{ available }`: `false` in a `-PnoMediaDrop` build, whose screen then says « Removed from this build ». |
+| `start({ target, lang })` | Opens the page for `target`, checked as for `importFiles` (`{ rootUri, relPath }` or `{ rootUri, newAlbum }`), its texts in `lang` (`fr` or `en`). Resolves `{ url, code, fingerprint, ssid, album, relPath, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }`: `url` is `https://<Wi-Fi IPv4>:<port>/`, `code` the 6 digits, `fingerprint` the SHA-256 of the served certificate in colon hex, `ssid` `null` when Android hides it, `relPath` the album folder (a new album's as created or reused), `closesAt` the wall-clock ms of the closing without an upload, `freeBytes` `null` when unknown, `vpn` `true` when a VPN runs. Rejects `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (a page is open), `invalid_arguments`, `failed`. |
+| `stop()` | Closes the page (`closed_by_phone`); none open is no error. |
+| Event `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` counting the files saved: `waiting`, `connected` (the code was typed), `receiving` (at most every 250 ms), `saved`, `refused` (`reason`: a skip reason of `importFiles`, `name_invalid` or `cut`), then `stopped` once, last, with its reason. |
+
+Stop reasons: `closed_by_phone` (« Stop » or the screen left),
+`closed_by_page` (« Finish » on the computer), `left_app` (the app left the
+foreground: Home, another app, the power button), `idle` (10 minutes
+without a login or an upload byte), `too_many_codes`, `wifi_lost` (the
+network is lost or loses the address), `failed`.
+
+### HTTP routes
+
+| Route | Answers |
+|-------|---------|
+| `GET /`, `/drop.js`, `/drop.css` | The page, its script and its style: no inline script or style, no external resource. |
+| `POST /api/login` `{ "code" }` | `200 { token, album, maxFileBytes, maxBatchBytes, freeBytes }`; `401 wrong_code` with `left`, after 1 s; `429 locked` at the fifth wrong code, which closes the page; `409 busy` once the code is spent; `415 unsupported_media_type` without a JSON content type, before any attempt is counted. |
+| `GET /api/state` | `200 { album, freeBytes, receivedBytes, files, closesInMs }`. |
+| `PUT /api/files/<name>` | `201 { name, size }`, the name saved. Before the body: `411 length_required` (no `Content-Length`, or `Transfer-Encoding`), `400 name_invalid`, `415 not_media` (extension), `413 too_large`, `batch_full` or `no_space`, `409 busy` (one upload at a time). While it streams: `415 not_media` (first bytes); a body cut short deletes its part and answers nothing. |
+| `POST /api/close` | `200 {}`, then the page closes. |
+
+Any other path answers `404 not_found`, another method `405
+method_not_allowed`, a malformed request `400 bad_request`, a request
+without the session token `401 unauthorized`.
+
+Limits: 4 GiB − 1 per file, 16 GiB and 500 files per opening, 512 MiB
+always left free.
+
+### Security choices
+
+- Opened only by a tap, on a Wi-Fi network with an IPv4 address, and
+  bound to that address only, never `0.0.0.0`: port 8743, else one the
+  system picks. A VPN opens the page all the same, with a warning: the
+  VPN, above all one that blocks connections outside it, may keep the
+  computer from reaching the address.
+- A certificate per opening, EC P-256, for the Wi-Fi address, its key in
+  memory only; TLS 1.2 and 1.3. The browser warns about an unknown
+  certificate: the person compares its fingerprint with the one on the
+  phone before going on.
+- The code is spent by the first login, which opens the only session; from
+  then on only that computer's address is served, any other connection
+  closed at once. Five wrong codes close the page. The QR code carries the
+  address only, never the code.
+- The `Host` header must name the address and port (`421 misdirected`
+  otherwise, against a DNS rebinding); under `/api/`, an `Origin` or
+  `Sec-Fetch-Site` naming another site is refused (`403
+  forbidden_origin`) before the body.
+- 10 s for the TLS handshake, the request head and the login body; at most
+  16 connections, 4 per address, 8 handlers.
+- Every answer carries a strict `Content-Security-Policy`, `nosniff`,
+  `no-referrer`, `no-store` and `Cross-Origin-Resource-Policy:
+  same-origin`, and never an `Access-Control-*` header.
+- The page closes after 10 minutes without a login or an upload byte, when
+  its screen or the app is left, when the Wi-Fi is lost, and when the
+  plugin is destroyed. The phone's screen stays on while it is open; a
+  keep-awake set by the person is left as it was.
+
 
 ## NfcTransferPlugin
 
