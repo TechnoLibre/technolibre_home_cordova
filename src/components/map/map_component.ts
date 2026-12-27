@@ -339,6 +339,8 @@ interface MapState {
     profilesOpen: boolean;
     /** Incremented to have the map turn north; see `MapViewComponent`. */
     northRequest: number;
+    /** Incremented to have the camera fit the lines once more; see `MapViewComponent`. */
+    fitRequest: number;
     /** Tilt of the active profile during a 3-finger drag, rounded; null otherwise. */
     tilt: number | null;
     /** Text of the gesture toast; empty when none shows. */
@@ -452,6 +454,7 @@ export class MapComponent extends EnhancedComponent {
                             follow="state.follow"
                             camera="camera()"
                             northRequest="state.northRequest"
+                            fitRequest="state.fitRequest"
                             onMove.bind="onMove"
                             onUserPan.bind="onUserPan"
                             onGesture.bind="onGesture"/>
@@ -661,6 +664,10 @@ export class MapComponent extends EnhancedComponent {
     /** Unblocks Android back; set while the lock is on. */
     private releaseBack: (() => void) | null = null;
     private readonly onVisibility = () => this.visibilityChanged();
+    private readonly onShowTrack = (ev: Event) => {
+        const entryId = (ev as CustomEvent<{ entryId?: unknown }>).detail?.entryId;
+        if (typeof entryId === "string" && entryId) void this.showTrack(entryId);
+    };
 
     setup() {
         const entryId = this.routeEntryId();
@@ -682,6 +689,7 @@ export class MapComponent extends EnhancedComponent {
             profileId: "",
             profilesOpen: false,
             northRequest: 0,
+            fitRequest: 0,
             tilt: null,
             toast: "",
             guideOpen: false,
@@ -697,6 +705,8 @@ export class MapComponent extends EnhancedComponent {
         onWillStart(() => this.waitGuideSeen());
         onMounted(() => void this.init(entryId));
         onWillUnmount(() => this.teardown());
+        onMounted(() => this.eventBus.addEventListener(Events.MAP_SHOW_TRACK, this.onShowTrack));
+        onWillUnmount(() => this.eventBus.removeEventListener(Events.MAP_SHOW_TRACK, this.onShowTrack));
     }
 
     // ── View props ──────────────────────────────────────────────────────
@@ -1642,6 +1652,20 @@ export class MapComponent extends EnhancedComponent {
         if (this.state.selectedId !== entryId || this.destroyed) return;
         this.selectedLine = { id: `track-${entryId}`, geojson: trackFeature(points) };
         this.bumpView();
+    }
+
+    /**
+     * Events.MAP_SHOW_TRACK, from a tap on the recording notification while
+     * this screen is mounted: selects entryId, the live track or a stored
+     * one, and has the camera fit its line once, even when that line was
+     * already selected and the user has panned away since. The screen, its
+     * session and its lock stay as they are.
+     */
+    private async showTrack(entryId: string): Promise<void> {
+        if (this.destroyed) return;
+        await this.selectTrack(entryId);
+        if (this.destroyed || this.state.selectedId !== entryId) return;
+        this.state.fitRequest++;
     }
 
     onZonesClick(): void {

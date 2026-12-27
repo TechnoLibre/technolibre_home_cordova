@@ -53,7 +53,7 @@ vi.mock("../components/heading/heading_component", async () => {
     return { HeadingComponent };
 });
 
-import { mount } from "@odoo/owl";
+import { EventBus, mount } from "@odoo/owl";
 import { TrackRecorder } from "../plugins/trackRecorderPlugin";
 import { MapComponent } from "../components/map/map_component";
 import { HOLD_TO_CONFIRM_MS } from "../utils/holdGesture";
@@ -82,6 +82,13 @@ function pointer(type: string): Event {
     return ev;
 }
 
+/** The app's bus, its trigger recorded; the screen listens on it while mounted. */
+function spiedBus(): EventBus {
+    const bus = new EventBus();
+    vi.spyOn(bus, "trigger");
+    return bus;
+}
+
 function env() {
     return {
         router: { getRouteParams: () => new Map() },
@@ -93,7 +100,7 @@ function env() {
         },
         noteService: { getNotes: vi.fn(async () => []), crud: { edit: vi.fn(async () => true) } },
         trackStore: { listPoints: vi.fn(async () => []), appendPoints: vi.fn(async () => undefined) },
-        eventBus: { trigger: vi.fn() },
+        eventBus: spiedBus(),
     };
 }
 

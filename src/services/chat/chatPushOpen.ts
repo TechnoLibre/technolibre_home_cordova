@@ -3,7 +3,8 @@ import type { ChatPushNative, PushHealth, PushHealthAccount } from "../../plugin
 import { t } from "../../i18n";
 
 /*
- * Opening the app from a notification (chat, and the security alerts),
+ * Opening the app from a notification (chat, the security alerts and the
+ * track recording),
  * and reading the native health snapshot as « is the phone listening ». allowedOpenUrl mirrors
  * ChatPushOpen.allowedPath (Java) rule for rule: the two stay equal, and
  * the cases of its JUnit test are replayed in chatPushOpen.test.ts.
@@ -18,6 +19,9 @@ const CHANNEL = new RegExp(`^/chat/${SEGMENT}/([0-9]+)$`);
 /** The id of a phone change, "<at>:<kind>:<package or empty>" (DeviceWatchMath.Change). */
 const CHANGE_ID = "[0-9]{1,19}:[a-z][a-z_]{0,39}:[A-Za-z0-9_.]{0,255}";
 const SECURITY = new RegExp(`^/options/security/log(?:\\?change=${CHANGE_ID})?$`);
+/** The map, alone or on one track entry, its id as the recorder accepts it (TrackJournal.isValidEntryId). */
+const MAP = /^\/map(?:\/track\/[A-Za-z0-9_-]{1,128})?$/;
+const MAP_TRACK = "/map/track/";
 /**
  * The app's configId once decoded, "<url>|<username>|<database>": an
  * http(s) URL, a login that may be empty or hold spaces, a database; no
@@ -63,14 +67,16 @@ function configIdOf(segment: string): string | null {
  * "/chat/inbox?s=<configId>&thread=<model>,<resId>" or
  * "/chat/<configId>/<channelId>", the configId written by
  * encodeURIComponent; or the security log of a security alert,
- * "/options/security/log", alone or with "?change=<change id>". Anything else (another scheme, "//host", another
- * route, extra segments or parameters, a malformed escape) is refused.
+ * "/options/security/log", alone or with "?change=<change id>"; or the map
+ * of the track recording, "/map" or "/map/track/<entryId>". Anything else
+ * (another scheme, "//host", another route, extra segments or parameters,
+ * a malformed escape) is refused.
  */
 export function allowedOpenUrl(url: string | null | undefined): boolean {
   if (typeof url !== "string") return false;
   if (LIST.test(url) || SECURITY.test(url)) return true;
   const m = INBOX.exec(url) ?? CHANNEL.exec(url);
-  return m !== null && configIdOf(m[1]) !== null;
+  return m !== null ? configIdOf(m[1]) !== null : MAP.test(url);
 }
 
 /** The conversation an allowed "/chat/<configId>/<channelId>" url opens, or null for any other url. */
@@ -81,34 +87,75 @@ export function threadOfUrl(url: string): { configId: string; channelId: number 
   return configId === null ? null : { configId, channelId: Number(m[2]) };
 }
 
+/** The Maps screen as a tap on the track notification reaches it. */
+export interface MapScreen {
+  /** The path the router shows. */
+  path(): string;
+  /** Has the mounted Maps screen select the track entryId and fit the camera to its line. */
+  showTrack(entryId: string): void;
+}
+
+/**
+ * Whether a tap on url is shown on the Maps screen at currentPath rather
+ * than by navigating: url is the map's, and currentPath is "/map" or
+ * "/map/track/<any entryId>", which mount the same screen. Its camera, its
+ * lock and its recording then stay. False for any other url or screen.
+ */
+export function mapTapInPlace(url: string, currentPath: string): boolean {
+  return MAP.test(url) && MAP.test(currentPath);
+}
+
+/** The entryId of a "/map/track/<entryId>" url, or null for any other url. */
+function mapTrackOf(url: string): string | null {
+  return MAP.test(url) && url.startsWith(MAP_TRACK) ? url.slice(MAP_TRACK.length) : null;
+}
+
 /**
  * Opens an app path a notification tap carried: an allowed url navigates
- * (a conversation's notifications are cleared at once), any other is
- * ignored. Answers whether it navigated.
+ * (a conversation's notifications are cleared at once), unless mapScreen
+ * shows it in place (mapTapInPlace), where a track url has it show the
+ * track and the bare map url changes nothing; any other url is ignored.
+ * Answers whether the url was taken.
  */
-export function openFromPush(url: string | null | undefined, native: ChatPushNative | null, navigate: (url: string) => void): boolean {
+export function openFromPush(
+  url: string | null | undefined,
+  native: ChatPushNative | null,
+  navigate: (url: string) => void,
+  mapScreen: MapScreen | null = null,
+): boolean {
   if (!allowedOpenUrl(url)) return false;
   const thread = threadOfUrl(url as string);
   if (thread && native) {
     native.clear(thread).catch((e: unknown) => console.warn("[chat push] clear failed:", e instanceof Error ? e.message : String(e)));
   }
-  navigate(url as string);
+  if (mapScreen && mapTapInPlace(url as string, mapScreen.path())) {
+    const entryId = mapTrackOf(url as string);
+    if (entryId) mapScreen.showTrack(entryId);
+  } else {
+    navigate(url as string);
+  }
   return true;
 }
 
 /**
  * Follows the taps of the notifications: the one that launched the app
- * (read once) and those that arrive while it runs. Call once the routes
- * are mounted. Answers a function that stops listening.
+ * (read once, after the listener is in place) and those that arrive while
+ * it runs. Call once the routes are mounted; mapScreen reaches the Maps
+ * screen in place (see openFromPush). Answers a function that stops
+ * listening.
  */
-export async function wirePushOpen(native: ChatPushNative | null, navigate: (url: string) => void): Promise<() => void> {
+export async function wirePushOpen(
+  native: ChatPushNative | null,
+  navigate: (url: string) => void,
+  mapScreen: MapScreen | null = null,
+): Promise<() => void> {
   if (!native) return () => {};
   const handle = await native.addListener("pushOpen", (ev) => {
-    openFromPush(ev.url, native, navigate);
+    openFromPush(ev.url, native, navigate, mapScreen);
   });
   try {
     const { url } = await native.takeLaunchUrl();
-    openFromPush(url, native, navigate);
+    openFromPush(url, native, navigate, mapScreen);
   } catch (e) {
     console.warn("[chat push] launch url unreadable:", e instanceof Error ? e.message : String(e));
   }

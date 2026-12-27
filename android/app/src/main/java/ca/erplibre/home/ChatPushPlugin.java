@@ -59,9 +59,18 @@ public class ChatPushPlugin extends Plugin {
     /** This instance's « actions » listener, so its destroy drops only its own. */
     private final Runnable actionsListener = () -> notifyListeners("actions", new JSObject());
 
+    /**
+     * The activity's intent when the plugin loaded, the launch intent that
+     * BridgeActivity replays once the bridge is built; null without an
+     * activity.
+     */
+    private Intent launchIntent;
+
     @Override
     public void load() {
         super.load();
+        android.app.Activity activity = getActivity();
+        launchIntent = activity == null ? null : activity.getIntent();
         ChatPushRuntime.setActionsListener(actionsListener);
     }
 
@@ -80,18 +89,28 @@ public class ChatPushPlugin extends Plugin {
     /**
      * BridgeActivity also passes its launch intent here once the bridge is
      * built; that one is left to takeLaunchUrl, so a launching tap is read
-     * once, by the call the app makes at start.
+     * once, by the call the app makes at start. Any other intent is a tap
+     * reaching the running activity: takeUrl strips its extras, so it never
+     * opens twice. The launch is told apart by identity with launchIntent,
+     * never with getActivity().getIntent(): a plugin whose
+     * handleOnNewIntent runs first may set the new intent as the activity's
+     * (the send-intent plugin does), and that comparison would then drop
+     * the tap.
      */
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        android.app.Activity activity = getActivity();
-        if (activity != null && intent == activity.getIntent()) return;
+        if (replaysLaunch(launchIntent, intent)) return;
         String url = ChatPushOpen.takeUrl(getContext(), intent);
         if (url == null) return;
         JSObject ev = new JSObject();
         ev.put("url", url);
         notifyListeners("pushOpen", ev, true);
+    }
+
+    /** Whether got is the launch intent itself, the same object; false without a launch intent. */
+    static boolean replaysLaunch(Object launch, Object got) {
+        return launch != null && got == launch;
     }
 
     @Override

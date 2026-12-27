@@ -32,6 +32,7 @@ import java.security.GeneralSecurityException;
 import java.util.Locale;
 
 import ca.erplibre.home.R;
+import ca.erplibre.home.chatpush.ChatPushOpen;
 
 /**
  * Foreground service (type location) that records a GPS track.
@@ -48,7 +49,8 @@ import ca.erplibre.home.R;
  * notification on the preferences. A status read right after a transition
  * therefore sees it, before the service has run. The notification's Stop
  * button sends {@link #ACTION_STOP}, which applies the transition in the
- * service itself.
+ * service itself; a tap on the notification brings the app forward on the
+ * map open on the recorded entry ({@link ChatPushOpen#mapTrack}).
  *
  * <h3>Restart</h3>
  * {@code START_STICKY}: after the system kills the process, a null intent
@@ -578,6 +580,7 @@ public class TrackRecorderService extends Service implements LocationListener {
 
     private Notification buildNotification() {
         SharedPreferences prefs = prefs(this);
+        String entryId = prefs.getString(K_ENTRY_ID, null);
         boolean paused = STATE_PAUSED.equals(prefs.getString(K_STATE, STATE_IDLE));
         boolean journalError = prefs.getBoolean(K_JOURNAL_ERROR, false);
         long now = System.currentTimeMillis();
@@ -595,6 +598,7 @@ public class TrackRecorderService extends Service implements LocationListener {
                 .setOngoing(true)
                 .setSilent(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(ChatPushOpen.mapTrack(this, entryId))
                 .addAction(android.R.drawable.ic_menu_close_clear_cancel,
                         getString(R.string.track_stop), stopPending)
                 .build();

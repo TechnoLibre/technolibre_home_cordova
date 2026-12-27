@@ -489,7 +489,14 @@ async function startApp() {
 	bootCallProbe(syncService.rpc, syncService.chat, (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url })).catch((e) =>
 		console.warn("[boot] call probe not started:", e));
 	// The tap that launched the app, and those that follow, once the routes are mounted
-	wirePushOpen(chatPushNative, (url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url })).catch((e) =>
+	wirePushOpen(
+		chatPushNative,
+		(url) => eventBus.trigger(Events.ROUTER_NAVIGATION, { url }),
+		{
+			path: () => window.location.pathname,
+			showTrack: (entryId) => eventBus.trigger(Events.MAP_SHOW_TRACK, { entryId }),
+		},
+	).catch((e) =>
 		console.warn("[boot] notification taps not followed:", e)
 	);
 	defineCustomElements(window);

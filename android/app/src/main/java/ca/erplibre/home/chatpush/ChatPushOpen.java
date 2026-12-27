@@ -15,12 +15,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The tap of a chat notification. It opens MainActivity with two extras:
- * the app path to show and the per-install secret of PushSettingsStore.
+ * The tap of a notification that opens an app path: chat, the security
+ * alerts, the track recording. It opens MainActivity with two extras: the
+ * app path to show and the per-install secret of PushSettingsStore.
  * MainActivity is exported, so any app can start it with any extras;
  * takeUrl accepts a path only when the secret matches and the path is one
- * of those a notification builds: the three of chat, and the security log,
- * alone or on one phone change, of a security alert.
+ * of those a notification builds: the three of chat, the security log,
+ * alone or on one phone change, of a security alert, and the map, alone or
+ * on the track being recorded.
  */
 public final class ChatPushOpen {
 
@@ -37,6 +39,9 @@ public final class ChatPushOpen {
     /** The id of a phone change, "&lt;at&gt;:&lt;kind&gt;:&lt;package or empty&gt;" (DeviceWatchMath.Change). */
     private static final String CHANGE_ID = "[0-9]{1,19}:[a-z][a-z_]{0,39}:[A-Za-z0-9_.]{0,255}";
     private static final Pattern SECURITY = Pattern.compile("/options/security/log(?:\\?change=" + CHANGE_ID + ")?");
+    /** A track entry's id as the recorder accepts it (TrackJournal.isValidEntryId). */
+    private static final String TRACK_ID = "[A-Za-z0-9_-]{1,128}";
+    private static final Pattern MAP_PATH = Pattern.compile("/map(?:/track/" + TRACK_ID + ")?");
     /**
      * The app's configId once decoded, "&lt;url&gt;|&lt;username&gt;|&lt;database&gt;":
      * an http(s) URL, a login that may be empty or hold spaces, a database;
@@ -86,6 +91,27 @@ public final class ChatPushOpen {
      */
     public static PendingIntent channel(Context c, String configId, long channelId) {
         return intent(c, "/chat/" + NotificationModel.encode(configId) + "/" + channelId);
+    }
+
+    /** The map's own path, which allowedPath accepts. */
+    public static final String MAP = "/map";
+
+    /**
+     * The path of the map open on the track entry {@code entryId}; the map
+     * alone when the id is null or not of the shape a track id has.
+     */
+    public static String mapTrackPath(String entryId) {
+        String path = MAP + "/track/" + entryId;
+        return entryId != null && MAP_PATH.matcher(path).matches() ? path : MAP;
+    }
+
+    /**
+     * The content intent of the track recording notification
+     * (TrackRecorderService): the map open on the entry being recorded,
+     * where the live track shows.
+     */
+    public static PendingIntent mapTrack(Context c, String entryId) {
+        return intent(c, mapTrackPath(entryId));
     }
 
     /** The security log's path, which allowedPath accepts. */
@@ -151,16 +177,17 @@ public final class ChatPushOpen {
      * or "/chat/&lt;configId&gt;/&lt;channelId&gt;", the configId written by
      * encodeURIComponent and, once decoded, of the CONFIG_ID shape; or
      * "/options/security/log", alone or with "?change=" and a change id of
-     * digits, a lowercase kind and a package name. Anything else (another scheme, "//host", another route, extra segments or
-     * parameters, a raw "/" or ":" in the configId, a malformed escape) is
-     * refused.
+     * digits, a lowercase kind and a package name; or "/map", alone or
+     * with "/track/" and a track id. Anything else (another scheme,
+     * "//host", another route, extra segments or parameters, a raw "/" or
+     * ":" in the configId, a malformed escape) is refused.
      */
     static boolean allowedPath(String url) {
         if (url == null) return false;
         if (LIST.matcher(url).matches() || SECURITY.matcher(url).matches()) return true;
         Matcher m = INBOX.matcher(url);
         if (!m.matches()) m = CHANNEL.matcher(url);
-        if (!m.matches()) return false;
+        if (!m.matches()) return MAP_PATH.matcher(url).matches();
         String configId = decode(m.group(1));
         return configId != null && CONFIG_ID.matcher(configId).matches();
     }

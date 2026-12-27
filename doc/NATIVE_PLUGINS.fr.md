@@ -239,6 +239,8 @@ continue écran éteint ou application en arrière-plan.
 
 `ACCESS_FINE_LOCATION` (vérifiée par `start` ; l'application la demande), `FOREGROUND_SERVICE_LOCATION`
 et `POST_NOTIFICATIONS` pour la notification permanente, qui porte une action Stop.
+Un toucher sur la notification ramène l'application sur `/map/track/<entryId>`, la carte
+ouverte sur la trace en direct, par `ChatPushOpen.mapTrack` (voir `chatPushOpen.ts`).
 
 ### Journal et reprise
 
