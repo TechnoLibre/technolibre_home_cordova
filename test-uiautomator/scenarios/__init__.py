@@ -4,6 +4,10 @@ A module with ``SEMI_AUTOMATIC = True`` needs a person during the run
 (nfc_card: a card held to the phone): run.py runs it only when it is
 named (DEFAULT leaves it out).
 
+The call scenarios (call_*) skip every check unless the bench's web call
+peer runs (UIA_CALLPEER_URL, see scenarios.call_common); call_common
+itself is their shared code, not a scenario.
+
 graphic stays last: it switches the app's theme, accent and font and puts
 them back in a ``finally``, so a put-back that fails changes no screen a
 later scenario of the run reads. A new scenario goes before it.
@@ -11,6 +15,14 @@ later scenario of the run reads. A new scenario goes before it.
 
 from . import (
     bench_setup,
+    call_cancelled,
+    call_decline,
+    call_in_muted,
+    call_in_voice_background,
+    call_in_voice_foreground,
+    call_kicked,
+    call_missed,
+    call_out_voice,
     charger_test,
     chat_push,
     create_and_sync,
@@ -77,6 +89,14 @@ SCENARIOS = {
         media_nfc,
         media_import,
         media_odoo,
+        call_out_voice,
+        call_in_voice_foreground,
+        call_in_voice_background,
+        call_decline,
+        call_missed,
+        call_cancelled,
+        call_in_muted,
+        call_kicked,
         security,
         graphic,
     )

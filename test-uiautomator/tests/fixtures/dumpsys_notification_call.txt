@@ -1,0 +1,43 @@
+# Written by hand in the shape of `dumpsys notification --noredact` on Android 15 (API 35); every id, key and time is invented.
+Current Notification Manager state:
+  Notification List:
+    NotificationRecord(0x0a1b2c3e: pkg=ca.erplibre.home user=UserHandle{0} id=9302 tag=null importance=4 key=0|ca.erplibre.home|9302|null|10190: Notification(channel=chat_call_incoming shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6 color=0x00000000 category=call actions=2 vis=PRIVATE))
+      uid=10190 userId=0
+      opPkg=ca.erplibre.home
+      flags=ONGOING_EVENT|INSISTENT
+      pri=1
+      notification=
+          fullscreenIntent=null
+          vis=0
+          actions={
+              [0] "Refuser" -> PendingIntent{1111: PendingIntentRecord{2222 ca.erplibre.home broadcastIntent}}
+              [1] "Répondre" -> PendingIntent{3333: PendingIntentRecord{4444 ca.erplibre.home startActivity}}
+            }
+          extras={
+              android.title=String (Pair Exemple)
+              android.text=String (Appel entrant)
+          }
+      stats=SingleNotificationStats{posttimeElapsedMs=1}
+      mChannel=NotificationChannel{mId='chat_call_incoming', mName=Appels entrants, mImportance=4}
+    NotificationRecord(0x0b1b2c3e: pkg=ca.erplibre.home user=UserHandle{0} id=9301 tag=null importance=2 key=0|ca.erplibre.home|9301|null|10190: Notification(channel=chat_call_ongoing shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x6a color=0x00000000 category=call actions=2 vis=PRIVATE))
+      uid=10190 userId=0
+      flags=ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE
+      notification=
+          extras={
+              android.title=String (Pair Exemple)
+              android.text=String (Appel en cours)
+              android.template=String (android.app.Notification$CallStyle)
+          }
+      stats=SingleNotificationStats{posttimeElapsedMs=2}
+    NotificationRecord(0x0c1b2c3e: pkg=ca.erplibre.home user=UserHandle{0} id=9303 tag=null importance=2 key=0|ca.erplibre.home|9303|null|10190: Notification(channel=chat_call_silent shortcut=null contentView=null vibrate=null sound=null defaults=0x0 flags=0x10 color=0x00000000 category=missed_call vis=PRIVATE))
+      flags=AUTO_CANCEL
+      notification=
+          extras={
+              android.title=String (Pair Exemple)
+              android.text=String (Appel manqué)
+          }
+    NotificationRecord(0x0d1b2c3e: pkg=org.example.other user=UserHandle{0} id=5 tag=null importance=4 key=0|org.example.other|5|null|10500: Notification(channel=calls shortcut=null category=call vis=PUBLIC))
+      notification=
+          extras={
+              android.title=String (Autre appel)
+          }

@@ -138,6 +138,16 @@ UIA_BENCH_SETUP=1                          # sans lui, bench_setup ne fait rien
 UIA_NTFY_LINK=erplibre-ntfy:setup?v=1&…    # le lien ntfy à coller pour le compte du banc
 ```
 
+Pour les scénarios d'appel (`call_*`), le banc écrit aussi, avec les clés
+de `chat_push` :
+
+```bash
+UIA_CALLPEER_URL=http://127.0.0.1:41000    # le pair web d'appel du banc, sur la boucle locale seulement
+UIA_CALLPEER_TOKEN=…                       # son jeton de contrôle, un secret
+UIA_EMU_LOGIN=bench_emu                    # facultatif : le compte de l'émulateur, troisième membre d'un appel de groupe
+UIA_EMU_PASSWORD=…
+```
+
 Pour `nfc_card` et `nfc_read_actions`, les scénarios semi-automatiques :
 
 ```bash
@@ -1153,6 +1163,42 @@ SD pleine, dossier retiré, mandataire, deux téléphones, limite d'Android
 15, mode mot de passe, construction `-PnoMediaOdoo`, TalkBack) se vérifie
 à la main.
 
+### Les appels (`call_*`) — le banc d'essai et son pair web
+
+Chaque scénario d'appel est **ignoré** sans les clés d'appel, sans le pair
+web d'appel du banc (le vrai client web d'Odoo 18 dans un Chromium sans
+écran, piloté par HTTP sur la boucle locale avec son jeton), sans une
+version de **développement** de l'app aux appels vocaux activés (les écrans
+s'ouvrent par `window.__erplibreTest`, l'audio se lit par
+`__erplibreCallStats`, que seule une version aux appels vocaux crée, les
+bus par `__erplibreBusDiagnostics`, au travers de DevTools ; une version
+de production n'ouvre pas DevTools) ou sans le compte de l'app dans ses
+sources de clavardage (`bench_setup`). L'app doit avoir le micro accordé.
+« Audio dans les deux
+sens » : sur la durée, chaque côté reçoit au moins 80 % des 50 paquets par
+seconde d'Opus, et l'énergie reçue par l'app (la tonalité de 440 Hz du
+pair) croît ; celle reçue par le pair aussi, sauf depuis un émulateur, qui
+envoie du silence.
+
+| Scénario | Ce qui est prouvé |
+|----------|-------------------|
+| `call_out_voice` | le 📞 de la conversation directe, le pair répond ; 20 s d'audio dans les deux sens ; `dumpsys telecom` : un appel de l'app, autogéré, ACTIVE ; `CallForegroundService` au premier plan en `phoneCall` et `microphone` ; `dumpsys audio` en `MODE_IN_COMMUNICATION` ; Haut-parleur puis Écouteur : de l'API 26 à 30, aucune ligne `speakerphone` du garde en `ineffective` ni `limit`, dès l'API 31 l'appareil de communication est la sortie choisie ; « Raccrocher » : la session quitte l'appel du pair en 10 s ; un second appel, la carte de l'app balayée dans les Récents : la session part en 10 s |
+| `call_in_voice_foreground` | le pair appelle, l'app au premier plan : une seule notification `call` sur `chat_call_incoming`, aucune `IllegalArgumentException` de `NotificationManager` ; l'écran de sonnerie avec « Répondre » et « Refuser » ; « Répondre » : la session rejoint l'appel, Telecom ACTIVE ; 20 s d'audio ; le pair raccroche : plus d'appel Telecom en 15 s |
+| `call_in_voice_background` | l'app en arrière-plan (HOME) : la même notification, « Répondre » touché dans le volet ouvre l'app et rejoint l'appel ; 20 s d'audio |
+| `call_decline` | « Refuser » : la sonnerie et la notification partent, le serveur ne garde plus d'invitation pour le téléphone, le pair reste dans son appel et aucune session du téléphone n'y entre |
+| `call_missed` | rien n'est touché : après 30 s la sonnerie part, la notification d'appel manqué (9303) paraît, l'invitation est retirée, le pair reste dans son appel |
+| `call_cancelled` | le pair raccroche avant la réponse : la sonnerie et la notification partent en 15 s, plus d'appel Telecom, plus d'invitation |
+| `call_in_muted` | la conversation en sourdine (par `/discuss/settings/mute` du compte du téléphone, levée ensuite), puis les heures silencieuses du compte posées autour de l'heure du téléphone (remises ensuite) : l'invitation est sur `chat_call_silent`, rien sur `chat_call_incoming`, l'écran dit « Sans sonnerie… » ; « Toujours sonner pour les appels » coché dans « Paramètres de l'appel » (remis ensuite) : elle sonne sur `chat_call_incoming` |
+| `call_kicked` | en appel, un second pair connecté comme le même utilisateur rejoint l'appel : l'app affiche « Poursuivi sur un autre appareil », plus d'appel Telecom, sa session quitte l'appel |
+
+Chaque scénario finit par raccrocher chaque pair et l'app. Écrit sur le
+serveur : les appels eux-mêmes et, pour `call_in_muted`, la sourdine levée
+aussitôt. Sur le téléphone : `call_out_voice` balaie la carte de l'app
+dans les Récents (le processus reste) ; `call_in_muted` décoche puis coche
+« Toujours sonner pour les appels » et pose les heures silencieuses du
+compte, puis remet l'une et les autres comme il les a trouvées. Une remise
+qui échoue sort en ligne MANUAL.
+
 ### Ce que les tests ne touchent jamais
 
 Supprimer, archiver, désinstaller, `pm clear`, « Réinitialiser
@@ -1175,8 +1221,9 @@ ferme par la touche retour (annuler), le choix d'app d'Android aussi
 aussi (aucune cible touchée : rien ne quitte le téléphone), le panneau de synchro par
 « Annuler », la vue web intégrée par sa croix. Sur le serveur, le PC ne supprime
 rien ; il n'y écrit que pour `chat_push`, dont le pair écrit dans la
-conversation, et pour `pull_visible`, la description de la tâche que ce
-scénario vient de créer.
+conversation, pour `pull_visible`, la description de la tâche que ce
+scénario vient de créer, et pour les scénarios d'appel, leurs appels et
+la sourdine de `call_in_muted`, levée aussitôt.
 
 ## Tests hors ligne des outils
 
@@ -1241,7 +1288,14 @@ scénario ignoré avant toute écriture quand une disposition XL est
 enregistrée ; pour `nfc_read_actions`, la clé, l'ordre des étapes,
 la lecture reconnue hors du champ caché, l'avertissement de secret
 accepté seulement s'il ne nomme que le mot de passe Wi-Fi, les actions de
-la lecture et le générateur rempli. Les fixtures de `tests/fixtures/`
+la lecture et le générateur rempli ; pour les appels, le client du pair
+web contre un faux serveur local (jeton envoyé, statuts, jeton jamais
+affiché, boucle locale seule), la lecture de `dumpsys telecom`, `activity
+services`, `audio` et `notification` et des lignes `[call]` de logcat,
+les compteurs et les bus lus par DevTools, la règle d'audio et les
+scénarios ignorés sans pair ni clés, sans aucune commande adb. Les
+fixtures `dumpsys_*.txt` sont écrites à la main dans la forme d'Android 15
+(API 35), valeurs inventées. Les fixtures de `tests/fixtures/`
 sont **inventées**, ou tirées d'écrans qui ne montrent que des données de
 test `UIA` (les applis du choix de partage y sont renommées) ; un dump des
 données du téléphone n'y va jamais (il porte ses notes et ses serveurs).
@@ -1854,6 +1908,25 @@ Python standard library only, nothing installed on the phone.
   a new « … (2) » folder, and a 200 MiB upload killed midway resumes from
   the bytes the server confirmed; the local folders are removed, the
   server albums kept.
+- `call_*` (the bench's call scenarios): skipped without the call keys
+  (`UIA_CALLPEER_URL`, `UIA_CALLPEER_TOKEN`, written by the bench with
+  the chat_push keys), without the bench's web call peer running, or
+  without a development build with voice calls on (screens opened through
+  `window.__erplibreTest`, audio read through `__erplibreCallStats`).
+  Audio both ways: each side receives 80 % of Opus's 50 packets a second,
+  and the app's received energy grows (the peer's 440 Hz tone).
+  `call_out_voice` (Telecom self-managed ACTIVE, foreground service
+  `phoneCall|microphone`, `MODE_IN_COMMUNICATION`, the speaker guard or
+  the communication device following the route, hang-up and task removal
+  seen by the peer within 10 s), `call_in_voice_foreground` and
+  `call_in_voice_background` (one `call` notification on
+  `chat_call_incoming`, no `IllegalArgumentException`; Answer in the
+  overlay or the shade), `call_decline`, `call_missed`, `call_cancelled`
+  (the ring ends, the invitation is withdrawn, the peer keeps its
+  session), `call_in_muted` (muted chat and quiet hours ring silently on
+  `chat_call_silent`; « Toujours sonner pour les appels » rings),
+  `call_kicked` (the same user joining from another device ends the
+  phone's call with « continued on another device »).
 - `nfc_read_actions` (semi-automatic, `UIA_NFC_CARD`, nfc_card's prompts
   and waits): writes a Wi-Fi network `UIA-NFC-<stamp>` with an invented
   password on a test card (the secret warning accepted only when it names

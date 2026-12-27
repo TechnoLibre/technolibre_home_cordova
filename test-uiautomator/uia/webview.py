@@ -7,17 +7,18 @@ debuggable WebView (a debug APK: Capacitor turns WebView debugging on for
 those) serves it over the DevTools protocol on an abstract unix socket
 named ``webview_devtools_remote_<pid>``.
 
-checkbox_state() and choice_index() find that socket in
+checkbox_state(), choice_index() and page_value() find that socket in
 ``/proc/net/unix``, forward it to a free local TCP port with ``adb
 forward tcp:0``, list the targets at ``/json``, open the page target's
 websocket and send one ``Runtime.evaluate`` of their expression, then
 remove the forward. A release build has no such socket: the answer is
 then None, as for any failure on the way.
 
-Only reads: READ_EXPRESSION and CHOICE_EXPRESSION are fixed, they query
-the DOM and return a value. What they look for reaches them as a JSON
-literal, never pasted into the code, so no label text can turn into a
-statement.
+checkbox_state() and choice_index() only read: READ_EXPRESSION and
+CHOICE_EXPRESSION are fixed, they query the DOM and return a value. What
+they look for reaches them as a JSON literal, never pasted into the code,
+so no label text can turn into a statement. page_value() evaluates the
+caller's expression (webview_stats builds its own the same way).
 
 Standard library only, as the rest of the toolkit: the websocket client
 below is the minimal RFC 6455 client the protocol needs (handshake,
@@ -364,16 +365,17 @@ def _get_json(port: int, path: str, timeout: float) -> object:
 def evaluate_read(port: int, ws_path: str, expression: str, timeout: float = 5.0, parse=evaluate_value):
     """Sends one Runtime.evaluate of expression on the page at ws_path; parse(reply), else None.
 
-    parse turns the reply into the value (evaluate_value: a boolean). No
-    domain is enabled, so the only reply expected is the one to id 1; any
-    other message is skipped.
+    parse turns the reply into the value (evaluate_value: a boolean). An
+    expression that gives a promise is answered with what it resolves to
+    (awaitPromise). No domain is enabled, so the only reply expected is
+    the one to id 1; any other message is skipped.
     """
     ws = WebSocket("127.0.0.1", port, ws_path, timeout=timeout)
     try:
         request = {
             "id": 1,
             "method": "Runtime.evaluate",
-            "params": {"expression": expression, "returnByValue": True},
+            "params": {"expression": expression, "returnByValue": True, "awaitPromise": True},
         }
         ws.send_text(json.dumps(request))
         for _ in range(100):
@@ -406,6 +408,17 @@ def choice_index(d, group: str, choices: list[str], scope: str | None = None, ti
     matching text is found (see CHOICE_EXPRESSION).
     """
     return _read_page(d, choice_expression(group, choices, scope), lambda r: evaluate_index(r, len(choices)), timeout)
+
+
+def page_value(d, expression: str, timeout: float = 10.0) -> object:
+    """The JSON value of one Runtime.evaluate of expression on the app's page (a promise is awaited).
+
+    None when the app runs no debuggable WebView, when the expression
+    throws or gives null, or when any step fails, as checkbox_state().
+    The expression is the caller's: it must take what it looks for as JSON
+    literals, as READ_EXPRESSION does.
+    """
+    return _read_page(d, expression, evaluate_result, timeout)
 
 
 def _read_page(d, expression: str, parse, timeout: float):

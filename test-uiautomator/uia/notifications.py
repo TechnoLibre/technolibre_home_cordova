@@ -53,6 +53,8 @@ class NotificationRecord:
     """One posted notification as dumpsys shows it.
 
     visibility is PUBLIC, PRIVATE, SECRET or "" when not printed.
+    category is the notification's category as its header prints it
+    (``call``, ``missed_call``, ``msg``…), "" when it has none.
     private_text is every line of the record except the lock-screen block,
     public_text that block alone ("" when none). actions are the button
     labels in order; extras maps an extra's key to its printed value.
@@ -70,6 +72,7 @@ class NotificationRecord:
     extras: dict[str, str] = field(default_factory=dict)
     private_text: str = ""
     public_text: str = ""
+    category: str = ""
 
     @property
     def title(self) -> str:
@@ -210,6 +213,13 @@ def _visibility(header: str, lines: list[str]) -> str:
     return ""
 
 
+def _category(header: str) -> str:
+    """The category of the header's own Notification(…), never its public version's."""
+    own = header.split("publicVersion=", 1)[0]
+    m = re.search(r"Notification\(channel=.*?\bcategory=(\S+?)[\s)]", own)
+    return m.group(1) if m else ""
+
+
 def parse_notifications(text: str) -> list[NotificationRecord]:
     """The records of a ``dumpsys notification --noredact`` output, in the order printed."""
     records: list[NotificationRecord] = []
@@ -248,6 +258,7 @@ def parse_notifications(text: str) -> list[NotificationRecord]:
                 extras=_parse_extras(own),
                 private_text="\n".join(own),
                 public_text="\n".join(public),
+                category=_category(header),
             )
         )
     return records

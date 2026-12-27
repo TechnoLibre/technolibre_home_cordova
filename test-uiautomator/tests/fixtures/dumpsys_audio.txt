@@ -1,0 +1,31 @@
+# Written by hand in the shape of `dumpsys audio` on Android 15 (API 35); every id, pid and time is invented.
+MediaFocusControl dump time: 10:00:00 AM
+
+Audio Focus stack entries (last is top of stack):
+  source:android.os.BinderProxy@1a2b3c4 -- pack: ca.erplibre.home -- client: android.media.AudioManager@5d6e7f8 -- gain: GAIN_TRANSIENT -- flags: -- loss: none -- notified: true -- uid: 10190 -- attr: AudioAttributes: usage=USAGE_VOICE_COMMUNICATION content=CONTENT_TYPE_SPEECH flags=0x800 tags= bundle=null -- sdk:35
+
+Stream volumes (device: index)
+- STREAM_VOICE_CALL:
+   Muted: false
+   Current: 2 (speaker): 4, 1 (earpiece): 4
+
+Audio mode:
+- Requested mode = MODE_IN_COMMUNICATION
+- Actual mode = MODE_IN_COMMUNICATION
+- Mode owner:
+   pid: 4321 uid: 10190 mode: MODE_IN_COMMUNICATION
+- Mode owner stack:
+   pid: 4321 uid: 10190 mode: MODE_IN_COMMUNICATION
+
+Message handler (watch for unhandled messages):
+  Handler (com.android.server.audio.AudioService$AudioHandler) {9a0b1c2} @ 1798300000000
+
+AudioDeviceBroker:
+Communication route clients:
+  pid: 4321 device: AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[] cb: android.os.BinderProxy@2b3c4d5
+
+Computed Preferred communication device: AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+
+Applied Preferred communication device: AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+Active communication device: AudioDeviceAttributes: role:output type:speaker addr: name: profiles:[] descriptors:[]
+mCommunicationStrategyId: 2

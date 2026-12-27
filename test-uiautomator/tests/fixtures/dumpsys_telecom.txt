@@ -1,0 +1,32 @@
+# Written by hand in the shape of `dumpsys telecom` on Android 15 (API 35); every id, pid and time is invented.
+TelecomSystem
+  mCallsManager:
+    mCalls:
+      [Call id=TC@7, state=ACTIVE, tpac=ComponentInfo{ca.erplibre.home/ca.erplibre.home.call.CallConnectionService}, erplibre-calls, UserHandle{0}, cmgr=null, handle=erplibre:***, vidst=A, childs(0), has_parent(false), cap=[Capabilities: hld mut], prop=[Properties: self_mng]], voip=false
+      [Call id=TC@8, state=RINGING, tpac=ComponentInfo{com.android.phone/com.android.services.telephony.TelephonyConnectionService}, 1, UserHandle{0}, cmgr=null, handle=tel:***, vidst=A, childs(0), has_parent(false), cap=[Capabilities: hld mut], prop=[Properties:]], voip=false
+    mCallAudioManager:
+      All calls:
+        TC@7
+        TC@8
+      Active dialing, or connecting calls:
+        TC@7
+      Ringing calls:
+        TC@8
+      Holding calls:
+      Foreground call:
+      [Call id=TC@7, state=ACTIVE, tpac=ComponentInfo{ca.erplibre.home/ca.erplibre.home.call.CallConnectionService}, erplibre-calls, UserHandle{0}, cmgr=null, handle=erplibre:***, vidst=A, childs(0), has_parent(false), cap=[Capabilities: hld mut], prop=[Properties: self_mng]], voip=false
+    mCallAudioRouteStateMachine:
+      Current state: ActiveSpeakerRoute
+  mPhoneAccountRegistrar:
+    PhoneAccount: [[ ] PhoneAccount: ComponentInfo{ca.erplibre.home/ca.erplibre.home.call.CallConnectionService}, erplibre-calls, UserHandle{0} Capabilities: SelfManaged Audio Routes: BESW Schemes: erplibre Extras: null GroupId: *** SC Restrictions: [ ]]
+  Historical Calls:
+    Call TC@5:
+      startTime: 1798300000000
+      endTime: 1798300060000
+      direction: OUTGOING
+      isAdditionalCall: false
+      isInterrupted: false
+      callTechnologies: [ ]
+      callTerminationReason: [ DisconnectCause [ Code: (LOCAL) Label: () Description: () Reason: (LOCAL) Tone: (-1) ] ]
+      connectionService: ca.erplibre.home/ca.erplibre.home.call.CallConnectionService
+      isVideoCall: false

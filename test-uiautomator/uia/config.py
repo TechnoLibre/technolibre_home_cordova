@@ -52,6 +52,22 @@ UIA_SELF_LOGIN, UIA_SELF_PASSWORD, UIA_ALLOW_HTTP):
 - ``UIA_NTFY_LINK``: the ``erplibre-ntfy:setup?…`` link bench_setup pastes
   into the bench account's notification options.
 
+Keys of the call scenarios (read by call_config), which the bench writes
+beside the chat_push keys above (UIA_CHAT_SERVER, UIA_CHAT_DB,
+UIA_SELF_LOGIN, UIA_SELF_PASSWORD, UIA_PEER_LOGIN, UIA_PEER_PASSWORD,
+UIA_ALLOW_HTTP):
+
+- ``UIA_CALLPEER_URL``: the loopback URL of the bench's web call peer
+  (``http://127.0.0.1:<port>``), the real Odoo web client in a headless
+  Chromium; see callpeer.
+- ``UIA_CALLPEER_TOKEN``: its control token, a secret.
+- ``UIA_EMU_LOGIN`` / ``UIA_EMU_PASSWORD``: the account of the emulator,
+  the third member of a group call; optional, the scenarios that need it
+  are skipped without it.
+- ``UIA_EMU_SERIAL``: the adb serial (``emulator-<port>``) of the bench's
+  emulator, the one a call scenario drives beside the device of the run;
+  optional, empty when the bench has none ready.
+
 Key of every message:
 
 - ``UIA_LANG``: the language of what the runner and the scenarios print,
@@ -105,6 +121,11 @@ KNOWN_KEYS = (
     "UIA_BENCH_SETUP",
     "UIA_NTFY_LINK",
     "UIA_NFC_CARD",
+    "UIA_CALLPEER_URL",
+    "UIA_CALLPEER_TOKEN",
+    "UIA_EMU_LOGIN",
+    "UIA_EMU_PASSWORD",
+    "UIA_EMU_SERIAL",
     "UIA_LANG",
     "UIA_FAST_DUMP",
 )
@@ -119,8 +140,17 @@ CHAT_REQUIRED = (
     "UIA_PEER_PASSWORD",
 )
 
+#: The keys call_config cannot do without, in the order they are reported.
+CALL_REQUIRED = CHAT_REQUIRED + ("UIA_CALLPEER_URL", "UIA_CALLPEER_TOKEN")
+
 #: The keys whose value is a secret: masked in every line, error and dump of the run.
-SECRET_KEYS = ("UIA_SELF_PASSWORD", "UIA_PEER_PASSWORD", "UIA_NTFY_LINK")
+SECRET_KEYS = (
+    "UIA_SELF_PASSWORD",
+    "UIA_PEER_PASSWORD",
+    "UIA_NTFY_LINK",
+    "UIA_CALLPEER_TOKEN",
+    "UIA_EMU_PASSWORD",
+)
 
 
 def secret_values(config: dict[str, str]) -> list[str]:
@@ -253,4 +283,39 @@ def chat_config(config: dict[str, str]) -> ChatConfig:
         allow_http=_flag(values.get("UIA_ALLOW_HTTP")),
         wait_hourly=_flag(values.get("UIA_CHAT_WAIT_HOURLY")),
         missing=tuple(k for k in CHAT_REQUIRED if not values.get(k)),
+    )
+
+
+@dataclass(frozen=True)
+class CallConfig:
+    """The call scenarios' keys, typed: the chat_push keys (chat) and the web call peer's.
+
+    ``missing`` names the required keys left empty, in CALL_REQUIRED order;
+    the emulator's account and serial are optional (empty strings). The
+    token and the passwords are kept out of repr().
+    """
+
+    chat: ChatConfig
+    peer_url: str
+    peer_token: str = field(repr=False)
+    emu_login: str
+    emu_password: str = field(repr=False)
+    emu_serial: str
+    missing: tuple[str, ...]
+
+
+def call_config(config: dict[str, str]) -> CallConfig:
+    """The call keys of a load_config() result; raises ValueError as chat_config does."""
+    chat = chat_config(config)
+    values = dict(config)
+    if not values.get("UIA_CHAT_SERVER") and chat.server:
+        values["UIA_CHAT_SERVER"] = chat.server
+    return CallConfig(
+        chat=chat,
+        peer_url=values.get("UIA_CALLPEER_URL", "").strip(),
+        peer_token=values.get("UIA_CALLPEER_TOKEN", "").strip(),
+        emu_login=values.get("UIA_EMU_LOGIN", "").strip(),
+        emu_password=values.get("UIA_EMU_PASSWORD", ""),
+        emu_serial=values.get("UIA_EMU_SERIAL", "").strip(),
+        missing=tuple(k for k in CALL_REQUIRED if not values.get(k)),
     )
