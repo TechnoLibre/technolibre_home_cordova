@@ -5128,14 +5128,27 @@ export const FEATURE_TREE: FeatureNode[] = [
                 status: "stable",
                 howItWorks: {
                     en: "@aparajita/capacitor-biometric-auth wraps Android BiometricPrompt. "
-                        + "isEnabledByUser is a separate localStorage flag — biometry can be "
-                        + "available on the device but not asked for by this user. "
+                        + "The user's choice is a separate flag in the secure storage — biometry "
+                        + "can be available on the device but not asked for by this user. "
+                        + "BiometryUtils.lockState reads it as enabled, disabled (stored false, "
+                        + "or absent: keys() does not list it) or unknown (listed but not "
+                        + "readable, keys() failing, not a boolean); every lock check, the boot "
+                        + "door (authenticateForDatabase) included, treats unknown as on and "
+                        + "prompts. The default false is written only for an absent flag "
+                        + "(storeDefaultIfAbsent), never over one that cannot be read. "
                         + "authenticateForDatabase short-circuits when the OS reports no "
                         + "enrolled biometric, so a fresh device doesn't soft-lock.",
                     fr: "@aparajita/capacitor-biometric-auth enveloppe Android "
-                        + "BiometricPrompt. isEnabledByUser est un flag localStorage séparé — la "
-                        + "biométrie peut être disponible sur l'appareil mais pas demandée par "
-                        + "cet user. authenticateForDatabase short-circuit quand l'OS reporte "
+                        + "BiometricPrompt. Le choix de l'utilisateur est un flag séparé du "
+                        + "stockage sécurisé — la biométrie peut être disponible sur l'appareil "
+                        + "mais pas demandée par cet user. BiometryUtils.lockState le lit comme "
+                        + "enabled, disabled (false stocké, ou absent : keys() ne le liste pas) "
+                        + "ou unknown (listé mais illisible, keys() en échec, pas un booléen) ; "
+                        + "chaque vérification du verrou, la porte du démarrage "
+                        + "(authenticateForDatabase) comprise, traite unknown comme actif et "
+                        + "demande l'empreinte. Le false par défaut n'est écrit que pour un flag "
+                        + "absent (storeDefaultIfAbsent), jamais sur un flag illisible. "
+                        + "authenticateForDatabase short-circuit quand l'OS reporte "
                         + "aucune biométrie enrolée — pas de soft-lock sur device vierge.",
                 },
                 dependsOn: ["security.secure-storage"],
@@ -5144,7 +5157,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/utils/biometryUtils.ts",
                     "src/components/options/options_toggle_biometry_component.ts/options_toggle_biometry_component.ts",
                 ],
-                tests: ["src/__tests__/biometryUtils.test.ts"],
+                tests: ["src/__tests__/biometryUtils.test.ts", "src/__tests__/biometryFailClosed.test.ts"],
             },
             {
                 id: "security.secure-storage",

@@ -1,6 +1,5 @@
 import { getCurrentLocale, t } from "../../i18n";
-import { StorageConstants } from "../../constants/storage";
-import { StorageUtils } from "../../utils/storageUtils";
+import { BiometryUtils } from "../../utils/biometryUtils";
 import { loadSyncConfigs } from "../../models/syncConfig";
 import { relativeTime } from "../../utils/relativeTime";
 import { readLastSyncRun } from "../lastSyncRun";
@@ -26,11 +25,13 @@ export async function devModeStatus(): Promise<string | null> {
 	return t("options.status.dev_mode_on");
 }
 
-/** Whether the user turned biometry on (the flag the app reads at start). */
+/**
+ * Whether the biometric lock is on, as the app applies it at start
+ * (BiometryUtils.isEnabledByUser): a flag that cannot be read reads on.
+ */
 export async function biometryStatus(): Promise<string | null> {
 	try {
-		const r = await StorageUtils.getValueByKey<boolean>(StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY);
-		return t(r.isValid && r.value === true ? "options.status.biometry_on" : "options.status.biometry_off");
+		return t((await BiometryUtils.isEnabledByUser()) ? "options.status.biometry_on" : "options.status.biometry_off");
 	} catch {
 		return null;
 	}

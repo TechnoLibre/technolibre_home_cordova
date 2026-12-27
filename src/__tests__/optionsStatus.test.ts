@@ -3,6 +3,7 @@ import { SecureStoragePlugin } from "capacitor-secure-storage-plugin";
 
 import { StorageConstants } from "../constants/storage";
 import { StorageUtils } from "../utils/storageUtils";
+import { BiometryUtils } from "../utils/biometryUtils";
 import { LAST_SYNC_RUN_KEY } from "../services/lastSyncRun";
 import { KEEP_AWAKE_STORAGE_KEY } from "../services/keepAwakePreference";
 import {
@@ -61,8 +62,8 @@ describe("options status: biometry", () => {
         expect(await biometryStatus()).toBe("Off");
     });
 
-    it("gives no state when the storage fails", async () => {
-        vi.spyOn(StorageUtils, "getValueByKey").mockRejectedValue(new Error("x"));
+    it("gives no state when the lock check fails", async () => {
+        vi.spyOn(BiometryUtils, "isEnabledByUser").mockRejectedValue(new Error("x"));
         expect(await biometryStatus()).toBeNull();
     });
 });

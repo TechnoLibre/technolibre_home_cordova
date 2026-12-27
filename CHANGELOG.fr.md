@@ -2272,6 +2272,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   remplace
 
 ### Sécurité
+- **Le verrou biométrique reste actif quand son réglage est illisible** —
+  quand le stockage sécurisé ne peut pas déchiffrer le réglage de la
+  biométrie (une erreur du Keystore), l'appli considère le verrou actif :
+  elle demande l'empreinte au démarrage, comme avant chaque action
+  protégée, au lieu de s'ouvrir sans elle. Le démarrage de l'appli ne remplace plus un tel
+  réglage par « désactivé » : la valeur par défaut n'est écrite que si aucun
+  réglage n'est stocké. Options affiche le verrou comme actif. Activer ou
+  désactiver le verrou dans Options relit le réglage et signale une
+  erreur, la ligne inchangée, quand le stockage sécurisé ne l'a pas
+  enregistré. Un téléphone sans biométrie s'ouvre comme avant
 - **Secrets masqués dans l'historique** — avant qu'une lecture ou un QR
   code généré n'atteigne l'historique, lectures NFC comprises, un mot de
   passe Wi-Fi est retiré, et la valeur qui suit un mot secret (password,

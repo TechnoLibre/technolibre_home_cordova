@@ -1,6 +1,7 @@
 import { BiometricAuth, CheckBiometryResult } from "@aparajita/capacitor-biometric-auth";
+import { SecureStoragePlugin } from "capacitor-secure-storage-plugin";
 import { StorageConstants } from "../constants/storage";
-import { StorageGetResult, StorageUtils } from "./storageUtils";
+import { StorageUtils } from "./storageUtils";
 import { AlertOptions, Dialog } from "@capacitor/dialog";
 import { noteBiometryFailure } from "../services/security/appEvents";
 import type { BiometryWhere } from "../services/security/appEvents";
@@ -11,26 +12,86 @@ function failureCode(e: unknown): string {
 	return typeof code === "string" && code ? code : "unknown";
 }
 
+/**
+ * What the stored biometry flag says: "enabled" (stored true), "disabled"
+ * (stored false, or no flag stored) or "unknown" (a flag that cannot be
+ * read or is not a boolean).
+ */
+export type BiometryLockState = "enabled" | "disabled" | "unknown";
+
 export class BiometryUtils {
 	/**
-	 * Returns true only when the user has explicitly enabled biometry
-	 * (BIOMETRY_ENABLED_STORAGE_KEY is stored and set to true).
+	 * The stored biometry flag, read without failing open: get rejects alike
+	 * for an absent key and for one the secure storage cannot decrypt, so a
+	 * rejected get asks keys() whether the key exists. A key that is listed,
+	 * a keys() that rejects or a value that is not a JSON boolean answer
+	 * "unknown". Never rejects.
 	 */
-	public static async isEnabledByUser(): Promise<boolean> {
-		const result: StorageGetResult = await StorageUtils.getValueByKey<boolean>(
-			StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY
-		);
-		return result.isValid && result.value === true;
+	public static async lockState(): Promise<BiometryLockState> {
+		const key = StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY;
+		let raw: string;
+		try {
+			raw = (await SecureStoragePlugin.get({ key })).value;
+		} catch {
+			try {
+				const keys: unknown = (await SecureStoragePlugin.keys()).value;
+				return Array.isArray(keys) && !keys.includes(key) ? "disabled" : "unknown";
+			} catch {
+				return "unknown";
+			}
+		}
+		try {
+			const value: unknown = JSON.parse(raw);
+			if (value === true) return "enabled";
+			if (value === false) return "disabled";
+		} catch {
+			// Not JSON: unknown, as a value of another type
+		}
+		return "unknown";
 	}
 
 	/**
-	 * Prompts for biometric authentication only when the user has enabled it
-	 * AND the device supports it. Returns true if the app should proceed.
-	 * Used to gate access to the SQLite encryption key at startup.
+	 * Stores the default flag (false) only when no flag is stored: get
+	 * rejects and keys() answers a list without the key. A flag that is
+	 * stored, readable or not, and a keys() that rejects or answers no list
+	 * write nothing, so a storage error never turns the lock off. Resolves
+	 * true once the default is written; rejects only when that write does.
+	 */
+	public static async storeDefaultIfAbsent(): Promise<boolean> {
+		const key = StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY;
+		try {
+			await SecureStoragePlugin.get({ key });
+			return false;
+		} catch {
+			// Absent or unreadable: keys() tells which
+		}
+		let keys: unknown;
+		try {
+			keys = (await SecureStoragePlugin.keys()).value;
+		} catch {
+			return false;
+		}
+		if (!Array.isArray(keys) || keys.includes(key)) return false;
+		await StorageUtils.setKeyValuePair(key, false);
+		return true;
+	}
+
+	/**
+	 * Whether the biometric lock is on: true unless lockState reads
+	 * "disabled". A flag that cannot be read counts as on.
+	 */
+	public static async isEnabledByUser(): Promise<boolean> {
+		return (await this.lockState()) !== "disabled";
+	}
+
+	/**
+	 * The boot door, which gates the SQLite encryption key at startup.
+	 * Resolves true without a prompt when the lock is off (lockState
+	 * "disabled") or the device offers no biometry, else whether the prompt
+	 * passes: an unreadable flag ("unknown") prompts.
 	 */
 	public static async authenticateForDatabase(): Promise<boolean> {
-		const enabled = await this.isEnabledByUser();
-		if (!enabled) {
+		if ((await this.lockState()) === "disabled") {
 			return true;
 		}
 
@@ -51,6 +112,12 @@ export class BiometryUtils {
 		return checkBiometryResult.isAvailable;
 	}
 
+	/**
+	 * The lock check before a protected action. Resolves true without a
+	 * prompt when the device offers no biometry or the lock is off
+	 * (lockState "disabled"), else whether the prompt passes: an unreadable
+	 * flag ("unknown") prompts.
+	 */
 	public static async authenticateIfAvailable(): Promise<boolean> {
 		const bIsBiometryAvailable: boolean = await this.isBiometryAvailable();
 
@@ -58,11 +125,7 @@ export class BiometryUtils {
 			return true;
 		}
 
-		const storageGetResult: StorageGetResult = await StorageUtils.getValueByKey<boolean>(
-			StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY
-		);
-
-		if (storageGetResult.keyExists && !storageGetResult.value) {
+		if ((await this.lockState()) === "disabled") {
 			return true;
 		}
 

@@ -7,10 +7,9 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { androidBack } from "../../js/backGuard";
 import { EnhancedComponent } from "../../js/enhancedComponent";
 import { Events } from "../../constants/events";
-import { StorageConstants } from "../../constants/storage";
 import { resolveRoute } from "../../services/note/noteConflict";
 import { PULLED_RUN_MS } from "../../services/note/pullChanges";
-import { StorageGetResult, StorageUtils } from "../../utils/storageUtils";
+import { BiometryUtils } from "../../utils/biometryUtils";
 
 import { ContentComponent } from "../content/content_component";
 import { MediaMiniPlayerComponent } from "../media/mini_player/media_mini_player_component";
@@ -203,13 +202,11 @@ export class RootComponent extends EnhancedComponent {
 		});
 	}
 
+	/** Stores the biometry flag's default when none is stored (BiometryUtils.storeDefaultIfAbsent). */
 	private async setDefaultBiometryStorageValue() {
 		if (!Capacitor.isNativePlatform()) return;
-		const getResult: StorageGetResult = await StorageUtils.getValueByKey(StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY);
-
-		if (!getResult.keyExists) {
-			await StorageUtils.setKeyValuePair(StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY, false);
-		}
+		await BiometryUtils.storeDefaultIfAbsent().catch((e: unknown) =>
+			console.warn("[root] biometry default not stored:", e instanceof Error ? e.name : typeof e));
 	}
 
 	private listenForEvents() {
