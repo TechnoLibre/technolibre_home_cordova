@@ -6,7 +6,10 @@ named (DEFAULT leaves it out).
 
 The call scenarios (call_*) skip every check unless the bench's web call
 peer runs (UIA_CALLPEER_URL, see scenarios.call_common); call_common
-itself is their shared code, not a scenario.
+itself is their shared code, not a scenario. They run by default, like
+the others: call_hold skips itself without an emulator (the device of
+the run, or UIA_EMU_SERIAL beside a phone), call_group_mesh3 without an
+emulator beside the phone, call_reconnect over adb tcp.
 
 graphic stays last: it switches the app's theme, accent and font and puts
 them back in a ``finally``, so a put-back that fails changes no screen a
@@ -16,13 +19,19 @@ later scenario of the run reads. A new scenario goes before it.
 from . import (
     bench_setup,
     call_cancelled,
+    call_channel_join,
     call_decline,
+    call_group_mesh3,
+    call_hold,
     call_in_muted,
     call_in_voice_background,
     call_in_voice_foreground,
     call_kicked,
     call_missed,
     call_out_voice,
+    call_reconnect,
+    call_screen_off,
+    call_sfu_refused,
     charger_test,
     chat_push,
     create_and_sync,
@@ -97,6 +106,12 @@ SCENARIOS = {
         call_cancelled,
         call_in_muted,
         call_kicked,
+        call_screen_off,
+        call_hold,
+        call_reconnect,
+        call_group_mesh3,
+        call_channel_join,
+        call_sfu_refused,
         security,
         graphic,
     )

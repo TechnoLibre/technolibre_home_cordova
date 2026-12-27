@@ -200,6 +200,13 @@ class CommonTest(unittest.TestCase):
         self.assertIsNone(call_common.config_id_of(sources, "https://erp.example.com", "bench_peer", "bench"))
         self.assertIsNone(call_common.config_id_of([], "https://erp.example.com", "bench_phone", "bench"))
 
+    def test_config_id_of_any_server(self):
+        sources = [{"configId": "http://192.0.2.10:8069|bench_emu|bench"}]
+        self.assertEqual(
+            call_common.config_id_of(sources, None, "bench_emu", "bench"), "http://192.0.2.10:8069|bench_emu|bench"
+        )
+        self.assertIsNone(call_common.config_id_of(sources, "https://erp.example.com", "bench_emu", "bench"))
+
     def test_config_id_of_refuses_two_matches(self):
         sources = [
             {"configId": "http://erp.example.com|bench_phone|bench"},
@@ -223,6 +230,44 @@ class CommonTest(unittest.TestCase):
         self.assertIn("799", call_common.audio_verdict((100, 1.0), (899, 1.5), 20))
         self.assertIn("énergie", call_common.audio_verdict((100, 1.0), (1000, 1.0), 20))
         self.assertIsNone(call_common.audio_verdict((100, 1.0), (1000, 1.0), 20, need_energy=False))
+
+    def test_per_connection_problems(self):
+        # 15 s at 50 packets a second, 80 % of them: 600 packets each.
+        self.assertEqual(call_common.per_connection_problems({1: 0, 2: 100}, {1: 600, 2: 700}, 15, 2), [])
+        problems = call_common.per_connection_problems({1: 0, 2: 100}, {1: 600, 2: 699}, 15, 2)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("#2", problems[0])
+        self.assertEqual(len(call_common.per_connection_problems({}, {1: 600}, 15, 2)), 1)
+        self.assertEqual(call_common.per_connection_problems({}, {7: 600, 8: 600}, 15, 2), [])
+
+    def test_ping_sessions(self):
+        # The shape of Store(...).get_result() for the ping's ADD then DELETE of rtcSessions.
+        answer = {
+            "discuss.channel": [{"id": 9, "rtcSessions": [["ADD", [11, 12]], ["DELETE", [13]]]}],
+            "discuss.channel.rtc.session": [{"id": 11}, {"id": 12}],
+        }
+        self.assertEqual(call_common.ping_sessions(answer, 9), ({11, 12}, {13}))
+        self.assertEqual(
+            call_common.ping_sessions({"discuss.channel": [{"id": 9, "rtcSessions": [["DELETE", [{"id": 12}]]]}]}, 9),
+            (set(), {12}),
+        )
+        self.assertIsNone(call_common.ping_sessions(answer, 8))
+        self.assertIsNone(call_common.ping_sessions({"discuss.channel": [{"id": 9}]}, 9))
+        self.assertIsNone(call_common.ping_sessions(None, 9))
+        odd = {"discuss.channel": [{"id": 9, "rtcSessions": [["ADD", [True, "11", 12]], ["REPLACE", [5]], "x"]}]}
+        self.assertEqual(call_common.ping_sessions(odd, 9), ({12}, set()))
+
+    def test_choose_emulator(self):
+        self.assertEqual(
+            call_common.choose_emulator("emulator-5556", ["emulator-5554", "emulator-5556"]), "emulator-5556"
+        )
+        self.assertEqual(call_common.choose_emulator("", ["emulator-5554"]), "emulator-5554")
+        with self.assertRaisesRegex(ScenarioSkipped, "UIA_EMU_SERIAL"):
+            call_common.choose_emulator("emulator-5556", ["emulator-5554"])
+        with self.assertRaisesRegex(ScenarioSkipped, "UIA_EMU_SERIAL"):
+            call_common.choose_emulator("", ["emulator-5554", "emulator-5556"])
+        with self.assertRaisesRegex(ScenarioSkipped, "aucun émulateur"):
+            call_common.choose_emulator("", [])
 
     def test_other_sessions(self):
         state = {"selfSessionId": 11, "sessionIds": [11, 12, 13]}
@@ -322,8 +367,34 @@ class ScenariosSkipTest(unittest.TestCase):
             ctx, device = self.run_scenario(name, {})
             self.assertEqual([r.name for r in ctx.results], list(SCENARIOS[name].CHECKS), name)
             self.assertTrue(all(r.status == SKIP for r in ctx.results), name)
-            self.assertIn("UIA_CALLPEER_URL", ctx.results[0].detail)
+            self.assertIn("émulateur" if name == "call_hold" else "UIA_CALLPEER_URL", ctx.results[0].detail, name)
             self.assertEqual(device.calls, [], name)
+
+    def test_hold_from_a_phone_checks_its_emulator_first(self):
+        server = FakePeerServer()
+        self.addCleanup(server.close)
+        config = {**FULL, "UIA_CALLPEER_URL": server.url, "UIA_EMU_SERIAL": "emulator-5556"}
+        ctx, device = self.run_scenario("call_hold", config)
+        self.assertTrue(all(r.status == SKIP and "UIA_EMU_SERIAL" in r.detail for r in ctx.results))
+        self.assertEqual(device.calls, [("devices",)])
+        self.assertEqual([(r["method"], r["path"]) for r in server.requests], [("GET", "/health")])
+        ctx, device = self.run_scenario("call_hold", {**config, "UIA_EMU_PASSWORD": ""})
+        self.assertTrue(all(r.status == SKIP and "UIA_EMU_PASSWORD" in r.detail for r in ctx.results))
+        self.assertEqual(device.calls, [])
+        ctx, device = self.run_scenario("call_hold", {**config, "UIA_EMU_SERIAL": "192.0.2.20:5555"})
+        self.assertTrue(all(r.status == SKIP and "UIA_EMU_SERIAL" in r.detail for r in ctx.results))
+        self.assertEqual(device.calls, [])
+
+    def test_hold_without_an_emulator_skips_and_reconnect_never_over_tcp(self):
+        ctx, device = self.run_scenario("call_hold", FULL)
+        self.assertTrue(all("émulateur" in r.detail for r in ctx.results))
+        device = RecordingDevice()
+        device.serial = "192.0.2.20:5555"
+        ctx = Context("call_reconnect", device, {"_path": "", **FULL})
+        with contextlib.redirect_stdout(io.StringIO()):
+            SCENARIOS["call_reconnect"].run(ctx)
+        self.assertTrue(all(r.status == SKIP and "Wi-Fi" in r.detail for r in ctx.results))
+        self.assertEqual(device.calls, [])
 
     def test_without_a_running_peer_every_check_is_skipped(self):
         config = {**FULL, "UIA_CALLPEER_URL": "http://127.0.0.1:1"}
@@ -336,7 +407,7 @@ class ScenariosSkipTest(unittest.TestCase):
         server = FakePeerServer()
         self.addCleanup(server.close)
         for name in CALL_NAMES:
-            if name == "call_hold":  # skipped off the emulator before the peer is asked
+            if name == "call_hold":  # skipped without UIA_EMU_SERIAL before the peer is asked
                 continue
             ctx, _ = self.run_scenario(name, {**FULL, "UIA_CALLPEER_URL": server.url})
             self.assertTrue(all(r.status == SKIP for r in ctx.results), name)

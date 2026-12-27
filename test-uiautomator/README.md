@@ -1190,14 +1190,22 @@ envoie du silence.
 | `call_cancelled` | le pair raccroche avant la réponse : la sonnerie et la notification partent en 15 s, plus d'appel Telecom, plus d'invitation |
 | `call_in_muted` | la conversation en sourdine (par `/discuss/settings/mute` du compte du téléphone, levée ensuite), puis les heures silencieuses du compte posées autour de l'heure du téléphone (remises ensuite) : l'invitation est sur `chat_call_silent`, rien sur `chat_call_incoming`, l'écran dit « Sans sonnerie… » ; « Toujours sonner pour les appels » coché dans « Paramètres de l'appel » (remis ensuite) : elle sonne sur `chat_call_incoming` |
 | `call_kicked` | en appel, un second pair connecté comme le même utilisateur rejoint l'appel : l'app affiche « Poursuivi sur un autre appareil », plus d'appel Telecom, sa session quitte l'appel |
+| `call_screen_off` | en appel, l'écran éteint 2 min : toutes les 30 s, les paquets reçus par le pair croissent ; un ping de la conversation par le compte du pair (`/discuss/channel/ping`), qui retire d'abord les sessions inactives depuis 75 s, liste encore la session de l'app |
+| `call_hold` | **sur un émulateur** : celui de l'exécution, ou depuis le téléphone celui que nomme `UIA_EMU_SERIAL` (son app connectée en `UIA_EMU_LOGIN`) ; ignoré sans émulateur : en appel, `adb emu gsm call 5550100` puis `gsm accept` : l'appel de l'app passe ON_HOLD et l'écran dit « En attente » ; `gsm cancel` : il revient ACTIVE, 10 s d'audio |
+| `call_reconnect` | adb par USB (ignoré par le réseau) : en appel, `svc wifi disable` 5 s puis `enable` : en 60 s plus de « Reconnexion… », l'appel ACTIVE, la session toujours là ; 10 s d'audio ; le bus du compte a noté un `close` puis un `open` et compté une reconnexion de plus. Un autre réseau resté ouvert (données mobiles, réseau propre à l'émulateur) empêche la coupure |
+| `call_group_mesh3` | sur le téléphone, l'émulateur en marche à côté (celui que nomme `UIA_EMU_SERIAL`, sinon le seul prêt ; son app connectée en `UIA_EMU_LOGIN`) : le pair lance l'appel de « Bench chat », le téléphone et l'émulateur répondent ; en 15 s, chacun des trois reçoit les deux autres (paquets seulement) |
+| `call_channel_join` | le pair lance l'appel du canal public « Bench channel » : 15 s sans sonnerie, sans notification ni invitation ; la conversation montre « Rejoindre », qui fait entrer l'app dans l'appel ; 10 s d'audio |
+| `call_sfu_refused` | le banc active son SFU factice autour de ce scénario ; le pair `a` appelle dans « Bench chat », un pair `b` connecté en `UIA_EMU_LOGIN` répond, puis le téléphone : l'app affiche « Ce serveur fait passer cet appel par un SFU… » et quitte l'appel |
 
 Chaque scénario finit par raccrocher chaque pair et l'app. Écrit sur le
 serveur : les appels eux-mêmes et, pour `call_in_muted`, la sourdine levée
 aussitôt. Sur le téléphone : `call_out_voice` balaie la carte de l'app
-dans les Récents (le processus reste) ; `call_in_muted` décoche puis coche
-« Toujours sonner pour les appels » et pose les heures silencieuses du
-compte, puis remet l'une et les autres comme il les a trouvées. Une remise
-qui échoue sort en ligne MANUAL.
+dans les Récents (le processus reste) ; `call_screen_off` éteint l'écran
+puis le rallume ; `call_reconnect` coupe le Wi-Fi 5 s puis le rallume ;
+`call_hold` passe puis annule un appel SIM sur l'émulateur ;
+`call_in_muted` décoche puis coche « Toujours sonner pour les appels » et
+pose les heures silencieuses du compte, puis remet l'une et les autres
+comme il les a trouvées. Une remise qui échoue sort en ligne MANUAL.
 
 ### Ce que les tests ne touchent jamais
 
@@ -1926,7 +1934,16 @@ Python standard library only, nothing installed on the phone.
   session), `call_in_muted` (muted chat and quiet hours ring silently on
   `chat_call_silent`; « Toujours sonner pour les appels » rings),
   `call_kicked` (the same user joining from another device ends the
-  phone's call with « continued on another device »).
+  phone's call with « continued on another device »), `call_screen_off`
+  (two minutes screen off: the peer keeps receiving, the server keeps the
+  session), `call_hold` (on an emulator, the device of the run or
+  `UIA_EMU_SERIAL` beside a phone: a SIM call from the console holds the
+  call, its end resumes it), `call_reconnect` (USB adb only: Wi-Fi
+  off 5 s, the call recovers within 60 s, the bus logs a close then an
+  open), `call_group_mesh3` (phone, emulator and peer in « Bench chat »,
+  each receiving the two others), `call_channel_join` (a public channel's
+  call never rings; « Rejoindre » joins it), `call_sfu_refused` (with the
+  bench's SFU stub on, the app leaves with its SFU message).
 - `nfc_read_actions` (semi-automatic, `UIA_NFC_CARD`, nfc_card's prompts
   and waits): writes a Wi-Fi network `UIA-NFC-<stamp>` with an invented
   password on a test card (the secret warning accepted only when it names

@@ -39,6 +39,12 @@ CALL_SCENARIOS = (
     "call_cancelled",
     "call_in_muted",
     "call_kicked",
+    "call_screen_off",
+    "call_hold",
+    "call_reconnect",
+    "call_group_mesh3",
+    "call_channel_join",
+    "call_sfu_refused",
 )
 
 

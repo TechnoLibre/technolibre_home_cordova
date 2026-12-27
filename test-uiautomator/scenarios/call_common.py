@@ -34,6 +34,7 @@ unless the app runs on an emulator, which sends silence.
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import shlex
 import time
@@ -52,7 +53,6 @@ from uia.runner import PASS
 
 CHANNEL_MODEL = "discuss.channel"
 MEMBER_MODEL = "discuss.channel.member"
-SESSION_MODEL = "discuss.channel.rtc.session"
 
 # The bench's conversations (ERPLibre script/todo/mobile_bench.py CHANNEL, CHANNEL_PUBLIC)
 GROUP_CHANNEL = "Bench chat"
@@ -102,11 +102,13 @@ def _same_server(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
-def config_id_of(sources: list, server: str, login: str, db: str) -> str | None:
+def config_id_of(sources: list, server: str | None, login: str, db: str) -> str | None:
     """The config id of the app's chat source for (server, login, db); None when none or several match.
 
     A config id is ``<url>|<login>|<db>`` (syncConfigIdFor); the url is
     compared without scheme, case nor trailing slash (sameServerUrl).
+    server None matches any url: an emulator reaches the bench by
+    another address than the phone.
     """
     found = []
     for source in sources if isinstance(sources, list) else []:
@@ -114,7 +116,7 @@ def config_id_of(sources: list, server: str, login: str, db: str) -> str | None:
         if not isinstance(config_id, str) or config_id.count("|") < 2:
             continue
         url, user, database = config_id.rsplit("|", 2)
-        if user == login and database == db and _same_server(url, server):
+        if user == login and database == db and (server is None or _same_server(url, server)):
             found.append(config_id)
     return found[0] if len(found) == 1 else None
 
@@ -147,11 +149,58 @@ def audio_verdict(
     return None
 
 
+def per_connection_problems(before: dict[int, int], after: dict[int, int], seconds: float, count: int) -> list[str]:
+    """Why the inbound packets of count connections did not each grow as audio asks over seconds; [] when they did.
+
+    before and after map a connection (a session id, or the peer's
+    connection id) to its inbound packets; a connection absent before
+    counts from 0.
+    """
+    wanted = int(AUDIO_RATIO * PACKETS_PER_SECOND * seconds)
+    problems = []
+    if len(after) < count:
+        problems.append(
+            tr(f"{len(after)} connexion(s), {count} attendue(s)", f"{len(after)} connection(s), {count} expected")
+        )
+    for key, packets in sorted(after.items()):
+        gained = packets - before.get(key, 0)
+        if gained < wanted:
+            problems.append(
+                tr(f"#{key} : {gained} paquets, {wanted} attendus", f"#{key}: {gained} packets, {wanted} expected")
+            )
+    return problems
+
+
 def other_sessions(state: dict) -> list[int]:
     """The rtc session ids of the peer's channel other than the peer's own, in order."""
     own = state.get("selfSessionId")
     ids = state.get("sessionIds") if isinstance(state.get("sessionIds"), list) else []
     return [i for i in ids if isinstance(i, int) and i != own]
+
+
+def ping_sessions(result, channel_id: int) -> tuple[set[int], set[int]] | None:
+    """The (current, removed) rtc session ids a ``/discuss/channel/ping`` answer gives channel_id; None when unreadable.
+
+    The answer is a Store result: ``{"discuss.channel": [{"id": …,
+    "rtcSessions": [["ADD", [ids]], ["DELETE", [ids]]]}], …}``, an id being
+    an integer or ``{"id": …}``. Before answering, the server removes every
+    session of the channel idle for 75 s; DELETE lists the asked ids it no
+    longer holds.
+    """
+    channels = result.get(CHANNEL_MODEL) if isinstance(result, dict) else None
+    rows = [c for c in channels if isinstance(c, dict)] if isinstance(channels, list) else []
+    row = next((c for c in rows if c.get("id") == channel_id), None)
+    if row is None or not isinstance(row.get("rtcSessions"), list):
+        return None
+    found: dict[str, set[int]] = {"ADD": set(), "DELETE": set()}
+    for command in row["rtcSessions"]:
+        if not (isinstance(command, list) and len(command) == 2 and command[0] in found):
+            continue
+        for item in command[1] if isinstance(command[1], list) else []:
+            value = item.get("id") if isinstance(item, dict) else item
+            if isinstance(value, int) and not isinstance(value, bool):
+                found[command[0]].add(value)
+    return found["ADD"], found["DELETE"]
 
 
 def quiet_window(now: int) -> tuple[int, int]:
@@ -182,6 +231,36 @@ def emulator_serials(devices_output: str) -> list[str]:
     return serials
 
 
+def choose_emulator(wanted: str, ready: list[str]) -> str:
+    """The emulator a scenario drives beside the device of the run; ScenarioSkipped naming why none.
+
+    wanted is UIA_EMU_SERIAL, the one the bench checked ready: it must be
+    among ready (emulator_serials). Without it, the only emulator ready
+    is taken; several leave the choice to UIA_EMU_SERIAL.
+    """
+    if wanted:
+        if wanted in ready:
+            return wanted
+        raise ScenarioSkipped(
+            tr(
+                f"émulateur {wanted} (UIA_EMU_SERIAL) absent des appareils prêts d'adb",
+                f"emulator {wanted} (UIA_EMU_SERIAL) not among adb's ready devices",
+            )
+        )
+    if len(ready) == 1:
+        return ready[0]
+    if not ready:
+        raise ScenarioSkipped(
+            tr("aucun émulateur en marche (ERPLibre_API_35)", "no emulator running (ERPLibre_API_35)")
+        )
+    raise ScenarioSkipped(
+        tr(
+            f"{len(ready)} émulateurs en marche ({', '.join(ready)}) : UIA_EMU_SERIAL désigne le bon",
+            f"{len(ready)} emulators running ({', '.join(ready)}): UIA_EMU_SERIAL names the one",
+        )
+    )
+
+
 def skipper(reason: str) -> Callable[[], None]:
     def skip() -> None:
         raise ScenarioSkipped(reason)
@@ -209,11 +288,17 @@ class CallRun:
 
     ready() prepares it once and raises ScenarioSkipped naming what is
     missing; a failure of the preparation is kept and raised again.
+    device is the one the app's screens and Android's dumps are read on,
+    ctx.device by default (on_device gives a run for a second one).
+    emulator_account makes device the bench's emulator beside ctx.device:
+    ready() then checks that ``adb devices`` lists it ready, and takes its
+    app's account as UIA_EMU_LOGIN, its chat source on any server url.
     """
 
-    def __init__(self, ctx):
+    def __init__(self, ctx, device=None, *, emulator_account: bool = False):
         self.ctx = ctx
-        self.d = ctx.device
+        self.d = device or ctx.device
+        self.emulator_account = emulator_account
         self.cfg: CallConfig | None = None
         self.self_client: OdooClient | None = None
         self.peer_client: OdooClient | None = None
@@ -251,6 +336,13 @@ class CallRun:
             raise ScenarioSkipped(
                 tr(f"{keys} non défini(s) ({where} ou environnement)", f"{keys} not set ({where} or environment)")
             )
+        if self.emulator_account:
+            if not cfg.emu_login or not cfg.emu_password:
+                raise ScenarioSkipped(
+                    tr("UIA_EMU_LOGIN ou UIA_EMU_PASSWORD non défini", "UIA_EMU_LOGIN or UIA_EMU_PASSWORD not set")
+                )
+            emulator_chat = dataclasses.replace(cfg.chat, self_login=cfg.emu_login, self_password=cfg.emu_password)
+            cfg = dataclasses.replace(cfg, chat=emulator_chat)
         try:
             peer = CallPeer(cfg.peer_url, cfg.peer_token, "a")
             self_client = OdooClient(cfg.chat.server, cfg.chat.db, allow_http=cfg.chat.allow_http)
@@ -259,6 +351,8 @@ class CallRun:
             raise ScenarioSkipped(str(exc)) from None
         if not peer.health():
             raise ScenarioSkipped(tr("pair web d'appel arrêté (banc d'essai)", "web call peer not running (bench)"))
+        if self.emulator_account:
+            choose_emulator(self.d.serial, emulator_serials(self.ctx.device.adb("devices").decode("utf-8", "replace")))
         problem = webview_stats.build_problem(webview_stats.call_build(self.d))
         if problem:
             raise ScenarioSkipped(problem)
@@ -266,7 +360,8 @@ class CallRun:
             sources = webview_stats.call_hook(self.d, "chatSources")
         except webview_stats.HookUnavailable as exc:
             raise ScenarioSkipped(str(exc)) from None
-        config_id = config_id_of(sources, cfg.chat.server, cfg.chat.self_login, cfg.chat.db)
+        server = None if self.emulator_account else cfg.chat.server
+        config_id = config_id_of(sources, server, cfg.chat.self_login, cfg.chat.db)
         if config_id is None:
             raise ScenarioSkipped(
                 tr(
@@ -288,6 +383,18 @@ class CallRun:
                 f"app account: {cfg.chat.self_login}, web peer: {cfg.chat.peer_login}",
             )
         )
+
+    def on_device(self, device, config_id: str) -> CallRun:
+        """A run of the same configuration and servers whose app is the one on device, its account config_id.
+
+        It holds no web peer: cleanup() of the returned run only hangs up
+        the app of device.
+        """
+        other = CallRun(self.ctx, device)
+        other.cfg, other.self_client, other.peer_client = self.cfg, self.self_client, self.peer_client
+        other.self_partner, other.peer_partner, other.config_id = self.self_partner, self.peer_partner, config_id
+        other.peer = self.peer
+        return other
 
     def new_peer(self, name: str, user: str) -> CallPeer:
         """A second web peer named name, logged in as the bench user user; hung up by cleanup."""
@@ -639,8 +746,11 @@ class CallRun:
                 peer.hangup()
             except CallPeerError:
                 pass
-        if self.peer is None:
-            return
+        if self.peer is not None:
+            self.hangup_if_in_call()
+
+    def hangup_if_in_call(self) -> None:
+        """Hangs the app's call up when Telecom holds one; a failure is ignored (cleanup)."""
         try:
             if self.telecom_app_calls():
                 self.hangup_in_app()
