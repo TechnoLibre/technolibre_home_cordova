@@ -758,6 +758,7 @@ export const translations: Record<string, string> = {
   "message.biometry_enabled": "L'authentification biométrique a été activée avec succès.",
   "message.biometry_disabled": "L'authentification biométrique a été désactivée avec succès.",
   "message.biometry_failed": "Échec de l'authentification biométrique.",
+  "message.biometry_not_stored": "Le stockage sécurisé du téléphone n'a pas enregistré ce choix : l'authentification biométrique reste inchangée.",
   "message.transcription_android_only": "La transcription audio n'est disponible que sur l'application mobile Android.",
   "message.model_ready": "✓ Modèle prêt. Le bouton T apparaîtra sur vos enregistrements pour les transcrire.",
   "message.no_tags": "Aucun tag. Tapez un nom pour en créer un.",

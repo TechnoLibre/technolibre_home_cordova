@@ -758,6 +758,7 @@ export const translations: Record<string, string> = {
   "message.biometry_enabled": "Biometric authentication has been enabled successfully.",
   "message.biometry_disabled": "Biometric authentication has been disabled successfully.",
   "message.biometry_failed": "Biometric authentication failed.",
+  "message.biometry_not_stored": "The phone's secure storage did not save this choice: biometric authentication is unchanged.",
   "message.transcription_android_only": "Audio transcription is only available on the Android mobile app.",
   "message.model_ready": "✓ Model ready. The T button will appear on your recordings to transcribe them.",
   "message.no_tags": "No tags. Type a name to create one.",

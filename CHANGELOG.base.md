@@ -2025,6 +2025,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   player (Media3) replaces it
 
 ### Security
+- **The biometric lock stays on when its setting cannot be read** — when
+  the secure storage cannot decrypt the biometry setting (a Keystore
+  error), the app treats the lock as on: it asks for the fingerprint at
+  start, as before each protected action, instead of opening without it.
+  The start of the app no longer replaces such a setting with « off »: the
+  default is written only when no setting is stored at all. Options shows
+  the lock as on. Turning the lock on or off in Options reads the setting
+  back and reports an error, with the row unchanged, when the secure
+  storage did not save it. A phone without biometry opens as before
 - **Secrets masked in the history** — before a read or a QR code made
   reaches the history, NFC reads included, a Wi-Fi password is removed,
   and the value after a secret word (password, token…) or under a secret
@@ -4595,6 +4604,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   remplace
 
 ### Sécurité
+- **Le verrou biométrique reste actif quand son réglage est illisible** —
+  quand le stockage sécurisé ne peut pas déchiffrer le réglage de la
+  biométrie (une erreur du Keystore), l'appli considère le verrou actif :
+  elle demande l'empreinte au démarrage, comme avant chaque action
+  protégée, au lieu de s'ouvrir sans elle. Le démarrage de l'appli ne remplace plus un tel
+  réglage par « désactivé » : la valeur par défaut n'est écrite que si aucun
+  réglage n'est stocké. Options affiche le verrou comme actif. Activer ou
+  désactiver le verrou dans Options relit le réglage et signale une
+  erreur, la ligne inchangée, quand le stockage sécurisé ne l'a pas
+  enregistré. Un téléphone sans biométrie s'ouvre comme avant
 - **Secrets masqués dans l'historique** — avant qu'une lecture ou un QR
   code généré n'atteigne l'historique, lectures NFC comprises, un mot de
   passe Wi-Fi est retiré, et la valeur qui suit un mot secret (password,

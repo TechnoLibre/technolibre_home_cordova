@@ -2019,6 +2019,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   player (Media3) replaces it
 
 ### Security
+- **The biometric lock stays on when its setting cannot be read** — when
+  the secure storage cannot decrypt the biometry setting (a Keystore
+  error), the app treats the lock as on: it asks for the fingerprint at
+  start, as before each protected action, instead of opening without it.
+  The start of the app no longer replaces such a setting with « off »: the
+  default is written only when no setting is stored at all. Options shows
+  the lock as on. Turning the lock on or off in Options reads the setting
+  back and reports an error, with the row unchanged, when the secure
+  storage did not save it. A phone without biometry opens as before
 - **Secrets masked in the history** — before a read or a QR code made
   reaches the history, NFC reads included, a Wi-Fi password is removed,
   and the value after a secret word (password, token…) or under a secret

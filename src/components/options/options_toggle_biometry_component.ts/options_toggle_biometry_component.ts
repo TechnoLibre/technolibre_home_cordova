@@ -6,7 +6,7 @@ import { BiometryUtils } from "../../../utils/biometryUtils";
 import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { Events } from "../../../constants/events";
 import { StorageConstants } from "../../../constants/storage";
-import { StorageGetResult, StorageUtils } from "../../../utils/storageUtils";
+import { StorageUtils } from "../../../utils/storageUtils";
 
 export class OptionsToggleBiometryComponent extends EnhancedComponent {
 	static template = xml`
@@ -42,7 +42,7 @@ export class OptionsToggleBiometryComponent extends EnhancedComponent {
 	}
 
 	async onEnableBiometryClick() {
-		this.toggleBiometry(
+		return this.toggleBiometry(
 			this.t("dialog.title.enable_biometry"),
 			this.t("dialog.biometry_info"),
 			this.t("label.success"),
@@ -54,7 +54,7 @@ export class OptionsToggleBiometryComponent extends EnhancedComponent {
 	}
 
 	async onDisableBiometryClick() {
-		this.toggleBiometry(
+		return this.toggleBiometry(
 			this.t("dialog.title.disable_biometry"),
 			this.t("dialog.biometry_info"),
 			this.t("label.success"),
@@ -94,20 +94,36 @@ export class OptionsToggleBiometryComponent extends EnhancedComponent {
 			return;
 		}
 
-		await StorageUtils.setKeyValuePair(StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY, newIsBiometryEnabledValue);
-
-		this.state.hasUserEnabledBiometry = await this.checkHasUserEnabledBiometry();
+		const stored = await this.storeChoice(newIsBiometryEnabledValue);
+		// A choice that did not read back leaves the row on its previous side
+		this.state.hasUserEnabledBiometry = stored ? newIsBiometryEnabledValue : !newIsBiometryEnabledValue;
 		this.eventBus.trigger(Events.OPTIONS_STATUS_CHANGED, {});
 
-		Dialog.alert({
-			message: successMessage,
-			title: successTitle
-		});
+		await Dialog.alert(
+			stored
+				? { message: successMessage, title: successTitle }
+				: { message: this.t("message.biometry_not_stored"), title: failureTitle }
+		);
 	}
 
-	private async checkHasUserEnabledBiometry(): Promise<boolean> {
-		const result: StorageGetResult = await StorageUtils.getValueByKey<boolean>(StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY);
+	/**
+	 * Writes the flag, then reads it back through BiometryUtils.lockState:
+	 * the secure storage's set can resolve {value: true} without storing
+	 * anything when its Keystore helper fails. Resolves true only when the
+	 * flag reads back as written ("enabled" for true, "disabled" for false);
+	 * a set that rejects resolves false. Never rejects.
+	 */
+	private async storeChoice(enabled: boolean): Promise<boolean> {
+		try {
+			await StorageUtils.setKeyValuePair(StorageConstants.BIOMETRY_ENABLED_STORAGE_KEY, enabled);
+		} catch {
+			return false;
+		}
+		return (await BiometryUtils.lockState()) === (enabled ? "enabled" : "disabled");
+	}
 
-		return result.isValid && result.value;
+	/** Whether the lock is on, as the app applies it: a flag that cannot be read reads on (BiometryUtils.isEnabledByUser). */
+	private checkHasUserEnabledBiometry(): Promise<boolean> {
+		return BiometryUtils.isEnabledByUser();
 	}
 }
