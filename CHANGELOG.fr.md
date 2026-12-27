@@ -1862,6 +1862,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   antérieure est importé une fois. L'écran de démarrage affiche
   « Migration i/N » et n'annonce à un lecteur d'écran que le début et la
   fin de la série ; Options › Historique des migrations est traduit
+- **Toucher d'une notification, l'application ouverte** — toucher une
+  notification du clavardage ou d'une alerte de sécurité, l'application
+  en arrière-plan, ouvre de nouveau son écran ; elle revenait sur son
+  dernier écran quand un autre plugin avait déjà remplacé l'intention de
+  l'activité par celle du toucher
 - **Texte sur un fond d'accent** — les puces et boutons actifs des
   options (configuration du code, flux caméra, Stream Deck, données
   synchronisées) et le compteur d'un jour du calendrier écrivent leur

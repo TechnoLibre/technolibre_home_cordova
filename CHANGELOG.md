@@ -1657,6 +1657,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   imported once. The start screen shows « Migration i/N » and announces
   to a screen reader only the start and the end of the run; Options ›
   Migration history is translated
+- **Notification taps while the app runs** — a tap on a chat or
+  security-alert notification while the app is in the background opens
+  its screen again; it brought the app forward on its last screen when
+  another plugin had already replaced the activity's intent with the tap
 - **Text on an accent fill** — the active chips and buttons of the
   options (code setup, camera stream, Stream Deck, synced data) and the
   count of a calendar day write their text in the black or white each

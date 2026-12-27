@@ -1663,6 +1663,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   imported once. The start screen shows « Migration i/N » and announces
   to a screen reader only the start and the end of the run; Options ›
   Migration history is translated
+- **Notification taps while the app runs** — a tap on a chat or
+  security-alert notification while the app is in the background opens
+  its screen again; it brought the app forward on its last screen when
+  another plugin had already replaced the activity's intent with the tap
 - **Text on an accent fill** — the active chips and buttons of the
   options (code setup, camera stream, Stream Deck, synced data) and the
   count of a calendar day write their text in the black or white each
@@ -4194,6 +4198,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   antérieure est importé une fois. L'écran de démarrage affiche
   « Migration i/N » et n'annonce à un lecteur d'écran que le début et la
   fin de la série ; Options › Historique des migrations est traduit
+- **Toucher d'une notification, l'application ouverte** — toucher une
+  notification du clavardage ou d'une alerte de sécurité, l'application
+  en arrière-plan, ouvre de nouveau son écran ; elle revenait sur son
+  dernier écran quand un autre plugin avait déjà remplacé l'intention de
+  l'activité par celle du toucher
 - **Texte sur un fond d'accent** — les puces et boutons actifs des
   options (configuration du code, flux caméra, Stream Deck, données
   synchronisées) et le compteur d'un jour du calendrier écrivent leur
