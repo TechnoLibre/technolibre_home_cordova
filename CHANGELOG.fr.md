@@ -893,6 +893,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   se trouve** — dans la galerie, « Préc. » et « Suiv. » tournent les pages
   de miniatures ; chacune est noire quand aucune page n'est de son côté :
   une galerie d'une seule page ne montre que « Retour »
+- **Visionneuse de la galerie en plein écran** — dans Services › Galerie,
+  le bouton ⤢ d'une image ouverte la met maintenant en plein écran, en-tête
+  et barres système cachés ; ⤡ ou retour en sort sur la même image. Une
+  image tournée pour tenir remplit aussi le plein écran, et tient de
+  nouveau en sortant. L'auto-rotation garde son propre bouton, ↻. Le
+  scénario UIA `gallery_viewer` vérifie les deux sorties
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

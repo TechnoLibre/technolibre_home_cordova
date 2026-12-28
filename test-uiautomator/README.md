@@ -832,6 +832,19 @@ les barres qui reviennent après retour, TalkBack qui lit chaque étape,
 les bords en navigation par gestes et la rangée du haut sous une encoche
 sortent en lignes `À LA MAIN :`. N'écrit rien.
 
+### `gallery_viewer` — la galerie en plein écran, par le bouton à deux flèches
+
+| Vérification | Ce qui est prouvé |
+|--------------|-------------------|
+| `plein_ecran` | Services › « 🖼️ Galerie », la première image ouverte : le bouton ⤢ (« Plein écran ») cache l'en-tête « Services › Galerie » et devient ⤡ (« Quitter le plein écran ») ; ⤡ rend l'en-tête et redevient ⤢, la visionneuse toujours ouverte |
+| `retour_quitte_le_plein_ecran` | En plein écran, la touche retour d'Android quitte le plein écran seulement : la visionneuse reste ouverte, son bouton ⤢ revenu |
+
+Une galerie sans image met les deux vérifications de côté : le scénario
+n'en ajoute aucune. Chaque vérification ferme la visionneuse dans son
+propre `finally` (⤡ d'abord si le plein écran est encore là, puis
+« Retour à la mosaïque »). Les barres système cachées en plein écran, puis
+revenues, sortent en ligne `À LA MAIN :`. N'écrit rien.
+
 ### `charger_test` — le testeur de chargeur, une mesure sans enregistrer
 
 | Vérification | Ce qui est prouvé |
@@ -1629,6 +1642,13 @@ Python standard library only, nothing installed on the phone.
   coloured with a finger, ten fingers counted, OLED ghosts, the bars back
   after back, TalkBack, the edges in gesture navigation and the top row
   under a notch are MANUAL lines. Writes nothing.
+- `gallery_viewer`: Services › « 🖼️ Galerie », its first image opened.
+  The ⤢ button (« Plein écran ») hides the heading « Services › Galerie »
+  and turns into ⤡ (« Quitter le plein écran »), which gives the heading
+  back, the viewer still open; in full screen, Android's back leaves the
+  full screen only. A gallery with no image skips both checks. Each check
+  closes the viewer in its own `finally`. The system bars hidden in full
+  screen, then back, are a MANUAL line. Writes nothing.
 - `charger_test`: the « Testeur de chargeur et de câble » card of Options
   › System resources › USB port, the section opened when folded.
   « Mesurer 30 s » runs one measure, and the card, read without swiping

@@ -799,6 +799,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   gallery, « Préc. » and « Suiv. » turn the pages of thumbs; each is blank
   when no page lies on its side, so a gallery of one page shows only
   « Retour »
+- **Gallery viewer in full screen** — in Services › Gallery, the ⤢ button
+  of an open image now puts it in full screen, heading and system bars
+  hidden; ⤡ or back leaves it on the same image. An image turned to fit
+  fills the full screen too, and fits again once out of it. Auto-rotation
+  keeps a button of its own, ↻. The `gallery_viewer` UIA scenario checks
+  both ways out
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3297,6 +3303,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   se trouve** — dans la galerie, « Préc. » et « Suiv. » tournent les pages
   de miniatures ; chacune est noire quand aucune page n'est de son côté :
   une galerie d'une seule page ne montre que « Retour »
+- **Visionneuse de la galerie en plein écran** — dans Services › Galerie,
+  le bouton ⤢ d'une image ouverte la met maintenant en plein écran, en-tête
+  et barres système cachés ; ⤡ ou retour en sort sur la même image. Une
+  image tournée pour tenir remplit aussi le plein écran, et tient de
+  nouveau en sortant. L'auto-rotation garde son propre bouton, ↻. Le
+  scénario UIA `gallery_viewer` vérifie les deux sorties
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

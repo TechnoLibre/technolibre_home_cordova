@@ -1357,6 +1357,8 @@ export const translations: Record<string, string> = {
   "aria.untitled_note": "note sans titre",
   "aria.autorotate_on": "Auto-rotation activée",
   "aria.autorotate_off": "Auto-rotation désactivée",
+  "aria.gallery_fullscreen_on": "Plein écran",
+  "aria.gallery_fullscreen_off": "Quitter le plein écran",
   "aria.open_note_list_one": "{count} note — ouvrir la liste",
   "aria.open_note_list_many": "{count} notes — ouvrir la liste",
   "aria.tag_named": "Tag : {name}",

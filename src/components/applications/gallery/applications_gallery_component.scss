@@ -76,6 +76,13 @@
     user-select: none;
 }
 
+// The ⤢ button's full screen: over the heading and the whole window.
+.gallery__viewer--fullscreen {
+    inset: 0;
+    position: fixed;
+    z-index: 1000;
+}
+
 .gallery__viewer__img {
     // First-load default: fit-to-screen with aspect ratio preserved.
     // The box is forced to the full viewer width and viewer height
@@ -121,9 +128,14 @@
         right: 0.5rem;
         top: 0.5rem;
     }
-    &--rotate {
+    &--fullscreen {
         font-size: 1.4rem;
         left: 0.5rem;
+        top: 0.5rem;
+    }
+    &--rotate {
+        font-size: 1.4rem;
+        left: 4rem;
         top: 0.5rem;
     }
     // Rotation on: the accent fill.

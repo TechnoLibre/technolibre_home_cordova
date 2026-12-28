@@ -1,12 +1,14 @@
-import { onMounted, onWillDestroy, useRef, useState, xml } from "@odoo/owl";
+import { onMounted, onPatched, onWillDestroy, useRef, useState, xml } from "@odoo/owl";
 import { Capacitor } from "@capacitor/core";
 
 import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { Events } from "../../../constants/events";
+import { HardwarePlugin } from "../../../plugins/hardwarePlugin";
 import { GalleryService, GalleryImage } from "../../../services/galleryService";
 import { NoteFile, noteFileAvailable } from "../../../plugins/noteFilePlugin";
 import { photoExists } from "../../../services/note/noteFileEntry";
 
+import { BackEntry } from "../../chat/chatBackEntry";
 import { HeadingComponent } from "../../heading/heading_component";
 
 interface State {
@@ -39,12 +41,15 @@ interface State {
      *  fills the available area. Updated on each image load. */
     viewerW:       number;
     viewerH:       number;
+    /** The viewer covers the whole window, heading and system bars
+     *  hidden. Only while the viewer is open. */
+    fullscreen:    boolean;
 }
 
 export class ApplicationsGalleryComponent extends EnhancedComponent {
     static template = xml`
         <div id="applications-gallery-component">
-            <HeadingComponent title="t('heading.gallery')" backUrl="'/applications'"/>
+            <HeadingComponent t-if="!state.fullscreen" title="t('heading.gallery')" backUrl="'/applications'"/>
 
             <div t-if="state.loading" class="gallery__status">
                 Chargement…
@@ -72,6 +77,7 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
             <!-- ── Fullscreen carousel ─────────────────────────────── -->
             <div t-else=""
                  class="gallery__viewer"
+                 t-att-class="{ 'gallery__viewer--fullscreen': state.fullscreen }"
                  t-ref="viewer"
                  t-on-touchstart="onTouchStart"
                  t-on-touchmove="onTouchMove"
@@ -79,10 +85,15 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
                  t-on-touchcancel="onTouchEnd"
                  t-att-aria-label="t('aria.fullscreen_viewer')">
                 <button t-if="state.chrome"
+                        class="gallery__viewer__btn gallery__viewer__btn--fullscreen"
+                        t-att-aria-label="state.fullscreen ? t('aria.gallery_fullscreen_off') : t('aria.gallery_fullscreen_on')"
+                        t-on-click="toggleFullscreen"
+                        t-esc="state.fullscreen ? '⤡' : '⤢'"/>
+                <button t-if="state.chrome"
                         class="gallery__viewer__btn gallery__viewer__btn--rotate"
                         t-att-class="{ 'gallery__viewer__btn--rotate-on': state.autoRotate }"
                         t-att-aria-label="state.autoRotate ? t('aria.autorotate_on') : t('aria.autorotate_off')"
-                        t-on-click="toggleAutoRotate">⤢</button>
+                        t-on-click="toggleAutoRotate">↻</button>
                 <button t-if="state.chrome"
                         class="gallery__viewer__btn gallery__viewer__btn--close"
                         t-att-aria-label="t('aria.back_to_grid')"
@@ -119,6 +130,15 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     /** Ref to the .gallery__viewer element so we can read its
      *  client dimensions when computing rotated-image box size. */
     private _viewerRef = useRef("viewer");
+    /** The history entry the full screen takes, so Android's back
+     *  leaves the full screen before the viewer. */
+    private _fullscreenEntry = new BackEntry("galleryFullscreen", () => this._leaveFullscreen());
+    /** The full screen state the viewer was last measured in: a patch
+     *  that changes it measures the viewer again (_remeasure). */
+    private _measuredFullscreen = false;
+    /** A window resize (system bars hidden or shown, a turned phone)
+     *  measures the viewer again. */
+    private _onResize = () => this._remeasure();
     /** Storage key for the autoRotate preference. */
     private static readonly AUTO_ROTATE_KEY = "gallery.autoRotate";
     /** Caption strip height in px (4rem ≈ 64px on default root size). */
@@ -168,6 +188,7 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
             imageRotation: 0,
             viewerW: 0,
             viewerH: 0,
+            fullscreen: false,
         });
         this._gallery = new GalleryService(this.databaseService);
 
@@ -200,7 +221,22 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
             );
         });
 
+        // The full screen changes the viewer's size (heading gone, the
+        // whole window), and the system bars hiding resize the window:
+        // a rotated image's box is in pixels, so it is measured again.
+        onPatched(() => {
+            if (this._measuredFullscreen === this.state.fullscreen) return;
+            this._measuredFullscreen = this.state.fullscreen;
+            this._remeasure();
+        });
+        onMounted(() => window.addEventListener("resize", this._onResize));
+
         onWillDestroy(() => {
+            window.removeEventListener("resize", this._onResize);
+            if (this.state.fullscreen) {
+                this._immersive(false);
+                this._fullscreenEntry.dispose();
+            }
             this._emitDeckPageActive(false);
             this.eventBus.removeEventListener(
                 Events.STREAMDECK_GALLERY_OPEN, this._onDeckOpen,
@@ -259,8 +295,38 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     }
 
     closeFullscreen() {
+        if (this.state.fullscreen) {
+            this._leaveFullscreen();
+            this._fullscreenEntry.dispose({ goBack: true });
+        }
         this.state.fullscreenIdx = -1;
         this._resetZoom();
+    }
+
+    /** The ⤢ button: the viewer covers the whole window and the system
+     *  bars hide, behind a history entry of its own; ⤡ or Android's back
+     *  gives the heading and the bars back, on the same image. */
+    toggleFullscreen(): void {
+        if (this.state.fullscreen) {
+            this._fullscreenEntry.close();
+            return;
+        }
+        this.state.fullscreen = true;
+        this._fullscreenEntry.open();
+        this._immersive(true);
+    }
+
+    /** Ends the full screen: heading and system bars back. */
+    private _leaveFullscreen(): void {
+        if (!this.state.fullscreen) return;
+        this.state.fullscreen = false;
+        this._immersive(false);
+    }
+
+    private _immersive(on: boolean): void {
+        HardwarePlugin.setImmersive({ on }).catch((e: unknown) =>
+            console.warn("[gallery] immersive failed:", e),
+        );
     }
 
     prev() {
@@ -328,16 +394,19 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
                 this.state.autoRotate ? "true" : "false",
             );
         } catch { /* ignore */ }
-        // Re-evaluate the current image with the new preference. We
-        // can't read natural dimensions from the DOM cheaply, so go
-        // through the actual <img> element via the viewer ref.
+        this._remeasure();
+    }
+
+    /** Measures the open viewer again and re-evaluates the rotation of
+     *  the image it shows, read from the <img> element itself (its
+     *  natural size); nothing while the viewer is closed. */
+    private _remeasure(): void {
         const img = this._viewerRef.el?.querySelector(
             "img.gallery__viewer__img",
         ) as HTMLImageElement | null;
-        if (img) {
-            this._measureViewer();
-            this._updateRotationFor(img);
-        }
+        if (!img) return;
+        this._measureViewer();
+        this._updateRotationFor(img);
     }
 
     private _measureViewer(): void {

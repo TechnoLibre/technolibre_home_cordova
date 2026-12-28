@@ -793,6 +793,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   gallery, « Préc. » and « Suiv. » turn the pages of thumbs; each is blank
   when no page lies on its side, so a gallery of one page shows only
   « Retour »
+- **Gallery viewer in full screen** — in Services › Gallery, the ⤢ button
+  of an open image now puts it in full screen, heading and system bars
+  hidden; ⤡ or back leaves it on the same image. An image turned to fit
+  fills the full screen too, and fits again once out of it. Auto-rotation
+  keeps a button of its own, ↻. The `gallery_viewer` UIA scenario checks
+  both ways out
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
