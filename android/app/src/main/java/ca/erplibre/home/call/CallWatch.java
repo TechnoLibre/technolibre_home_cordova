@@ -143,6 +143,11 @@ public final class CallWatch {
         boolean pageLoaded();
     }
 
+    /** Receives a status (see {@link #status}), on the state thread. */
+    public interface StatusListener {
+        void status(JSONObject status);
+    }
+
     /** Android, the clock and the threads. */
     interface Deps {
         long now();
@@ -377,6 +382,48 @@ public final class CallWatch {
     private static boolean cancels(CallInvitations.Entry e, String cause) {
         return e.state != CallInvitations.State.ENDED
             && ("rejected".equals(cause) || "missed".equals(cause) || "busy".equals(cause));
+    }
+
+    /**
+     * Hands l, on the state thread, what the watch does now for the bus
+     * view: {handedOver, accounts: [{configId, state, socket, floor,
+     * ringing}]}. state is "page" (a page owns the account's bus),
+     * "native" (watched natively), "stopped" (a dead session or a refused
+     * version, until the page hands a new session) or "waiting" (no page
+     * and no native socket yet: before the first page is gone, or http
+     * not allowed); socket "open", "opening" or "none"; floor the highest
+     * bus id read; ringing the invitations native code rings there. The
+     * account id is the page's own configId, which names the server, the
+     * login and the database: never logged, the bus view's copied report
+     * masks it. No session, caller name or payload is in the status.
+     */
+    public void status(StatusListener l) {
+        d.post(() -> l.status(statusNow()), 0);
+    }
+
+    private JSONObject statusNow() {
+        JSONObject out = new JSONObject();
+        try {
+            org.json.JSONArray accounts = new org.json.JSONArray();
+            boolean handed;
+            synchronized (lock) {
+                handed = handedOver;
+                for (Watched w : watched.values()) {
+                    String state = owners.containsKey(w.configId) ? "page"
+                        : w.running ? "native"
+                        : w.stopped || (w.cfg != null && w.cfg.sessionId.equals(w.deadSid)) ? "stopped"
+                        : "waiting";
+                    String socket = w.conn == null ? "none" : w.conn.open ? "open" : "opening";
+                    accounts.put(new JSONObject().put("configId", w.configId).put("state", state)
+                        .put("socket", socket).put("floor", w.rtc == null ? -1 : w.rtc.floor())
+                        .put("ringing", w.ringing.size()));
+                }
+            }
+            out.put("handedOver", handed).put("accounts", accounts);
+        } catch (JSONException e) {
+            // A fixed shape: org.json refuses none of it
+        }
+        return out;
     }
 
     // ─── State thread ────────────────────────────────────────────────────

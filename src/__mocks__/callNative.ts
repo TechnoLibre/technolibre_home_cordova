@@ -10,7 +10,7 @@
  * began (a kept answer). endNativeRing ends `held` when `nativeRing`
  * names it with a bus id at or below the one asked.
  */
-import type { CallNative, CallNativeEvent } from "../plugins/callPlugin";
+import type { CallNative, CallNativeEvent, CallWatchStatus } from "../plugins/callPlugin";
 
 type Method = Exclude<keyof CallNative, "onEvent">;
 
@@ -26,6 +26,8 @@ export interface FakeCallNative extends CallNative {
     held: string | null;
     /** The invitation native code rings by itself and the bus id it read it at; null by default. */
     nativeRing: { callId: string; busId: number } | null;
+    /** What watchStatus gives; no account by default. */
+    watchState: CallWatchStatus;
     /** The next call of method rejects with "ErplibreCall.<method>: <message>". */
     failNext(method: Method, message?: string): void;
     emit(e: CallNativeEvent): void;
@@ -54,6 +56,7 @@ export function fakeCallNative(): FakeCallNative {
         launchAnswer: null,
         held: null,
         nativeRing: null,
+        watchState: { handedOver: false, accounts: [] },
         failNext(method, message = "refused") {
             failures.set(method, message);
         },
@@ -103,6 +106,10 @@ export function fakeCallNative(): FakeCallNative {
         },
         async watch(o) {
             await record("watch", o);
+        },
+        async watchStatus() {
+            await record("watchStatus", undefined);
+            return fake.watchState;
         },
         async endNativeRing(o) {
             await record("endNativeRing", o);

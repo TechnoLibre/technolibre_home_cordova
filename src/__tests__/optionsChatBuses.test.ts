@@ -22,6 +22,15 @@ const sockets = vi.hoisted(() => ({
 vi.mock("../plugins/chatSocketPlugin", () => ({
     nativeSocketState: async () => sockets.state,
 }));
+const watch = vi.hoisted(() => ({
+    status: null as null | { handedOver: boolean; accounts: { configId: string; state: string; socket: string; floor: number; ringing: number }[] },
+}));
+vi.mock("../plugins/callPlugin", () => ({
+    callNative: { watchStatus: async () => {
+        if (!watch.status) throw new Error("ErplibreCall.watchStatus: unimplemented");
+        return watch.status;
+    } },
+}));
 
 import { EventBus, mount } from "@odoo/owl";
 import { SecureStoragePlugin } from "capacitor-secure-storage-plugin";
@@ -76,6 +85,7 @@ beforeEach(() => {
     (SecureStoragePlugin as unknown as { _store: Map<string, string> })._store.set(StorageConstants.DEV_MODE_UNLOCKED_KEY, "true");
     resetDevModeSession();
     sockets.state = { listeners: "ready", routed: [A], native: [{ id: A, open: true, queueSize: 0 }] };
+    watch.status = { handedOver: true, accounts: [{ configId: B, state: "native", socket: "open", floor: 120, ringing: 1 }] };
     active = true;
     rows = [
         {
@@ -157,6 +167,35 @@ describe("realtime buses page", () => {
         expect(text).not.toContain("example.org");
         expect(text).not.toContain("alice");
         expect(host.querySelector(".chat-buses__copied")!.textContent).toBe(fr["chat_buses.copied"]);
+    });
+
+    it("shows the native call watch of each voice account, and says when it is unreadable", async () => {
+        await mountPage();
+        const section = host.querySelector<HTMLElement>(".chat-buses__call-watch")!;
+        expect(section.querySelector("h2")!.textContent).toBe(fr["chat_buses.watch_title"]);
+        const line = section.querySelector("li")!.textContent!;
+        expect(line).toContain("erp");
+        expect(line).toContain(fr["chat_buses.watch_state_native"]);
+        expect(line).toContain(fr["chat_buses.watch_socket_open"]);
+        expect(line).toContain("120");
+        app!.destroy();
+        app = null;
+        watch.status = null;
+        await mountPage();
+        expect(host.querySelector(".chat-buses__call-watch li")!.textContent).toBe(fr["chat_buses.watch_unreadable"]);
+    });
+
+    it("copies the call watch in the diagnostic, its accounts masked", async () => {
+        const writeText = vi.fn(async (_: string) => {});
+        vi.stubGlobal("navigator", { clipboard: { writeText } });
+        await mountPage();
+        host.querySelector<HTMLButtonElement>(".chat-buses__copy")!.click();
+        await flush();
+        const text = writeText.mock.calls[0][0];
+        expect(text).toContain("call watch: handed over");
+        expect(text).toContain("account 2: native, socket open, bus id 120, ringing 1");
+        expect(text).not.toContain("example.net");
+        expect(text).not.toContain("bob");
     });
 
     it("the row is listed by developerTools and hidden with developer mode off", async () => {

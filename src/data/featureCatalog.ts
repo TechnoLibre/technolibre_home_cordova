@@ -10147,8 +10147,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                         id: "chat.bus.diagnostics",
                         label: { en: "Realtime buses (developer)", fr: "Bus temps réel (développeur)" },
                         description: {
-                            en: "Developer page of each account's bus: state, url, last frame, reconnects, last close, why it stays open in the background, its events, the native sockets and the push service, with a copy of the diagnostic, server addresses masked.",
-                            fr: "Page développeur du bus de chaque compte : état, adresse, dernière trame, reconnexions, dernière fermeture, raison de le garder en arrière-plan, ses événements, les sockets natifs et le service push, avec une copie du diagnostic, adresses de serveur masquées.",
+                            en: "Developer page of each account's bus: state, url, last frame, reconnects, last close, why it stays open in the background, its events, the native sockets, the native call watch and the push service, with a copy of the diagnostic, server addresses masked.",
+                            fr: "Page développeur du bus de chaque compte : état, adresse, dernière trame, reconnexions, dernière fermeture, raison de le garder en arrière-plan, ses événements, les sockets natifs, l'écoute native des appels et le service push, avec une copie du diagnostic, adresses de serveur masquées.",
                         },
                         howItWorks: {
                             en: "Each ChatBus records, in memory only, its counters, its last close and its newest 50 events "
@@ -10158,7 +10158,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "ChatService.busDiagnostics lists every source, reading no server. The page reads it every "
                                 + "second while shown, relisting the sources (which decrypts the credentials) only every "
                                 + "five seconds, and every five seconds also the native sockets (ChatSocket.status: which "
-                                + "sockets OkHttp holds, open or opening, bytes waiting) and the push service health. The copy "
+                                + "sockets OkHttp holds, open or opening, bytes waiting), the native call watch "
+                                + "(CallWatch.status: per voice account, whether the page or the watch owns its bus, its "
+                                + "socket, the highest bus id read and its native rings) and the push service health. The copy "
                                 + "names each account « account N », replaces each server host, and masks any other email, url, "
                                 + "address or host name. Development builds expose globalThis.__erplibreBusDiagnostics.",
                             fr: "Chaque ChatBus garde, en mémoire seulement, ses compteurs, sa dernière fermeture et ses 50 "
@@ -10170,7 +10172,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "chaque seconde tant qu'elle est affichée, ne relisant la liste des sources (qui déchiffre "
                                 + "les identifiants) que toutes les cinq secondes, et toutes les cinq secondes aussi les sockets natifs "
                                 + "(ChatSocket.status : les sockets qu'OkHttp tient, ouverts ou en ouverture, octets en "
-                                + "attente) et la santé du service push. La copie nomme chaque compte « account N », remplace "
+                                + "attente), l'écoute native des appels (CallWatch.status : pour chaque compte vocal, qui de "
+                                + "la page ou de l'écoute tient son bus, son socket, l'id de bus le plus haut lu et ses "
+                                + "sonneries natives) et la santé du service push. La copie nomme chaque compte « account N », remplace "
                                 + "chaque hôte de serveur et masque tout autre courriel, adresse, URL ou nom d'hôte. Les builds de "
                                 + "développement exposent globalThis.__erplibreBusDiagnostics.",
                         },
@@ -10181,6 +10185,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "src/services/chat/chatBusReport.ts",
                             "src/components/options/chat_buses/options_chat_buses_component.ts",
                             "src/components/options/chat_buses/options_chat_buses_component.scss",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatch.java",
                         ],
                         tests: [
                             "src/__tests__/chatBusDiagnostics.test.ts",

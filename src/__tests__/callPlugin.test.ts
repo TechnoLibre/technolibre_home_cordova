@@ -51,6 +51,7 @@ function fakePlugin() {
         heldCall: vi.fn(),
         watch: vi.fn(),
         endNativeRing: vi.fn(),
+        watchStatus: vi.fn(),
         addListener: vi.fn(async (event: "callEvent", fn: Listener): Promise<PluginListenerHandle> => {
             expect(event).toBe("callEvent");
             await ready;
@@ -96,6 +97,21 @@ describe("callPlugin bridge", () => {
             await expect(call, name).resolves.toEqual(bridged);
             expect(plugin[name], name).toHaveBeenCalledWith(args);
         }
+    });
+
+    it("watchStatus gives the native watch's accounts, none when the answer lists none", async () => {
+        const { plugin } = fakePlugin();
+        const bridge = createCallNative(plugin as CallPluginApi);
+        const status = {
+            handedOver: true,
+            accounts: [{ configId: "a", state: "native", socket: "open", floor: 120, ringing: 1 }],
+        };
+        plugin.watchStatus.mockResolvedValueOnce(status);
+        await expect(bridge.watchStatus()).resolves.toEqual(status);
+        plugin.watchStatus.mockResolvedValueOnce({});
+        await expect(bridge.watchStatus()).resolves.toEqual({ handedOver: false, accounts: [] });
+        plugin.watchStatus.mockRejectedValueOnce(new Error("not implemented"));
+        await expect(bridge.watchStatus()).rejects.toThrow("ErplibreCall.watchStatus: not implemented");
     });
 
     it("takeLaunchAnswer gives the launch's call id, null without one", async () => {

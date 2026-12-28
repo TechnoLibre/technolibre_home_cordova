@@ -1,3 +1,4 @@
+import type { CallWatchStatus } from "../../plugins/callPlugin";
 import type { PushHealth } from "../../plugins/chatPushPlugin";
 import type { NativeSocketState } from "../../plugins/chatSocketPlugin";
 import type { BusEvent } from "./chatBus";
@@ -11,6 +12,8 @@ export interface BusReportInput {
   rows: BusDiagnosticsRow[];
   sockets: NativeSocketState | null;
   push: PushHealth | null;
+  /** The native call watch; left out of the text when absent. */
+  watch?: CallWatchStatus | null;
 }
 
 /** A duration in whole seconds under two minutes, minutes under two hours, hours beyond. */
@@ -77,7 +80,8 @@ export function serverMasker(urls: string[], accounts: string[] = []): (text: st
  * The text « Copier le diagnostic » puts on the clipboard: the app state,
  * one block per account (state, why kept, url, open since, last frame,
  * counters, last close, next attempt, stop reason, events newest first),
- * the native sockets and the health of the chat's push service. Times are
+ * the native sockets, the native call watch when given, and the health of
+ * the chat's push service. Times are
  * ages relative to `now`. Every value that may hold an address goes
  * through serverMasker; labels, which name the server, are left out. Plain
  * English, like a log line, whatever the app's language.
@@ -93,6 +97,7 @@ export function busReportText(input: BusReportInput): string {
   sockets?.native?.forEach((s) => see(s.id));
   push?.accounts.forEach((a) => see(a.configId));
   push?.ntfys.forEach((n) => n.configIds.forEach(see));
+  input.watch?.accounts.forEach((a) => see(a.configId));
   const urls = [...ids.map((id) => id.split("|")[0]), ...rows.map((r) => r.diag.url), ...(push?.ntfys.map((n) => n.url) ?? [])];
   const mask = serverMasker(urls, ids);
   const name = (id: string) => mask(id);
@@ -125,6 +130,14 @@ export function busReportText(input: BusReportInput): string {
       ? "unreadable"
       : sockets.native.map((s) => `${name(s.id)} ${s.open ? "open" : "opening"} queue ${s.queueSize}`).join(", ") || "none";
     lines.push(`native sockets: listeners ${sockets.listeners}; routed ${sockets.routed.map(name).join(", ") || "none"}; plugin ${plugin}`);
+  }
+
+  if (input.watch === null) lines.push("call watch: unreadable");
+  else if (input.watch) {
+    lines.push(`call watch: ${input.watch.handedOver ? "handed over" : "not handed over yet"}`);
+    for (const a of input.watch.accounts) {
+      lines.push(`  ${name(a.configId)}: ${a.state}, socket ${a.socket}, bus id ${a.floor}, ringing ${a.ringing}`);
+    }
   }
 
   if (!push) lines.push("push: unreadable");

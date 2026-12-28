@@ -1,6 +1,7 @@
 import { onMounted, onWillUnmount, useState, xml } from "@odoo/owl";
 
 import { EnhancedComponent } from "../../../js/enhancedComponent";
+import { callNative, type CallWatchStatus } from "../../../plugins/callPlugin";
 import { chatPushNative, type PushHealth } from "../../../plugins/chatPushPlugin";
 import { nativeSocketState, type NativeSocketState } from "../../../plugins/chatSocketPlugin";
 import { type BusEvent, type BusState, KEEPALIVE_MS } from "../../../services/chat/chatBus";
@@ -35,6 +36,19 @@ const EVENT_KEYS: Record<BusEvent["kind"], string> = {
 	background: "chat_buses.event_background",
 };
 
+const WATCH_STATE_KEYS: Record<CallWatchStatus["accounts"][number]["state"], string> = {
+	page: "chat_buses.watch_state_page",
+	native: "chat_buses.watch_state_native",
+	stopped: "chat_buses.watch_state_stopped",
+	waiting: "chat_buses.watch_state_waiting",
+};
+
+const WATCH_SOCKET_KEYS: Record<CallWatchStatus["accounts"][number]["socket"], string> = {
+	open: "chat_buses.watch_socket_open",
+	opening: "chat_buses.watch_socket_opening",
+	none: "chat_buses.watch_socket_none",
+};
+
 const LISTENER_KEYS: Record<NativeSocketState["listeners"], string> = {
 	none: "chat_buses.listeners_none",
 	pending: "chat_buses.listeners_pending",
@@ -57,9 +71,11 @@ interface Fact {
  * next attempt, stop reason, and whether its bus stays open in the
  * background (live call, call-capable account, or not); then its events,
  * newest first. Below, the native transport (nativeSocketState: listener
- * registration, routed ids, the plugin's own sockets) and the health of
- * the chat's push service (ChatPushNative.status: level, service, each
- * ntfy server's last contact, each account's last check).
+ * registration, routed ids, the plugin's own sockets), the native call
+ * watch (CallNative.watchStatus: each voice account's owner, socket, bus
+ * id and native rings) and the health of the chat's push service
+ * (ChatPushNative.status: level, service, each ntfy server's last
+ * contact, each account's last check).
  *
  * The buses are read every BUSES_REFRESH_MS while the page is mounted,
  * the source list and the native parts every NATIVE_EVERY reads, the
@@ -101,6 +117,12 @@ export class OptionsChatBusesComponent extends EnhancedComponent {
             <li t-foreach="nativeLines()" t-as="line" t-key="line_index" t-esc="line"/>
           </ul>
         </section>
+        <section class="chat-buses__call-watch">
+          <h2 class="chat-buses__label" t-esc="t('chat_buses.watch_title')"/>
+          <ul class="chat-buses__lines">
+            <li t-foreach="watchLines()" t-as="line" t-key="line_index" t-esc="line"/>
+          </ul>
+        </section>
         <section class="chat-buses__push">
           <h2 class="chat-buses__label" t-esc="t('chat_buses.push_title')"/>
           <ul class="chat-buses__lines">
@@ -119,6 +141,7 @@ export class OptionsChatBusesComponent extends EnhancedComponent {
 		active: boolean | null;
 		sockets: NativeSocketState | null;
 		push: PushHealth | null;
+		watch: CallWatchStatus | null;
 		now: number;
 		copy: "copied" | "failed" | null;
 	};
@@ -129,7 +152,7 @@ export class OptionsChatBusesComponent extends EnhancedComponent {
 	private destroyed = false;
 
 	setup() {
-		this.state = useState({ rows: [], loaded: false, active: null, sockets: null, push: null, now: Date.now(), copy: null });
+		this.state = useState({ rows: [], loaded: false, active: null, sockets: null, push: null, watch: null, now: Date.now(), copy: null });
 		onMounted(() => {
 			void this.refresh();
 			this.timer = setInterval(() => void this.refresh(), BUSES_REFRESH_MS);
@@ -162,8 +185,9 @@ export class OptionsChatBusesComponent extends EnhancedComponent {
 			const rows = await chat.busDiagnostics({ relist: withNative });
 			const sockets = withNative ? await nativeSocketState() : this.state.sockets;
 			const push = withNative ? await this.readPush() : this.state.push;
+			const watch = withNative ? await this.readWatch() : this.state.watch;
 			if (this.destroyed) return;
-			Object.assign(this.state, { rows, loaded: true, active: chat.appState?.isActive() ?? null, sockets, push, now: Date.now() });
+			Object.assign(this.state, { rows, loaded: true, active: chat.appState?.isActive() ?? null, sockets, push, watch, now: Date.now() });
 		} catch (e) {
 			console.warn("chat buses: diagnostics unreadable", e instanceof Error ? e.message : String(e));
 		} finally {
@@ -180,9 +204,19 @@ export class OptionsChatBusesComponent extends EnhancedComponent {
 		}
 	}
 
+	/** The native call watch; null off a device or when the plugin cannot say. */
+	private async readWatch(): Promise<CallWatchStatus | null> {
+		if (!callNative) return null;
+		try {
+			return await callNative.watchStatus();
+		} catch {
+			return null;
+		}
+	}
+
 	async onCopy(): Promise<void> {
-		const { rows, active, sockets, push } = this.state;
-		const text = busReportText({ now: Date.now(), appActive: active, rows, sockets, push });
+		const { rows, active, sockets, push, watch } = this.state;
+		const text = busReportText({ now: Date.now(), appActive: active, rows, sockets, push, watch });
 		this.state.copy = await copyText(text);
 	}
 
@@ -260,6 +294,19 @@ export class OptionsChatBusesComponent extends EnhancedComponent {
 			}
 		}
 		return lines;
+	}
+
+	watchLines(): string[] {
+		const w = this.state.watch;
+		if (!w) return [this.t("chat_buses.watch_unreadable")];
+		if (!w.accounts.length) return [this.t("chat_buses.watch_none")];
+		return w.accounts.map((a) => this.t("chat_buses.watch_line", {
+			label: this.labelOf(a.configId),
+			state: this.t(WATCH_STATE_KEYS[a.state] ?? WATCH_STATE_KEYS.waiting),
+			socket: this.t(WATCH_SOCKET_KEYS[a.socket] ?? WATCH_SOCKET_KEYS.none),
+			floor: String(a.floor),
+			ringing: String(a.ringing),
+		}));
 	}
 
 	pushLines(): string[] {

@@ -78,6 +78,26 @@ export interface CallWatchConfig {
 }
 
 /**
+ * What the native call watch does now, for the bus view: whether a page
+ * was ever destroyed (handedOver), then per watched account its owner
+ * ("page": a page owns its bus; "native": watched natively; "stopped": a
+ * dead session or a refused version; "waiting": neither yet), its socket,
+ * the highest bus id read, and the invitations it rings natively.
+ * configId is the account's own id, which names its server, login and
+ * database: never logged; the copied diagnostic masks it (chatBusReport).
+ */
+export interface CallWatchStatus {
+    handedOver: boolean;
+    accounts: {
+        configId: string;
+        state: "page" | "native" | "stopped" | "waiting";
+        socket: "open" | "opening" | "none";
+        floor: number;
+        ringing: number;
+    }[];
+}
+
+/**
  * What native code reports about a call: the user's choice in a
  * notification or the system UI (answer, reject, hangup, mute, hold,
  * unhold, silence), and the audio routes (endpoints: the list; endpoint:
@@ -159,10 +179,13 @@ export interface CallNative {
      * reported or answered, is left as it is.
      */
     endNativeRing(o: { callId: string; atMostBusId: number }): Promise<boolean>;
+    /** What the native call watch does now (CallWatchStatus). */
+    watchStatus(): Promise<CallWatchStatus>;
 }
 
 /** The plugin as Capacitor registers it: events come through addListener("callEvent"). */
-export type CallPluginApi = Omit<CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall" | "endNativeRing"> & {
+export type CallPluginApi = Omit<CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall" | "endNativeRing" | "watchStatus"> & {
+    watchStatus(): Promise<Partial<CallWatchStatus>>;
     takeLaunchAnswer(): Promise<{ callId?: string | null }>;
     heldCall(): Promise<{ callId?: string | null }>;
     endNativeRing(o: { callId: string; atMostBusId: number }): Promise<{ ended?: boolean }>;
@@ -217,6 +240,10 @@ export function createCallNative(p: CallPluginApi): CallNative {
         end: (o) => done("end", () => p.end(o)),
         watch: (o) => done("watch", () => p.watch(o)),
         endNativeRing: async (o) => (await bridged("endNativeRing", () => p.endNativeRing(o)))?.ended === true,
+        watchStatus: async () => {
+            const r = await bridged("watchStatus", () => p.watchStatus());
+            return { handedOver: r?.handedOver === true, accounts: Array.isArray(r?.accounts) ? r.accounts : [] };
+        },
         takeLaunchAnswer: async () => {
             const r = await bridged("takeLaunchAnswer", () => p.takeLaunchAnswer());
             return typeof r?.callId === "string" && r.callId !== "" ? r.callId : null;

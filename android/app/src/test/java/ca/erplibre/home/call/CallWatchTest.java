@@ -937,6 +937,56 @@ public class CallWatchTest {
         assertEquals("ws://192.0.2.10:8069/websocket?version=18.0-7", d.last().url);
     }
 
+    // ─── Status ──────────────────────────────────────────────────────────
+
+    private JSONObject status() {
+        JSONObject[] got = new JSONObject[1];
+        watch.status(s -> got[0] = s);
+        d.run();
+        assertNotNull(got[0]);
+        return got[0];
+    }
+
+    private static JSONObject accountOf(JSONObject status, String configId) throws JSONException {
+        JSONArray all = status.getJSONArray("accounts");
+        for (int i = 0; i < all.length(); i++) {
+            if (all.getJSONObject(i).getString("configId").equals(configId)) return all.getJSONObject(i);
+        }
+        throw new AssertionError(configId);
+    }
+
+    @Test
+    public void statusNamesEachAccountsOwnerSocketBusIdAndRings() throws Exception {
+        watch.configure(config(A, B));
+        watch.pageOpens(A, page);
+        d.run();
+        JSONObject before = status();
+        assertFalse(before.getBoolean("handedOver"));
+        assertEquals("page", accountOf(before, A).getString("state"));
+        assertEquals("waiting", accountOf(before, B).getString("state"));
+        assertEquals("none", accountOf(before, B).getString("socket"));
+
+        watch.pageGone(page);
+        d.run();
+        assertEquals("opening", accountOf(status(), A).getString("socket"));
+        d.sockets.get(0).l.opened();
+        d.run();
+        deliver(d.sockets.get(0), frame(130, "record_insert_inviting"));
+        JSONObject a = accountOf(status(), A);
+        assertEquals("native", a.getString("state"));
+        assertEquals("open", a.getString("socket"));
+        assertEquals(130, a.getLong("floor"));
+        assertEquals(1, a.getInt("ringing"));
+        assertTrue(status().getBoolean("handedOver"));
+
+        d.sockets.get(0).l.closed(4001, "");
+        d.run();
+        assertEquals("stopped", accountOf(status(), A).getString("state"));
+        // Only the page's configId names the server: no session, no configured url, no caller name
+        String text = status().toString();
+        for (String secret : new String[] {"sid-", "Bench", "8443"}) assertFalse(secret, text.contains(secret));
+    }
+
     private int countLogs(String part) {
         int n = 0;
         for (String l : d.logs) if (l.contains(part)) n++;

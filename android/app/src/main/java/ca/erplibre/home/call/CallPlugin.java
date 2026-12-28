@@ -203,6 +203,22 @@ public class CallPlugin extends Plugin {
     }
 
     /**
+     * What the native call watch does now, for the bus view
+     * (CallWatch.status): each watched account's owner, socket, bus id
+     * and native rings.
+     */
+    @PluginMethod
+    public void watchStatus(PluginCall call) {
+        CallWatch.get(getContext()).status(s -> {
+            try {
+                call.resolve(JSObject.fromJSONObject(s));
+            } catch (org.json.JSONException e) {
+                call.reject("unreadable");
+            }
+        });
+    }
+
+    /**
      * Keeps the voice accounts the page hands over (CallWatchConfig), in
      * memory, in place of the last ones, and gives them to the native call
      * watch (CallWatch), which rings their invitations while no page owns
