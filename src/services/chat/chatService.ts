@@ -2582,7 +2582,9 @@ export class ChatService {
    * as counterBusId (the server's bus ids restart from 0 when its bus table
    * is emptied), unless notifications moved it during the load
    * (`floorAtStart` differs) or the answer is not handed: it is then
-   * raised, never lowered under a delivery already routed.
+   * raised, never lowered under a delivery already routed. A handed answer
+   * also lets the call service end the ring native code holds for the
+   * account that the answer no longer holds (CallService.reconcileLoad).
    */
   private handCallState(configId: string, result: unknown, busId: number, floorAtStart: number | undefined): void {
     const handed = this.callHanded.get(configId);
@@ -2599,6 +2601,8 @@ export class ChatService {
     try {
       const delta = parseRtcStore(result);
       if (delta.channels.length > 0) calls.onStoreRtc(configId, delta);
+      // A ring native code holds for the account, which this answer no longer holds, ends
+      void calls.reconcileLoad(configId, delta, busId);
     } catch (e: unknown) {
       console.warn("chat: call state of the load not handed over", e instanceof Error ? e.message : e);
     }

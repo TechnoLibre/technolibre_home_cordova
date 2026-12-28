@@ -446,6 +446,30 @@ export class CallService {
         for (const ch of delta.channels) this.applyChannel(configId, ch, true);
     }
 
+    /**
+     * After a load of the account whose /mail/data call state (`delta`) is
+     * as of the bus id `busId`: the call native code holds in a
+     * conversation of the account, rung by itself while no page heard,
+     * ends natively as cancelled when the load holds no invitation there
+     * and the page neither rings nor joins it. Native code ends it only
+     * when it read the invitation at or below `busId` (endNativeRing): a
+     * newer one is left to the page's bus replay. An invitation the load
+     * still holds is reported again by considerInvite and becomes the
+     * page's. Without a bus id, nothing.
+     */
+    async reconcileLoad(configId: string, delta: RtcStoreDelta, busId: number): Promise<void> {
+        const native = this.d.native;
+        if (!native || !Number.isFinite(busId)) return;
+        const held = await native.heldCall().catch(() => null);
+        const target = held === null ? null : parseCallId(held);
+        if (!held || !target || target.configId !== configId) return;
+        const live = isIdlePhase(this.state) ? this.wanted : callIdOf(this.state.configId!, this.state.channelId!);
+        if (live === held) return;
+        if (delta.channels.some((c) => c.channelId === target.channelId && c.inviting)) return;
+        const ended = await native.endNativeRing({ callId: held, atMostBusId: busId }).catch(() => false);
+        if (ended) this.d.log("native_ring_gone");
+    }
+
     /** The account's bus went down (`up` false) or subscribed again (ChatBusDeps.link, through ChatService). */
     onBusLink(configId: string, up: boolean): void {
         if (!isIdlePhase(this.state) && this.state.configId === configId) this.fire({ type: up ? "busBack" : "busLost" });

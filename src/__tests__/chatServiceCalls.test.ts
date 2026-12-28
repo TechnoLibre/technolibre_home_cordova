@@ -91,6 +91,7 @@ function recordingCalls() {
         onBus: (configId: string, type: string, payload: unknown) => bus.push({ configId, type, payload }),
         onStoreRtc: (configId: string, delta: RtcStoreDelta) => store.push({ configId, delta }),
         liveConfigId: () => null,
+        reconcileLoad: async () => {},
     };
     return { calls: calls as unknown as CallService, bus, store };
 }
@@ -241,6 +242,30 @@ describe("ChatService calls", () => {
         await vi.waitFor(() => expect(calls.snapshot.phase).toBe("ringing"));
         expect(calls.roster(env.configIds[0], 5)).toEqual({ sessionIds: [6], invitingSessionId: 6 });
         expect(native.callsOf("reportIncoming")).toHaveLength(1);
+        calls.dispose();
+    });
+
+    it("a load ends the held native ring its /mail/data no longer holds, as of the load's bus id", async () => {
+        fakeServer();
+        const offline = offlineCallDeps();
+        const native = offline.native;
+        const config = env.configIds[0];
+        native.held = `${config}/5`;
+        native.nativeRing = { callId: `${config}/5`, busId: LOAD_BUS_ID - 20 };
+        const calls = new CallService({
+            ...offline,
+            route: async () => ({}),
+            channel: async () => ({ channelType: "chat", name: "Bench", muteUntilDt: null }),
+            selfMemberId: async () => 11,
+            selfPartnerId: async () => SELF,
+            globalMute: async () => null,
+            quiet: async () => ({ on: false, from: 0, to: 0 }),
+            session: async () => null,
+        });
+        chat.attachCalls(calls);
+        await chat.load(await source());
+        await vi.waitFor(() => expect(native.callsOf("endNativeRing")).toEqual([{ callId: `${config}/5`, atMostBusId: LOAD_BUS_ID }]));
+        expect(native.held).toBeNull();
         calls.dispose();
     });
 

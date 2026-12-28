@@ -163,4 +163,21 @@ public class CallInvitationsTest {
     public void theProcessHasOneLedger() {
         assertSame(CallInvitations.get(), CallInvitations.get());
     }
+
+    @Test
+    public void aNativeRingKeepsTheBusIdItWasReadAtWhateverItsOwner() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key k = CallInvitations.Key.of(CALL, 4);
+        assertTrue(l.ringing(k, CallInvitations.Owner.NATIVE, 130));
+        assertEquals(130, l.entry(k).busId);
+        // The page reporting it again keeps when native code read it
+        assertTrue(l.ringing(k, CallInvitations.Owner.PAGE));
+        assertEquals(130, l.entry(k).busId);
+        l.handToNative(java.util.List.of("acct"));
+        assertEquals(130, l.entry(k).busId);
+        // A page's own invitation has none
+        CallInvitations.Key p = CallInvitations.Key.of("acct/8", 2);
+        l.ringing(p, CallInvitations.Owner.PAGE);
+        assertEquals(-1, l.entry(p).busId);
+    }
 }

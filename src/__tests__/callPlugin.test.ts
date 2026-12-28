@@ -28,6 +28,8 @@ const CASES: [Exclude<keyof CallNative, "onEvent" | "takeLaunchAnswer" | "heldCa
     ["requestEndpoint", { callId: "a/7", endpointId: "bt:0" }, {}, undefined],
     ["end", { callId: "a/7", cause: "answered_elsewhere" }, {}, undefined],
     ["watch", { accounts: [], labels }, {}, undefined],
+    ["endNativeRing", { callId: "a/7", atMostBusId: 120 }, { ended: true }, true],
+    ["endNativeRing", { callId: "a/7", atMostBusId: 120 }, {}, false],
 ];
 
 type Listener = (e: CallNativeEvent) => void;
@@ -48,6 +50,7 @@ function fakePlugin() {
         takeLaunchAnswer: vi.fn(),
         heldCall: vi.fn(),
         watch: vi.fn(),
+        endNativeRing: vi.fn(),
         addListener: vi.fn(async (event: "callEvent", fn: Listener): Promise<PluginListenerHandle> => {
             expect(event).toBe("callEvent");
             await ready;
@@ -228,6 +231,17 @@ describe("fakeCallNative", () => {
         await fake.end({ callId: "a/8", cause: "local" });
         await expect(fake.heldCall()).resolves.toBe("a/7");
         await fake.end({ callId: "a/7", cause: "local" });
+        await expect(fake.heldCall()).resolves.toBeNull();
+    });
+
+    it("ends the native ring it holds only up to the bus id given", async () => {
+        const fake = fakeCallNative();
+        await fake.reportIncoming({ callId: "a/7", name: "", silent: false, labels });
+        fake.nativeRing = { callId: "a/7", busId: 130 };
+        await expect(fake.endNativeRing({ callId: "a/7", atMostBusId: 129 })).resolves.toBe(false);
+        await expect(fake.endNativeRing({ callId: "a/8", atMostBusId: 500 })).resolves.toBe(false);
+        await expect(fake.heldCall()).resolves.toBe("a/7");
+        await expect(fake.endNativeRing({ callId: "a/7", atMostBusId: 130 })).resolves.toBe(true);
         await expect(fake.heldCall()).resolves.toBeNull();
     });
 

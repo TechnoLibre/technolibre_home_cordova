@@ -184,6 +184,25 @@ public class CallPlugin extends Plugin {
     }
 
     /**
+     * {callId, atMostBusId} → {ended}: ends as cancelled the invitation
+     * native code rings by itself in callId when it read it at or below
+     * atMostBusId (CallRinger.endNativeRing). The page asks it after a
+     * load as of that bus id that no longer holds the invitation.
+     */
+    @PluginMethod
+    public void endNativeRing(PluginCall call) {
+        String callId = call.getString("callId");
+        Object v = call.getData().opt("atMostBusId");
+        if (callId == null || !(v instanceof Number)) {
+            call.reject("missing callId or atMostBusId");
+            return;
+        }
+        JSObject ret = new JSObject();
+        ret.put("ended", CallRinger.endNativeRing(callId, ((Number) v).longValue()));
+        call.resolve(ret);
+    }
+
+    /**
      * Keeps the voice accounts the page hands over (CallWatchConfig), in
      * memory, in place of the last ones, and gives them to the native call
      * watch (CallWatch), which rings their invitations while no page owns

@@ -405,6 +405,8 @@ public class CallWatchTest {
         // A chat rings under the caller's name
         assertEquals("[ring " + A + "/5 Bench peer]", d.ringer.log.toString());
         assertEquals(CallInvitations.Owner.NATIVE, ledger.entry(CallInvitations.Key.of(A + "/5", 6)).owner);
+        // Read as of the cold state's bus id (a page's later load compares with it)
+        assertEquals(120, ledger.entry(CallInvitations.Key.of(A + "/5", 6)).busId);
     }
 
     @Test
@@ -412,6 +414,7 @@ public class CallWatchTest {
         FakeSocket s = handOver();
         deliver(s, frame(130, "record_insert_inviting"));
         assertEquals("[ring " + A + "/3 Bench peer]", d.ringer.log.toString());
+        assertEquals(130, ledger.entry(CallInvitations.Key.of(A + "/3", 4)).busId);
         // A replay after a reconnect, and a newer frame touching the same invitation
         s.l.closed(4002, "");
         d.run();

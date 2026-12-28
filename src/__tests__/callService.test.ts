@@ -521,6 +521,49 @@ describe("CallService", () => {
         expect(h.native.callsOf("end")).toEqual([]);
     });
 
+    it("load reconciles a held native ring absent from /mail/data → native end cancelled", async () => {
+        const h = setup();
+        // Native code rang conversation CHAT with no page; the page's load no longer holds the invitation
+        h.native.held = `${CFG}/${CHAT}`;
+        h.native.nativeRing = { callId: `${CFG}/${CHAT}`, busId: 100 };
+        const load = parseRtcStore({ "discuss.channel": [{ id: CHAT, rtcSessions: [["ADD", []]] }] });
+        h.service.onStoreRtc(CFG, load);
+        await h.service.reconcileLoad(CFG, load, 120);
+        expect(h.native.callsOf("endNativeRing")).toEqual([{ callId: `${CFG}/${CHAT}`, atMostBusId: 120 }]);
+        expect(h.native.held).toBeNull();
+        expect(h.service.snapshot.phase).toBe("idle");
+        expect(h.notices).toEqual([]);
+        expect(h.routes()).toEqual([]);
+    });
+
+    it("held native ring present in /mail/data → reportIncoming same callId with inviting", async () => {
+        const h = setup();
+        h.native.held = `${CFG}/${CHAT}`;
+        h.native.nativeRing = { callId: `${CFG}/${CHAT}`, busId: 100 };
+        const load = { ...sessionsStore(CHAT, [CALLER]), "discuss.channel": [{ id: CHAT, rtcSessions: [["ADD", [CALLER]]], rtcInvitingSession: CALLER }] };
+        const delta = parseRtcStore(load);
+        h.service.onStoreRtc(CFG, delta);
+        await h.service.reconcileLoad(CFG, delta, 120);
+        await settle();
+        expect(h.native.callsOf("endNativeRing")).toEqual([]);
+        expect(h.native.callsOf("reportIncoming")).toMatchObject([{ callId: `${CFG}/${CHAT}`, inviting: CALLER }]);
+        expect(h.service.snapshot.phase).toBe("ringing");
+    });
+
+    it("a load leaves alone a held call of another account, the call it rings itself, and a load with no bus id", async () => {
+        const h = setup();
+        const empty = parseRtcStore({});
+        h.native.held = `other/${CHAT}`;
+        await h.service.reconcileLoad(CFG, empty, 120);
+        h.native.held = `${CFG}/${CHAT}`;
+        await h.service.reconcileLoad(CFG, empty, Number.NaN);
+        expect(h.native.callsOf("heldCall")).toHaveLength(1);
+        h.native.held = null;
+        await h.ring();
+        await h.service.reconcileLoad(CFG, empty, 120);
+        expect(h.native.callsOf("endNativeRing")).toEqual([]);
+    });
+
     it("load hands the ringing state of /mail/data to the service", async () => {
         const h = setup();
         h.service.onStoreRtc(CFG, parseRtcStore(fixture("mail_data_ringing")));

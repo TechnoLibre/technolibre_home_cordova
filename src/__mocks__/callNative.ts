@@ -7,7 +7,8 @@
  * current listeners. takeLaunchAnswer gives `launchAnswer` once, then null.
  * heldCall gives `held`: the call a startOutgoing or reportIncoming
  * answered ok, until an end of it; a test sets it for a call this page never
- * began (a kept answer).
+ * began (a kept answer). endNativeRing ends `held` when `nativeRing`
+ * names it with a bus id at or below the one asked.
  */
 import type { CallNative, CallNativeEvent } from "../plugins/callPlugin";
 
@@ -23,6 +24,8 @@ export interface FakeCallNative extends CallNative {
     launchAnswer: string | null;
     /** The call id heldCall gives. */
     held: string | null;
+    /** The invitation native code rings by itself and the bus id it read it at; null by default. */
+    nativeRing: { callId: string; busId: number } | null;
     /** The next call of method rejects with "ErplibreCall.<method>: <message>". */
     failNext(method: Method, message?: string): void;
     emit(e: CallNativeEvent): void;
@@ -50,6 +53,7 @@ export function fakeCallNative(): FakeCallNative {
         ended: false,
         launchAnswer: null,
         held: null,
+        nativeRing: null,
         failNext(method, message = "refused") {
             failures.set(method, message);
         },
@@ -99,6 +103,14 @@ export function fakeCallNative(): FakeCallNative {
         },
         async watch(o) {
             await record("watch", o);
+        },
+        async endNativeRing(o) {
+            await record("endNativeRing", o);
+            const r = fake.nativeRing;
+            if (!r || r.callId !== o.callId || fake.held !== o.callId || r.busId > o.atMostBusId) return false;
+            fake.nativeRing = null;
+            fake.held = null;
+            return true;
         },
         onEvent(fn) {
             // A wrapper per subscription, so one function subscribed twice stops once per stop.

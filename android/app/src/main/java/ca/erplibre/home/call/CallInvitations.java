@@ -73,16 +73,23 @@ public final class CallInvitations {
         }
     }
 
-    /** What the ledger knows of one invitation; cause is set once ended. */
+    /**
+     * What the ledger knows of one invitation; cause is set once ended.
+     * busId is the bus id native code read the invitation at (its
+     * notification, or the cold state's counter), -1 when only a page
+     * reported it.
+     */
     public static final class Entry {
         public final State state;
         public final Owner owner;
         public final String cause;
+        public final long busId;
 
-        Entry(State state, Owner owner, String cause) {
+        Entry(State state, Owner owner, String cause, long busId) {
             this.state = state;
             this.owner = owner;
             this.cause = cause;
+            this.busId = busId;
         }
     }
 
@@ -107,10 +114,16 @@ public final class CallInvitations {
      * clear or end of the older must find nothing of the call to stop.
      */
     public synchronized boolean ringing(Key key, Owner owner) {
+        Entry e = key == null ? null : entries.get(key);
+        return ringing(key, owner, e == null ? -1 : e.busId);
+    }
+
+    /** As {@link #ringing(Key, Owner)}, read by native code at busId. */
+    public synchronized boolean ringing(Key key, Owner owner, long busId) {
         if (key == null) return false;
         Entry e = entries.get(key);
         if (e != null && e.state != State.RINGING) return false;
-        put(key, new Entry(State.RINGING, owner, null));
+        put(key, new Entry(State.RINGING, owner, null, busId));
         supersede(key);
         return true;
     }
@@ -119,7 +132,9 @@ public final class CallInvitations {
     private void supersede(Key key) {
         Key was = byCall.put(key.callId(), key);
         Entry old = was == null || was.equals(key) ? null : entries.get(was);
-        if (old != null && old.state == State.RINGING) put(was, new Entry(State.ENDED, old.owner, "cancelled"));
+        if (old != null && old.state == State.RINGING) {
+            put(was, new Entry(State.ENDED, old.owner, "cancelled", old.busId));
+        }
     }
 
     /** The invitation callId rings now was answered; nothing without one. */
@@ -127,7 +142,7 @@ public final class CallInvitations {
         Key key = callId == null ? null : byCall.get(callId);
         Entry e = key == null ? null : entries.get(key);
         if (e == null || e.state == State.ENDED) return;
-        put(key, new Entry(State.ANSWERED, e.owner, null));
+        put(key, new Entry(State.ANSWERED, e.owner, null, e.busId));
     }
 
     /**
@@ -139,7 +154,7 @@ public final class CallInvitations {
         Key key = callId == null ? null : byCall.remove(callId);
         Entry e = key == null ? null : entries.get(key);
         if (e == null) return null;
-        put(key, new Entry(State.ENDED, e.owner, cause));
+        put(key, new Entry(State.ENDED, e.owner, cause, e.busId));
         return e;
     }
 
@@ -151,7 +166,7 @@ public final class CallInvitations {
      */
     public synchronized boolean refused(Key key, String cause) {
         if (key == null || entries.containsKey(key)) return false;
-        put(key, new Entry(State.ENDED, Owner.NATIVE, cause));
+        put(key, new Entry(State.ENDED, Owner.NATIVE, cause, -1));
         return true;
     }
 
@@ -165,7 +180,7 @@ public final class CallInvitations {
         for (Map.Entry<Key, Entry> e : new ArrayList<>(entries.entrySet())) {
             Entry v = e.getValue();
             if (v.state == State.RINGING && v.owner == Owner.PAGE && configIds.contains(e.getKey().configId)) {
-                entries.put(e.getKey(), new Entry(State.RINGING, Owner.NATIVE, null));
+                entries.put(e.getKey(), new Entry(State.RINGING, Owner.NATIVE, null, v.busId));
             }
         }
     }

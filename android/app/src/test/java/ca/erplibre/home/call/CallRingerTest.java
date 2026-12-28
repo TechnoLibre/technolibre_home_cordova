@@ -174,4 +174,38 @@ public class CallRingerTest {
         assertFalse(ringNative(CALL));
         assertNull(CallRegistry.get().current());
     }
+
+    @Test
+    public void aNativeRingReadAtOrBelowTheLoadsBusIdEndsCancelled() {
+        String call = "https://example.com|ana|db/21";
+        assertTrue(ringNative(call));
+        CallInvitations.get().ringing(CallInvitations.Key.of(call, 4), CallInvitations.Owner.NATIVE, 130);
+        // Newer than the page's load: left to the page's bus replay
+        assertFalse(CallRinger.endNativeRing(call, 129));
+        assertEquals(call, CallSession.currentId());
+        assertTrue(CallRinger.endNativeRing(call, 130));
+        assertEquals("end " + call + " cancelled", backend.log.get(backend.log.size() - 1));
+        assertNull(CallSession.current());
+        // Its ring timer is stopped: nothing more ends
+        int n = backend.log.size();
+        platform.runPosted();
+        assertEquals(n, backend.log.size());
+    }
+
+    @Test
+    public void aRingThePageOwnsOrAnAnsweredOneOrAnotherCallIsNotEnded() {
+        String call = "https://example.com|ana|db/22";
+        assertTrue(ringNative(call));
+        CallInvitations.Key k = CallInvitations.Key.of(call, 4);
+        CallInvitations.get().ringing(k, CallInvitations.Owner.NATIVE, 100);
+        CallInvitations.get().ringing(k, CallInvitations.Owner.PAGE);
+        assertFalse(CallRinger.endNativeRing(call, 500));
+        CallInvitations.Key k2 = CallInvitations.Key.of(call, 5);
+        CallInvitations.get().ringing(k2, CallInvitations.Owner.NATIVE, 100);
+        CallInvitations.get().answered(call);
+        assertFalse(CallRinger.endNativeRing(call, 500));
+        assertFalse(CallRinger.endNativeRing("https://example.com|ana|db/23", 500));
+        assertFalse(CallRinger.endNativeRing(null, 500));
+        assertEquals(call, CallSession.currentId());
+    }
 }

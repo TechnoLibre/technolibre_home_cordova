@@ -150,12 +150,22 @@ export interface CallNative {
      * no accounts drops them all, their sessions with them.
      */
     watch(config: CallWatchConfig): Promise<void>;
+    /**
+     * Ends as cancelled the invitation native code rings by itself (no page
+     * reported it) in callId, the call it holds, when native code read it at
+     * or below the bus id atMostBusId; true when it did. A page's load as of
+     * that bus id that no longer holds the invitation asks it: the caller
+     * hung up while no page heard. A later invitation, or one a page
+     * reported or answered, is left as it is.
+     */
+    endNativeRing(o: { callId: string; atMostBusId: number }): Promise<boolean>;
 }
 
 /** The plugin as Capacitor registers it: events come through addListener("callEvent"). */
-export type CallPluginApi = Omit<CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall"> & {
+export type CallPluginApi = Omit<CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall" | "endNativeRing"> & {
     takeLaunchAnswer(): Promise<{ callId?: string | null }>;
     heldCall(): Promise<{ callId?: string | null }>;
+    endNativeRing(o: { callId: string; atMostBusId: number }): Promise<{ ended?: boolean }>;
     addListener(event: "callEvent", fn: (e: CallNativeEvent) => void): Promise<PluginListenerHandle>;
 };
 
@@ -206,6 +216,7 @@ export function createCallNative(p: CallPluginApi): CallNative {
         requestEndpoint: (o) => done("requestEndpoint", () => p.requestEndpoint(o)),
         end: (o) => done("end", () => p.end(o)),
         watch: (o) => done("watch", () => p.watch(o)),
+        endNativeRing: async (o) => (await bridged("endNativeRing", () => p.endNativeRing(o)))?.ended === true,
         takeLaunchAnswer: async () => {
             const r = await bridged("takeLaunchAnswer", () => p.takeLaunchAnswer());
             return typeof r?.callId === "string" && r.callId !== "" ? r.callId : null;

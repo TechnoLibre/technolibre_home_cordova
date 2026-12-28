@@ -136,6 +136,28 @@ final class CallRinger {
     }
 
     /**
+     * Ends as cancelled the invitation native code rings by itself in
+     * callId, the call held now, when native code read it at or below
+     * atMostBusId: a page's load as of that bus id no longer holds it, so
+     * the caller hung up while no page heard. False, with nothing changed,
+     * for another call, an invitation a page reported or answered, or one
+     * read later than atMostBusId, which the page's bus replay decides.
+     */
+    static boolean endNativeRing(String callId, long atMostBusId) {
+        if (callId == null || !callId.equals(CallSession.currentId())) return false;
+        CallInvitations ledger = CallInvitations.get();
+        CallInvitations.Entry e = ledger.entry(ledger.keyOf(callId));
+        if (e == null || e.state != CallInvitations.State.RINGING || e.owner != CallInvitations.Owner.NATIVE
+                || e.busId > atMostBusId) return false;
+        Platform p = platform;
+        CallBackend b = p == null ? null : p.backend();
+        if (b == null) return false;
+        ringTimeout.stop(callId);
+        b.end(callId, "cancelled");
+        return true;
+    }
+
+    /**
      * After ms, ends callId as missed through the backend when its ring or
      * wait `token` (0: none armed) still runs, the call is still held, and
      * its owner is not the page listening then (CallRingTimeout.expire).
