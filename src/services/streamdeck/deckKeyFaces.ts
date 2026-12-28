@@ -9,7 +9,9 @@
  * Defaults follow the action: each has an icon and a background, and a
  * key's own icon and label win over them. Every label is cut to the
  * key's size by shortLabel. An empty key is blank (black, no text), and
- * so are the note-page keys while no note page is mounted.
+ * so are the note-page keys while no note page is mounted. While the
+ * audio or video recording of a note runs, its key is a stop key (⏹️ on
+ * red), whatever its own icon and label.
  *
  * Media keys follow the player: the toggle shows what a press does
  * (pause while playing, play otherwise), shuffle and repeat are lit while
@@ -20,7 +22,7 @@
  */
 import type { PlayerPhase, PlayerSnapshot } from "../media/mediaPlayerService";
 import type { RepeatMode } from "../../plugins/mediaPlayerPlugin";
-import type { DeckAlbumState } from "./deckActions";
+import type { DeckAlbumState, RecordingKind } from "./deckActions";
 import { type DeckActionId, type DeckAlbumRef, type DeckIconId, type DeckKey, ICON_GLYPHS } from "./deckLayout";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -74,6 +76,8 @@ export interface FaceContext {
     /** The player's state, null when there is no player. */
     player: PlayerFaceState | null;
     album: (ref: DeckAlbumRef) => DeckAlbumState;
+    /** The note recording under way, absent or null when none runs. */
+    recording?: RecordingKind | null;
 }
 
 const BLANK: Readonly<KeyFace> = {
@@ -101,6 +105,9 @@ const DEFAULT_ICONS: Readonly<Record<Exclude<DeckActionId, "media_toggle">, Deck
     page_previous: "page_previous",
     page_go: "page",
 };
+
+/** The background of the stop key of a recording under way. */
+const STOP_BG = "#dc2626";
 
 /** The background of a shuffle or repeat key whose mode is off, and of a missing album. */
 const OFF_BG = "#374151";
@@ -214,6 +221,12 @@ function modeOn(action: DeckActionId, player: PlayerFaceState | null): boolean {
 export function keyFace(key: DeckKey | null, ctx: FaceContext): KeyFace {
     if (key === null) return { ...BLANK };
     if (NOTE_PAGE_ACTIONS.includes(key.action) && !ctx.noteActive) return { ...BLANK };
+    const recording = ctx.recording ?? null;
+    if (recording !== null && key.action === (recording === "audio" ? "note_add_audio" : "note_add_video")) {
+        // A press stops the recording: the key says so, whatever its own icon and label.
+        const label = shortLabel(ctx.t("streamdeck.keys.tile.recording_stop"), ctx.keyPx);
+        return { icon: "⏹️", label, bg: STOP_BG, cover: null, mark: "none", missing: false, blank: false };
+    }
     const album = key.action === "media_album" ? ctx.album(key.album) : null;
     const label = shortLabel(key.label ?? defaultLabel(key, ctx, album), ctx.keyPx);
     if (album && (album.kind === "missing" || album.kind === "ambiguous")) {

@@ -33,6 +33,22 @@ Plus, Neo.
       la touche 1, à sa droite sur la première rangée, ouvre la galerie, les
       touches 2–4 n'apparaissent que dans une note ouverte. Appliquer Notes
       ou Mixte y met aussi la galerie.
+- [ ] Dans une note ouverte, presser la touche audio du deck : une entrée
+      audio est ajoutée et s'enregistre aussitôt ; la touche devient
+      « Arrêter » (⏹️ sur rouge), et la touche vidéo ne fait rien pendant ce
+      temps. Presser « Arrêter » : l'enregistrement finit, l'entrée se lit,
+      la touche redevient audio. Pareil avec la touche vidéo : la caméra
+      s'ouvre en enregistrant, « Arrêter » sur le deck la finit et la vidéo
+      arrive dans la note.
+- [ ] Dans une note ouverte, presser la touche vidéo, puis aussitôt encore
+      pendant que la caméra s'ouvre : la touche affiche « Arrêter » dès le
+      premier appui, le second annule l'enregistrement, la caméra reste
+      ouverte et la note n'a qu'une entrée vidéo. Pareil avec la touche
+      audio pendant qu'Android demande le micro la première fois : une seule
+      entrée audio, qui s'arrête dès qu'elle enregistre.
+- [ ] Une note ouverte, passer à une autre application et presser la
+      touche audio du deck, puis sa touche vidéo : rien ne s'enregistre, et
+      le journal du Stream Deck indique « not started, app hidden ».
 - [ ] Applications › Galerie avec 12 photos ou moins (MK.2) : le deck
       montre les miniatures et « Retour », « Préc. » et « Suiv. » noires.
       Avec plus de photos que de touches de miniature : « Suiv. » montre la

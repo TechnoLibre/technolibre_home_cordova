@@ -7,7 +7,7 @@ import { streamDeckEventLog } from "./streamDeckEventLog";
 import type { MediaAlbum, MediaRoot } from "./media/mediaLibraryStore";
 import type { PlayerSnapshot } from "./media/mediaPlayerService";
 import { resolveDeckAlbum } from "./streamdeck/deckAlbum";
-import { runDeckAction, type DeckActionDeps, type DeckAlbumState, type DeckMediaDeps } from "./streamdeck/deckActions";
+import { runDeckAction, type DeckActionDeps, type DeckAlbumState, type DeckMediaDeps, type RecordingKind } from "./streamdeck/deckActions";
 import { faceKey, keyFace, playerFaceState, type KeyFace, type PlayerFaceState } from "./streamdeck/deckKeyFaces";
 import type { DeckAlbumRef, DeckKey, DeckPage } from "./streamdeck/deckLayout";
 import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
@@ -122,6 +122,11 @@ interface GalleryImageRef {
  * whose model or grid is not in the table gets the Notes page of its own
  * grid.
  *
+ * The note-page video and audio keys add an entry that records at
+ * once. While a note records (NOTE_RECORDING, from the audio entry or
+ * the video camera), the key of that recording is a stop key whose
+ * press fires STREAMDECK_STOP_RECORDING, and the other one waits.
+ *
  * Takeovers keep priority over the home surface: while the camera
  * streams, the camera streamer owns every key and its presses; while the
  * gallery page is mounted, the deck is a remote of thumbnails. Leaving
@@ -190,6 +195,10 @@ export class StreamDeckController {
      *  fire the STREAMDECK_ADD_* events. */
     private noteActive = false;
     private noteActiveListener?: (e: any) => void;
+    /** The note recording under way (NOTE_RECORDING), null when none:
+     *  its key is a stop key, whose press fires STREAMDECK_STOP_RECORDING. */
+    private recording: RecordingKind | null = null;
+    private recordingListener?: (e: Event) => void;
     /** True while the gallery page is mounted on the mobile. The
      *  deck's layout flips to a thumb-grid + nav when this is on. */
     private galleryActive = false;
@@ -284,6 +293,15 @@ export class StreamDeckController {
                 Events.STREAMDECK_NOTE_PAGE_ACTIVE,
                 this.noteActiveListener,
             );
+            this.recordingListener = (e: Event) => {
+                const detail = (e as CustomEvent<{ kind?: unknown; active?: unknown } | undefined>).detail;
+                const kind = detail?.kind;
+                if (kind !== "audio" && kind !== "video") return;
+                this.setRecording(kind, !!detail?.active).catch((err) =>
+                    console.warn("[streamdeck] setRecording:", err),
+                );
+            };
+            this.eventBus.addEventListener(Events.NOTE_RECORDING, this.recordingListener);
             this.galleryActiveListener = (e: any) => {
                 const active = !!e?.detail?.active;
                 const images: GalleryImageRef[] = active
@@ -353,6 +371,16 @@ export class StreamDeckController {
     async setNoteActive(active: boolean): Promise<void> {
         if (this.noteActive === active) return;
         this.noteActive = active;
+        for (const info of this.decks.values()) await this._refreshFaces(info);
+    }
+
+    /** A recording of kind started (active) or ended: the key that
+     *  stops it shows or goes, through a state refresh. The end of a
+     *  kind not under way changes nothing. */
+    async setRecording(kind: RecordingKind, active: boolean): Promise<void> {
+        const next = active ? kind : (this.recording === kind ? null : this.recording);
+        if (next === this.recording) return;
+        this.recording = next;
         for (const info of this.decks.values()) await this._refreshFaces(info);
     }
 
@@ -683,6 +711,10 @@ export class StreamDeckController {
             );
             this.noteActiveListener = undefined;
         }
+        if (this.recordingListener && this.eventBus.removeEventListener) {
+            this.eventBus.removeEventListener(Events.NOTE_RECORDING, this.recordingListener);
+            this.recordingListener = undefined;
+        }
         if (this.galleryActiveListener && this.eventBus.removeEventListener) {
             this.eventBus.removeEventListener(
                 Events.STREAMDECK_GALLERY_PAGE_ACTIVE,
@@ -767,7 +799,10 @@ export class StreamDeckController {
     ): void {
         const result = runDeckAction(
             key,
-            { deckId, keyIndex, page, pageCount, noteActive: this.noteActive, hidden: this._isHidden() },
+            {
+                deckId, keyIndex, page, pageCount,
+                noteActive: this.noteActive, hidden: this._isHidden(), recording: this.recording,
+            },
             this.actionDeps,
         );
         if (result.kind === "ignored") return;
@@ -903,6 +938,7 @@ export class StreamDeckController {
             t,
             player: this.playerFace,
             album: (ref) => this._albumState(ref),
+            recording: this.recording,
         });
         if (face.cover === null) return { face, cover: null };
         const cover = this._coverFor(deck.deckId, face.cover);

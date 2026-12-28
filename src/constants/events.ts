@@ -43,6 +43,13 @@ export const Events: Record<string, string> = {
 	STREAMDECK_ADD_AUDIO: "streamdeck_add_audio",
 	STREAMDECK_ADD_VIDEO: "streamdeck_add_video",
 	STREAMDECK_ADD_LOCATION: "streamdeck_add_location",
+	/** An audio entry or the video camera started or stopped recording:
+	 *  { kind: "audio" | "video", active }. The controller turns the
+	 *  matching deck key into a stop key while it runs. */
+	NOTE_RECORDING: "note_recording",
+	/** Controller → the recording of `kind`: stop it, as its own stop
+	 *  button does: { kind: "audio" | "video", deckId }. */
+	STREAMDECK_STOP_RECORDING: "streamdeck_stop_recording",
 	/** Fired by ApplicationsGalleryComponent on mount/unmount with
 	 *  the current image list so the controller can paint deck thumbs. */
 	STREAMDECK_GALLERY_PAGE_ACTIVE: "streamdeck_gallery_page_active",

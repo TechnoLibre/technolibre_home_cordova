@@ -799,6 +799,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fills the full screen too, and fits again once out of it. Auto-rotation
   keeps a button of its own, ↻. The `gallery_viewer` UIA scenario checks
   both ways out
+- **Stream Deck records audio and video in a note, and stops** — in an
+  open note, the deck's audio key adds an audio entry that records at
+  once, and the video key opens the camera recording. From the press on,
+  while the recording starts and while it runs, its key is « Stop » (⏹️
+  on red) and ends it, so a second press never adds a second entry; the
+  other key waits meanwhile. With the app hidden they start nothing, and
+  their stop always works
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

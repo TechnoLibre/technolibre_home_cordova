@@ -54,6 +54,51 @@ describe("runDeckAction", () => {
         }
     });
 
+    it("the audio or video key stops its own recording, and waits while the other records", () => {
+        const audio = deps();
+        expect(runDeckAction({ action: "note_add_audio" }, ctx({ deckId: "D7", noteActive: true, recording: "audio" }), audio.d))
+            .toEqual({ kind: "done" });
+        expect(audio.trigger.mock.calls).toEqual([[Events.STREAMDECK_STOP_RECORDING, { kind: "audio", deckId: "D7" }]]);
+
+        const video = deps();
+        expect(runDeckAction({ action: "note_add_video" }, ctx({ deckId: "D7", noteActive: true, recording: "video" }), video.d))
+            .toEqual({ kind: "done" });
+        expect(video.trigger.mock.calls).toEqual([[Events.STREAMDECK_STOP_RECORDING, { kind: "video", deckId: "D7" }]]);
+
+        const other = deps();
+        expect(runDeckAction({ action: "note_add_video" }, ctx({ noteActive: true, recording: "audio" }), other.d))
+            .toEqual({ kind: "ignored", why: "recording" });
+        expect(runDeckAction({ action: "note_add_audio" }, ctx({ noteActive: true, recording: "video" }), other.d))
+            .toEqual({ kind: "ignored", why: "recording" });
+        expect(other.trigger).not.toHaveBeenCalled();
+
+        // The location key is no recording: it adds its entry while one runs.
+        const place = deps();
+        expect(runDeckAction({ action: "note_add_location" }, ctx({ deckId: "D7", noteActive: true, recording: "audio" }), place.d))
+            .toEqual({ kind: "done" });
+        expect(place.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_LOCATION, { deckId: "D7" });
+    });
+
+    it("with the page hidden the audio and video keys start nothing, say why, and still stop", () => {
+        for (const [action, kind] of [["note_add_audio", "audio"], ["note_add_video", "video"]] as const) {
+            const hidden = deps();
+            expect(runDeckAction({ action }, ctx({ keyIndex: 3, noteActive: true, hidden: true }), hidden.d))
+                .toEqual({ kind: "ignored", why: "hidden" });
+            expect(hidden.trigger).not.toHaveBeenCalled();
+            expect(hidden.log).toHaveBeenCalledWith(`streamdeck key 3 ${action}: not started, app hidden`);
+
+            const stop = deps();
+            expect(runDeckAction({ action }, ctx({ deckId: "D7", noteActive: true, hidden: true, recording: kind }), stop.d))
+                .toEqual({ kind: "done" });
+            expect(stop.trigger.mock.calls).toEqual([[Events.STREAMDECK_STOP_RECORDING, { kind, deckId: "D7" }]]);
+        }
+        // The location key records nothing: it adds its entry hidden too.
+        const place = deps();
+        expect(runDeckAction({ action: "note_add_location" }, ctx({ deckId: "D7", noteActive: true, hidden: true }), place.d))
+            .toEqual({ kind: "done" });
+        expect(place.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_LOCATION, { deckId: "D7" });
+    });
+
     it("open_gallery and open_media navigate", () => {
         const g = deps();
         expect(runDeckAction({ action: "open_gallery" }, ctx(), g.d)).toEqual({ kind: "done" });

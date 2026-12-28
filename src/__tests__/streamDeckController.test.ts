@@ -574,7 +574,9 @@ describe("StreamDeckController", () => {
         it("press on keys 2-4 fires the matching ADD_* event when active", async () => {
             const { bus, trigger } = makeBus();
             const ctrl = new StreamDeckController(bus, makeNoteService());
-            visibilityState = "hidden";  // skip paints
+            // No deck is known, so nothing paints; the page stays visible,
+            // where the audio and video keys start their recording.
+            visibilityState = "visible";
             await ctrl.start();
             await ctrl.setNoteActive(true);
             trigger.mockClear();
@@ -627,7 +629,9 @@ describe("StreamDeckController", () => {
             vi.setSystemTime(10_000);
             const { bus, trigger } = makeBus();
             const ctrl = new StreamDeckController(bus, makeNoteService());
-            visibilityState = "hidden";
+            // No deck is known, so nothing paints; the page stays visible,
+            // where the audio and video keys start their recording.
+            visibilityState = "visible";
             await ctrl.start();
             await ctrl.setNoteActive(true);
             trigger.mockClear();
@@ -674,7 +678,9 @@ describe("StreamDeckController", () => {
             vi.setSystemTime(10_000);
             const { bus, trigger } = makeBus();
             const ctrl = new StreamDeckController(bus, makeNoteService());
-            visibilityState = "hidden";
+            // No deck is known, so nothing paints; the page stays visible,
+            // where the audio and video keys start their recording.
+            visibilityState = "visible";
             await ctrl.start();
             await ctrl.setNoteActive(true);
             trigger.mockClear();
@@ -720,7 +726,9 @@ describe("StreamDeckController", () => {
         it("STREAMDECK_NOTE_PAGE_ACTIVE event drives setNoteActive", async () => {
             const { bus, trigger, emit } = makeBus();
             const ctrl = new StreamDeckController(bus, makeNoteService());
-            visibilityState = "hidden";
+            // No deck is known, so nothing paints; the page stays visible,
+            // where the audio and video keys start their recording.
+            visibilityState = "visible";
             await ctrl.start();
 
             // Active=true via the bus → press on key 2 should now fire.

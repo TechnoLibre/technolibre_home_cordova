@@ -278,6 +278,43 @@ describe("StreamDeckController layouts", () => {
             ]);
         });
 
+        it("a recording turns its key into a stop key, whose press stops it", async () => {
+            const c = make({ boot: [MK2] });
+            await c.ctrl.start();
+            await c.ctrl.setNoteActive(true);
+            mockPlugin.setKeyImage.mockClear();
+            c.emit(Events.NOTE_RECORDING, { kind: "audio", active: true });
+            await settle();
+            // Only the audio key (3) is written again, as a stop key.
+            expect(keysWritten()).toEqual([3]);
+            expect(writes()[0]).toMatchObject({ bg: "#dc2626" });
+            expect(writes()[0].texts).toContain("⏹️");
+            c.trigger.mockClear();
+            c.press("MK01", 3);
+            c.press("MK01", 2);
+            expect(c.trigger.mock.calls).toEqual([[Events.STREAMDECK_STOP_RECORDING, { kind: "audio", deckId: "MK01" }]]);
+
+            mockPlugin.setKeyImage.mockClear();
+            c.emit(Events.NOTE_RECORDING, { kind: "audio", active: false });
+            await settle();
+            expect(keysWritten()).toEqual([3]);
+            expect(writes()[0].texts).toContain("🎤");
+            c.press("MK01", 3);
+            expect(c.trigger).toHaveBeenLastCalledWith(Events.STREAMDECK_ADD_AUDIO, { deckId: "MK01" });
+        });
+
+        it("the end of another kind of recording leaves the one under way", async () => {
+            const c = make({ boot: [MK2] });
+            await c.ctrl.start();
+            await c.ctrl.setNoteActive(true);
+            c.emit(Events.NOTE_RECORDING, { kind: "video", active: true });
+            c.emit(Events.NOTE_RECORDING, { kind: "audio", active: false });
+            await settle();
+            c.trigger.mockClear();
+            c.press("MK01", 2);
+            expect(c.trigger.mock.calls).toEqual([[Events.STREAMDECK_STOP_RECORDING, { kind: "video", deckId: "MK01" }]]);
+        });
+
         it("without stored layouts, a press from a deck not yet known runs key 0 and keys 2 to 4", async () => {
             const c = make();
             await c.ctrl.start();

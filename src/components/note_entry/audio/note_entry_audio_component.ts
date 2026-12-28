@@ -9,6 +9,7 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { ErrorMessages } from "../../../constants/errorMessages";
 import { Events } from "../../../constants/events";
 import { TranslationModelMissingError } from "../../../services/translationService";
+import { deckRecordingMayStart, takeAutoRecord } from "../../../services/note/autoRecord";
 
 import PlayIcon from "../../../assets/icon/play.svg";
 import RecordIcon from "../../../assets/icon/mic.svg";
@@ -129,6 +130,13 @@ export class NoteEntryAudioComponent extends EnhancedComponent {
 		</div>
 	`;
 
+	/** The Stream Deck asked this entry to record, and the recording does not run yet. */
+	private autoStarting = false;
+	/** The deck's stop came while the recording started: it ends as soon as it runs. */
+	private stopAsked = false;
+	/** The entry left the note: a start under way stops at its next step, and a recorder that starts anyway is stopped at once. */
+	private destroyed = false;
+
 	setup() {
 		this.state = useState({
 			isRecording:           false,
@@ -173,9 +181,18 @@ export class NoteEntryAudioComponent extends EnhancedComponent {
 
 		onMounted(() => this.loadTranslateReady());
 
+		// The Stream Deck's audio key: an entry it added records at once, and its stop key ends the recording
+		const onDeckStop = (e: Event) => { void this.onDeckStop(e); };
+		onMounted(() => {
+			this.eventBus.addEventListener(Events.STREAMDECK_STOP_RECORDING, onDeckStop);
+			void this.startIfAsked();
+		});
+
 		onWillDestroy(() => {
 			if (_unsubProgress) _unsubProgress();
 			if (_unsubDone)     _unsubDone();
+			this.eventBus.removeEventListener(Events.STREAMDECK_STOP_RECORDING, onDeckStop);
+			void this.teardownRecording();
 		});
 	}
 
@@ -192,8 +209,16 @@ export class NoteEntryAudioComponent extends EnhancedComponent {
 		this.state.audioRef.removeEventListener("ended", this.onEnded.bind(this));
 	}
 
-	async startRecording() {
+	/**
+	 * Starts the recorder after the device and permission checks. The
+	 * entry leaving the note (destroyed) ends the start at the next step;
+	 * a recorder that started meanwhile is stopped at once, its file kept.
+	 * Asked by the Stream Deck (fromDeck), the recorder starts only while
+	 * deckRecordingMayStart holds, read right before it starts.
+	 */
+	async startRecording(fromDeck = false) {
 		const canVoiceRecord = await VoiceRecorder.canDeviceVoiceRecord();
+		if (this.destroyed) return;
 
 		if (!canVoiceRecord.value) {
 			Dialog.alert({ message: ErrorMessages.VOICE_RECORDING_INCOMPATIBLE });
@@ -201,15 +226,19 @@ export class NoteEntryAudioComponent extends EnhancedComponent {
 		}
 
 		const hasPermission = await VoiceRecorder.hasAudioRecordingPermission();
+		if (this.destroyed) return;
 
 		if (!hasPermission.value) {
 			const requestPermissions = await VoiceRecorder.requestAudioRecordingPermission();
+			if (this.destroyed) return;
 
 			if (!requestPermissions.value) {
 				Dialog.alert({ message: ErrorMessages.VOICE_RECORDING_PERMISSIONS });
 				return;
 			}
 		}
+
+		if (fromDeck && !deckRecordingMayStart()) return;
 
 		const recording = await VoiceRecorder.startRecording({
 			directory: Directory.Data
@@ -221,12 +250,76 @@ export class NoteEntryAudioComponent extends EnhancedComponent {
 		}
 
 		this.state.isRecording = true;
+		if (this.destroyed) {
+			await this.stopRecording();
+			return;
+		}
+		this.announceRecording(true);
 	}
 
+	/**
+	 * Starts recording when the Stream Deck asked it for this entry
+	 * (takeAutoRecord). The deck's key is a stop key from the request on,
+	 * the permission checks and the recorder's start included, so a second
+	 * press stops instead of adding an entry. A start that fails or throws
+	 * gives the key back; a deck stop or an unmount during the start ends
+	 * the recording as soon as it runs. Nothing starts while
+	 * deckRecordingMayStart does not hold, read here and again right
+	 * before the recorder starts.
+	 */
+	async startIfAsked() {
+		if (!takeAutoRecord(this.props.id)) return;
+		if (!deckRecordingMayStart()) return;
+		this.autoStarting = true;
+		this.announceRecording(true);
+		try {
+			await this.startRecording(true);
+		} catch (e) {
+			console.warn("[audio] deck recording start:", e);
+		} finally {
+			this.autoStarting = false;
+		}
+		if (!this.state.isRecording) {
+			this.announceRecording(false);
+			return;
+		}
+		if (this.stopAsked) await this.stopRecording();
+	}
+
+	/**
+	 * The entry leaves the note: a recording under way stops, its file
+	 * kept, and the deck's key is given back once the recorder stopped; a
+	 * start under way stops at its next step (startRecording).
+	 */
+	async teardownRecording() {
+		this.destroyed = true;
+		if (this.state.isRecording) await this.stopRecording();
+	}
+
+	/** STREAMDECK_STOP_RECORDING: an audio stop ends this entry's recording,
+	 *  at once when it records, as soon as it runs while it starts. */
+	async onDeckStop(e: Event) {
+		const kind = (e as CustomEvent<{ kind?: unknown } | undefined>).detail?.kind;
+		if (kind !== "audio") return;
+		if (this.state.isRecording) await this.stopRecording();
+		else if (this.autoStarting) this.stopAsked = true;
+	}
+
+	/** Tells the Stream Deck an audio recording runs or ended (NOTE_RECORDING). */
+	private announceRecording(active: boolean) {
+		this.eventBus.trigger(Events.NOTE_RECORDING, { kind: "audio", active });
+	}
+
+	/** Stops the recorder and hands its file to the note; the deck's key is given back once the recorder stopped. */
 	async stopRecording() {
 		this.state.isRecording = false;
 
-		const recording = await VoiceRecorder.stopRecording();
+		let recording;
+		try {
+			recording = await VoiceRecorder.stopRecording();
+		} finally {
+			this.announceRecording(false);
+		}
 
 		if (recording.value.path) {
 			this.eventBus.trigger(Events.SET_AUDIO_RECORDING, {

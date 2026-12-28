@@ -39,6 +39,25 @@ function keyOf(action: DeckActionId): DeckKey {
 }
 
 describe("keyFace", () => {
+    it("the audio or video key shows a stop key while its recording runs", () => {
+        // Wide keys: the label is not cut.
+        const audio = ctx({ noteActive: true, recording: "audio", keyPx: 4000 });
+        expect(keyFace({ action: "note_add_audio" }, audio))
+            .toMatchObject({ icon: "⏹️", label: "streamdeck.keys.tile.recording_stop", bg: "#dc2626", blank: false });
+        expect(keyFace({ action: "note_add_video" }, audio)).toMatchObject({ icon: "🎥", bg: "#7c3aed" });
+        const video = ctx({ noteActive: true, recording: "video", keyPx: 4000 });
+        expect(keyFace({ action: "note_add_video" }, video))
+            .toMatchObject({ icon: "⏹️", label: "streamdeck.keys.tile.recording_stop", bg: "#dc2626" });
+        expect(keyFace({ action: "note_add_audio" }, video)).toMatchObject({ icon: "🎤", bg: "#16a34a" });
+        // A key's own icon and label give way: the stop is what a press does.
+        expect(keyFace({ action: "note_add_audio", icon: "star", label: "Dicter" }, audio))
+            .toMatchObject({ icon: "⏹️", label: "streamdeck.keys.tile.recording_stop" });
+        expect(faceKey(keyFace({ action: "note_add_audio" }, audio)))
+            .not.toBe(faceKey(keyFace({ action: "note_add_audio" }, ctx({ noteActive: true, keyPx: 4000 }))));
+        // Outside a note the key stays blank, recording or not.
+        expect(keyFace({ action: "note_add_audio" }, ctx({ recording: "audio" })).blank).toBe(true);
+    });
+
     it("an empty key and an inactive note key are blank", () => {
         const blank: KeyFace = {
             icon: "", label: "", bg: "#000000", cover: null, mark: "none", missing: false, blank: true,

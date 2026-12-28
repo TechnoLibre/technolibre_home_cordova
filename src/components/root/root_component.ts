@@ -60,6 +60,7 @@ export class RootComponent extends EnhancedComponent {
 		<VideoCameraComponent
 			t-if="state.isCameraOpen"
 			entryId="state.videoEntryId"
+			autoRecord="state.videoAutoRecord"
 		/>
 		<PairingPromptComponent />
 	`;
@@ -74,6 +75,7 @@ export class RootComponent extends EnhancedComponent {
 			title: "This is my title",
 			isCameraOpen: false,
 			videoEntryId: undefined,
+			videoAutoRecord: false,
 			/**
 			 * The notes the sync runs shown in the run message changed, and those they put in conflict; the
 			 * message shows while either list has one.
@@ -241,10 +243,13 @@ export class RootComponent extends EnhancedComponent {
 	private showCamera(event: any) {
 		this.state.isCameraOpen = true;
 		this.state.videoEntryId = event?.detail?.entryId;
+		// The Stream Deck's video key opens the camera recording
+		this.state.videoAutoRecord = event?.detail?.record === true;
 	}
 
 	private hideCamera(_event: any) {
 		this.state.isCameraOpen = false;
 		this.state.videoEntryId = undefined;
+		this.state.videoAutoRecord = false;
 	}
 }

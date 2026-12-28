@@ -1214,7 +1214,16 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "mounted (notified via the STREAMDECK_NOTE_PAGE_ACTIVE "
                         + "bus event) and firing STREAMDECK_ADD_VIDEO/AUDIO/"
                         + "LOCATION events that the note re-uses to add an "
-                        + "entry. On visibilitychange:hidden each deck dims to "
+                        + "entry; the video and audio entries start recording "
+                        + "at once (OPEN_CAMERA record, requestAutoRecord), "
+                        + "and the entry or the camera announces the "
+                        + "recording from the request on, so its key stops "
+                        + "it while it starts too. "
+                        + "NOTE_RECORDING, fired by the audio entry and the "
+                        + "video camera, turns the key of the recording under "
+                        + "way into a stop key (⏹️ on red) whose press fires "
+                        + "STREAMDECK_STOP_RECORDING; the other key waits "
+                        + "meanwhile. On visibilitychange:hidden each deck dims to "
                         + "0 %, unless keep-awake keeps it lit, and then it is "
                         + "still painted. A brief hide restores brightness and "
                         + "rewrites only the keys whose face changed; only a "
@@ -1248,7 +1257,17 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "une NoteComponent est montée (notifiée via l'event "
                         + "bus STREAMDECK_NOTE_PAGE_ACTIVE) et qui émettent "
                         + "STREAMDECK_ADD_VIDEO/AUDIO/LOCATION que "
-                        + "la note ré-utilise pour ajouter une entrée. Sur "
+                        + "la note ré-utilise pour ajouter une entrée ; les "
+                        + "entrées vidéo et audio s'enregistrent aussitôt "
+                        + "(OPEN_CAMERA record, requestAutoRecord), et "
+                        + "l'entrée ou la caméra annonce l'enregistrement "
+                        + "dès la demande : sa touche l'arrête aussi "
+                        + "pendant qu'il démarre. "
+                        + "NOTE_RECORDING, émis par l'entrée audio et la "
+                        + "caméra vidéo, fait de la touche de l'enregistrement "
+                        + "en cours une touche d'arrêt (⏹️ sur rouge) dont "
+                        + "l'appui émet STREAMDECK_STOP_RECORDING ; l'autre "
+                        + "touche attend pendant ce temps. Sur "
                         + "visibilitychange:hidden chaque deck dimme à 0 %, "
                         + "sauf si le maintien éveillé le garde allumé, et il "
                         + "est alors encore peint. Un masquage bref restaure la "
@@ -1289,12 +1308,15 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/services/streamDeckController.ts",
                     "src/services/streamDeckHealth.ts",
+                    "src/services/note/autoRecord.ts",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/SessionHealth.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/ControlPipe.java",
                 ],
                 tests: [
                     "src/__tests__/streamDeckController.test.ts",
                     "src/__tests__/streamDeckHealth.test.ts",
+                    "src/__tests__/noteAutoRecord.test.ts",
+                    "src/__tests__/videoCameraRecord.test.ts",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/SessionHealthTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/ControlPipeTest.java",
                 ],

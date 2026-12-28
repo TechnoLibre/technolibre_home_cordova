@@ -29,6 +29,21 @@ Plus, Neo.
 - [ ] Without a saved layout: key 0 opens a new note, key 1, right of it
       on the first row, opens the gallery, keys 2–4 show only in an open
       note. Applying Notes or Mixed puts the gallery there too.
+- [ ] In an open note, press the deck's audio key: an audio entry is added
+      and records at once; the key turns into « Stop » (⏹️ on red), and the
+      video key does nothing meanwhile. Press « Stop »: the recording ends,
+      the entry can be played, the key is audio again. Same with the video
+      key: the camera opens recording, « Stop » on the deck ends it and the
+      video lands in the note.
+- [ ] In an open note, press the video key, then at once again while the
+      camera opens: the key reads « Stop » from the first press, the second
+      press cancels the recording, the camera stays open, and the note has
+      one video entry only. Same with the audio key while Android asks for
+      the microphone the first time: one audio entry, which stops as soon
+      as it records.
+- [ ] With a note open, switch to another app and press the deck's audio
+      key, then its video key: nothing records, and the Stream Deck log
+      reads « not started, app hidden ».
 - [ ] Applications › Gallery with 12 photos or fewer (MK.2): the deck shows
       the thumbs and « Retour », with « Préc. » and « Suiv. » blank. With
       more photos than thumb keys: « Suiv. » shows the next page, « Préc. »

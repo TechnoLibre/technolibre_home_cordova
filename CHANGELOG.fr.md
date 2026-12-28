@@ -899,6 +899,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   image tournée pour tenir remplit aussi le plein écran, et tient de
   nouveau en sortant. L'auto-rotation garde son propre bouton, ↻. Le
   scénario UIA `gallery_viewer` vérifie les deux sorties
+- **Le Stream Deck enregistre l'audio et la vidéo d'une note, et les
+  arrête** — dans une note ouverte, la touche audio du deck ajoute une
+  entrée audio qui s'enregistre aussitôt, et la touche vidéo ouvre la
+  caméra en enregistrant. Dès l'appui, pendant que l'enregistrement
+  démarre puis tourne, sa touche est « Arrêter » (⏹️ sur rouge) et le
+  finit : un second appui n'ajoute jamais une seconde entrée ; l'autre
+  touche attend. L'application masquée, elles ne démarrent rien, et leur
+  arrêt marche toujours
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

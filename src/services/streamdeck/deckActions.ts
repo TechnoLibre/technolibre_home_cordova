@@ -5,8 +5,13 @@
  * page to switch to, a press ignored and why, or a media command under
  * way.
  *
- * The note-page keys act only while a note page is mounted. Page keys
- * change nothing themselves: the caller sets the page they answer.
+ * The note-page keys act only while a note page is mounted. The audio
+ * and video keys add an entry that starts recording at once; while that
+ * recording runs, the same key stops it and the other key waits. With
+ * the app's page hidden they start nothing, logged, since nobody sees
+ * what they would record (Android refuses the microphone and the camera
+ * to an app in the background anyway); their stop always works. Page
+ * keys change nothing themselves: the caller sets the page they answer.
  *
  * Media keys call the player, and only they do. Play/pause needs
  * something to play (a live or a restored queue, which toggle resumes);
@@ -45,7 +50,7 @@ export type DeckAlbumState =
 export type DeckActionResult =
     | { kind: "done" }
     | { kind: "page"; page: number }
-    | { kind: "ignored"; why: "empty" | "inactive" | "nothing_playing" | "album_missing" | "no_player" }
+    | { kind: "ignored"; why: "empty" | "inactive" | "recording" | "hidden" | "nothing_playing" | "album_missing" | "no_player" }
     | { kind: "started"; done: Promise<void> };
 
 /** What media keys use of the player and of the library. */
@@ -73,7 +78,18 @@ export interface DeckActionContext {
     noteActive: boolean;
     /** The app's page is hidden (phone locked, app in the background): no activity of the app is visible. */
     hidden: boolean;
+    /** The note recording under way, absent or null when none runs. */
+    recording?: RecordingKind | null;
 }
+
+/** What a note records from the deck: an audio entry or a video. */
+export type RecordingKind = "audio" | "video";
+
+/** The recording each note-page key starts and stops. */
+const RECORDING_OF: Readonly<Partial<Record<DeckActionId, RecordingKind>>> = {
+    note_add_video: "video",
+    note_add_audio: "audio",
+};
 
 const NOTE_PAGE_EVENTS = {
     note_add_video: Events.STREAMDECK_ADD_VIDEO,
@@ -180,10 +196,24 @@ export function runDeckAction(key: DeckKey | null, ctx: DeckActionContext, deps:
             return navigate(deps, `/note/${deps.newNoteId()}`);
         case "note_add_video":
         case "note_add_audio":
-        case "note_add_location":
+        case "note_add_location": {
             if (!ctx.noteActive) return { kind: "ignored", why: "inactive" };
+            const kind = RECORDING_OF[key.action];
+            const running = ctx.recording ?? null;
+            if (kind !== undefined && running !== null) {
+                // The key of the recording under way stops it; the other
+                // waits, since the microphone is taken.
+                if (running !== kind) return { kind: "ignored", why: "recording" };
+                deps.trigger(Events.STREAMDECK_STOP_RECORDING, { kind, deckId: ctx.deckId });
+                return { kind: "done" };
+            }
+            if (kind !== undefined && ctx.hidden) {
+                deps.log(`streamdeck key ${ctx.keyIndex} ${key.action}: not started, app hidden`);
+                return { kind: "ignored", why: "hidden" };
+            }
             deps.trigger(NOTE_PAGE_EVENTS[key.action], { deckId: ctx.deckId });
             return { kind: "done" };
+        }
         case "open_gallery":
             return navigate(deps, "/applications/gallery");
         case "open_media":

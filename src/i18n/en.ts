@@ -2021,6 +2021,7 @@ export const translations: Record<string, string> = {
   "streamdeck.keys.tile.note_add_video": "Video",
   "streamdeck.keys.tile.note_add_audio": "Audio",
   "streamdeck.keys.tile.note_add_location": "Place",
+  "streamdeck.keys.tile.recording_stop": "Stop",
   "streamdeck.keys.tile.open_gallery": "Gallery",
   "streamdeck.keys.tile.open_media": "Media",
   "streamdeck.keys.tile.page_go": "Page {page}",
