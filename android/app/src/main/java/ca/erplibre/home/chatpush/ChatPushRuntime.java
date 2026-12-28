@@ -232,6 +232,46 @@ public final class ChatPushRuntime {
         }
     }
 
+    // ---- the native cancel of an own call invitation ----
+
+    /**
+     * Sends cancel_call_invitation for the user's own member of the channel on a thread of its own, then
+     * runs done (when not null) on that thread, whatever the outcome. live is the session native code
+     * rang the invitation with; without it, the account's stored session copy serves, and without either
+     * nothing is sent. allowHttp is the account's http option as the page handed it. Used when native
+     * code declines an invitation, lets it ring out, or skips it on a busy line: the caller stops
+     * ringing for this user, never for the other members. The log line carries the outcome only.
+     */
+    public void cancelInvitationAsync(String configId, long channelId, long memberId, NativeSession live,
+            boolean allowHttp, Runnable done) {
+        Thread t = new Thread(() -> {
+            boolean sent = leaveCallThen(() -> {
+                NativeSession stored = live == null && configId != null ? sessions.get(configId) : null;
+                return cancelInvitation(live, stored, odooActions, allowHttp, channelId, memberId);
+            }, done);
+            Log.i(TAG, "cancel_call_invitation " + (sent ? "sent" : "not sent"));
+        }, "erplibre-call-cancel");
+        t.start();
+    }
+
+    /**
+     * cancel_call_invitation of memberId on live, else on stored, after alive() says the session lives;
+     * false when neither exists, the member is unknown, the session is dead or the request fails.
+     * Blocks on the network.
+     */
+    static boolean cancelInvitation(NativeSession live, NativeSession stored, OdooActions actions,
+            boolean allowHttp, long channelId, long memberId) {
+        NativeSession s = live != null ? live : stored;
+        if (s == null || memberId <= 0) return false;
+        try {
+            actions.alive(s, allowHttp);
+            actions.cancelInvitation(s, channelId, memberId, allowHttp);
+            return true;
+        } catch (OdooDirectException e) {
+            return false;
+        }
+    }
+
     // ---- the notification actions ----
 
     /** Sets who is told after each action run (the plugin's « actions » event); null drops it. */

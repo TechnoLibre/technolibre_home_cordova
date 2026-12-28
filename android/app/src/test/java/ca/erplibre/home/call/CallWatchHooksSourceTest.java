@@ -19,6 +19,8 @@ public class CallWatchHooksSourceTest {
     /** Gradle runs unit tests from the module directory. */
     private static final Path SOCKET = Paths.get("src/main/java/ca/erplibre/home/ChatSocketPlugin.java");
     private static final Path CALL = Paths.get("src/main/java/ca/erplibre/home/call/CallPlugin.java");
+    private static final Path TELECOM = Paths.get("src/main/java/ca/erplibre/home/call/CallTelecomBackend.java");
+    private static final Path LEGACY = Paths.get("src/main/java/ca/erplibre/home/call/CallLegacyBackend.java");
 
     private static String body(Path path, String signature) throws IOException {
         String src = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
@@ -58,5 +60,15 @@ public class CallWatchHooksSourceTest {
         assertTrue(emit.contains("CallInvitations.get().answered(callId)"));
         String state = body(CALL, "public void setState(PluginCall call)");
         before(state, "\"connecting\".equals(state) || \"active\".equals(state)", "CallInvitations.get().answered(callId)");
+    }
+
+    @Test
+    public void bothBackendsHandTheEndOfTheHeldCallToTheWatchBeforeTheSessionDrops() throws IOException {
+        for (Path p : new Path[] {TELECOM, LEGACY}) {
+            String end = body(p, "void end(String callId, String cause)");
+            before(end, "p.ended(callId, cause, CallSession.live())", "CallSession.drop(callId)");
+            String hook = body(p, "public void ended(String callId, String cause, NativeSession live)");
+            assertTrue(p.toString(), hook.contains("CallWatch.callEnded(callId, cause, live)"));
+        }
     }
 }

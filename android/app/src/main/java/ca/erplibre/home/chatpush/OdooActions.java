@@ -181,6 +181,24 @@ final class OdooActions {
         json.call(s, "/mail/rtc/channel/leave_call", params, allowHttp);
     }
 
+    /**
+     * Cancels the invitation of the member `memberId` (the user's own) to the channel's call: the caller
+     * stops ringing for it. PROTOCOL, with nothing sent, for a member id that is not positive: an empty
+     * member_ids cancels the invitation of every member. auth="public" like leave_call, so the caller asks
+     * alive() first.
+     */
+    void cancelInvitation(NativeSession s, long channelId, long memberId, boolean allowHttp)
+            throws OdooDirectException {
+        if (memberId <= 0) throw new OdooDirectException(OdooDirectException.Kind.PROTOCOL, "no member");
+        JSONObject params = new JSONObject();
+        try {
+            params.put("channel_id", channelId).put("member_ids", new JSONArray().put(memberId));
+        } catch (JSONException e) {
+            throw new OdooDirectException(OdooDirectException.Kind.PROTOCOL, null);
+        }
+        json.call(s, "/mail/rtc/channel/cancel_call_invitation", params, allowHttp);
+    }
+
     /** Adds the reaction `content` to the message and returns the Store answer as JSON text. */
     String react(NativeSession s, long messageId, String content, boolean allowHttp) throws OdooDirectException {
         JSONObject params = new JSONObject();

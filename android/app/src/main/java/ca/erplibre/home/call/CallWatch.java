@@ -3,6 +3,7 @@ package ca.erplibre.home.call;
 import android.content.Context;
 
 import ca.erplibre.home.chatpush.CallWatchRpc;
+import ca.erplibre.home.chatpush.NativeSession;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -53,11 +54,20 @@ import javax.crypto.spec.SecretKeySpec;
  * An invitation rings once per key (CallInvitations), and only while the
  * bus state still names it: one cleared or replaced while its
  * conversation is read rings not. A ring ends only while its key is still
- * its call's invitation, never through an older one. A busy line, or a
- * ring the platform refuses, ends its key as busy. A conversation the page
- * did not list is read with /discuss/channel/info; a public channel never
- * rings. Once the call is answered (the ledger, marked by CallPlugin) the
+ * its call's invitation, never through an older one. A conversation the
+ * page did not list is read with /discuss/channel/info first; a public
+ * channel, or one that cannot be read, is never acted on. Then a busy
+ * line, or a ring the platform refuses, ends its key as busy. Once the call is answered (the ledger, marked by CallPlugin) the
  * watch ends nothing of it.
+ *
+ * An invitation native code owns that ends declined, rung out (missed) or
+ * busy is still on the server: the watch sends cancel_call_invitation for
+ * the user's own member only, never leave_call. The backends call
+ * {@link #callEnded} at the end of the held call, before its session
+ * drops. The member comes from the page's list, then from the bus state,
+ * then from /discuss/channel/info; an unknown member sends nothing, since
+ * an empty member list cancels every member's invitation. The page's own
+ * invitations are its machine's to cancel.
  *
  * Reconnects follow chatBus.ts: 4002 at once; 4001, or a session
  * get_session_info finds dead, drops the account's session and stops it
@@ -67,8 +77,9 @@ import javax.crypto.spec.SecretKeySpec;
  * takeover with no network starts when one comes up. State changes run on one thread (Deps.post); network
  * reads run on another (Deps.io), so pageOpens never waits for them.
  *
- * Log lines (tag ErplibreCall): [call] {"kind":"watch","state","accounts","t"}
- * and {"kind":"watch_socket","acct","event","code"}, an account named by
+ * Log lines (tag ErplibreCall): [call] {"kind":"watch","state","accounts","t"},
+ * {"kind":"watch_socket","acct","event","code"} and
+ * {"kind":"watch_cancel","acct","cause","member"}, an account named by
  * {@link #label}, a keyed hash whose key lives in this process only. No
  * session, server, database, id, name or payload is ever logged.
  */
@@ -158,6 +169,13 @@ public final class CallWatch {
         Object watchNetwork(Runnable onAvailable);
 
         void unwatchNetwork(Object handle);
+
+        /**
+         * Sends cancel_call_invitation for memberId in channelId on session,
+         * off the state thread; returns at once.
+         */
+        void cancelInvitation(String configId, long channelId, long memberId, NativeSession session,
+            boolean allowHttp);
 
         void log(String line);
     }
@@ -318,6 +336,47 @@ public final class CallWatch {
         }
         ledger.handToNative(freed);
         d.post(this::takeOver, 0);
+    }
+
+    /**
+     * The held call callId ended with cause (the backends' end hook): its
+     * invitation is ended in the ledger, and one native code owned is
+     * cancelled for the user's own member when declined, missed or busy.
+     * Any thread; never blocks. Without a watch, the ledger alone: no
+     * account was handed over to read a member from.
+     */
+    public static void callEnded(String callId, String cause, NativeSession live) {
+        CallWatch w = instance;
+        if (w != null) w.ended(callId, cause, live);
+        else CallInvitations.get().ended(callId, cause);
+    }
+
+    /** See {@link #callEnded}; live is the session the call held, null for none. */
+    void ended(String callId, String cause, NativeSession live) {
+        CallInvitations.Entry e = ledger.ended(callId, cause);
+        if (e == null || e.owner != CallInvitations.Owner.NATIVE) return;
+        final boolean cancel = cancels(e, cause);
+        final String configId = CallSession.configOf(callId);
+        final long channelId = CallSession.channelOf(callId);
+        d.post(() -> {
+            Watched w;
+            synchronized (lock) {
+                w = watched.get(configId);
+            }
+            if (w == null) return;
+            Long sid = w.ringing.get(channelId);
+            if (sid != null && ledger.endedKey(CallInvitations.Key.of(callId, sid))) {
+                w.ringing.remove(channelId);
+                w.elsewhere.remove(channelId);
+            }
+            if (cancel) cancelOwn(w, channelId, cause, live);
+        }, 0);
+    }
+
+    /** Whether an end with cause leaves e's invitation standing on the server: declined, rung out, busy. */
+    private static boolean cancels(CallInvitations.Entry e, String cause) {
+        return e.state != CallInvitations.State.ENDED
+            && ("rejected".equals(cause) || "missed".equals(cause) || "busy".equals(cause));
     }
 
     // ─── State thread ────────────────────────────────────────────────────
@@ -673,6 +732,13 @@ public final class CallWatch {
             if (callId.equals(d.ringer().current()) && !w.ringing.containsKey(s.channelId)) adoptRings(w);
             return;
         }
+        // The conversation first, as the page: a public or unreadable one is never acted on, busy or not
+        Info ci = infoOf(w, s.channelId);
+        if (ci == null) {
+            readInfo(w, s);
+            return;
+        }
+        if (!"chat".equals(ci.type) && !"group".equals(ci.type)) return;
         String held = d.ringer().current();
         // A new invitation in the conversation native code rings: the old one is over
         if (callId.equals(held) && w.ringing.containsKey(s.channelId)) {
@@ -680,15 +746,9 @@ public final class CallWatch {
             held = d.ringer().current();
         }
         if (held != null) {
-            ledger.refused(key, "busy");
+            if (ledger.refused(key, "busy")) cancelOwn(w, s.channelId, "busy", null);
             return;
         }
-        Info ci = infoOf(w, s.channelId);
-        if (ci == null) {
-            readInfo(w, s);
-            return;
-        }
-        if (!"chat".equals(ci.type) && !"group".equals(ci.type)) return;
         String name = "chat".equals(ci.type) && !s.callerName.isEmpty() ? s.callerName : ci.name;
         CallWatchConfig.Account a = w.cfg;
         long now = d.now();
@@ -696,7 +756,7 @@ public final class CallWatch {
             a.quietTo, d.minuteOfDay(now), a.alwaysRing);
         boolean ok = d.ringer().ring(callId, name, config.labels, silent, a.odooUrl, a.database, a.sessionId);
         if (!ok) {
-            ledger.refused(key, "busy");
+            if (ledger.refused(key, "busy")) cancelOwn(w, s.channelId, "busy", null);
             return;
         }
         ledger.ringing(key, CallInvitations.Owner.NATIVE);
@@ -770,6 +830,49 @@ public final class CallWatch {
         if (!callId.equals(d.ringer().current())) return;
         d.ringer().end(callId, cause);
         ledger.ended(callId, cause);
+    }
+
+    /**
+     * Cancels the user's own invitation in channelId on live, else on the
+     * account's session as the page handed it. The member is read from the
+     * server when neither the page's list nor the bus state names it.
+     */
+    private void cancelOwn(Watched w, long channelId, String cause, NativeSession live) {
+        final CallWatchConfig.Account a = w.cfg;
+        if (a == null) return;
+        final NativeSession session = live != null ? live
+            : NativeSession.forCall(a.configId, a.odooUrl, a.database, a.sessionId);
+        long member = -1;
+        CallWatchConfig.Channel listed = a.channel(channelId);
+        if (listed != null) member = listed.memberId;
+        CallBusParser.ChannelRtc rtc = w.rtc == null ? null : w.rtc.channel(channelId);
+        if (member <= 0 && rtc != null) member = rtc.selfMemberId;
+        if (member > 0) {
+            sendCancel(w, a, channelId, member, session, cause);
+            return;
+        }
+        d.io(() -> {
+            long found = -1;
+            try {
+                String text = d.server().channelInfo(a, channelId);
+                CallBusParser.ColdState cs = text == null ? null : CallBusParser.parseColdState(text, a.selfPartnerId);
+                CallBusParser.ColdChannel c = cs == null ? null : cs.channels.get(channelId);
+                if (c != null) found = c.rtc.selfMemberId;
+            } catch (CallWatchRpc.Expired | IOException | RuntimeException e) {
+                found = -1;
+            }
+            final long m = found;
+            d.post(() -> sendCancel(w, a, channelId, m, session, cause), 0);
+        });
+    }
+
+    /** Sends the cancel of member when known (positive), and logs whether it was. */
+    private void sendCancel(Watched w, CallWatchConfig.Account a, long channelId, long member, NativeSession session,
+            String cause) {
+        boolean known = member > 0;
+        if (known) d.cancelInvitation(a.configId, channelId, member, session, a.allowHttp);
+        d.log("[call] {\"kind\":\"watch_cancel\",\"acct\":\"" + label(w.configId) + "\",\"cause\":\"" + cause
+            + "\",\"member\":" + known + "}");
     }
 
     // ─── Logs and helpers ────────────────────────────────────────────────

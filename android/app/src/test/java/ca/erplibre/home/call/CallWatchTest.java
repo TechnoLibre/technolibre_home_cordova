@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import ca.erplibre.home.chatpush.CallWatchRpc;
+import ca.erplibre.home.chatpush.NativeSession;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -137,6 +138,15 @@ public class CallWatchTest {
         int networkWatches;
         /** Held io reads, run by releaseIo(); null runs them at once. */
         List<Runnable> heldIo;
+        /** Each cancel_call_invitation asked: account, channel, member, which session, allowHttp. */
+        final List<String> cancels = new ArrayList<>();
+        NativeSession live;
+
+        @Override public void cancelInvitation(String configId, long channelId, long memberId, NativeSession s,
+                boolean allowHttp) {
+            String which = s == null ? "none" : s == live ? "live" : "config";
+            cancels.add(configId + " " + channelId + " " + memberId + " " + which + (allowHttp ? " http" : ""));
+        }
 
         @Override public long now() { return now; }
         @Override public int minuteOfDay(long nowMs) { return minute; }
@@ -501,6 +511,32 @@ public class CallWatchTest {
         CallInvitations.Entry e = ledger.entry(CallInvitations.Key.of(A + "/3", 4));
         assertEquals(CallInvitations.State.ENDED, e.state);
         assertEquals("busy", e.cause);
+        // As the page does: the caller stops ringing for us, on our own member only
+        assertEquals("[" + A + " 3 21 config]", d.cancels.toString());
+    }
+
+    /** A /discuss/channel/info answer: public channel id with the own member memberId. */
+    private static String publicChannel(long id, long memberId) {
+        return "{\"discuss.channel\":[{\"id\":" + id + ",\"channel_type\":\"channel\",\"name\":\"\"}],"
+            + "\"discuss.channel.member\":[{\"id\":" + memberId + ",\"persona\":{\"id\":" + SELF
+            + ",\"type\":\"partner\"},\"thread\":{\"id\":" + id + ",\"model\":\"discuss.channel\"}}]}";
+    }
+
+    @Test
+    public void aPublicChannelInviteOnABusyLineCancelsNothing() {
+        FakeSocket s = handOver();
+        d.ringer.current = "other/1";
+        d.channelInfo.put(12L, publicChannel(12, 30));
+        d.channelInfo.put(40L, publicChannel(40, 31));
+        // Listed as public by the page
+        deliver(s, frame(130, "record_insert_inviting").replace("\"id\":3", "\"id\":12"));
+        // Public as the server reads it
+        deliver(s, frame(131, "record_insert_inviting").replace("\"id\":3", "\"id\":40"));
+        assertTrue(d.calls.contains("channelInfo 40"));
+        assertTrue(d.cancels.toString(), d.cancels.isEmpty());
+        assertNull(ledger.entry(CallInvitations.Key.of(A + "/12", 4)));
+        assertNull(ledger.entry(CallInvitations.Key.of(A + "/40", 4)));
+        assertTrue(d.ringer.log.isEmpty());
     }
 
     @Test
@@ -512,6 +548,85 @@ public class CallWatchTest {
         deliver(s, frame(131, "record_insert_inviting"));
         assertEquals(1, d.ringer.log.size());
         assertEquals("busy", ledger.entry(CallInvitations.Key.of(A + "/3", 4)).cause);
+        assertEquals("[" + A + " 3 21 config]", d.cancels.toString());
+    }
+
+    // ─── Decline and missed ──────────────────────────────────────────────
+
+    @Test
+    public void aNativeDeclineCancelsTheOwnInvitationOnTheLiveSession() {
+        FakeSocket s = handOver();
+        deliver(s, frame(130, "record_insert_inviting"));
+        d.live = NativeSession.forCall(A, "https://odoo.example.com", "db1", "sid-live");
+        watch.ended(A + "/3", "rejected", d.live);
+        d.ringer.current = null;
+        d.run();
+        assertEquals("[" + A + " 3 21 live]", d.cancels.toString());
+        assertEquals("rejected", ledger.entry(CallInvitations.Key.of(A + "/3", 4)).cause);
+        // Our cancel's clear on the bus ends nothing more
+        deliver(s, frame(131, "record_insert_inviting_cleared"));
+        d.advance(CallWatch.ELSEWHERE_MS);
+        assertEquals(1, d.ringer.log.size());
+        assertEquals(1, d.cancels.size());
+    }
+
+    @Test
+    public void aNativeRingMissedCancelsWithTheMemberTheColdStateGave() {
+        d.mailData.put(A, read("mail_data_ringing"));
+        handOver();
+        assertEquals("[ring " + A + "/5 Bench peer]", d.ringer.log.toString());
+        watch.ended(A + "/5", "missed", null);
+        d.run();
+        assertEquals("[" + A + " 5 11 config]", d.cancels.toString());
+        assertTrue(ledger.endedKey(CallInvitations.Key.of(A + "/5", 6)));
+    }
+
+    @Test
+    public void aMemberNoOneListedIsReadFromTheServerAndAnUnknownOneSendsNothing() throws Exception {
+        JSONObject a = account(A);
+        a.getJSONArray("channels").getJSONObject(0).remove("memberId");
+        watch.configure(CallWatchConfig.from(new JSONObject().put("accounts", new JSONArray().put(a))));
+        watch.pageGone(page);
+        d.run();
+        d.last().l.opened();
+        d.run();
+        deliver(d.last(), frame(130, "record_insert_inviting"));
+        watch.ended(A + "/3", "rejected", null);
+        d.run();
+        assertTrue(d.calls.contains("channelInfo 3"));
+        // An empty member_ids would cancel every member's invitation
+        assertTrue(d.cancels.isEmpty());
+        assertTrue(ledger.endedKey(CallInvitations.Key.of(A + "/3", 4)));
+
+        d.ringer.current = null;
+        d.channelInfo.put(3L, "{\"discuss.channel\":[{\"id\":3,\"channel_type\":\"chat\"}],"
+            + "\"discuss.channel.member\":[{\"id\":25,\"persona\":{\"id\":" + SELF + ",\"type\":\"partner\"},"
+            + "\"thread\":{\"id\":3,\"model\":\"discuss.channel\"}}]}");
+        deliver(d.last(), frame(131, "record_insert_inviting").replace("\"rtcInvitingSession\":4", "\"rtcInvitingSession\":5")
+            .replaceAll("\"id\":4([,}])", "\"id\":5$1"));
+        assertEquals(2, d.ringer.log.size());
+        watch.ended(A + "/3", "missed", null);
+        d.run();
+        assertEquals("[" + A + " 3 25 config]", d.cancels.toString());
+    }
+
+    @Test
+    public void aPageOwnedDeclineAndACancelledRingSendNothingNatively() {
+        FakeSocket s = handOver();
+        deliver(s, frame(130, "record_insert_inviting"));
+        watch.ended(A + "/3", "cancelled", null);
+        d.run();
+        assertTrue(d.cancels.isEmpty());
+        // The page reported its own invitation: its machine cancels it
+        ledger.ringing(CallInvitations.Key.of(A + "/7", 8), CallInvitations.Owner.PAGE);
+        watch.ended(A + "/7", "rejected", null);
+        d.run();
+        assertTrue(d.cancels.isEmpty());
+        assertTrue(ledger.endedKey(CallInvitations.Key.of(A + "/7", 8)));
+        // A call with no invitation (an outgoing one) only ends
+        watch.ended(A + "/9", "missed", null);
+        d.run();
+        assertTrue(d.cancels.isEmpty());
     }
 
     @Test

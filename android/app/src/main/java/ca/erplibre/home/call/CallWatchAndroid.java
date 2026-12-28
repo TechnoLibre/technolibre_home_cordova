@@ -7,6 +7,8 @@ import android.util.Log;
 
 import ca.erplibre.home.ChatSockets;
 import ca.erplibre.home.chatpush.CallWatchRpc;
+import ca.erplibre.home.chatpush.ChatPushRuntime;
+import ca.erplibre.home.chatpush.NativeSession;
 
 import java.io.IOException;
 import java.util.Calendar;
@@ -27,8 +29,9 @@ import okhttp3.WebSocketListener;
  * CallWatch's Android side: one state thread (a scheduled executor whose
  * thread ends when idle), daemon threads for the Odoo reads, the bus
  * sockets on the shared client (ChatSockets.client), the line and the ring
- * through CallRegistry and CallRinger, the default network callback, and
- * logcat under CallPlugin.TAG.
+ * through CallRegistry and CallRinger, the default network callback, the
+ * cancel of an own invitation through ChatPushRuntime, and logcat under
+ * CallPlugin.TAG.
  */
 final class CallWatchAndroid implements CallWatch.Deps {
 
@@ -145,6 +148,12 @@ final class CallWatchAndroid implements CallWatch.Deps {
         } catch (RuntimeException e) {
             // Already given back
         }
+    }
+
+    @Override
+    public void cancelInvitation(String configId, long channelId, long memberId, NativeSession session,
+            boolean allowHttp) {
+        ChatPushRuntime.get(app).cancelInvitationAsync(configId, channelId, memberId, session, allowHttp, null);
     }
 
     @Override

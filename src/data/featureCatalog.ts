@@ -9428,9 +9428,13 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "conversation or the account is muted or quiet hours hold; a public channel never "
                                 + "rings, a busy line ends it as busy. The caller hanging up ends the ring as "
                                 + "cancelled, the user's other device answering as answered elsewhere; once "
-                                + "answered, our own join changes nothing. A screen opening the account closes the "
-                                + "watch's socket first: never two sockets per account. A dead session stops the "
-                                + "account until the screen hands a new one; other closes reconnect with a growing "
+                                + "answered, our own join changes nothing. A Decline, a ring that runs out or a "
+                                + "busy line cancels the invitation on the server for the user's own member only "
+                                + "(never leave_call), the member read from the page's list, the bus or the "
+                                + "conversation's info; an unknown member sends nothing. A screen opening the "
+                                + "account closes the watch's socket first: never two sockets per account. A dead "
+                                + "session stops the account until the screen hands a new one; other closes "
+                                + "reconnect with a growing "
                                 + "wait, at once when the network comes back. Logs name an account only by a hash "
                                 + "keyed in the process.",
                             fr: "Aucun service à lui : l'écoute vit dans le processus de l'app. Tant qu'un écran "
@@ -9443,7 +9447,11 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "jamais, une ligne occupée la termine comme occupée. L'appelant qui raccroche "
                                 + "termine la sonnerie comme annulée, l'autre appareil de l'utilisateur qui répond "
                                 + "comme répondu ailleurs ; une fois répondu, notre propre entrée dans l'appel ne "
-                                + "change rien. Un écran qui ouvre le compte ferme d'abord le socket de l'écoute : "
+                                + "change rien. Un refus, une sonnerie qui s'épuise ou une ligne occupée annule "
+                                + "l'invitation sur le serveur pour le seul membre de l'utilisateur (jamais "
+                                + "leave_call), ce membre lu dans la liste de la page, le bus ou l'info de la "
+                                + "conversation ; un membre inconnu n'envoie rien. Un écran qui ouvre le compte "
+                                + "ferme d'abord le socket de l'écoute : "
                                 + "jamais deux sockets par compte. Une session morte arrête le compte jusqu'à ce "
                                 + "que l'écran en remette une ; les autres fermetures se reconnectent avec une "
                                 + "attente croissante, tout de suite au retour du réseau. Les journaux ne nomment un "
@@ -9456,6 +9464,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/main/java/ca/erplibre/home/call/CallInvitations.java",
                             "android/app/src/main/java/ca/erplibre/home/ChatSockets.java",
                             "android/app/src/main/java/ca/erplibre/home/ChatSocketPlugin.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallTelecomBackend.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallLegacyBackend.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/OdooActions.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/ChatPushRuntime.java",
                         ],
                         tests: [
                             "android/app/src/test/java/ca/erplibre/home/call/CallWatchTest.java",
@@ -9464,6 +9476,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/test/java/ca/erplibre/home/call/CallInvitationsTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/CallWatchRpcTest.java",
                             "android/app/src/test/java/ca/erplibre/home/ChatSocketsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/chatpush/OdooActionsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/chatpush/CallSessionHoldTest.java",
                         ],
                     },
                     {

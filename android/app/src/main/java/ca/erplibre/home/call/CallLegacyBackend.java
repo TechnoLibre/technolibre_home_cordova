@@ -5,6 +5,8 @@ import android.media.AudioManager;
 import android.os.PowerManager;
 import android.telecom.CallAudioState;
 
+import ca.erplibre.home.chatpush.NativeSession;
+
 import com.getcapacitor.JSObject;
 
 /**
@@ -58,6 +60,12 @@ final class CallLegacyBackend implements CallBackend {
         void cancelInvitation();
 
         void missed(CallSession s);
+
+        /**
+         * The held call callId ends with cause: called before its session
+         * drops, live the session it held (CallWatch.callEnded).
+         */
+        void ended(String callId, String cause, NativeSession live);
 
         /** Starts the call service for callId, or refreshes it (CallForegroundService.update). */
         void serve(String callId, boolean micLive);
@@ -189,6 +197,7 @@ final class CallLegacyBackend implements CallBackend {
         p.cancelInvitation();
         if ("missed".equals(cause)) p.missed(s);
         p.stopService();
+        p.ended(callId, cause, CallSession.live());
         CallRegistry.get().end(callId);
         CallSession.drop(callId);
     }
@@ -271,6 +280,11 @@ final class CallLegacyBackend implements CallBackend {
         @Override
         public void missed(CallSession s) {
             CallNotifier.missed(context, s);
+        }
+
+        @Override
+        public void ended(String callId, String cause, NativeSession live) {
+            CallWatch.callEnded(callId, cause, live);
         }
 
         @Override
