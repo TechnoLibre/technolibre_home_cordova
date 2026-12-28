@@ -93,6 +93,14 @@ Plus, Neo.
       once the phone is unlocked. Should it not, the « playback could not
       resume » notice shows; it never fails silently. Note in tasks/
       which, per choice and screen state.
+- [ ] (Neo, Plus) Play an album: the Neo's strip shows the title, the
+      album, « Track n of N » and the time left counting down each second;
+      the Plus's LCD shows the same with the album cover. Pause: ⏸ before
+      the time, which stands. Stop at the end of the album: the Neo's strip
+      goes black, the Plus's LCD shows its own text again. Nothing playing:
+      neither screen changes.
+- [ ] (Plus only) With an album playing, a short touch on the LCD pauses
+      it, another plays it; turning a dial raises or lowers the volume.
 - [ ] (Plus only) Rotate each dial ±5 ticks — `dialRotated` events with
       correct sign.
 - [ ] (Plus only) Press each dial — `dialPressed` true/false events.
@@ -224,6 +232,15 @@ Plus, Neo.
       téléphone déverrouillé. Sinon, l'avis « La lecture n'a pas pu
       reprendre » s'affiche ; jamais d'échec muet. Noter dans tasks/
       lequel, selon le choix et l'état de l'écran.
+- [ ] (Neo, Plus) Lancer un album : la bande du Neo montre le titre,
+      l'album, « Piste n sur N » et le temps restant décompté chaque
+      seconde ; l'écran LCD du Plus montre la même chose avec la pochette.
+      Pause : ⏸ devant le temps, qui s'arrête. Arrêt en fin d'album : la
+      bande du Neo devient noire, l'écran du Plus retrouve son propre texte.
+      Rien ne joue : aucun des deux écrans ne change.
+- [ ] (Plus seulement) Un album en cours, un toucher bref de l'écran LCD
+      le met en pause, un autre le relance ; tourner une molette monte ou
+      baisse le volume.
 - [ ] (Plus seulement) Tourner chaque molette de ±5 crans — événements
       `dialRotated` avec le bon signe.
 - [ ] (Plus seulement) Presser chaque molette — événements `dialPressed`

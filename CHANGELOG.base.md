@@ -822,6 +822,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   locked, the screen on included, the gallery remote shows no thumbnail
   and only its « Retour » key acts, until the phone is unlocked; the music
   keys keep working, and the audio and video keys start no recording
+- **Now playing on the Stream Deck Neo and Plus screens** — with music
+  playing, the Neo's info strip and the Plus's LCD show the title, « Track
+  n of N », the album and the time left counting down, with the album
+  cover on the Plus; nothing changes on them while nothing plays. On the
+  Plus, a touch on the screen plays or pauses, and a dial sets the volume
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3347,6 +3352,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   déverrouillage ; les touches
   de musique restent actives, et les touches audio et vidéo ne démarrent
   aucun enregistrement
+- **Lecture en cours sur les écrans des Stream Deck Neo et Plus** — une
+  musique en cours, la bande d'info du Neo et l'écran LCD du Plus montrent
+  le titre, « Piste n sur N », l'album et le temps restant décompté, avec
+  la pochette sur le Plus ; rien n'y change quand rien ne joue. Sur le
+  Plus, un toucher de l'écran lit ou met en pause, et une molette règle le
+  volume
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

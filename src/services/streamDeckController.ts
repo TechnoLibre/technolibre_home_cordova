@@ -75,7 +75,7 @@ interface LibraryView {
  * never serves the former image, and an unchanged cover keeps its URL.
  * The query is not part of the file's path for the WebView's file server.
  */
-function coverSrcOf(album: Pick<MediaAlbum, "coverUri" | "signature">): string | null {
+export function coverSrcOf(album: Pick<MediaAlbum, "coverUri" | "signature">): string | null {
     if (!album.coverUri) return null;
     const src = Capacitor.convertFileSrc(album.coverUri);
     if (album.signature === "") return src;
@@ -791,6 +791,11 @@ export class StreamDeckController {
                 console.warn(`[streamdeck] refresh deckId=${info.deckId}:`, e),
             );
         }
+    }
+
+    /** Whether the decks are lit (_deckLit): the screens of the music playing follow it. */
+    isLit(): boolean {
+        return this._deckLit();
     }
 
     private _isHidden(): boolean {

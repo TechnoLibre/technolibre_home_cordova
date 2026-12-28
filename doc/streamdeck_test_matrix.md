@@ -88,6 +88,14 @@ Plus, Neo.
       once the phone is unlocked. Should it not, the « playback could not
       resume » notice shows; it never fails silently. Note in tasks/
       which, per choice and screen state.
+- [ ] (Neo, Plus) Play an album: the Neo's strip shows the title, the
+      album, « Track n of N » and the time left counting down each second;
+      the Plus's LCD shows the same with the album cover. Pause: ⏸ before
+      the time, which stands. Stop at the end of the album: the Neo's strip
+      goes black, the Plus's LCD shows its own text again. Nothing playing:
+      neither screen changes.
+- [ ] (Plus only) With an album playing, a short touch on the LCD pauses
+      it, another plays it; turning a dial raises or lowers the volume.
 - [ ] (Plus only) Rotate each dial ±5 ticks — `dialRotated` events with
       correct sign.
 - [ ] (Plus only) Press each dial — `dialPressed` true/false events.

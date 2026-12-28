@@ -920,6 +920,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   déverrouillage ; les touches
   de musique restent actives, et les touches audio et vidéo ne démarrent
   aucun enregistrement
+- **Lecture en cours sur les écrans des Stream Deck Neo et Plus** — une
+  musique en cours, la bande d'info du Neo et l'écran LCD du Plus montrent
+  le titre, « Piste n sur N », l'album et le temps restant décompté, avec
+  la pochette sur le Plus ; rien n'y change quand rien ne joue. Sur le
+  Plus, un toucher de l'écran lit ou met en pause, et une molette règle le
+  volume
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

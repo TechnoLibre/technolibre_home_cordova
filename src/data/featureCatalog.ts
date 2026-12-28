@@ -1851,6 +1851,63 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: ["src/__tests__/streamDeckLcdTextRenderer.test.ts"],
             },
             {
+                id: "streamdeck.now-playing",
+                label: { en: "Now playing on the deck screens (Neo, Plus)", fr: "Lecture en cours sur les écrans du deck (Neo, Plus)" },
+                description: {
+                    en: "The title, track, album and time left of the music playing on the Neo's strip and the Plus's LCD.",
+                    fr: "Le titre, la piste, l'album et le temps restant de la musique en cours sur la bande du Neo et l'écran LCD du Plus.",
+                },
+                howItWorks: {
+                    en: "DeckNowPlaying follows the player's snapshot: a live "
+                        + "queue, playing or paused, shows its title, « Track "
+                        + "n of N », the album and the time left (positionAt, "
+                        + "counted down by a 1 s tick), on the Neo's info strip "
+                        + "(setInfoBar, 248x58, drawn rotated 180° like its "
+                        + "keys) and on the Plus's LCD (setLcdImage, 800x100) "
+                        + "with the album cover. A frame is written only while "
+                        + "the decks are lit (StreamDeckController.isLit) and "
+                        + "only when it changed. With nothing playing no "
+                        + "screen is written; when the queue ends the Neo's "
+                        + "strip is cleared and the Plus's LCD goes back to "
+                        + "its own text (StreamDeckLcdTextRenderer.hold). On "
+                        + "the Plus, a short touch on the LCD plays or pauses "
+                        + "a live queue, and a dial steps the volume, one step "
+                        + "per tick, five at most per event.",
+                    fr: "DeckNowPlaying suit l'instantané du lecteur : une file "
+                        + "en cours, en lecture ou en pause, montre son titre, "
+                        + "« Piste n sur N », l'album et le temps restant "
+                        + "(positionAt, décompté par un tick d'1 s), sur la "
+                        + "bande d'info du Neo (setInfoBar, 248x58, dessinée "
+                        + "tournée de 180° comme ses touches) et sur l'écran "
+                        + "LCD du Plus (setLcdImage, 800x100) avec la pochette "
+                        + "de l'album. Une image n'est écrite que si les decks "
+                        + "sont allumés (StreamDeckController.isLit) et "
+                        + "seulement si elle a changé. Sans musique, aucun "
+                        + "écran n'est écrit ; à la fin de la file la bande du "
+                        + "Neo est effacée et l'écran du Plus retrouve son "
+                        + "propre texte (StreamDeckLcdTextRenderer.hold). Sur "
+                        + "le Plus, un toucher bref de l'écran lit ou met en "
+                        + "pause une file en cours, et une molette règle le "
+                        + "volume, un pas par cran, cinq au plus par "
+                        + "événement.",
+                },
+                status: "experimental",
+                dependsOn: [
+                    "streamdeck.lcd-text",
+                    "streamdeck.controller",
+                    "media.player",
+                ],
+                demo: { kind: "route", url: "/media" },
+                files: [
+                    "src/services/streamdeck/deckNowPlaying.ts",
+                    "src/services/streamDeckLcdTextRenderer.ts",
+                ],
+                tests: [
+                    "src/__tests__/deckNowPlaying.test.ts",
+                    "src/__tests__/streamDeckLcdTextRenderer.test.ts",
+                ],
+            },
+            {
                 id: "streamdeck.event-log",
                 label: { en: "Event journal", fr: "Journal d'événements" },
                 description: {

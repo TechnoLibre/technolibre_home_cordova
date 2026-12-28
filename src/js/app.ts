@@ -29,10 +29,12 @@ import { TrackRecorder } from "../plugins/trackRecorderPlugin";
 import { RepoExtractorService } from "../services/repoExtractorService";
 import { RepoEditService } from "../services/repoEditService";
 import { CodeStyleService } from "../services/codeStyleService";
-import { StreamDeckController } from "../services/streamDeckController";
+import { StreamDeckController, coverSrcOf } from "../services/streamDeckController";
 import { DeckLayoutStore } from "../services/streamdeck/deckLayoutStore";
 import { StreamDeckCameraStreamer } from "../services/streamDeckCameraStreamer";
 import { StreamDeckLcdTextRenderer } from "../services/streamDeckLcdTextRenderer";
+import { DeckNowPlaying } from "../services/streamdeck/deckNowPlaying";
+import { loadImage } from "../services/streamdeck/deckTileRenderer";
 import {
 	streamDeckEventLog,
 	reattachGaveUpText,
@@ -443,6 +445,25 @@ async function startApp() {
 	streamDeckLcdTextRenderer.start().catch((e) =>
 		console.warn("[boot] StreamDeckLcdTextRenderer.start failed:", e),
 	);
+	// The music playing on the Neo's info strip and the Plus's LCD.
+	if (isNative && mediaPlayerAvailable()) {
+		const deckNowPlaying = new DeckNowPlaying({
+			plugin: StreamDeckPlugin,
+			player: mediaPlayer,
+			coverOf: async (albumId) => {
+				const album = (await mediaLibraryStore.listAlbums()).find((a) => a.id === albumId);
+				const src = album ? coverSrcOf(album) : null;
+				return src ? loadImage(src) : null;
+			},
+			lit: () => streamDeckController.isLit(),
+			lcdText: streamDeckLcdTextRenderer,
+			t,
+			log: (text) => streamDeckEventLog.add(text),
+		});
+		deckNowPlaying.start().catch((e) =>
+			console.warn("[boot] DeckNowPlaying.start failed:", e),
+		);
+	}
 
 	// Boot-time subscriptions to feed the singleton event log so the
 	// diagnostic Options panel keeps history across navigation.

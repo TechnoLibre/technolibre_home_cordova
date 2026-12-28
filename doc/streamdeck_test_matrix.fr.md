@@ -99,6 +99,15 @@ Plus, Neo.
       téléphone déverrouillé. Sinon, l'avis « La lecture n'a pas pu
       reprendre » s'affiche ; jamais d'échec muet. Noter dans tasks/
       lequel, selon le choix et l'état de l'écran.
+- [ ] (Neo, Plus) Lancer un album : la bande du Neo montre le titre,
+      l'album, « Piste n sur N » et le temps restant décompté chaque
+      seconde ; l'écran LCD du Plus montre la même chose avec la pochette.
+      Pause : ⏸ devant le temps, qui s'arrête. Arrêt en fin d'album : la
+      bande du Neo devient noire, l'écran du Plus retrouve son propre texte.
+      Rien ne joue : aucun des deux écrans ne change.
+- [ ] (Plus seulement) Un album en cours, un toucher bref de l'écran LCD
+      le met en pause, un autre le relance ; tourner une molette monte ou
+      baisse le volume.
 - [ ] (Plus seulement) Tourner chaque molette de ±5 crans — événements
       `dialRotated` avec le bon signe.
 - [ ] (Plus seulement) Presser chaque molette — événements `dialPressed`

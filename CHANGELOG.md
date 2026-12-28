@@ -816,6 +816,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   locked, the screen on included, the gallery remote shows no thumbnail
   and only its « Retour » key acts, until the phone is unlocked; the music
   keys keep working, and the audio and video keys start no recording
+- **Now playing on the Stream Deck Neo and Plus screens** — with music
+  playing, the Neo's info strip and the Plus's LCD show the title, « Track
+  n of N », the album and the time left counting down, with the album
+  cover on the Plus; nothing changes on them while nothing plays. On the
+  Plus, a touch on the screen plays or pauses, and a dial sets the volume
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
