@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Voice calls ring with the app closed** — once the app's screen is
+  closed (Back, or Android reclaiming it), Android's side listens to each
+  voice account's Odoo bus itself and rings its call invitations, silent
+  under the same mutes and quiet hours as the app. Decline, a ring that
+  runs out and a busy line cancel the invitation for the user only; the
+  caller hanging up ends the ring. It lives as long as Android keeps the
+  app's process: nothing rings after the process dies, nor on a device
+  whose cached-app freezer is on (Android 14 and later by default) unless
+  the chat's permanent service (levels 1 and 2) keeps the process running.
+  The developer bus view shows the watch of each account.
 - **File transfer by NFC: receiving** — Options › NFC transfer › Receive:
   hold the phone against another ERPLibre phone; the picture or song it
   sends is shown (name, type, size, device, code) and comes only once

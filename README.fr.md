@@ -437,3 +437,26 @@ une notification part au prochain contrôle ou à l'ouverture de l'app.
 
 La propriété de construction `-PnoChatRealtime` laisse le service permanent hors
 de l'APK (une version sans les niveaux 1 et 2, pour un magasin qui le refuse).
+
+**Appels l'app fermée.** Dans une version avec les appels vocaux, les
+invitations d'appel d'un compte Odoo 18 sonnent même une fois l'écran de
+l'app fermé : quand l'écran part, le côté Android ouvre sa propre connexion
+au bus du compte, lit les invitations que le serveur porte encore et les
+fait sonner avec les sourdines, les heures silencieuses et « Toujours
+sonner » de l'app. Refuser et une sonnerie qui s'épuise annulent
+l'invitation pour l'utilisateur seul. Cela ne demande aucun service à soi et
+ne dure que tant qu'Android garde le processus de l'app :
+
+- après la mort du processus (balayé sur certains téléphones, manque de
+  mémoire, redémarrage), rien ne sonne avant que l'app soit rouverte ;
+- sur un appareil dont le gel des applis en cache est actif (Android 14 et
+  plus par défaut, aussi certains appareils plus anciens), Android gèle le
+  processus quelques secondes après la fermeture de l'écran et la connexion
+  n'entend plus rien. Le service permanent du clavardage (niveaux 1 et 2)
+  garde le processus hors du cache, donc les appels sonnent ;
+- tant qu'aucun écran n'est ouvert, l'utilisateur paraît hors ligne aux
+  autres : le côté Android n'annonce jamais de présence, ce qui n'empêche
+  pas les invitations ;
+- répondre par un casque ou une montre sans écran ouvert n'ouvre pas
+  l'app : l'appel attend 60 s, puis finit manqué. Répondre plutôt depuis la
+  notification.

@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- [en] -->
 ### Added
+- **Voice calls ring with the app closed** — once the app's screen is
+  closed (Back, or Android reclaiming it), Android's side listens to each
+  voice account's Odoo bus itself and rings its call invitations, silent
+  under the same mutes and quiet hours as the app. Decline, a ring that
+  runs out and a busy line cancel the invitation for the user only; the
+  caller hanging up ends the ring. It lives as long as Android keeps the
+  app's process: nothing rings after the process dies, nor on a device
+  whose cached-app freezer is on (Android 14 and later by default) unless
+  the chat's permanent service (levels 1 and 2) keeps the process running.
+  The developer bus view shows the watch of each account.
 - **File transfer by NFC: receiving** — Options › NFC transfer › Receive:
   hold the phone against another ERPLibre phone; the picture or song it
   sends is shown (name, type, size, device, code) and comes only once
@@ -2349,6 +2359,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- [fr] -->
 ### Ajouté
+- **Les appels vocaux sonnent l'app fermée** — une fois l'écran de l'app
+  fermé (Retour, ou Android qui le reprend), le côté Android écoute lui-même
+  le bus Odoo de chaque compte vocal et fait sonner ses invitations d'appel,
+  en silence sous les mêmes sourdines et heures silencieuses que l'app.
+  Refuser, une sonnerie qui s'épuise et une ligne occupée annulent
+  l'invitation pour l'utilisateur seul ; l'appelant qui raccroche arrête la
+  sonnerie. Cela dure tant qu'Android garde le processus de l'app : rien ne
+  sonne après la mort du processus, ni sur un appareil dont le gel des
+  applis en cache est actif (Android 14 et plus par défaut), à moins que le
+  service permanent du clavardage (niveaux 1 et 2) garde le processus actif.
+  La vue développeur des bus montre l'écoute de chaque compte.
 - **Transfert de fichier par NFC : réception** — Options › Transfert NFC ›
   Recevoir : approchez le téléphone d'un autre téléphone ERPLibre ; l'image
   ou la musique qu'il envoie s'affiche (nom, type, taille, appareil, code)
