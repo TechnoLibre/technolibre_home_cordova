@@ -128,6 +128,38 @@ describe("ChatLifecycle purge schedule", () => {
     });
 });
 
+describe("ChatLifecycle call watch mirror", () => {
+    const watch = () => ({ changed: vi.fn(), flush: vi.fn().mockResolvedValue(undefined) });
+
+    it("going to the background flushes the mirror at once, the foreground does not", () => {
+        const chat = { ...fake(), callWatch: watch() };
+        const lifecycle = new ChatLifecycle(chat) as unknown as { follow(isActive: boolean): void };
+        lifecycle.follow(true);
+        expect(chat.callWatch.flush).not.toHaveBeenCalled();
+        lifecycle.follow(false);
+        expect(chat.callWatch.flush).toHaveBeenCalledTimes(1);
+        expect(chat.callWatch.changed).not.toHaveBeenCalled();
+    });
+
+    it("an application added, edited or deleted flushes the mirror once the chat followed it", async () => {
+        const chat = {
+            ...fake(),
+            callWatch: watch(),
+            forgetSource: vi.fn().mockResolvedValue(undefined),
+            stopSourceRealtime: vi.fn(),
+            startSourceRealtime: vi.fn().mockResolvedValue(undefined),
+        };
+        const lifecycle = new ChatLifecycle(chat);
+        await lifecycle.applicationsChanged({ kind: "delete", configId: "gone", realtimeRelevant: true });
+        expect(chat.forgetSource).toHaveBeenCalledWith("gone");
+        expect(chat.callWatch.flush).toHaveBeenCalledTimes(1);
+        await lifecycle.applicationsChanged({ kind: "edit", configId: "kept", realtimeRelevant: true });
+        expect(chat.callWatch.flush).toHaveBeenCalledTimes(2);
+        await lifecycle.applicationsChanged({ kind: "edit", configId: "kept", realtimeRelevant: false });
+        expect(chat.callWatch.flush).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe("ChatLifecycle bus diagnostics", () => {
     it("each transition is written on the buses before they stop or start", () => {
         const chat = fake();

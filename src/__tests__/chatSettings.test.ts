@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
-  CHAT_SETTINGS_KEY, DEFAULT_CACHE_LIMIT_MB, DEFAULT_CHAT_SETTINGS, chatSettings, setChatSettings,
+  CHAT_SETTINGS_KEY, DEFAULT_CACHE_LIMIT_MB, DEFAULT_CHAT_SETTINGS, chatSettings, onChatSettingsChange, setChatSettings,
 } from "../services/chat/chatSettings";
 
 function memoryStorage() {
@@ -33,6 +33,15 @@ describe("chatSettings", () => {
     setChatSettings(settings);
     expect(chatSettings()).toEqual(settings);
     expect(CHAT_SETTINGS_KEY).toBe("options.chat");
+  });
+
+  it("a change listener hears each save until it stops", () => {
+    const seen: boolean[] = [];
+    const stop = onChatSettingsChange((s) => seen.push(s.alwaysRingCalls));
+    setChatSettings({ ...DEFAULT_CHAT_SETTINGS, alwaysRingCalls: true });
+    stop();
+    setChatSettings(DEFAULT_CHAT_SETTINGS);
+    expect(seen).toEqual([true]);
   });
 
   it("cache settings: purge and compress off unless set, a bad limit reads as the default", () => {

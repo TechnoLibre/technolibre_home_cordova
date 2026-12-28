@@ -10,7 +10,11 @@ import type { ChatService } from "./chatService";
  * Ties the chat's realtime to the app state and to the application list:
  * the buses run while the app is in the foreground; going to the
  * background stops every bus but those callKeep() names, which stay open
- * while Android keeps the process, so a call rings and a live call goes on.
+ * while Android keeps the process, so a call rings and a live call goes on,
+ * and sends native code the call settings of now (ChatService.callWatch,
+ * flushed: no debounce), with which it rings once the page is gone. A
+ * change of the application list flushes them too, so that a removed
+ * account or a changed session leaves native code at once.
  * A call that ends in the background stops its account's bus unless that
  * account is still kept. Coming to the foreground starts the buses not
  * running, or stopped for good, and leaves the running ones as they are
@@ -111,7 +115,15 @@ export class ChatLifecycle {
       this.chat.push.newSession();
       this.startRealtime().finally(() => this.drainActions());
       this.chat.attachments?.maybePurge().catch((e) => console.warn("[chat] cache purge failed:", e));
-    } else this.chat.stopRealtime({ keep: this.callKeep() });
+    } else {
+      this.chat.stopRealtime({ keep: this.callKeep() });
+      // Native code may own the buses from here: it gets the settings of now, without the debounce
+      this.flushWatch();
+    }
+  }
+
+  private flushWatch(): void {
+    this.chat.callWatch?.flush().catch((e) => console.warn("[chat] call watch not sent:", e instanceof Error ? e.name : e));
   }
 
   /**
@@ -158,6 +170,7 @@ export class ChatLifecycle {
     const { kind, configId, previousConfigId } = change;
     if (kind === "delete") {
       if (configId) await this.chat.forgetSource(configId);
+      this.flushWatch();
       return;
     }
     const before = previousConfigId ?? configId;
@@ -167,6 +180,7 @@ export class ChatLifecycle {
       await this.chat.push.dropSession(configId).catch((e) => console.warn("[chat] push session not dropped:", e instanceof Error ? e.message : e));
     }
     if (configId && this.native && this.active) this.startSource(configId);
+    this.flushWatch();
   }
 
   private startSource(configId: string): void {

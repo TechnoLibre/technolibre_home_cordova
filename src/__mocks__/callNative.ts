@@ -97,6 +97,9 @@ export function fakeCallNative(): FakeCallNative {
             await record("heldCall", undefined);
             return fake.held;
         },
+        async watch(o) {
+            await record("watch", o);
+        },
         onEvent(fn) {
             // A wrapper per subscription, so one function subscribed twice stops once per stop.
             const one = (e: CallNativeEvent): void => fn(e);

@@ -172,6 +172,18 @@ public class CallPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Keeps the voice accounts the page hands over (CallWatchConfig), in
+     * memory, in place of the last ones: native code rings their
+     * invitations with it while no page listens. No accounts drops them,
+     * sessions included.
+     */
+    @PluginMethod
+    public void watch(PluginCall call) {
+        CallWatchConfig.hold(CallWatchConfig.from(call.getData()));
+        call.resolve();
+    }
+
     private CallBackend backend() {
         return CallBackend.shared(getContext());
     }

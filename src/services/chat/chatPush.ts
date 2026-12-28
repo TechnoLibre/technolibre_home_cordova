@@ -98,6 +98,8 @@ export class ChatPush {
   moduleLevel: (configId: string) => Promise<ChatModuleLevel | null>;
   /** The conversations the list shows for an account; ChatService sets its own. */
   conversations: (configId: string) => Promise<ChatChannel[]>;
+  /** Called with the account once setQuietHours saved its quiet hours (the native call watch mirrors them). */
+  onQuietHours: ((configId: string) => void) | null = null;
 
   /** The end of the queue of tasks (run). */
   private chain: Promise<void> = Promise.resolve();
@@ -318,7 +320,7 @@ export class ChatPush {
 
   /**
    * The account's quiet hours, from and to in minutes from local midnight
-   * (integers from 0 to 1439); published at once. Rejects, writing
+   * (integers from 0 to 1439); published at once, after onQuietHours. Rejects, writing
    * nothing, a minute outside the day, or equal bounds while on (an empty
    * span native code never enters).
    */
@@ -329,6 +331,7 @@ export class ChatPush {
     if (q.on && q.from === q.to) return Promise.reject(new Error("Quiet hours with equal bounds"));
     return this.run(async () => {
       await this.repo.setPushRow({ configId, quietOn: q.on, quietFrom: q.from, quietTo: q.to });
+      this.onQuietHours?.(configId);
       await this.publishNow();
     });
   }

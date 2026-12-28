@@ -201,6 +201,11 @@ export class ChatService {
   calls: CallService | null = null;
   /** The app state as ChatLifecycle follows it, set by its constructor; null without one. */
   appState: ChatAppState | null = null;
+  /**
+   * The native mirror of the call settings (CallWatchMirror): told at the
+   * end of each load, flushed by ChatLifecycle; null while none is set.
+   */
+  callWatch: { changed(): void; flush(): Promise<void> } | null = null;
   /** Whether the call service hears of an account's calls (attachCalls). */
   private callable: (configId: string) => boolean = () => false;
   /**
@@ -608,6 +613,8 @@ export class ChatService {
     if (Number.isFinite(busId)) await this.repo.setSourceState({ configId, counterBusId: busId });
     // Once the conversations are written, so the call service finds the one an invitation rings in
     this.handCallState(configId, result, busId, floorAtStart);
+    // The conversations, the own members and the session state native code rings with are written
+    this.callWatch?.changed();
 
     const module = await this.moduleFields(creds);
     if (erased()) return;

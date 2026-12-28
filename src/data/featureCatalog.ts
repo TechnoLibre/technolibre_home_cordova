@@ -9351,8 +9351,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                         id: "chat.calls.native-watch",
                         label: { en: "Call invitations read natively", fr: "Invitations d'appel lues en natif" },
                         description: {
-                            en: "Reads Odoo 18 call invitations and the silent rules on Android's side, for the ringing while no page is open.",
-                            fr: "Lit les invitations d'appel d'Odoo 18 et les règles de silence côté Android, pour la sonnerie quand aucune page n'est ouverte.",
+                            en: "Reads Odoo 18 call invitations and the silent rules on Android's side, with the voice accounts' settings the page hands over, for the ringing while no page is open.",
+                            fr: "Lit les invitations d'appel d'Odoo 18 et les règles de silence côté Android, avec les réglages des comptes vocaux que la page lui remet, pour la sonnerie quand aucune page n'est ouverte.",
                         },
                         status: "experimental",
                         dependsOn: ["chat.call-protocol", "chat.calls.voice"],
@@ -9367,7 +9367,13 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "or in the same frame. The /mail/data state sets the bus id and gives every "
                                 + "invitation the server still holds. CallSilence is isSilenced in Java: a muted "
                                 + "conversation or account, or quiet hours, unless « always ring »; one table of "
-                                + "cases runs on both sides.",
+                                + "cases runs on both sides. The page hands Android's side, in memory only, what it "
+                                + "rings with: each voice account's session as stored (never a login), its "
+                                + "conversations with their type, name, mute and own member, the account's mute, "
+                                + "quiet hours and « always ring », and the notification texts. It is sent again "
+                                + "when it changes, one second after the last change, and at once when the app "
+                                + "leaves the foreground, an application changes or a session is stored or "
+                                + "forgotten; an account removed leaves with its session.",
                             fr: "Du code pur, sans réseau : CallBusParser lit chaque trame de bus d'un compte comme "
                                 + "parseRtcStore (commandes ADD/DELETE ou liste simple, la session qui invite, le "
                                 + "membre de l'utilisateur invité, le nom de l'appelant par le membre et le "
@@ -9378,18 +9384,29 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "/mail/data fixe l'id de bus et donne chaque invitation que le serveur porte "
                                 + "encore. CallSilence est isSilenced en Java : conversation ou compte en sourdine, "
                                 + "ou heures silencieuses, sauf « toujours sonner » ; une seule table de cas passe "
-                                + "des deux côtés.",
+                                + "des deux côtés. La page remet au côté Android, en mémoire seulement, ce avec quoi "
+                                + "il sonne : la session de chaque compte vocal telle qu'elle est stockée (jamais une "
+                                + "connexion), ses conversations avec leur type, leur nom, leur sourdine et le membre "
+                                + "de l'utilisateur, la sourdine du compte, les heures silencieuses et « toujours "
+                                + "sonner », et les textes des notifications. Elle l'envoie de nouveau quand cela "
+                                + "change, une seconde après le dernier changement, et tout de suite quand l'app "
+                                + "quitte le premier plan, qu'une application change ou qu'une session est stockée "
+                                + "ou oubliée ; un compte retiré part avec sa session.",
                         },
                         files: [
                             "android/app/src/main/java/ca/erplibre/home/call/CallBusParser.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallSilence.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatchConfig.java",
                             "android/app/src/main/java/ca/erplibre/home/chatpush/QuietHours.java",
                             "src/__tests__/fixtures/call/silence_cases.json",
+                            "src/services/chat/call/callWatchMirror.ts",
                         ],
                         tests: [
                             "android/app/src/test/java/ca/erplibre/home/call/CallBusParserTest.java",
                             "android/app/src/test/java/ca/erplibre/home/call/CallSilenceTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchConfigTest.java",
                             "src/__tests__/callSilenceParity.test.ts",
+                            "src/__tests__/callWatchMirror.test.ts",
                         ],
                     },
                     {

@@ -73,7 +73,7 @@ import { launchPathOf, openOnStartPage } from "./startPage";
 import { SyncService } from "../services/syncService";
 import { ChatLifecycle } from "../services/chat/chatLifecycle";
 import { CALL_BUILD } from "../services/chat/call/callKinds";
-import { callDev, callLog, createCallService, voiceCallable } from "../services/chat/call/callWiring";
+import { callDev, callLog, createCallService, createCallWatchMirror, voiceCallable } from "../services/chat/call/callWiring";
 import { launchAnswer, noticesAfterMount } from "../services/chat/call/callEntry";
 import { REAL_TIMERS } from "../services/chat/call/callProtocol";
 import type { CallNotice, CallService } from "../services/chat/call/callService";
@@ -265,6 +265,16 @@ async function startApp() {
 			// The call screens follow the call through the event bus
 			made.onChange = () => eventBus.trigger(Events.CALL_CHANGED);
 			made.onNotice = (notice) => callNotices.notice(notice);
+			// Native code rings the voice accounts' invitations once the page is gone, with what the page hands it
+			if (callNative) {
+				createCallWatchMirror({
+					chat: syncService.chat,
+					rpc: syncService.rpc,
+					native: callNative,
+					callable: (configId) => voiceCallable(syncService.chat, configId),
+					log: callLog(callDevForm),
+				});
+			}
 			callService = made;
 		}
 		return callService;

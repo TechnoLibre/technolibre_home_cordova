@@ -194,6 +194,17 @@ describe("ChatService calls", () => {
         expect(store).toHaveLength(1);
     });
 
+    it("each load end tells the call watch mirror", async () => {
+        fakeServer();
+        const watch = { changed: vi.fn(), flush: vi.fn().mockResolvedValue(undefined) };
+        chat.callWatch = watch;
+        await chat.load(await source());
+        expect(watch.changed).toHaveBeenCalledTimes(1);
+        await chat.load(await source());
+        expect(watch.changed).toHaveBeenCalledTimes(2);
+        expect(watch.flush).not.toHaveBeenCalled();
+    });
+
     it("replayed invitation below the floor never rings", async () => {
         fakeServer();
         const { calls, store } = recordingCalls();

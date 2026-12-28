@@ -27,6 +27,7 @@ const CASES: [Exclude<keyof CallNative, "onEvent" | "takeLaunchAnswer" | "heldCa
     ["setMuted", { callId: "a/7", muted: true }, {}, undefined],
     ["requestEndpoint", { callId: "a/7", endpointId: "bt:0" }, {}, undefined],
     ["end", { callId: "a/7", cause: "answered_elsewhere" }, {}, undefined],
+    ["watch", { accounts: [], labels }, {}, undefined],
 ];
 
 type Listener = (e: CallNativeEvent) => void;
@@ -46,6 +47,7 @@ function fakePlugin() {
         end: vi.fn(),
         takeLaunchAnswer: vi.fn(),
         heldCall: vi.fn(),
+        watch: vi.fn(),
         addListener: vi.fn(async (event: "callEvent", fn: Listener): Promise<PluginListenerHandle> => {
             expect(event).toBe("callEvent");
             await ready;

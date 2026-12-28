@@ -12,15 +12,17 @@ import { Capacitor } from "@capacitor/core";
 import { getCurrentLocale, t } from "../../../i18n";
 import type { CallLabels, CallNative } from "../../../plugins/callPlugin";
 import { HardwarePlugin } from "../../../plugins/hardwarePlugin";
+import { isHttpAllowed, onHttpPolicyChange } from "../../odoo/httpPolicy";
 import type { OdooRpcClient } from "../../odoo/odooRpcClient";
 import { displayNameOf } from "../chatNames";
 import type { ChatService } from "../chatService";
-import { chatSettings } from "../chatSettings";
+import { chatSettings, onChatSettingsChange } from "../chatSettings";
 import { CALL_BUILD, callVoiceBench, chatCallKinds, type CallKinds } from "./callKinds";
 import { CallMedia } from "./callMedia";
 import { CallMesh } from "./callMesh";
-import { REAL_TIMERS } from "./callProtocol";
+import { REAL_TIMERS, type Timers } from "./callProtocol";
 import { CallService, type CallServiceDeps } from "./callService";
+import { buildCallWatchConfig, CallWatchMirror } from "./callWatchMirror";
 
 /** The deps that read the chat's cache and reach the account's server. */
 export type ChatCallDeps = Pick<
@@ -198,4 +200,57 @@ export function createCallService(o: { chat: ChatService; rpc: OdooRpcClient; na
         log: callLog(o.dev),
         dev: o.dev,
     });
+}
+
+/**
+ * The native mirror of the call settings of `chat`'s voice accounts
+ * (CallWatchMirror), set as chat.callWatch: the accounts whose bus runs
+ * that `callable` accepts (voiceCallable), with the session OdooRpcClient
+ * stores for each (never a login). A session stored or forgotten flushes
+ * at once, so that a dead or replaced session leaves native code without
+ * delay; the quiet hours, the chat settings and « Autoriser http » send
+ * after the debounce, as each load end does (ChatService.callWatch).
+ * dispose() stops following them and unsets chat.callWatch.
+ */
+export function createCallWatchMirror(o: {
+    chat: ChatService;
+    rpc: OdooRpcClient;
+    native: CallNative;
+    callable: (configId: string) => boolean;
+    timers?: Timers;
+    log: (kind: string, data?: Record<string, unknown>) => void;
+}): CallWatchMirror {
+    const { chat, rpc } = o;
+    const mirror = new CallWatchMirror({
+        build: () => buildCallWatchConfig({
+            accounts: () => chat.realtimeSources().filter(o.callable),
+            async session(configId) {
+                const src = await chat.sourceOf(configId);
+                if (!src) return null;
+                const stored = await rpc.storedSession(src.creds);
+                return stored ? { odooUrl: src.creds.odooUrl, database: src.creds.database, sessionId: stored.sessionId } : null;
+            },
+            repo: chat.repo,
+            allowHttp: isHttpAllowed,
+            alwaysRing: () => chatSettings().alwaysRingCalls,
+            labels: callLabels,
+            locale: getCurrentLocale,
+        }),
+        send: (config) => o.native.watch(config),
+        timers: o.timers ?? REAL_TIMERS,
+        log: o.log,
+    });
+    mirror.onDispose(rpc.addSessionListener(() => {
+        void mirror.flush();
+    }));
+    mirror.onDispose(onChatSettingsChange(() => mirror.changed()));
+    mirror.onDispose(onHttpPolicyChange(() => mirror.changed()));
+    const quiet = (): void => mirror.changed();
+    chat.push.onQuietHours = quiet;
+    chat.callWatch = mirror;
+    mirror.onDispose(() => {
+        if (chat.push.onQuietHours === quiet) chat.push.onQuietHours = null;
+        if (chat.callWatch === mirror) chat.callWatch = null;
+    });
+    return mirror;
 }

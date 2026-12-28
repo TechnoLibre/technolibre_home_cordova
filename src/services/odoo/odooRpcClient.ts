@@ -423,6 +423,7 @@ export class OdooRpcClient {
     } catch (e) {
       console.warn("[sync] session listener failed:", e instanceof Error ? e.message : e);
     }
+    this.sessionChanged(creds);
     const legacyKey = this.legacySessionKey(creds);
     if (legacyKey) await SecureStoragePlugin.remove({ key: legacyKey }).catch(() => {});
     return stored;
@@ -443,6 +444,32 @@ export class OdooRpcClient {
     }
     await this.removeStored(syncSessionKey({ ...creds, password: "" }));
     this._sessions.delete(`${creds.odooUrl}|${creds.username}|${creds.database}`);
+    this.sessionChanged(creds);
+  }
+
+  private sessionListeners = new Set<(creds: Pick<SyncCredentials, "odooUrl" | "username" | "database">) => void>();
+
+  /**
+   * Calls `listener` with the credentials each time a session is stored
+   * (authenticate, after onSessionStored) or forgotten (forgetSession);
+   * returns the unsubscribe. Synchronous: a listener with work to do
+   * queues it. A listener that throws is logged and the others still run.
+   */
+  addSessionListener(listener: (creds: Pick<SyncCredentials, "odooUrl" | "username" | "database">) => void): () => void {
+    this.sessionListeners.add(listener);
+    return () => {
+      this.sessionListeners.delete(listener);
+    };
+  }
+
+  private sessionChanged(creds: Pick<SyncCredentials, "odooUrl" | "username" | "database">): void {
+    for (const listener of [...this.sessionListeners]) {
+      try {
+        listener(creds);
+      } catch (e) {
+        console.warn("[sync] session listener failed:", e instanceof Error ? e.message : e);
+      }
+    }
   }
 
   /**

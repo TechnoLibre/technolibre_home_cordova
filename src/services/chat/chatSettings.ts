@@ -145,4 +145,25 @@ export function setChatSettings(settings: ChatSettings): void {
   } catch {
     // Not kept: the defaults apply next time
   }
+  for (const listener of [...settingsListeners]) {
+    try {
+      listener(settings);
+    } catch (e) {
+      console.warn("[chat] settings listener failed:", e instanceof Error ? e.message : e);
+    }
+  }
+}
+
+const settingsListeners = new Set<(settings: ChatSettings) => void>();
+
+/**
+ * Calls `listener` with the settings each time setChatSettings saves them
+ * (the native call watch mirrors alwaysRingCalls); returns the
+ * unsubscribe. A listener that throws is logged and the others still run.
+ */
+export function onChatSettingsChange(listener: (settings: ChatSettings) => void): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
 }

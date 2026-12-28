@@ -35,6 +35,49 @@ export interface CallSession {
 }
 
 /**
+ * One conversation of an account native code watches: its type, its name
+ * as the list shows it ("" for a public channel, which never rings), its
+ * mute end, and the own member id (null when the cache holds none).
+ */
+export interface CallWatchChannel {
+    id: number;
+    type: "chat" | "group" | "channel";
+    name: string;
+    muteUntilDt: string | null;
+    memberId: number | null;
+}
+
+/**
+ * What native code needs to ring an invitation of one voice account while
+ * no page listens: the account's session (kept in memory, never written,
+ * never logged), its websocket version, the silent rules of the page
+ * (isSilenced: mutes, quiet hours, alwaysRing), its last bus id and when
+ * a delivery last reached it (epoch ms, 0 for none), the « Autoriser
+ * http » option, and its conversations.
+ */
+export interface CallWatchAccount {
+    configId: string;
+    odooUrl: string;
+    database: string;
+    sessionId: string;
+    wsVersion: string | null;
+    selfPartnerId: number | null;
+    globalMuteUntil: string | null;
+    quiet: { on: boolean; from: number; to: number };
+    alwaysRing: boolean;
+    lastBusId: number;
+    busSeenAt: number;
+    allowHttp: boolean;
+    channels: CallWatchChannel[];
+}
+
+/** The voice accounts native code watches, and the notification texts in the page's language. */
+export interface CallWatchConfig {
+    accounts: CallWatchAccount[];
+    labels: CallLabels;
+}
+
+/**
  * What native code reports about a call: the user's choice in a
  * notification or the system UI (answer, reject, hangup, mute, hold,
  * unhold, silence), and the audio routes (endpoints: the list; endpoint:
@@ -102,6 +145,11 @@ export interface CallNative {
      * an answer kept past its end is no longer held.
      */
     heldCall(): Promise<string | null>;
+    /**
+     * Hands native code the accounts it watches, replacing the last ones;
+     * no accounts drops them all, their sessions with them.
+     */
+    watch(config: CallWatchConfig): Promise<void>;
 }
 
 /** The plugin as Capacitor registers it: events come through addListener("callEvent"). */
@@ -157,6 +205,7 @@ export function createCallNative(p: CallPluginApi): CallNative {
         setMuted: (o) => done("setMuted", () => p.setMuted(o)),
         requestEndpoint: (o) => done("requestEndpoint", () => p.requestEndpoint(o)),
         end: (o) => done("end", () => p.end(o)),
+        watch: (o) => done("watch", () => p.watch(o)),
         takeLaunchAnswer: async () => {
             const r = await bridged("takeLaunchAnswer", () => p.takeLaunchAnswer());
             return typeof r?.callId === "string" && r.callId !== "" ? r.callId : null;
