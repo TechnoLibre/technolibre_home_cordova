@@ -10115,8 +10115,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "chat.socket",
                 label: { en: "Native websocket", fr: "Websocket natif" },
                 description: {
-                    en: "OkHttp websocket plugin carrying the session cookie and the server's own Origin, with a transport adapter for the bus client; the activity's destroy cancels every socket, so none outlives the app's screen; status() lists the sockets it holds.",
-                    fr: "Plugin websocket OkHttp portant le cookie de session et l'Origin propre du serveur, avec un adaptateur de transport pour le client du bus ; la destruction de l'activité annule chaque socket, pour qu'aucun ne survive à l'écran de l'app ; status() liste les sockets qu'il tient.",
+                    en: "OkHttp websocket plugin carrying the session cookie and the server's own Origin, with a transport adapter for the bus client; the activity's destroy cancels every socket, so none outlives the app's screen; status() lists the sockets it holds. No redirect is followed, so the session cookie set by hand never reaches another host.",
+                    fr: "Plugin websocket OkHttp portant le cookie de session et l'Origin propre du serveur, avec un adaptateur de transport pour le client du bus ; la destruction de l'activité annule chaque socket, pour qu'aucun ne survive à l'écran de l'app ; status() liste les sockets qu'il tient. Aucune redirection n'est suivie : le cookie de session posé à la main n'atteint jamais un autre hôte.",
                 },
                 status: "experimental",
                 demo: NONE_PLUMBING,

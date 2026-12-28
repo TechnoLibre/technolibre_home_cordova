@@ -39,12 +39,17 @@ public class ChatSocketPlugin extends Plugin {
     /**
      * Shared client. readTimeout(0) keeps an idle websocket open: a read
      * timeout would kill a quiet bus, so liveness rests on the 30 s
-     * ping/pong, which fails the socket when a pong does not come back.
+     * ping/pong, which fails the socket when a pong does not come back. No
+     * redirect is followed: the session Cookie is set by hand on the
+     * request, and OkHttp would carry it to another host; a /websocket that
+     * answers with a redirect fails the socket, as any refused upgrade.
      */
-    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
+    static final OkHttpClient CLIENT = new OkHttpClient.Builder()
         .pingInterval(30, TimeUnit.SECONDS)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build();
 
     private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();

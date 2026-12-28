@@ -107,4 +107,12 @@ public class ChatSocketsTest {
     public void noSocketCancelsNothing() {
         assertEquals(0, ChatSockets.cancelAll(new ConcurrentHashMap<String, WebSocket>(), openSet(), new Object()));
     }
+
+    @Test
+    public void theBusClientFollowsNoRedirect() {
+        // A redirect to another host would carry the session Cookie set by hand
+        assertFalse(ChatSocketPlugin.CLIENT.followRedirects());
+        assertFalse(ChatSocketPlugin.CLIENT.followSslRedirects());
+        assertEquals(0, ChatSocketPlugin.CLIENT.readTimeoutMillis());
+    }
 }
