@@ -1,8 +1,11 @@
 package ca.erplibre.home.call;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -138,6 +141,45 @@ public final class CallInvitations {
         if (e == null) return null;
         put(key, new Entry(State.ENDED, e.owner, cause));
         return e;
+    }
+
+    /**
+     * key ended with cause before it rang (a busy line, a ring the platform
+     * refused), native code's: it does not ring in this process from now.
+     * Not its call's invitation, since the line, if held, is another
+     * call's. A key already known stays as it is, false.
+     */
+    public synchronized boolean refused(Key key, String cause) {
+        if (key == null || entries.containsKey(key)) return false;
+        put(key, new Entry(State.ENDED, Owner.NATIVE, cause));
+        return true;
+    }
+
+    /**
+     * The page that rang the invitations of these accounts is gone: each
+     * of them still ringing is native code's from now, so that native code
+     * stops it when the caller hangs up. Answered and ended ones stay as
+     * they are.
+     */
+    public synchronized void handToNative(Collection<String> configIds) {
+        for (Map.Entry<Key, Entry> e : new ArrayList<>(entries.entrySet())) {
+            Entry v = e.getValue();
+            if (v.state == State.RINGING && v.owner == Owner.PAGE && configIds.contains(e.getKey().configId)) {
+                entries.put(e.getKey(), new Entry(State.RINGING, Owner.NATIVE, null));
+            }
+        }
+    }
+
+    /** The invitations of configId that ring for native code. */
+    public synchronized List<Key> ringingNative(String configId) {
+        List<Key> out = new ArrayList<>();
+        for (Map.Entry<Key, Entry> e : new ArrayList<>(entries.entrySet())) {
+            Entry v = e.getValue();
+            if (v.state == State.RINGING && v.owner == Owner.NATIVE && e.getKey().configId.equals(configId)) {
+                out.add(e.getKey());
+            }
+        }
+        return out;
     }
 
     /** Whether key ended in this process. */

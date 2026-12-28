@@ -120,6 +120,46 @@ public class CallInvitationsTest {
     }
 
     @Test
+    public void anInvitationRefusedBeforeItRangIsEndedForNativeCode() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key k = CallInvitations.Key.of(CALL, 4);
+        assertTrue(l.refused(k, "busy"));
+        assertTrue(l.endedKey(k));
+        assertEquals(CallInvitations.Owner.NATIVE, l.entry(k).owner);
+        assertEquals("busy", l.entry(k).cause);
+        // Not the call's invitation: the call that holds the line is another one
+        assertNull(l.keyOf(CALL));
+        assertFalse(l.ringing(k, CallInvitations.Owner.PAGE));
+        CallInvitations.Key rings = CallInvitations.Key.of(CALL, 5);
+        l.ringing(rings, CallInvitations.Owner.PAGE);
+        assertFalse(l.refused(rings, "busy"));
+        assertEquals(CallInvitations.State.RINGING, l.entry(rings).state);
+        assertFalse(l.refused(null, "busy"));
+    }
+
+    @Test
+    public void theGonePagesRingsOfItsAccountsBecomeNativeCodes() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key page = CallInvitations.Key.of("a/7", 4);
+        CallInvitations.Key other = CallInvitations.Key.of("b/7", 4);
+        CallInvitations.Key nat = CallInvitations.Key.of("a/8", 5);
+        CallInvitations.Key answered = CallInvitations.Key.of("a/9", 6);
+        l.ringing(page, CallInvitations.Owner.PAGE);
+        l.ringing(other, CallInvitations.Owner.PAGE);
+        l.ringing(nat, CallInvitations.Owner.NATIVE);
+        l.ringing(answered, CallInvitations.Owner.PAGE);
+        l.answered("a/9");
+        l.handToNative(java.util.Collections.singleton("a"));
+        assertEquals(CallInvitations.Owner.NATIVE, l.entry(page).owner);
+        assertEquals(CallInvitations.Owner.PAGE, l.entry(other).owner);
+        assertEquals(CallInvitations.State.ANSWERED, l.entry(answered).state);
+        assertEquals(CallInvitations.Owner.PAGE, l.entry(answered).owner);
+        assertEquals("a/7", l.keyOf("a/7").callId());
+        assertEquals(new java.util.HashSet<>(java.util.Arrays.asList(page, nat)), new java.util.HashSet<>(l.ringingNative("a")));
+        assertTrue(l.ringingNative("b").isEmpty());
+    }
+
+    @Test
     public void theProcessHasOneLedger() {
         assertSame(CallInvitations.get(), CallInvitations.get());
     }

@@ -109,10 +109,14 @@ public class ChatSocketsTest {
     }
 
     @Test
-    public void theBusClientFollowsNoRedirect() {
+    public void theSharedClientKeepsAQuietSocketAndFollowsNoRedirect() {
+        okhttp3.OkHttpClient c = ChatSockets.client();
+        assertEquals(c, ChatSockets.client());
+        assertEquals(30_000, c.pingIntervalMillis());
+        assertEquals(30_000, c.connectTimeoutMillis());
+        assertEquals(0, c.readTimeoutMillis());
         // A redirect to another host would carry the session Cookie set by hand
-        assertFalse(ChatSocketPlugin.CLIENT.followRedirects());
-        assertFalse(ChatSocketPlugin.CLIENT.followSslRedirects());
-        assertEquals(0, ChatSocketPlugin.CLIENT.readTimeoutMillis());
+        assertFalse(c.followRedirects());
+        assertFalse(c.followSslRedirects());
     }
 }

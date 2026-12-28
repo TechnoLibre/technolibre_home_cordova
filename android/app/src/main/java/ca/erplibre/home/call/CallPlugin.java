@@ -33,6 +33,10 @@ import java.util.List;
  * page listens, the plugin not loaded yet included; route, mute and silence
  * events are only sent to current listeners.
  *
+ * Answering a call (the "answer" event) or the page joining it (state
+ * connecting or active) marks its invitation answered (CallInvitations):
+ * the native call watch then reads our own join's clear as nothing.
+ *
  * An incoming call rings through CallRinger, the entry native code
  * shares: it rings CallRingTimeout.RING_MS at most, and an answer no page
  * has taken waits CallRingTimeout.FOLLOW_MS. At the end, unless the page
@@ -108,6 +112,8 @@ public class CallPlugin extends Plugin {
             p = loaded;
             if ("answer".equals(ev.getString("type"))) {
                 String callId = ev.getString("callId");
+                // Our own join clears the invitation: the watch must not read it as the caller's hang up
+                CallInvitations.get().answered(callId);
                 CallRinger.endUnfollowed(CallRinger.ringTimeout.answer(callId, p), callId, CallRingTimeout.FOLLOW_MS);
             }
             if (p == null) {
@@ -116,6 +122,11 @@ public class CallPlugin extends Plugin {
             }
         }
         p.notifyListeners(EVENT, ev, keep);
+    }
+
+    /** Whether a plugin is loaded: a ring its page reports is the page's (CallRinger.report). */
+    static boolean pageLoaded() {
+        return loaded != null;
     }
 
     /** Whether a loaded plugin has a page listening to its events. */
@@ -174,13 +185,15 @@ public class CallPlugin extends Plugin {
 
     /**
      * Keeps the voice accounts the page hands over (CallWatchConfig), in
-     * memory, in place of the last ones: native code rings their
-     * invitations with it while no page listens. No accounts drops them,
-     * sessions included.
+     * memory, in place of the last ones, and gives them to the native call
+     * watch (CallWatch), which rings their invitations while no page owns
+     * their bus. No accounts drops them, sessions included.
      */
     @PluginMethod
     public void watch(PluginCall call) {
-        CallWatchConfig.hold(CallWatchConfig.from(call.getData()));
+        CallWatchConfig cfg = CallWatchConfig.from(call.getData());
+        CallWatchConfig.hold(cfg);
+        CallWatch.get(getContext()).configure(cfg);
         call.resolve();
     }
 
@@ -268,6 +281,8 @@ public class CallPlugin extends Plugin {
         }
         // The page follows the call from here: it rings no more, or its own timer ends it
         CallRinger.ringTimeout.stop(callId);
+        // Joined (an answer the page took itself included): the invitation is answered
+        if ("connecting".equals(state) || "active".equals(state)) CallInvitations.get().answered(callId);
         CallBackend b = backend();
         if (b != null) b.setState(callId, state, Boolean.TRUE.equals(call.getBoolean("micLive", false)));
         call.resolve();

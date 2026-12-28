@@ -6,13 +6,40 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
+import okhttp3.OkHttpClient;
 import okhttp3.WebSocket;
 
-/** The close and the listing of every socket of ChatSocketPlugin, free of Capacitor for JUnit. */
-final class ChatSockets {
+/**
+ * The Odoo bus sockets' shared client, and the close and the listing of
+ * every socket of ChatSocketPlugin, free of Capacitor for JUnit. Public for
+ * the native call watch (ca.erplibre.home.call.CallWatch), which opens its
+ * sockets with the same client.
+ */
+public final class ChatSockets {
+
+    /**
+     * readTimeout(0) keeps an idle websocket open: a read timeout would kill
+     * a quiet bus, so liveness rests on the 30 s ping/pong, which fails the
+     * socket when a pong does not come back. No redirect is followed: the
+     * session Cookie is set by hand on the request, and OkHttp would carry
+     * it to another host.
+     */
+    private static final OkHttpClient CLIENT = new OkHttpClient.Builder()
+        .pingInterval(30, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build();
 
     private ChatSockets() {}
+
+    /** The client every bus socket of the process opens with. */
+    public static OkHttpClient client() {
+        return CLIENT;
+    }
 
     /** One socket as status() reports it: its id, whether OkHttp reported it open, its unsent bytes. */
     static final class Entry {

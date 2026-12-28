@@ -9410,6 +9410,63 @@ export const FEATURE_TREE: FeatureNode[] = [
                         ],
                     },
                     {
+                        id: "chat.calls.native-ring",
+                        label: { en: "Calls ring with the app closed", fr: "Les appels sonnent l'app fermée" },
+                        description: {
+                            en: "Once the app's screen is closed, Android's side listens to the voice accounts' bus itself and rings their call invitations, while Android keeps the app's process.",
+                            fr: "Une fois l'écran de l'app fermé, le côté Android écoute lui-même le bus des comptes vocaux et fait sonner leurs invitations d'appel, tant qu'Android garde le processus de l'app.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.calls.native-watch", "chat.calls.voice"],
+                        demo: NONE_PLUMBING,
+                        howItWorks: {
+                            en: "No service of its own: the watch lives in the app's process. While a screen owns an "
+                                + "account's bus socket, the watch does nothing for it; when the screen is "
+                                + "destroyed, the watch takes the accounts that screen opened last. It checks the "
+                                + "session, reads /mail/data (every invitation the server still holds rings), then "
+                                + "opens its own socket from that bus id. An invitation rings once, silent when the "
+                                + "conversation or the account is muted or quiet hours hold; a public channel never "
+                                + "rings, a busy line ends it as busy. The caller hanging up ends the ring as "
+                                + "cancelled, the user's other device answering as answered elsewhere; once "
+                                + "answered, our own join changes nothing. A screen opening the account closes the "
+                                + "watch's socket first: never two sockets per account. A dead session stops the "
+                                + "account until the screen hands a new one; other closes reconnect with a growing "
+                                + "wait, at once when the network comes back. Logs name an account only by a hash "
+                                + "keyed in the process.",
+                            fr: "Aucun service à lui : l'écoute vit dans le processus de l'app. Tant qu'un écran "
+                                + "possède le socket du bus d'un compte, l'écoute ne fait rien pour lui ; quand "
+                                + "l'écran est détruit, elle prend les comptes que cet écran a ouverts en dernier. "
+                                + "Elle vérifie la session, lit /mail/data (chaque invitation que le serveur porte "
+                                + "encore sonne), puis ouvre son propre socket à partir de cet id de bus. Une "
+                                + "invitation sonne une fois, en silence si la conversation ou le compte est en "
+                                + "sourdine ou si les heures silencieuses s'appliquent ; un canal public ne sonne "
+                                + "jamais, une ligne occupée la termine comme occupée. L'appelant qui raccroche "
+                                + "termine la sonnerie comme annulée, l'autre appareil de l'utilisateur qui répond "
+                                + "comme répondu ailleurs ; une fois répondu, notre propre entrée dans l'appel ne "
+                                + "change rien. Un écran qui ouvre le compte ferme d'abord le socket de l'écoute : "
+                                + "jamais deux sockets par compte. Une session morte arrête le compte jusqu'à ce "
+                                + "que l'écran en remette une ; les autres fermetures se reconnectent avec une "
+                                + "attente croissante, tout de suite au retour du réseau. Les journaux ne nomment un "
+                                + "compte que par une empreinte à clé propre au processus.",
+                        },
+                        files: [
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatch.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatchAndroid.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/CallWatchRpc.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallInvitations.java",
+                            "android/app/src/main/java/ca/erplibre/home/ChatSockets.java",
+                            "android/app/src/main/java/ca/erplibre/home/ChatSocketPlugin.java",
+                        ],
+                        tests: [
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchSocketTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchHooksSourceTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallInvitationsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/chatpush/CallWatchRpcTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/ChatSocketsTest.java",
+                        ],
+                    },
+                    {
                         id: "chat.calls.launch",
                         label: { en: "Call answered at launch", fr: "Appel répondu au lancement" },
                         description: {

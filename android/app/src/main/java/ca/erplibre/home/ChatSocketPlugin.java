@@ -7,14 +7,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import ca.erplibre.home.call.CallWatch;
+
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 
-import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.WebSocket;
@@ -32,25 +32,13 @@ import okhttp3.WebSocketListener;
  * every callback first checks that its socket is still the one registered
  * under its id. status() lists the registered sockets for the developer
  * view of the buses: id, whether OkHttp reported it open, unsent bytes.
+ * The native call watch (CallWatch) holds a voice account's bus while no
+ * page does: open() takes the account from it before connecting, and the
+ * destroy hands the page's accounts back to it, so there is never more
+ * than one socket per account.
  */
 @CapacitorPlugin(name = "ChatSocket")
 public class ChatSocketPlugin extends Plugin {
-
-    /**
-     * Shared client. readTimeout(0) keeps an idle websocket open: a read
-     * timeout would kill a quiet bus, so liveness rests on the 30 s
-     * ping/pong, which fails the socket when a pong does not come back. No
-     * redirect is followed: the session Cookie is set by hand on the
-     * request, and OkHttp would carry it to another host; a /websocket that
-     * answers with a redirect fails the socket, as any refused upgrade.
-     */
-    static final OkHttpClient CLIENT = new OkHttpClient.Builder()
-        .pingInterval(30, TimeUnit.SECONDS)
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build();
 
     private final Map<String, WebSocket> sockets = new ConcurrentHashMap<>();
 
@@ -76,6 +64,9 @@ public class ChatSocketPlugin extends Plugin {
             return;
         }
         JSObject headers = call.getObject("headers", new JSObject());
+
+        // The account is this page's from here: the native call watch closes its own socket of it first
+        CallWatch.get(getContext()).pageOpens(id, this);
 
         WebSocket previous = sockets.remove(id);
         if (previous != null) {
@@ -109,7 +100,7 @@ public class ChatSocketPlugin extends Plugin {
         }
 
         synchronized (lock) {
-        WebSocket ws = CLIENT.newWebSocket(request, new WebSocketListener() {
+        WebSocket ws = ChatSockets.client().newWebSocket(request, new WebSocketListener() {
             @Override
             public void onOpen(WebSocket webSocket, Response response) {
                 synchronized (lock) {
@@ -211,11 +202,14 @@ public class ChatSocketPlugin extends Plugin {
      * The activity goes away while the process may live on (a permanent
      * service keeps it): every socket is cancelled, so none keeps pinging
      * the bus with the session cookie, and the next activity's plugin opens
-     * the only connection. The sockets emit nothing more.
+     * the only connection. The sockets emit nothing more. The native call
+     * watch then takes the voice accounts this page opened last, so that
+     * their invitations still ring (CallWatch.pageGone).
      */
     @Override
     protected void handleOnDestroy() {
         ChatSockets.cancelAll(sockets, opened, lock);
+        CallWatch.get(getContext()).pageGone(this);
         super.handleOnDestroy();
     }
 }
