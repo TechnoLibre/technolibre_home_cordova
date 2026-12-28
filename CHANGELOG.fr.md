@@ -907,6 +907,19 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finit : un second appui n'ajoute jamais une seconde entrée ; l'autre
   touche attend. L'application masquée, elles ne démarrent rien, et leur
   arrêt marche toujours
+- **Le Stream Deck reste allumé derrière une autre application** — le
+  deck s'éteint maintenant avec l'écran, non avec l'application : passer à
+  une autre application le laisse allumé, ses touches actives et leurs
+  faces à jour, les pages de la télécommande de galerie comprises ; il
+  s'éteint avec l'écran, sauf si « Garder le Stream Deck allumé en veille »
+  est cochée, et se rallume avec l'écran. Après une longue période écran
+  éteint, un deck qui n'a rien envoyé depuis redémarre dès que l'écran se
+  rallume, l'application devant ou non. Tant que le téléphone est
+  verrouillé, écran allumé compris, la télécommande de galerie ne montre
+  aucune miniature et seule sa touche « Retour » agit, jusqu'au
+  déverrouillage ; les touches
+  de musique restent actives, et les touches audio et vidéo ne démarrent
+  aucun enregistrement
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

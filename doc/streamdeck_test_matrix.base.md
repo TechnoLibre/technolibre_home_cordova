@@ -61,6 +61,26 @@ Plus, Neo.
       unplug and replug: the deck comes back on the same page.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
+- [ ] « Keep the Stream Deck lit during sleep » off: switch to another app
+      (home button, or the recent apps): the deck stays lit, its keys work
+      and their faces follow the player. Turn the screen off: the deck goes
+      dark. Turn it on, at the lock screen or in the other app: the deck
+      lights again with its current keys.
+- [ ] Applications › Gallery with more photos than thumb keys, then switch
+      to another app, screen on: « Suiv. » and « Préc. » turn the deck's
+      pages there too; back in ERPLibre, a thumb opens the photo it shows.
+- [ ] Phone with a PIN, Applications › Gallery open, « Keep the Stream
+      Deck lit during sleep » on: lock the phone. The deck shows 🔒 and
+      « Retour » only, no thumbnail; « Suiv. » and the thumb keys do
+      nothing. Turn the screen on at the lock screen: still no thumbnail.
+      Unlock: the thumbnails come back on the page left. Music keys play
+      and pause throughout; in an open note, the audio and video keys
+      record nothing while locked.
+- [ ] « Keep the Stream Deck lit during sleep » off, ERPLibre behind
+      another app: lock the phone for 30 minutes, then unlock into the
+      other app without opening ERPLibre. The deck lights again and its
+      keys answer (a deck that went quiet over the sleep restarts once, its
+      keys black for a moment, then repainted).
 - [ ] Phone locked, « Keep the Stream Deck lit during sleep » on, Music
       applied with two pages: the page key shows the next page on the
       deck; play/pause, shuffle, repeat and the playing frame follow the
@@ -167,6 +187,30 @@ Plus, Neo.
       débrancher et rebrancher : le deck revient sur la même page.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
+- [ ] « Garder le Stream Deck allumé en veille » décochée : passer à une
+      autre application (bouton d'accueil, ou les applications récentes) :
+      le deck reste allumé, ses touches marchent et leurs faces suivent le
+      lecteur. Éteindre l'écran : le deck s'éteint. Le rallumer, à l'écran
+      verrouillé ou dans l'autre application : le deck se rallume avec ses
+      touches du moment.
+- [ ] Applications › Galerie avec plus de photos que de touches de
+      miniature, puis passer à une autre application, écran allumé :
+      « Suiv. » et « Préc. » y tournent aussi les pages du deck ; de retour
+      dans ERPLibre, une miniature ouvre la photo qu'elle montre.
+- [ ] Téléphone protégé par un NIP, Applications › Galerie ouverte,
+      « Garder le Stream Deck allumé en veille » cochée : verrouiller le
+      téléphone. Le deck ne montre que 🔒 et « Retour », aucune miniature ;
+      « Suiv. » et les touches de miniature ne font rien. Allumer l'écran
+      sur l'écran de verrouillage : toujours aucune miniature. Déverrouiller :
+      les miniatures reviennent sur la page laissée. Les touches de musique
+      jouent et mettent en pause tout du long ; dans une note ouverte, les
+      touches audio et vidéo n'enregistrent rien téléphone verrouillé.
+- [ ] « Garder le Stream Deck allumé en veille » décochée, ERPLibre derrière
+      une autre application : verrouiller le téléphone 30 minutes, puis
+      déverrouiller dans l'autre application sans ouvrir ERPLibre. Le deck
+      se rallume et ses touches répondent (un deck devenu muet pendant la
+      veille redémarre une fois, touches noires un instant, puis
+      repeintes).
 - [ ] Téléphone verrouillé, « Garder le Stream Deck allumé en veille »
       coché, Musique appliquée sur deux pages : la touche de page montre la
       page suivante sur le deck ; lecture/pause, aléatoire, répéter et le

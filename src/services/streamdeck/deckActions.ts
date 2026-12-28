@@ -8,9 +8,10 @@
  * The note-page keys act only while a note page is mounted. The audio
  * and video keys add an entry that starts recording at once; while that
  * recording runs, the same key stops it and the other key waits. With
- * the app's page hidden they start nothing, logged, since nobody sees
- * what they would record (Android refuses the microphone and the camera
- * to an app in the background anyway); their stop always works. Page
+ * the app's page hidden or the phone locked they start nothing, logged,
+ * since nobody sees what they would record (Android refuses the
+ * microphone and the camera to an app in the background anyway); their
+ * stop always works. Page
  * keys change nothing themselves: the caller sets the page they answer.
  *
  * Media keys call the player, and only they do. Play/pause needs
@@ -50,7 +51,7 @@ export type DeckAlbumState =
 export type DeckActionResult =
     | { kind: "done" }
     | { kind: "page"; page: number }
-    | { kind: "ignored"; why: "empty" | "inactive" | "recording" | "hidden" | "nothing_playing" | "album_missing" | "no_player" }
+    | { kind: "ignored"; why: "empty" | "inactive" | "recording" | "hidden" | "locked" | "nothing_playing" | "album_missing" | "no_player" }
     | { kind: "started"; done: Promise<void> };
 
 /** What media keys use of the player and of the library. */
@@ -78,6 +79,8 @@ export interface DeckActionContext {
     noteActive: boolean;
     /** The app's page is hidden (phone locked, app in the background): no activity of the app is visible. */
     hidden: boolean;
+    /** The phone is locked, the app possibly shown over the lock screen; absent is unlocked. */
+    locked?: boolean;
     /** The note recording under way, absent or null when none runs. */
     recording?: RecordingKind | null;
 }
@@ -187,6 +190,16 @@ function runMediaAction(key: DeckKey, ctx: DeckActionContext, deps: DeckActionDe
     }
 }
 
+/** Whether a press of key in ctx starts a recording: an audio or video
+ *  key on a note page, no recording under way. The caller reads the
+ *  lock before such a press. */
+export function startsRecording(
+    key: DeckKey | null, ctx: Pick<DeckActionContext, "noteActive" | "recording">,
+): boolean {
+    if (key === null || !ctx.noteActive) return false;
+    return RECORDING_OF[key.action] !== undefined && (ctx.recording ?? null) === null;
+}
+
 /** Runs key's action for a press described by ctx; null is an empty key. */
 export function runDeckAction(key: DeckKey | null, ctx: DeckActionContext, deps: DeckActionDeps): DeckActionResult {
     if (key === null) return { kind: "ignored", why: "empty" };
@@ -206,6 +219,10 @@ export function runDeckAction(key: DeckKey | null, ctx: DeckActionContext, deps:
                 if (running !== kind) return { kind: "ignored", why: "recording" };
                 deps.trigger(Events.STREAMDECK_STOP_RECORDING, { kind, deckId: ctx.deckId });
                 return { kind: "done" };
+            }
+            if (kind !== undefined && ctx.locked) {
+                deps.log(`streamdeck key ${ctx.keyIndex} ${key.action}: not started, phone locked`);
+                return { kind: "ignored", why: "locked" };
             }
             if (kind !== undefined && ctx.hidden) {
                 deps.log(`streamdeck key ${ctx.keyIndex} ${key.action}: not started, app hidden`);

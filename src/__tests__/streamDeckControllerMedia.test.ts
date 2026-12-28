@@ -36,6 +36,8 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
             restartSessions: vi.fn<(o: { deviceNames: string[] }) => Promise<void>>(),
             getSessionHealth: vi.fn<(o: { quietForMs: number }) => Promise<{ decks: never[] }>>(),
             keyListenerReady: vi.fn<() => Promise<{ delivered: number; dropped: number }>>(),
+            screenState: vi.fn<() => Promise<{ on?: boolean; locked?: boolean } | undefined>>(),
+            watchLock: vi.fn<(o: { on: boolean }) => Promise<void>>(),
             addListener: vi.fn<(name: string, fn: Handler) => Promise<{ remove: () => Promise<void> }>>(),
         },
         listeners: ls,
@@ -289,6 +291,10 @@ describe("StreamDeckController media keys", () => {
         mockPlugin.restartSessions.mockResolvedValue(undefined);
         mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
         mockPlugin.keyListenerReady.mockResolvedValue({ delivered: 0, dropped: 0 });
+        // The lock read unlocked, the screen's state not told: the page's
+        // visibility stands for the screen.
+        mockPlugin.screenState.mockResolvedValue({ locked: false });
+        mockPlugin.watchLock.mockResolvedValue(undefined);
         mockPlugin.addListener.mockImplementation(async (name, fn) => {
             listeners[name] = fn;
             return { remove: async () => {} };
@@ -344,6 +350,21 @@ describe("StreamDeckController media keys", () => {
             expect(c.media.player.tagActionInActivity).not.toHaveBeenCalled();
             await c.ctrl.stop();
         }
+    });
+
+    it("with the phone locked, the music keys are painted and still play", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+        const albums = [album(1)];
+        const c = make({ boot: [MK2], albums, player: snap({ playing: true }) });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        listeners["screenChanged"]({ on: true, locked: true });
+        await settle();
+        expect(mockPlugin.setKeyImage).toHaveBeenCalled();
+        c.press("MK01", 8);
+        expect(c.media.player.tagAction).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
     });
 
     it("a player change repaints only the keys whose face changed", async () => {

@@ -13,7 +13,8 @@ vi.mock("capacitor-voice-recorder", () => ({
 
 import { VoiceRecorder as VoiceRecorderModule } from "capacitor-voice-recorder";
 import { Events } from "../constants/events";
-import { requestAutoRecord, takeAutoRecord } from "../services/note/autoRecord";
+import { deckRecordingMayStart, requestAutoRecord, takeAutoRecord } from "../services/note/autoRecord";
+import { setPhoneLockSource } from "../services/phoneLock";
 import { NoteComponent } from "../components/note/note_component";
 import { NoteEntryAudioComponent } from "../components/note_entry/audio/note_entry_audio_component";
 
@@ -26,6 +27,7 @@ function bus() {
 afterEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    setPhoneLockSource(null);
 });
 
 describe("auto record requests", () => {
@@ -34,6 +36,18 @@ describe("auto record requests", () => {
         expect(takeAutoRecord("e2")).toBe(false);
         expect(takeAutoRecord("e1")).toBe(true);
         expect(takeAutoRecord("e1")).toBe(false);
+    });
+
+    it("a deck recording may start only with the page visible and the phone unlocked", () => {
+        let locked = false;
+        setPhoneLockSource(() => locked);
+        vi.stubGlobal("document", { visibilityState: "visible" });
+        expect(deckRecordingMayStart()).toBe(true);
+        locked = true;
+        expect(deckRecordingMayStart()).toBe(false);
+        locked = false;
+        vi.stubGlobal("document", { visibilityState: "hidden" });
+        expect(deckRecordingMayStart()).toBe(false);
     });
 });
 
@@ -167,6 +181,15 @@ describe("an audio entry says when it records, and stops on the deck's request",
         expect(c.state.isRecording).toBe(false);
         expect(eventBus.trigger).not.toHaveBeenCalled();
         expect(takeAutoRecord("a1")).toBe(false);
+    });
+
+    it("a request taken with the phone locked records nothing", async () => {
+        setPhoneLockSource(() => true);
+        const { c, eventBus } = entry();
+        requestAutoRecord("a1");
+        await c.startIfAsked();
+        expect(VoiceRecorder.startRecording).not.toHaveBeenCalled();
+        expect(eventBus.trigger).not.toHaveBeenCalled();
     });
 
     it("the page hidden during the permission checks starts no recorder and gives the key back", async () => {

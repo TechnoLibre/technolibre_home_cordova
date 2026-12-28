@@ -1,3 +1,5 @@
+import { phoneLocked } from "../phoneLock";
+
 /**
  * The audio entries that start recording as soon as they are shown: the
  * Stream Deck's audio key adds an entry to the open note and asks for
@@ -19,11 +21,13 @@ export function takeAutoRecord(entryId: string): boolean {
 
 /**
  * Whether a recording the Stream Deck asked for may start now: only while
- * the app's page is visible. A deck press is refused with the page
- * hidden (runDeckAction); this check, read again right before the
- * recorder starts, covers a page hidden between the press and the start.
- * Without a document nothing hides the page.
+ * the app's page is visible and the phone unlocked (phoneLocked). A deck
+ * press is refused with the page hidden or the phone locked
+ * (runDeckAction); this check, read again right before the recorder
+ * starts, covers a page hidden or a phone locked between the press and
+ * the start. Without a document nothing hides the page.
  */
 export function deckRecordingMayStart(): boolean {
+    if (phoneLocked()) return false;
     return typeof document === "undefined" || document.visibilityState === "visible";
 }

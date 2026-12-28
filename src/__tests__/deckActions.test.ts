@@ -6,6 +6,7 @@ import {
     type DeckActionResult,
     type DeckMediaDeps,
     runDeckAction,
+    startsRecording,
 } from "../services/streamdeck/deckActions";
 import { emptySnapshot, type PlayerSnapshot, type PlayOutcome } from "../services/media/mediaPlayerService";
 import { encodeMediaTag } from "../services/media/mediaTag";
@@ -97,6 +98,35 @@ describe("runDeckAction", () => {
         expect(runDeckAction({ action: "note_add_location" }, ctx({ deckId: "D7", noteActive: true, hidden: true }), place.d))
             .toEqual({ kind: "done" });
         expect(place.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_LOCATION, { deckId: "D7" });
+    });
+
+    it("with the phone locked the audio and video keys start nothing, say why, and still stop", () => {
+        for (const [action, kind] of [["note_add_audio", "audio"], ["note_add_video", "video"]] as const) {
+            const locked = deps();
+            // Locked over a visible page too: the app may show over the lock screen.
+            expect(runDeckAction({ action }, ctx({ keyIndex: 3, noteActive: true, locked: true }), locked.d))
+                .toEqual({ kind: "ignored", why: "locked" });
+            expect(locked.trigger).not.toHaveBeenCalled();
+            expect(locked.log).toHaveBeenCalledWith(`streamdeck key 3 ${action}: not started, phone locked`);
+
+            const stop = deps();
+            expect(runDeckAction({ action }, ctx({ deckId: "D7", noteActive: true, locked: true, recording: kind }), stop.d))
+                .toEqual({ kind: "done" });
+            expect(stop.trigger.mock.calls).toEqual([[Events.STREAMDECK_STOP_RECORDING, { kind, deckId: "D7" }]]);
+        }
+    });
+
+    it("startsRecording tells the presses that would start a recording", () => {
+        expect(startsRecording({ action: "note_add_audio" }, { noteActive: true })).toBe(true);
+        expect(startsRecording({ action: "note_add_video" }, { noteActive: true, recording: null })).toBe(true);
+        // Outside a note, the press is ignored; with a recording under
+        // way, it stops it or waits.
+        expect(startsRecording({ action: "note_add_audio" }, { noteActive: false })).toBe(false);
+        expect(startsRecording({ action: "note_add_audio" }, { noteActive: true, recording: "audio" })).toBe(false);
+        expect(startsRecording({ action: "note_add_video" }, { noteActive: true, recording: "audio" })).toBe(false);
+        expect(startsRecording({ action: "note_add_location" }, { noteActive: true })).toBe(false);
+        expect(startsRecording({ action: "media_toggle" }, { noteActive: true })).toBe(false);
+        expect(startsRecording(null, { noteActive: true })).toBe(false);
     });
 
     it("open_gallery and open_media navigate", () => {

@@ -812,6 +812,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on red) and ends it, so a second press never adds a second entry; the
   other key waits meanwhile. With the app hidden they start nothing, and
   their stop always works
+- **Stream Deck stays lit behind another app** — the deck now dims with
+  the screen, not with the app: switching to another app leaves it lit,
+  its keys working and their faces live, the gallery remote's pages
+  included; it goes dark with the screen off, unless « Keep the Stream
+  Deck lit during sleep » is on, and lights again with the screen. After a
+  long stretch off, a deck that sent nothing since is restarted as soon as
+  the screen comes back on, the app in front or not. While the phone is
+  locked, the screen on included, the gallery remote shows no thumbnail
+  and only its « Retour » key acts, until the phone is unlocked; the music
+  keys keep working, and the audio and video keys start no recording
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3324,6 +3334,19 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   finit : un second appui n'ajoute jamais une seconde entrée ; l'autre
   touche attend. L'application masquée, elles ne démarrent rien, et leur
   arrêt marche toujours
+- **Le Stream Deck reste allumé derrière une autre application** — le
+  deck s'éteint maintenant avec l'écran, non avec l'application : passer à
+  une autre application le laisse allumé, ses touches actives et leurs
+  faces à jour, les pages de la télécommande de galerie comprises ; il
+  s'éteint avec l'écran, sauf si « Garder le Stream Deck allumé en veille »
+  est cochée, et se rallume avec l'écran. Après une longue période écran
+  éteint, un deck qui n'a rien envoyé depuis redémarre dès que l'écran se
+  rallume, l'application devant ou non. Tant que le téléphone est
+  verrouillé, écran allumé compris, la télécommande de galerie ne montre
+  aucune miniature et seule sa touche « Retour » agit, jusqu'au
+  déverrouillage ; les touches
+  de musique restent actives, et les touches audio et vidéo ne démarrent
+  aucun enregistrement
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -806,6 +806,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   on red) and ends it, so a second press never adds a second entry; the
   other key waits meanwhile. With the app hidden they start nothing, and
   their stop always works
+- **Stream Deck stays lit behind another app** — the deck now dims with
+  the screen, not with the app: switching to another app leaves it lit,
+  its keys working and their faces live, the gallery remote's pages
+  included; it goes dark with the screen off, unless « Keep the Stream
+  Deck lit during sleep » is on, and lights again with the screen. After a
+  long stretch off, a deck that sent nothing since is restarted as soon as
+  the screen comes back on, the app in front or not. While the phone is
+  locked, the screen on included, the gallery remote shows no thumbnail
+  and only its « Retour » key acts, until the phone is unlocked; the music
+  keys keep working, and the audio and video keys start no recording
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

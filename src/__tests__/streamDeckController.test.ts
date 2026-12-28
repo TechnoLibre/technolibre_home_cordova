@@ -11,6 +11,8 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
             restartSessions: vi.fn().mockResolvedValue(undefined),
             getSessionHealth: vi.fn().mockResolvedValue({ decks: [] }),
             keyListenerReady: vi.fn().mockResolvedValue({ delivered: 0, dropped: 0 }),
+            screenState: vi.fn(),
+            watchLock: vi.fn(),
             addListener: vi.fn(async (name: string, fn: any) => {
                 ls[name] = fn;
                 return { remove: vi.fn() };
@@ -79,6 +81,12 @@ function stubBrowser() {
     });
 }
 
+/** Lets the pending promises run; works under fake timers too. A press
+ *  of the gallery remote acts once the lock read at the press resolves. */
+async function flush(): Promise<void> {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
 describe("StreamDeckController", () => {
     beforeEach(() => {
         Object.values(mockPlugin).forEach((m: any) => m.mockReset?.());
@@ -88,6 +96,10 @@ describe("StreamDeckController", () => {
         mockPlugin.restartSessions.mockResolvedValue(undefined);
         mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
         mockPlugin.keyListenerReady.mockResolvedValue({ delivered: 0, dropped: 0 });
+        // The lock read unlocked, the screen's state not told: the page's
+        // visibility stands for the screen.
+        mockPlugin.screenState.mockResolvedValue({ locked: false });
+        mockPlugin.watchLock.mockResolvedValue(undefined);
         mockPlugin.addListener.mockImplementation(async (name: string, fn: any) => {
             listeners[name] = fn;
             return { remove: vi.fn() };
@@ -358,6 +370,7 @@ describe("StreamDeckController", () => {
             visibilityState = "visible";
             vi.setSystemTime(2500);
             visibilityCb!();
+            await flush();
 
             expect(mockPlugin.restartSessions).not.toHaveBeenCalled();
             expect(mockPlugin.setBrightness).toHaveBeenCalledWith(
@@ -503,7 +516,7 @@ describe("StreamDeckController", () => {
             visibilityState = "hidden";
             await ctrl.start();
             await ctrl.stop();
-            expect(remove).toHaveBeenCalledTimes(3);
+            expect(remove).toHaveBeenCalledTimes(5);
         });
     });
 
@@ -588,6 +601,8 @@ describe("StreamDeckController", () => {
             listeners["keyChanged"]({ deckId: "AL01", key: 3, pressed: true });
             vi.setSystemTime(10_400);
             listeners["keyChanged"]({ deckId: "AL01", key: 4, pressed: true });
+            // The audio and video keys start once the lock is read.
+            await flush();
 
             const fired = trigger.mock.calls.map((c: any) => c[0]);
             expect(fired).toContain("streamdeck_add_video");
@@ -640,6 +655,7 @@ describe("StreamDeckController", () => {
             listeners["keyChanged"]({ deckId: "AL01", key: 2, pressed: true });
             vi.setSystemTime(10_050);
             listeners["keyChanged"]({ deckId: "AL01", key: 3, pressed: true });
+            await flush();
             const fired = trigger.mock.calls.map((c: any) => c[0]);
             expect(fired).toContain("streamdeck_add_video");
             expect(fired).toContain("streamdeck_add_audio");
@@ -650,6 +666,7 @@ describe("StreamDeckController", () => {
             trigger.mockClear();
             vi.setSystemTime(10_100);
             listeners["keyChanged"]({ deckId: "AL01", key: 2, pressed: true });
+            await flush();
             const fired2 = trigger.mock.calls.map((c: any) => c[0]);
             expect(fired2).not.toContain("streamdeck_add_video");
         });
@@ -689,6 +706,7 @@ describe("StreamDeckController", () => {
             listeners["keyChanged"]({ deckId: "AL01", key: 0, pressed: true });
             vi.setSystemTime(10_020);
             listeners["keyChanged"]({ deckId: "AL01", key: 3, pressed: true });
+            await flush();
             const fired = trigger.mock.calls.map((c: any) => c[0]);
             expect(fired).toContain("routernav");
             expect(fired).toContain("streamdeck_add_audio");
@@ -738,6 +756,7 @@ describe("StreamDeckController", () => {
             await Promise.resolve();
             trigger.mockClear();
             listeners["keyChanged"]({ deckId: "AL01", key: 2, pressed: true });
+            await flush();
             expect(trigger.mock.calls.map((c: any) => c[0]))
                 .toContain("streamdeck_add_video");
 
@@ -853,12 +872,12 @@ describe("StreamDeckController", () => {
             mockPlugin.listDecks.mockResolvedValue({ decks: [DECK] });
             const { bus, trigger, emit } = makeBus();
             const ctrl = new StreamDeckController(bus, makeNoteService());
-            // _isHidden=true → setGalleryActive paint loop is a no-op,
-            // letting us probe the state machine without canvas stubs.
+            // The screen on and the phone unlocked: the remote's keys act.
+            // Without a canvas stub each paint fails, caught and logged,
+            // which leaves the state machine to probe.
+            mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
             visibilityState = "hidden";
             await ctrl.start();
-            // Prime the keyChanged handler with the deck cache via
-            // listDecks; hidden=true means no paint side-effects.
             return { ctrl, trigger, emit };
         }
 
@@ -883,6 +902,7 @@ describe("StreamDeckController", () => {
             // 15-key deck → thumbCount = 12. Key 2 maps to image 2 on
             // page 0.
             listeners["keyChanged"]({ deckId: "AL01", key: 2, pressed: true });
+            await flush();
             expect(trigger).toHaveBeenCalledWith(
                 "streamdeck_gallery_open", { index: 2 },
             );
@@ -916,17 +936,21 @@ describe("StreamDeckController", () => {
             await Promise.resolve();
             // Next key = 13.
             listeners["keyChanged"]({ deckId: "AL01", key: 13, pressed: true });
+            await flush();
             expect((ctrl as any).galleryPage).toBe(1);
             vi.setSystemTime(20_500);
             listeners["keyChanged"]({ deckId: "AL01", key: 13, pressed: true });
+            await flush();
             expect((ctrl as any).galleryPage).toBe(2);
             // Cap at last page.
             vi.setSystemTime(21_000);
             listeners["keyChanged"]({ deckId: "AL01", key: 13, pressed: true });
+            await flush();
             expect((ctrl as any).galleryPage).toBe(2);
             // Prev key = 12.
             vi.setSystemTime(21_500);
             listeners["keyChanged"]({ deckId: "AL01", key: 12, pressed: true });
+            await flush();
             expect((ctrl as any).galleryPage).toBe(1);
         });
 
@@ -940,6 +964,7 @@ describe("StreamDeckController", () => {
             trigger.mockClear();
             // Page 1, key 0 → image 12.
             listeners["keyChanged"]({ deckId: "AL01", key: 0, pressed: true });
+            await flush();
             expect(trigger).toHaveBeenCalledWith(
                 "streamdeck_gallery_open", { index: 12 },
             );
@@ -955,6 +980,7 @@ describe("StreamDeckController", () => {
             // Press key 0 — would normally fire ROUTER_NAVIGATION /note/<id>.
             // In gallery mode, key 0 is a thumb (image 0).
             listeners["keyChanged"]({ deckId: "AL01", key: 0, pressed: true });
+            await flush();
             const events = trigger.mock.calls.map((c: any) => c[0]);
             expect(events).not.toContain("routernav");
             expect(events).toContain("streamdeck_gallery_open");

@@ -3,11 +3,12 @@ import { StreamDeckPlugin, type DeckInfo, type DeckModel } from "../plugins/stre
 import { Events } from "../constants/events";
 import { t } from "../i18n";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
+import { phoneLockSource, setPhoneLockSource } from "./phoneLock";
 import { streamDeckEventLog } from "./streamDeckEventLog";
 import type { MediaAlbum, MediaRoot } from "./media/mediaLibraryStore";
 import type { PlayerSnapshot } from "./media/mediaPlayerService";
 import { resolveDeckAlbum } from "./streamdeck/deckAlbum";
-import { runDeckAction, type DeckActionDeps, type DeckAlbumState, type DeckMediaDeps, type RecordingKind } from "./streamdeck/deckActions";
+import { runDeckAction, startsRecording, type DeckActionDeps, type DeckAlbumState, type DeckMediaDeps, type RecordingKind } from "./streamdeck/deckActions";
 import { faceKey, keyFace, playerFaceState, type KeyFace, type PlayerFaceState } from "./streamdeck/deckKeyFaces";
 import type { DeckAlbumRef, DeckKey, DeckPage } from "./streamdeck/deckLayout";
 import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
@@ -141,13 +142,34 @@ interface GalleryImageRef {
  * from a face cache that records a face once its write went through.
  * One refresh runs per deck at a time: a refresh asked for meanwhile
  * makes the running one pass over the keys again, so a key never keeps
- * the face of a state already left. A deck is lit while the page is
- * visible, or hidden with keep-awake on: presses still arrive then, and
- * the deck serves as a remote with the phone locked, so it is painted. A
- * dimmed deck (hidden without keep-awake, brightness 0) is not written:
- * a full paint it misses marks it stale, and visible paints it whole,
- * while every other deck only gets a state refresh, since a dimmed deck
- * keeps its images.
+ * the face of a state already left. A deck is lit while the screen is
+ * on, the app in front or behind another app, or off with keep-awake
+ * on: presses still arrive then, and the deck serves as a remote with
+ * the phone locked, so it is painted. The screen's state comes from the
+ * plugin (screenState, screenChanged); without it, the page's
+ * visibility stands for the screen. A dimmed deck (screen off without
+ * keep-awake, brightness 0) is not written: a full paint it misses marks
+ * it stale, and the screen back on paints it whole, while every other
+ * deck only gets a state refresh, since a dimmed deck keeps its images.
+ *
+ * Locked phone. The gallery remote's thumbnails are private: while the
+ * phone is locked (_locked: the plugin's KeyguardManager.isDeviceLocked,
+ * the screen off counting as locked, and a lock not read yet too), a lit
+ * deck shows the remote with neutral faces (🔒, blank keys, « Retour »),
+ * its thumbnail and page keys do nothing, and the user unlocking
+ * (lockChanged) paints it whole again. No broadcast tells a lock with the
+ * screen on, so while the remote is shown the plugin polls the lock
+ * (watchLock) and sends each change as lockChanged; the remote's opening,
+ * each of its thumbnail and page presses and the page back to visible
+ * read the lock first (screenState), a failed read at a press counting
+ * as locked. A lockChanged or screenChanged that comes during such a read
+ * is newer than its reading, which is dropped then (_freshLock).
+ * The home surface shows no private content, so its keys, the media keys
+ * among them, keep working locked; the audio and video keys start no
+ * recording then (runDeckAction), their stop still works. A press that
+ * would start one reads the lock first, as no poll watches the lock
+ * outside the gallery, a failed read counting as locked. The lock is
+ * published as phoneLocked for the recording starts that follow a press.
  *
  * Media keys. The player's snapshot and the library feed the faces; the
  * controller calls no player method other than snapshot and subscribe
@@ -172,7 +194,7 @@ export class StreamDeckController {
     /** Last user-set brightness per deck. Stream Deck firmware doesn't
      *  expose getBrightness, so we cache the value at the moment we
      *  send setBrightness — used to restore the deck's pre-sleep
-     *  brightness on visibility:visible after we dim to 0 on hidden. */
+     *  brightness once the deck is lit again after a dim to 0. */
     private lastBrightness = new Map<string, number>();
     private static readonly DEFAULT_BRIGHTNESS = 50;
     /** When the page became hidden. A hide longer than
@@ -207,7 +229,7 @@ export class StreamDeckController {
     private galleryActiveListener?: (e: any) => void;
     /** "Keep deck lit while phone is in sleep" — driven by the Options
      *  → Mise en veille checkbox via STREAMDECK_KEEP_AWAKE. When true,
-     *  visibilitychange:hidden does not dim the deck, the LCDs keep
+     *  the screen going off does not dim the deck, the LCDs keep
      *  their last image, and the wake-on-keypress native path (armed
      *  via StreamDeckPlugin.setWakeOnKeyPress) brings the phone back
      *  on — only with the showOverLockScreen power option, and reliably
@@ -218,6 +240,29 @@ export class StreamDeckController {
      *  mount. */
     private keepDeckAwake = false;
     private keepAwakeListener?: (e: any) => void;
+    /** Whether the phone's screen is on, from the plugin's screenState
+     *  and screenChanged; null until the plugin tells, and where it
+     *  cannot: the page's visibility stands for it then. */
+    private screenOn: boolean | null = null;
+    /** Whether the phone is locked, from the plugin's screenState,
+     *  screenChanged and lockChanged; null until the plugin tells, which
+     *  counts as locked (_locked). */
+    private deviceLocked: boolean | null = null;
+    /** Grows at each lockChanged and screenChanged: a lock read that
+     *  sees it grow meanwhile is older than the event (_freshLock). */
+    private lockEvents = 0;
+    /** Whether the plugin was asked to poll the lock (watchLock): while
+     *  the gallery remote is shown. */
+    private lockWatched = false;
+    /** The reader of the lock this controller published (phoneLock). */
+    private readonly lockReader = () => this._locked();
+    /** When the screen went off, 0 while it is on. */
+    private screenOffAt = 0;
+    /** When the last stretch off that no health check covered yet
+     *  began, 0 when none: a deck that sent no input report since then
+     *  may have a pipe gone quiet over that sleep. A stretch over before
+     *  the page was hidden does not count for the hide. */
+    private lastOffAt = 0;
     private readonly layouts: DeckLayoutSource;
     private readonly media: DeckMediaDeps | null;
     private readonly log: (text: string) => void;
@@ -319,12 +364,12 @@ export class StreamDeckController {
                 const next = !!e?.detail?.enabled;
                 if (next === this.keepDeckAwake) return;
                 this.keepDeckAwake = next;
-                // Applied at once while the page is hidden: turning the
+                // Applied at once while the screen is off: turning the
                 // flag on lights the decks back up (~50 ms of USB
                 // traffic) and catches up the faces they missed while
                 // dimmed; turning it off dims them, so the deck does not
                 // drain power needlessly.
-                if (this._isHidden()) {
+                if (!this._screenLit()) {
                     for (const info of this.decks.values()) {
                         const pct = next ? this.getBrightness(info.deckId) : 0;
                         const set = StreamDeckPlugin.setBrightness({
@@ -395,13 +440,18 @@ export class StreamDeckController {
         this.galleryActive = active;
         this.galleryImages = active ? images.slice() : [];
         this.galleryPage = 0;
+        this._watchLock(active);
+        // The thumbnails' first paint follows the lock read now; a
+        // gallery left meanwhile leaves the surface to that call.
+        if (active) {
+            const fresh = await this._freshLock();
+            if (fresh !== null) this.deviceLocked = fresh;
+            if (!this.galleryActive) return;
+        }
         if (this.cameraStreaming) return;
         for (const info of this.decks.values()) {
             if (active) {
-                if (this._isHidden()) continue;
-                await this._paintGallery(info).catch((e) =>
-                    console.warn(`[streamdeck] gallery paint deckId=${info.deckId}:`, e),
-                );
+                await this._galleryPaintOrMark(info);
             } else if (wasActive) {
                 await this._paintHome(info);
             }
@@ -463,10 +513,7 @@ export class StreamDeckController {
         if (this.cameraStreaming) return;
         for (const info of this.decks.values()) {
             if (this.galleryActive) {
-                if (this._isHidden()) continue;
-                await this._paintGallery(info).catch((e) =>
-                    console.warn(`[streamdeck] repaintAll gallery deckId=${info.deckId}:`, e),
-                );
+                await this._galleryPaintOrMark(info);
                 continue;
             }
             await this._paintHome(info);
@@ -565,18 +612,49 @@ export class StreamDeckController {
         // The PAGE_ACTIVE bus listener is registered eagerly in the
         // constructor — see the comment there.
 
-        // Dim every deck to 0 while the page is hidden (phone locked /
-        // app backgrounded). setBrightness(0) is a feature-report write
-        // on EP0, safe beside the reader, and leaves the key images and
-        // the interrupt-IN pipe alone; reset() would not: after it,
-        // post-wake presses can stop reaching the reader. On the way
-        // back a brief hide restores brightness and catches the faces
-        // up, a long one checks the decks' health first
-        // (_resumeAfterLongHide).
+        // The deck dims with the screen, not with the page: behind
+        // another app, screen on, it stays lit and its keys keep working.
+        setPhoneLockSource(this.lockReader);
+        this.listeners.push(
+            await StreamDeckPlugin.addListener("screenChanged", (ev) =>
+                this._screenChanged(!!ev?.on, typeof ev?.locked === "boolean" ? ev.locked : undefined)),
+        );
+        this.listeners.push(
+            await StreamDeckPlugin.addListener("lockChanged", (ev) => {
+                this.lockEvents++;
+                this._lockChanged(!!ev?.locked);
+            }),
+        );
+        try {
+            const r = await StreamDeckPlugin.screenState();
+            const wasLocked = this._locked();
+            if (typeof r?.on === "boolean" && this.screenOn === null) {
+                this.screenOn = r.on;
+                if (!r.on) this.screenOffAt = this.lastOffAt = Date.now();
+            }
+            if (typeof r?.locked === "boolean" && this.deviceLocked === null) this.deviceLocked = r.locked;
+            this._lockedSince(wasLocked);
+        } catch (e) {
+            console.warn("[streamdeck] screenState:", e);
+        }
+
+        // The page hidden: the decks dim here only when the screen's
+        // state is unknown (no screenState), the page standing for the
+        // screen; otherwise screenChanged dims them with the screen.
+        // setBrightness(0) is a feature-report write on EP0, safe beside
+        // the reader, and leaves the key images and the interrupt-IN
+        // pipe alone; reset() would not: after it, post-wake presses can
+        // stop reaching the reader. On the way back a brief hide restores
+        // brightness and catches the faces up, a long one checks the
+        // decks' health first (_resumeAfterLongHide).
         document.addEventListener("visibilitychange", () => {
             if (this._isHidden()) {
                 this.hiddenAt = Date.now();
+                if (this.screenOffAt === 0) this.lastOffAt = 0;
+                if (this.screenOn !== null) return;
                 if (this.keepDeckAwake) {
+                    // The page hidden stands for the screen off: locked.
+                    this._lockedSince(false);
                     // User opted in to "keep the deck lit during phone
                     // sleep" — skip the dim so the LCDs keep their
                     // last frame. USB stays enumerated only with the
@@ -598,13 +676,29 @@ export class StreamDeckController {
             }
             const hiddenFor = this.hiddenAt > 0 ? Date.now() - this.hiddenAt : 0;
             this.hiddenAt = 0;
-            if (shouldCheckHealth(hiddenFor)) {
-                this._resumeAfterLongHide(hiddenFor).catch((e) =>
-                    console.warn("[streamdeck] resume after long hide:", e),
-                );
-                return;
-            }
-            for (const info of this.decks.values()) this._restoreOnVisible(info);
+            // A pipe goes quiet over a sleep, not behind another app: with
+            // the screen's state known, a deck is quiet when it sent
+            // nothing since the screen last went off, and a hide with the
+            // screen on throughout asks for no quiet deck.
+            const quietFor = this.screenOn === null ? hiddenFor : this._takeQuietSpan();
+            // The lock may have changed unseen during the hide: the
+            // surfaces restored follow the lock read now. Hidden again
+            // meanwhile, a deck lit behind another app gets the lock's
+            // change (_lockChanged); visible, the restore paints it.
+            void this._freshLock().then((fresh) => {
+                if (this._isHidden()) {
+                    if (fresh !== null) this._lockChanged(fresh);
+                    return;
+                }
+                if (fresh !== null) this.deviceLocked = fresh;
+                if (shouldCheckHealth(hiddenFor)) {
+                    this._resumeAfterLongHide(hiddenFor, quietFor).catch((e) =>
+                        console.warn("[streamdeck] resume after long hide:", e),
+                    );
+                    return;
+                }
+                for (const info of this.decks.values()) this._restoreOnVisible(info);
+            });
         });
     }
 
@@ -612,18 +706,24 @@ export class StreamDeckController {
      * Return to visible after a hide of {@code hiddenForMs}. The plugin
      * reports each deck's health (getSessionHealth, no USB transfer) and
      * only the decks it finds sick are restarted, through
-     * restartSessions({deviceNames}). The hide's length goes as
-     * quietForMs: an interrupt-IN pipe can go quiet over a sleep and look
-     * like an idle deck, so a deck that sent no input report over the
-     * whole hide is sick (quiet), while one that did, as the press that
-     * woke the phone, has proved its pipe and keeps its session.
+     * restartSessions({deviceNames}). {@code quietForMs}, the time since
+     * the screen last went off (the whole hide when the screen's state is
+     * unknown), goes as quietForMs: an interrupt-IN pipe can go quiet
+     * over a sleep and look like an idle deck, so a deck that sent no
+     * input report since then is sick (quiet), while one that did, as the
+     * press that woke the phone, has proved its pipe and keeps its
+     * session. A hide behind another app, screen on, gives 0: an idle
+     * deck there is no sick one. It runs on the return to visible and on
+     * the screen back on after a long stretch off, the app in front or
+     * not, since a lit deck behind another app takes presses too.
      * deckConnected restores and repaints a restarted deck; every other
-     * deck is restored here. A failed health query restarts nothing.
+     * deck is restored here, while the decks are lit. A failed health
+     * query restarts nothing.
      */
-    private async _resumeAfterLongHide(hiddenForMs: number): Promise<void> {
+    private async _resumeAfterLongHide(hiddenForMs: number, quietForMs = hiddenForMs): Promise<void> {
         let plan = planSickRestart(undefined);
         try {
-            const r = await StreamDeckPlugin.getSessionHealth({ quietForMs: hiddenForMs });
+            const r = await StreamDeckPlugin.getSessionHealth({ quietForMs });
             plan = planSickRestart(r?.decks);
         } catch (e) {
             console.warn("[streamdeck] getSessionHealth on visible:", e);
@@ -634,20 +734,21 @@ export class StreamDeckController {
                 console.warn("[streamdeck] restartSessions on visible:", e),
             );
         }
-        // Hidden again while the query ran: the next visible restores.
-        if (this._isHidden()) return;
+        // Dimmed again while the query ran: the screen back on restores.
+        if (!this._deckLit()) return;
         for (const info of this.decks.values()) {
             if (plan.deckIds.includes(info.deckId)) continue;
             this._restoreOnVisible(info);
         }
     }
 
-    /** Back to visible: the deck's cached brightness, then the surface
+    /** Back to visible, or the screen back on: the deck's cached brightness, then the surface
      *  the current page owns, unless the camera streamer holds it. A
      *  dimmed deck kept its images (setBrightness(0) leaves them), so
      *  the home surface gets a state refresh, and a full paint only
      *  when one was missed while dimmed. */
     private _restoreOnVisible(info: DeckInfo): void {
+        if (this._lockedGalleryFirst(info, "visible")) return;
         StreamDeckPlugin.setBrightness({
             deckId: info.deckId,
             percent: this.getBrightness(info.deckId),
@@ -662,6 +763,21 @@ export class StreamDeckController {
             return;
         }
         this._catchUp(info);
+    }
+
+    /**
+     * The gallery remote on a deck about to light while the phone is
+     * locked: its neutral faces are written first and its brightness
+     * comes back after, since a dimmed or reopened deck may still hold
+     * thumbnails. False, and nothing done, otherwise.
+     */
+    private _lockedGalleryFirst(info: DeckInfo, why: string): boolean {
+        if (this.cameraStreaming || !this.galleryActive || !this._locked()) return false;
+        this._paintGallery(info)
+            .catch((e) => console.warn(`[streamdeck] gallery paint on ${why} deckId=${info.deckId}:`, e))
+            .then(() => StreamDeckPlugin.setBrightness({ deckId: info.deckId, percent: this.getBrightness(info.deckId) }))
+            .catch((e) => console.warn(`[streamdeck] brightness on ${why} deckId=${info.deckId}:`, e));
+        return true;
     }
 
     /** A deck lit again: a full paint when it is stale, else a refresh. */
@@ -684,14 +800,131 @@ export class StreamDeckController {
             && document.visibilityState !== "visible";
     }
 
-    /** A lit deck is shown, so it is painted: the page is visible, or
-     *  hidden with keep-awake on, where the deck keeps its brightness
-     *  and its presses, and serves as a remote with the phone locked. */
+    /** The quietForMs of a health check: the time since the last
+     *  stretch off no check covered began, 0 when there is none. The
+     *  stretch is covered from then on. */
+    private _takeQuietSpan(): number {
+        const at = this.lastOffAt;
+        this.lastOffAt = 0;
+        return at > 0 ? Math.max(0, Date.now() - at) : 0;
+    }
+
+    /** Whether the screen is on: screenChanged's last word, else the page's visibility. */
+    private _screenLit(): boolean {
+        return this.screenOn ?? !this._isHidden();
+    }
+
+    /** Whether the phone counts as locked: the screen off (the keyguard
+     *  may lock any time after), or the plugin's last word on the lock,
+     *  a lock not read yet counting as locked. */
+    private _locked(): boolean {
+        return !this._screenLit() || this.deviceLocked !== false;
+    }
+
+    /** The lock as the plugin reads it now (screenState), null when the
+     *  read fails or does not tell it. Changes nothing. */
+    private async _readLock(): Promise<boolean | null> {
+        try {
+            const r = await StreamDeckPlugin.screenState();
+            return typeof r?.locked === "boolean" ? r.locked : null;
+        } catch (e) {
+            console.warn("[streamdeck] screenState:", e);
+            return null;
+        }
+    }
+
+    /** The newest word on the lock: the plugin's reading now
+     *  (_readLock), or, when a lockChanged or screenChanged came during
+     *  the read, the word that event left (deviceLocked), newer than the
+     *  reading. Null when the read fails or does not tell the lock, or
+     *  the event left none. Changes nothing. */
+    private async _freshLock(): Promise<boolean | null> {
+        const seen = this.lockEvents;
+        const fresh = await this._readLock();
+        if (fresh === null) return null;
+        return this.lockEvents === seen ? fresh : this.deviceLocked;
+    }
+
+    /** Asks the plugin to poll the lock, or to stop (watchLock), when
+     *  that changes; the poll's changes come as lockChanged. */
+    private _watchLock(on: boolean): void {
+        if (this.lockWatched === on) return;
+        this.lockWatched = on;
+        Promise.resolve()
+            .then(() => StreamDeckPlugin.watchLock({ on }))
+            .catch((e) => console.warn("[streamdeck] watchLock:", e));
+    }
+
+    /** The lock may have changed from wasLocked: a lit deck showing the
+     *  gallery remote gets it again, neutral while locked (_paintGallery),
+     *  whole once unlocked. */
+    private _lockedSince(wasLocked: boolean): void {
+        if (this._locked() === wasLocked) return;
+        if (this.cameraStreaming || !this.galleryActive) return;
+        for (const info of this.decks.values()) {
+            this._galleryPaintOrMark(info).catch((e) =>
+                console.warn(`[streamdeck] gallery repaint on lock deckId=${info.deckId}:`, e),
+            );
+        }
+    }
+
+    /** lockChanged: the user unlocked the phone (USER_PRESENT), or the
+     *  lock the plugin polls changed (watchLock). */
+    private _lockChanged(locked: boolean): void {
+        const wasLocked = this._locked();
+        this.deviceLocked = locked;
+        this._lockedSince(wasLocked);
+    }
+
+    /** A lit deck is shown, so it is painted: the screen is on, the app
+     *  in front or behind another app, or off with keep-awake on, where
+     *  the deck keeps its brightness and its presses, and serves as a
+     *  remote with the phone locked. */
     private _deckLit(): boolean {
-        return !this._isHidden() || this.keepDeckAwake;
+        return this._screenLit() || this.keepDeckAwake;
+    }
+
+    /** The screen went on or off, locked or not as the plugin read it
+     *  then. Off without keep-awake, every deck dims to 0; on, a dimmed
+     *  deck gets its brightness back and the surface the current page
+     *  owns, the faces it missed included. Back on after a stretch off
+     *  longer than HEALTH_CHECK_AFTER_HIDDEN_MS, the decks' health is
+     *  checked first (_resumeAfterLongHide), the app in front or behind
+     *  another one. A deck that stays lit gets the gallery remote again
+     *  when the lock changed (_lockedSince). */
+    private _screenChanged(on: boolean, locked?: boolean): void {
+        this.lockEvents++;
+        const wasLit = this._deckLit();
+        const wasLocked = this._locked();
+        const offFor = on && this.screenOffAt > 0 ? Date.now() - this.screenOffAt : 0;
+        if (!on && this.screenOffAt === 0) this.screenOffAt = this.lastOffAt = Date.now();
+        if (on) this.screenOffAt = 0;
+        this.screenOn = on;
+        if (locked !== undefined) this.deviceLocked = locked;
+        if (on && this.lastOffAt > 0 && shouldCheckHealth(offFor)) {
+            this._resumeAfterLongHide(offFor, this._takeQuietSpan()).catch((e) =>
+                console.warn("[streamdeck] resume after the screen off:", e),
+            );
+            return;
+        }
+        if (this._deckLit() === wasLit) {
+            this._lockedSince(wasLocked);
+            return;
+        }
+        for (const info of this.decks.values()) {
+            if (!on) {
+                StreamDeckPlugin.setBrightness({ deckId: info.deckId, percent: 0 }).catch((e) =>
+                    console.warn("[streamdeck] dim on screen off:", e),
+                );
+                continue;
+            }
+            this._restoreOnVisible(info);
+        }
     }
 
     async stop(): Promise<void> {
+        if (phoneLockSource() === this.lockReader) setPhoneLockSource(null);
+        this._watchLock(false);
         for (const h of this.listeners) {
             try { await h.remove(); } catch { /* ignore */ }
         }
@@ -793,15 +1026,39 @@ export class StreamDeckController {
         return { action };
     }
 
+    /** Runs key's action for a press of keyIndex on deckId that arrived
+     *  at `at`. A press that would start a recording (startsRecording)
+     *  runs once the lock is read (_freshLock), a failed read counting
+     *  as locked; it runs on the home surface only, so a camera stream
+     *  or a gallery shown meanwhile drops it. The cached lock misses a
+     *  lock with the screen on, polled only while the gallery shows. */
     private _run(
         deckId: string, keyIndex: number, key: DeckKey | null,
         page: number, pageCount: number, at: number,
+    ): void {
+        if (!startsRecording(key, { noteActive: this.noteActive, recording: this.recording })) {
+            this._runAction(deckId, keyIndex, key, page, pageCount, at, this._locked());
+            return;
+        }
+        this.lastPressAt.set(keyIndex, at);
+        void this._freshLock().then((fresh) => {
+            if (fresh !== null) this._lockChanged(fresh);
+            if (this.cameraStreaming || this.galleryActive) return;
+            this._runAction(deckId, keyIndex, key, page, pageCount, at, fresh === null || this._locked());
+        });
+    }
+
+    /** runDeckAction for the press, the phone counting as locked or not. */
+    private _runAction(
+        deckId: string, keyIndex: number, key: DeckKey | null,
+        page: number, pageCount: number, at: number, locked: boolean,
     ): void {
         const result = runDeckAction(
             key,
             {
                 deckId, keyIndex, page, pageCount,
-                noteActive: this.noteActive, hidden: this._isHidden(), recording: this.recording,
+                noteActive: this.noteActive, hidden: this._isHidden(), locked,
+                recording: this.recording,
             },
             this.actionDeps,
         );
@@ -885,16 +1142,32 @@ export class StreamDeckController {
         );
     }
 
+    /** The gallery remote on a lit deck, else the deck is marked
+     *  stale; the screen back on paints the gallery whole
+     *  (_restoreOnVisible). Behind another app, screen on, the deck is
+     *  lit, so its keys show the page its presses act on. Neutral faces
+     *  while locked (_paintGallery). */
+    private async _galleryPaintOrMark(deck: DeckInfo): Promise<void> {
+        if (!this._deckLit()) {
+            this.stale.add(deck.deckId);
+            return;
+        }
+        await this._paintGallery(deck).catch((e) =>
+            console.warn(`[streamdeck] gallery paint deckId=${deck.deckId}:`, e),
+        );
+    }
+
     /** A deck (re)connected. It is painted only when lit: during the
      *  phone's sleep without keep-awake, USB OTG re-enumerates the deck
      *  at each micro-wakeup and fires deckConnected, and a paint would
      *  flash the keys before USB suspends again; such a deck is marked
-     *  stale and painted at the next visible. */
+     *  stale and painted once it is lit again. */
     private async _attach(info: DeckInfo): Promise<void> {
         if (!this._deckLit()) {
             this.stale.add(info.deckId);
             return;
         }
+        if (this._lockedGalleryFirst(info, "attach")) return;
         // Re-applied on every (re)connect so a deck reopened by
         // restartSessions picks up the user's pre-sleep brightness — the
         // firmware resets to its default on session reopen.
@@ -906,7 +1179,6 @@ export class StreamDeckController {
         );
         if (this.cameraStreaming) return;
         if (this.galleryActive) {
-            if (this._isHidden()) return;
             await this._paintGallery(info).catch((e) =>
                 console.warn(`[streamdeck] gallery paint on attach deckId=${info.deckId}:`, e),
             );
@@ -1170,7 +1442,9 @@ export class StreamDeckController {
      *  on the last three. Prev and next turn the pages of thumbs, and
      *  each is blank when no page lies on its side. The thumb count
      *  per page adapts to the deck's geometry (Mk.2 = 12, XL = 29,
-     *  Original v2 = 12, etc.). */
+     *  Original v2 = 12, etc.). While the phone is locked, read at each
+     *  key, the faces are neutral: 🔒 on the first thumb key, the other
+     *  thumb keys and prev / next blank, back as always. */
     private async _paintGallery(deck: DeckInfo): Promise<void> {
         const total = deck.keyCount;
         const thumbCount = Math.max(0, total - 3);
@@ -1183,6 +1457,11 @@ export class StreamDeckController {
         const end = Math.min(start + thumbCount, this.galleryImages.length);
         for (let slot = 0; slot < thumbCount; slot++) {
             const key = slot;
+            if (this._locked()) {
+                if (slot === 0) await this._paintTile(deck, key, "🔒", "", "#000000").catch(() => { /* ignore */ });
+                else await this._blankKey(deck, key).catch(() => { /* ignore */ });
+                continue;
+            }
             const img = this.galleryImages[start + slot];
             if (img) {
                 await this._renderThumbnailKey(deck, key, img.url, start + slot)
@@ -1197,11 +1476,12 @@ export class StreamDeckController {
         const nextKey = total - 2;
         const backKey = total - 1;
         const pageMax = Math.max(0, Math.ceil(this.galleryImages.length / thumbCount) - 1);
-        // A page key shows only when a page of thumbs lies on its side;
-        // otherwise it is blank, and its press does nothing.
-        if (this.galleryPage > 0) await this._paintTile(deck, prevKey, "‹", "Préc.", "#0e7490");
+        // A page key shows only when a page of thumbs lies on its side,
+        // and the phone is unlocked; otherwise it is blank, and its press
+        // does nothing.
+        if (this.galleryPage > 0 && !this._locked()) await this._paintTile(deck, prevKey, "‹", "Préc.", "#0e7490");
         else await this._blankKey(deck, prevKey);
-        if (this.galleryPage < pageMax) await this._paintTile(deck, nextKey, "›", "Suiv.", "#0e7490");
+        if (this.galleryPage < pageMax && !this._locked()) await this._paintTile(deck, nextKey, "›", "Suiv.", "#0e7490");
         else await this._blankKey(deck, nextKey);
         await this._paintTile(deck, backKey, "←", "Retour", "#475569");
     }
@@ -1224,7 +1504,8 @@ export class StreamDeckController {
      *  a "cover" crop onto a deck-sized canvas, and ships it to the
      *  deck in its tile format. Fallback on load failure: a placeholder
      *  tile with the image's gallery index. Errors during paint never
-     *  bubble — one bad path should not freeze the whole grid. */
+     *  bubble — one bad path should not freeze the whole grid. The
+     *  phone locked while the image loaded, the key is written blank. */
     private async _renderThumbnailKey(
         deck: DeckInfo,
         key: number,
@@ -1237,6 +1518,10 @@ export class StreamDeckController {
         } catch {
             bytes = renderTextTile(deck.keyImage, "🖼️", `#${index + 1}`, "#1f2937");
         }
+        if (this._locked()) {
+            await this._blankKey(deck, key);
+            return;
+        }
         await StreamDeckPlugin.setKeyImage({
             deckId: deck.deckId, key, bytes,
             format: tileFormat(deck.keyImage),
@@ -1247,29 +1532,41 @@ export class StreamDeckController {
      *  keys fire STREAMDECK_GALLERY_OPEN with the absolute index;
      *  the trailing prev / next / back keys flip pages locally or
      *  fire STREAMDECK_GALLERY_BACK to let the mobile decide whether
-     *  to exit fullscreen or navigate back to /options. */
+     *  to exit fullscreen or navigate back to /options. While the
+     *  phone is locked only back acts: the thumbnail and page keys,
+     *  neutral then, would open or show a photo. They act only once the
+     *  lock read at the press (_freshLock) says unlocked: a lock the poll
+     *  did not report yet turns the faces neutral instead, and a failed
+     *  read does nothing. */
     private _handleGalleryKey(deckId: string, key: number, now: number): void {
         const deck = this.decks.get(deckId);
         if (!deck) return;
-        const total = deck.keyCount;
-        const thumbCount = Math.max(0, total - 3);
-        const prevKey = total - 3;
-        const nextKey = total - 2;
-        const backKey = total - 1;
-        if (key === backKey) {
+        if (key === deck.keyCount - 1) {
             this.lastPressAt.set(key, now);
             this.eventBus.trigger(Events.STREAMDECK_GALLERY_BACK, {});
             return;
         }
+        if (this._locked()) return;
+        void this._freshLock().then((fresh) => {
+            if (fresh !== null) this._lockChanged(fresh);
+            if (fresh === null || this._locked()) return;
+            if (!this.galleryActive || this.cameraStreaming) return;
+            const current = this.decks.get(deckId);
+            if (current) this._galleryPress(current, key, now);
+        });
+    }
+
+    /** A thumbnail or page press of the gallery remote, the phone unlocked. */
+    private _galleryPress(deck: DeckInfo, key: number, now: number): void {
+        const total = deck.keyCount;
+        const thumbCount = Math.max(0, total - 3);
+        const prevKey = total - 3;
+        const nextKey = total - 2;
         if (key === prevKey) {
             if (this.galleryPage > 0) {
                 this.lastPressAt.set(key, now);
                 this.galleryPage--;
-                if (!this._isHidden()) {
-                    this._paintGallery(deck).catch((e) =>
-                        console.warn("[streamdeck] page prev paint:", e),
-                    );
-                }
+                void this._galleryPaintOrMark(deck);
             }
             return;
         }
@@ -1281,11 +1578,7 @@ export class StreamDeckController {
             if (this.galleryPage < pageMax) {
                 this.lastPressAt.set(key, now);
                 this.galleryPage++;
-                if (!this._isHidden()) {
-                    this._paintGallery(deck).catch((e) =>
-                        console.warn("[streamdeck] page next paint:", e),
-                    );
-                }
+                void this._galleryPaintOrMark(deck);
             }
             return;
         }

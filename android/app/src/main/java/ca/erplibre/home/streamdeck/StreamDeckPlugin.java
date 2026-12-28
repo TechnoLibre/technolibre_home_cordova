@@ -1,5 +1,6 @@
 package ca.erplibre.home.streamdeck;
 
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.usb.UsbDevice;
@@ -97,6 +98,32 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     private static final long DETACH_DEBOUNCE_MS = 250L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    /** The screen going on and off, sent to JS as screenChanged {on,
+     *  locked}: the controller dims the decks with the screen, not with
+     *  the page, and keeps their private surfaces dark while locked. The
+     *  user unlocking is sent as lockChanged {locked}, the lock read then,
+     *  and resyncs the lock poll, whose next reading goes out whatever it
+     *  is. The screen drives the lock poll too. */
+    private final ScreenWatch screenWatch = new ScreenWatch(new ScreenWatch.Listener() {
+        @Override
+        public void screen(boolean on) {
+            StreamDeckPlugin.this.lockPoll.screen(on);
+            JSObject ev = new JSObject();
+            ev.put("on", on);
+            ev.put("locked", deviceLocked());
+            // Qualified: the emitter field is declared further down.
+            StreamDeckPlugin.this.emitter.emit("screenChanged", ev);
+        }
+
+        @Override
+        public void userPresent() {
+            StreamDeckPlugin.this.lockPoll.resync();
+            JSObject ev = new JSObject();
+            ev.put("locked", deviceLocked());
+            StreamDeckPlugin.this.emitter.emit("lockChanged", ev);
+        }
+    });
+
     /** Reopens a deck whose session closed itself; see ReattachPolicy. */
     private final ReattachPolicy reattach = new ReattachPolicy(SystemClock::elapsedRealtime);
     /** Decks a restartSessions reopens once their close outlasts its wait. */
@@ -165,6 +192,21 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         }
     };
 
+    /** The lock read each second while JS watches it (watchLock) and the
+     *  screen is on, on the main thread; each reading LockPoll sends (a
+     *  change, or locked) reaches JS as lockChanged {locked}. */
+    private final LockPoll lockPoll = new LockPoll(
+        this::deviceLocked,
+        (task, delayMs) -> {
+            mainHandler.postDelayed(task, delayMs);
+            return () -> mainHandler.removeCallbacks(task);
+        },
+        locked -> {
+            JSObject ev = new JSObject();
+            ev.put("locked", locked);
+            this.emitter.emit("lockChanged", ev);
+        });
+
     /** The bridge calls this on every page load, before the page's
      *  scripts run: key events wait for the new page's keyListenerReady. */
     @Override
@@ -203,6 +245,8 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         });
         hotplug = new UsbHotplugReceiver(this);
         hotplug.attach(ctx);
+        screenWatch.attach(ctx);
+        lockPoll.screen(screenOnNow());
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ErpLibre:StreamDeck");
@@ -365,6 +409,8 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         stopReattach();
         DeckSession.setKeyPressHook(null);
         if (hotplug != null) hotplug.detach(getContext());
+        screenWatch.detach(getContext());
+        lockPoll.watch(false);
         if (permissions != null) permissions.close();
         resetAllSessions();
         closeSessions(registry.sessions(), "app_destroyed", DeckSession.CLOSE_WAIT_MS);
@@ -1283,6 +1329,53 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         } catch (Throwable t) {
             Log.w(TAG, "wake-on-press failed: " + t.getMessage());
         }
+    }
+
+    /**
+     * Whether unlocking the phone needs its PIN, pattern or password now
+     * (KeyguardManager.isDeviceLocked). A keyguard that cannot be read
+     * counts as locked, so a private surface stays dark rather than shown.
+     */
+    private boolean deviceLocked() {
+        try {
+            KeyguardManager km = (KeyguardManager) getContext().getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null) return km.isDeviceLocked();
+        } catch (Throwable t) {
+            Log.w(TAG, "deviceLocked: " + t.getMessage());
+        }
+        return true;
+    }
+
+    /** Whether the screen is on now (PowerManager.isInteractive); on
+     *  when it cannot be read. */
+    private boolean screenOnNow() {
+        try {
+            PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null) return pm.isInteractive();
+        } catch (Throwable t) {
+            Log.w(TAG, "screenState: " + t.getMessage());
+        }
+        return true;
+    }
+
+    /** Resolves {on, locked}: whether the screen is on now (screenOnNow)
+     *  and the phone locked (deviceLocked). */
+    @PluginMethod
+    public void screenState(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("on", screenOnNow());
+        ret.put("locked", deviceLocked());
+        call.resolve(ret);
+    }
+
+    /** {on}: starts or stops the lock poll (LockPoll), which runs while
+     *  the screen is on and sends the first reading, then each change
+     *  and each locked reading, as lockChanged {locked}. No broadcast tells a lock with the
+     *  screen on. Resolves with nothing. */
+    @PluginMethod
+    public void watchLock(PluginCall call) {
+        lockPoll.watch(Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
     }
 
     @PluginMethod

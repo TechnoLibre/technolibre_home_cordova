@@ -289,6 +289,18 @@ interface StreamDeckPluginApi {
      */
     setWakeOnKeyPress(opts: { enabled: boolean }): Promise<{ enabled: boolean }>;
 
+    /** Whether the phone's screen is on now (PowerManager.isInteractive)
+     *  and the phone locked (KeyguardManager.isDeviceLocked, true when
+     *  it cannot be read); screenChanged and lockChanged report each
+     *  later change. */
+    screenState(): Promise<{ on: boolean; locked: boolean }>;
+
+    /** Starts or stops polling the lock (KeyguardManager.isDeviceLocked)
+     *  each second while the screen is on, which no broadcast covers
+     *  with the screen on; lockChanged sends the first reading of a poll,
+     *  then each change and each locked reading. */
+    watchLock(opts: { on: boolean }): Promise<void>;
+
     /** Both power options as stored natively. */
     getPowerOptions(): Promise<DeckPowerOptions>;
     /** Store the fields given, leave the others; resolves with both.
@@ -374,6 +386,20 @@ interface StreamDeckPluginApi {
     addListener(
         eventName: "reattachGaveUp",
         listener: (ev: ReattachGaveUpEvent) => void
+    ): Promise<PluginListenerHandle>;
+    /** The screen went on or off, with the lock read then. The page's
+     *  visibility does not tell it: a page is hidden as well behind
+     *  another app. */
+    addListener(
+        eventName: "screenChanged",
+        listener: (ev: { on: boolean; locked: boolean }) => void
+    ): Promise<PluginListenerHandle>;
+    /** The user unlocked the phone (ACTION_USER_PRESENT), with the lock
+     *  read then; or, while watchLock polls, the lock read: the first
+     *  reading, then each change and each locked reading. */
+    addListener(
+        eventName: "lockChanged",
+        listener: (ev: { locked: boolean }) => void
     ): Promise<PluginListenerHandle>;
     addListener(
         eventName: "rawInputReport",

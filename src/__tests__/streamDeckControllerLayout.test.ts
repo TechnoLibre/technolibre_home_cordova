@@ -32,6 +32,8 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
             restartSessions: vi.fn<(o: { deviceNames: string[] }) => Promise<void>>(),
             getSessionHealth: vi.fn<(o: { quietForMs: number }) => Promise<{ decks: never[] }>>(),
             keyListenerReady: vi.fn<() => Promise<{ delivered: number; dropped: number }>>(),
+            screenState: vi.fn<() => Promise<{ on?: boolean; locked?: boolean } | undefined>>(),
+            watchLock: vi.fn<(o: { on: boolean }) => Promise<void>>(),
             addListener: vi.fn<(name: string, fn: Handler) => Promise<{ remove: () => Promise<void> }>>(),
         },
         listeners: ls,
@@ -41,6 +43,7 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
 vi.mock("../plugins/streamDeckPlugin", () => ({ StreamDeckPlugin: mockPlugin }));
 
 import { StreamDeckController } from "../services/streamDeckController";
+import { phoneLocked, phoneLockSource } from "../services/phoneLock";
 
 let visibility: "visible" | "hidden" = "visible";
 let visibilityCb: (() => void) | undefined;
@@ -239,6 +242,10 @@ describe("StreamDeckController layouts", () => {
         mockPlugin.restartSessions.mockResolvedValue(undefined);
         mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
         mockPlugin.keyListenerReady.mockResolvedValue({ delivered: 0, dropped: 0 });
+        // The lock read unlocked, the screen's state not told: the page's
+        // visibility stands for the screen.
+        mockPlugin.screenState.mockResolvedValue({ locked: false });
+        mockPlugin.watchLock.mockResolvedValue(undefined);
         mockPlugin.addListener.mockImplementation(async (name, fn) => {
             listeners[name] = fn;
             return { remove: async () => {} };
@@ -270,6 +277,8 @@ describe("StreamDeckController layouts", () => {
             await c.ctrl.setNoteActive(true);
             c.press("MK01", 2);
             c.press("MK01", 3);
+            // The audio and video keys start once the lock is read.
+            await settle();
             c.press("MK01", 4);
             expect(c.trigger.mock.calls.slice(2)).toEqual([
                 [Events.STREAMDECK_ADD_VIDEO, { deckId: "MK01" }],
@@ -300,6 +309,7 @@ describe("StreamDeckController layouts", () => {
             expect(keysWritten()).toEqual([3]);
             expect(writes()[0].texts).toContain("🎤");
             c.press("MK01", 3);
+            await settle();
             expect(c.trigger).toHaveBeenLastCalledWith(Events.STREAMDECK_ADD_AUDIO, { deckId: "MK01" });
         });
 
@@ -323,6 +333,8 @@ describe("StreamDeckController layouts", () => {
             await c.ctrl.setNoteActive(true);
             c.press("NEW1", 2);
             c.press("NEW1", 3);
+            // The audio and video keys start once the lock is read.
+            await settle();
             c.press("NEW1", 4);
             expect(c.trigger.mock.calls.slice(1).map(([name]) => name)).toEqual([
                 Events.STREAMDECK_ADD_VIDEO, Events.STREAMDECK_ADD_AUDIO, Events.STREAMDECK_ADD_LOCATION,
@@ -627,6 +639,7 @@ describe("StreamDeckController layouts", () => {
                 }
                 if (second) {
                     c.press("MK01", 2);
+                    await settle();
                     expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_VIDEO, { deckId: "MK01" });
                 }
                 mockPlugin.setKeyImage.mockResolvedValue(undefined);
@@ -726,6 +739,555 @@ describe("StreamDeckController layouts", () => {
             expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
             await d.setVisibility("visible");
             expect(keysWritten("MK01")).toEqual(range(15));
+        });
+    });
+    describe("the screen, not the page, dims the deck", () => {
+        /** A controller whose plugin reports the screen on and the phone
+         *  unlocked at start; screen(on, locked) sends screenChanged,
+         *  unlock() the user unlocking and lock() the poll finding the
+         *  phone locked (lockChanged). Each also sets what screenState
+         *  reads from then on, as the phone would. */
+        async function started(opts: { boot?: DeckInfo[] } = {}) {
+            let state = { on: true, locked: false };
+            const set = (next: Partial<typeof state>) => {
+                state = { ...state, ...next };
+                mockPlugin.screenState.mockResolvedValue(state);
+            };
+            set({});
+            const c = make(opts);
+            await c.ctrl.start();
+            await settle();
+            const screen = async (on: boolean, locked = false) => {
+                set({ on, locked });
+                listeners["screenChanged"]({ on, locked });
+                await settle();
+            };
+            const unlock = async () => {
+                set({ locked: false });
+                listeners["lockChanged"]({ locked: false });
+                await settle();
+            };
+            const lock = async () => {
+                set({ locked: true });
+                listeners["lockChanged"]({ locked: true });
+                await settle();
+            };
+            return { ...c, screen, unlock, lock };
+        }
+
+        it("behind another app, screen on, the deck stays lit and keeps its faces live", async () => {
+            const c = await started({ boot: [MINI] });
+            c.layouts.stored.mini = valid(buildProfile("music", "mini", []));
+            c.layouts.save(valid(buildProfile("music", "mini", [])));
+            await settle();
+            await c.setVisibility("hidden");
+            expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MI01", percent: 0 });
+            mockPlugin.setKeyImage.mockClear();
+            c.press("MI01", 5);
+            await settle();
+            expect(c.ctrl.currentPage("MI01")).toBe(1);
+            expect(keysWritten()).toEqual(range(6));
+        });
+
+        it("the screen going off dims the deck; back on, it lights and paints what it missed", async () => {
+            const c = await started({ boot: [MK2] });
+            await c.setVisibility("hidden");
+            await c.screen(false);
+            expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 0 });
+            mockPlugin.setKeyImage.mockClear();
+            c.layouts.save(valid(buildProfile("music", "mk2", [])));
+            await settle();
+            expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+            // The lock screen lights up, the app still behind it.
+            await c.screen(true);
+            expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+            expect(keysWritten()).toEqual(range(15));
+        });
+
+        it("with keep-awake, the screen going off leaves the deck lit", async () => {
+            const c = await started({ boot: [MK2] });
+            c.keepAwake(true);
+            await c.setVisibility("hidden");
+            await c.screen(false);
+            expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MK01", percent: 0 });
+            mockPlugin.setKeyImage.mockClear();
+            c.layouts.save(valid(buildProfile("music", "mk2", [])));
+            await settle();
+            expect(keysWritten()).toEqual(range(15));
+        });
+
+        it("keep-awake turned on with the screen off lights the deck; off dims it again", async () => {
+            const c = await started({ boot: [MK2] });
+            await c.screen(false);
+            mockPlugin.setBrightness.mockClear();
+            c.keepAwake(true);
+            await settle();
+            expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+            c.keepAwake(false);
+            await settle();
+            expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 0 });
+        });
+
+        /** Moves the clock by ms. */
+        const advance = (ms: number) => {
+            clock += ms;
+            vi.setSystemTime(clock);
+        };
+
+        it("a long hide behind another app asks for no quiet deck", async () => {
+            const c = await started({ boot: [MK2] });
+            await c.setVisibility("hidden");
+            await c.setVisibility("visible", 60_000);
+            expect(mockPlugin.getSessionHealth).toHaveBeenLastCalledWith({ quietForMs: 0 });
+        });
+
+        it("back to the app, a deck is quiet when it sent nothing since the screen last went off", async () => {
+            const c = await started({ boot: [MK2] });
+            await c.setVisibility("hidden");
+            advance(5 * 60_000);
+            await c.screen(false);
+            advance(3_000);
+            await c.screen(true);
+            // A short stretch off asks for nothing when the screen comes back on.
+            expect(mockPlugin.getSessionHealth).not.toHaveBeenCalled();
+            await c.setVisibility("visible", 120_000);
+            expect(mockPlugin.getSessionHealth).toHaveBeenLastCalledWith({ quietForMs: 123_000 });
+        });
+
+        it("a stretch off before the hide does not count toward the next hide", async () => {
+            const c = await started({ boot: [MK2] });
+            await c.screen(false);
+            advance(3_000);
+            await c.screen(true);
+            await c.setVisibility("hidden", 60_000);
+            await c.setVisibility("visible", 60_000);
+            expect(mockPlugin.getSessionHealth).toHaveBeenLastCalledWith({ quietForMs: 0 });
+        });
+
+        it("the screen back on after a long stretch off, behind another app, restarts a quiet deck", async () => {
+            mockPlugin.getSessionHealth.mockResolvedValue({
+                decks: [{ deviceName: "/dev/bus/usb/001/002", deckId: "MK01", sick: true, sickReason: "quiet" }],
+            } as never);
+            const c = await started({ boot: [MK2] });
+            await c.setVisibility("hidden");
+            advance(10_000);
+            await c.screen(false);
+            advance(30 * 60_000);
+            mockPlugin.setBrightness.mockClear();
+            await c.screen(true);
+            expect(mockPlugin.getSessionHealth).toHaveBeenCalledTimes(1);
+            expect(mockPlugin.getSessionHealth).toHaveBeenLastCalledWith({ quietForMs: 30 * 60_000 });
+            expect(mockPlugin.restartSessions).toHaveBeenCalledWith({ deviceNames: ["/dev/bus/usb/001/002"] });
+            // deckConnected restores the restarted deck, not the resume.
+            expect(mockPlugin.setBrightness).not.toHaveBeenCalled();
+            // Back to the app, the stretch off is already checked.
+            mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
+            await c.setVisibility("visible", 5_000);
+            expect(mockPlugin.getSessionHealth).toHaveBeenLastCalledWith({ quietForMs: 0 });
+        });
+
+        it("the screen back on after a long stretch off restores a healthy deck", async () => {
+            const c = await started({ boot: [MK2] });
+            await c.setVisibility("hidden");
+            await c.screen(false);
+            advance(60_000);
+            mockPlugin.setBrightness.mockClear();
+            await c.screen(true);
+            expect(mockPlugin.getSessionHealth).toHaveBeenLastCalledWith({ quietForMs: 60_000 });
+            expect(mockPlugin.restartSessions).not.toHaveBeenCalled();
+            expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+        });
+
+        describe("the gallery remote behind another app", () => {
+            /** n gallery images, their thumbnails failing to load: each key shows #<index + 1>. */
+            const images = (n: number) => range(n).map((i) => ({ index: i, url: `file:///g/${i}.jpg` }));
+            /** The texts last written on key of MK01. */
+            const lastFace = (key: number) => writes("MK01").filter((w) => w.key === key).at(-1)?.texts ?? [];
+
+            it("« Suiv. » paints the next page, whose thumbnails open their own image", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await c.setVisibility("hidden");
+                mockPlugin.setKeyImage.mockClear();
+                c.press("MK01", 13);
+                await settle();
+                expect(c.ctrl.currentGalleryPage()).toBe(1);
+                expect(lastFace(0)).toContain("#13");
+                expect(lastFace(12)).toContain("Préc.");
+                c.press("MK01", 0);
+                await settle();
+                expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_OPEN, { index: 12 });
+                mockPlugin.setKeyImage.mockClear();
+                c.press("MK01", 12);
+                await settle();
+                expect(lastFace(0)).toContain("#1");
+            });
+
+            it("opened behind another app, the gallery is painted", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.setVisibility("hidden");
+                mockPlugin.setKeyImage.mockClear();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(lastFace(0)).toContain("#1");
+                expect(lastFace(14)).toContain("Retour");
+            });
+
+            it("a deck attached behind another app shows the gallery", async () => {
+                const c = await started();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await c.setVisibility("hidden");
+                await c.connect(MK2);
+                expect(lastFace(0)).toContain("#1");
+                expect(lastFace(14)).toContain("Retour");
+            });
+
+            it("a repaint behind another app paints the gallery", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(3));
+                await c.setVisibility("hidden");
+                mockPlugin.setKeyImage.mockClear();
+                await c.ctrl.repaintAll();
+                expect(lastFace(14)).toContain("Retour");
+            });
+
+            it("screen off, « Suiv. » turns no page; the screen back on unlocked paints the page left", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await c.setVisibility("hidden");
+                await c.screen(false);
+                mockPlugin.setKeyImage.mockClear();
+                c.press("MK01", 13);
+                await settle();
+                expect(c.ctrl.currentGalleryPage()).toBe(0);
+                expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+                await c.screen(true);
+                expect(lastFace(0)).toContain("#1");
+            });
+        });
+
+        describe("the gallery remote with the phone locked", () => {
+            /** n gallery images, their thumbnails failing to load: each key shows #<index + 1>. */
+            const images = (n: number) => range(n).map((i) => ({ index: i, url: `file:///g/${i}.jpg` }));
+            /** The texts last written on key of MK01. */
+            const lastFace = (key: number) => writes("MK01").filter((w) => w.key === key).at(-1)?.texts ?? [];
+            /** Whether a write since the last clear drew a thumbnail of MK01. */
+            const thumbWritten = () => writes("MK01").some((w) => w.texts.some((t) => t.startsWith("#")));
+
+            it("the screen on locked paints neutral faces; the unlock paints the thumbnails", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await c.setVisibility("hidden");
+                await c.screen(false, true);
+                mockPlugin.setKeyImage.mockClear();
+                await c.screen(true, true);
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+                expect(keysWritten()).toEqual(range(15));
+                // The thumbnails the dimmed deck kept are covered before it lights.
+                const lit = mockPlugin.setBrightness.mock.invocationCallOrder.at(-1) ?? 0;
+                expect(Math.max(...mockPlugin.setKeyImage.mock.invocationCallOrder)).toBeLessThan(lit);
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                expect(lastFace(13)).toEqual([]);
+                expect(lastFace(14)).toContain("Retour");
+                mockPlugin.setKeyImage.mockClear();
+                await c.unlock();
+                expect(lastFace(0)).toContain("#1");
+                expect(lastFace(13)).toContain("Suiv.");
+            });
+
+            it("with keep-awake, the screen going off turns the thumbnails neutral at once", async () => {
+                const c = await started({ boot: [MK2] });
+                c.keepAwake(true);
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(lastFace(0)).toContain("#1");
+                mockPlugin.setKeyImage.mockClear();
+                // Off before the keyguard locks: the screen off counts as locked.
+                await c.screen(false, false);
+                expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MK01", percent: 0 });
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                expect(lastFace(1)).toEqual([]);
+            });
+
+            it("locked, the page and thumbnail keys do nothing; « Retour » still goes back", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await c.screen(true, true);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                mockPlugin.setKeyImage.mockClear();
+                c.press("MK01", 13);
+                await settle();
+                expect(c.ctrl.currentGalleryPage()).toBe(0);
+                expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+                c.press("MK01", 0);
+                expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_OPEN, expect.anything());
+                c.press("MK01", 14);
+                expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_BACK, {});
+            });
+
+            it("a deck attached locked shows neutral faces", async () => {
+                const c = await started();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await c.screen(true, true);
+                await c.connect(MK2);
+                expect(keysWritten("MK01")).toEqual(range(15));
+                const lit = mockPlugin.setBrightness.mock.invocationCallOrder.at(-1) ?? 0;
+                expect(Math.max(...mockPlugin.setKeyImage.mock.invocationCallOrder)).toBeLessThan(lit);
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+            });
+
+            it("the gallery opened locked is painted neutral, and whole once unlocked", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.screen(true, true);
+                mockPlugin.setKeyImage.mockClear();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                await c.unlock();
+                expect(lastFace(0)).toContain("#1");
+                expect(lastFace(2)).toContain("#3");
+            });
+
+            it("the lock not read yet counts as locked, until the plugin tells", async () => {
+                mockPlugin.screenState.mockResolvedValue(undefined);
+                const c = make({ boot: [MK2] });
+                await c.ctrl.start();
+                await settle();
+                mockPlugin.setKeyImage.mockClear();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                c.press("MK01", 0);
+                await settle();
+                expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_OPEN, expect.anything());
+                listeners["lockChanged"]({ locked: false });
+                await settle();
+                expect(lastFace(0)).toContain("#1");
+            });
+
+            it("the gallery shown has the plugin watch the lock, until it leaves or the controller stops", async () => {
+                const c = await started({ boot: [MK2] });
+                expect(mockPlugin.watchLock).not.toHaveBeenCalled();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(mockPlugin.watchLock).toHaveBeenLastCalledWith({ on: true });
+                await c.ctrl.setGalleryActive(false);
+                await settle();
+                expect(mockPlugin.watchLock).toHaveBeenLastCalledWith({ on: false });
+                await c.ctrl.setGalleryActive(true, images(3));
+                await c.ctrl.stop();
+                await settle();
+                expect(mockPlugin.watchLock).toHaveBeenLastCalledWith({ on: false });
+                expect(mockPlugin.watchLock).toHaveBeenCalledTimes(4);
+            });
+
+            it("locked with the screen on, as the poll reports it, the thumbnails turn neutral", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await settle();
+                expect(lastFace(0)).toContain("#1");
+                mockPlugin.setKeyImage.mockClear();
+                await c.lock();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                expect(lastFace(13)).toEqual([]);
+            });
+
+            it("a press reads the lock first: locked unseen, it opens nothing and the faces turn neutral", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await settle();
+                // Locked with the screen on, before any lockChanged.
+                mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+                mockPlugin.setKeyImage.mockClear();
+                c.press("MK01", 0);
+                await settle();
+                expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_OPEN, expect.anything());
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                c.press("MK01", 13);
+                await settle();
+                expect(c.ctrl.currentGalleryPage()).toBe(0);
+            });
+
+            it("a press whose lock read fails opens nothing", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await settle();
+                mockPlugin.screenState.mockRejectedValue(new Error("bridge gone"));
+                c.press("MK01", 0);
+                c.press("MK01", 13);
+                await settle();
+                expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_OPEN, expect.anything());
+                expect(c.ctrl.currentGalleryPage()).toBe(0);
+            });
+
+            it("the gallery opened reads the lock before its first paint", async () => {
+                const c = await started({ boot: [MK2] });
+                mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+                mockPlugin.setKeyImage.mockClear();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+            });
+
+            it("the gallery left while its lock read runs paints the home surface last", async () => {
+                const c = await started({ boot: [MK2] });
+                mockPlugin.setKeyImage.mockClear();
+                const opening = c.ctrl.setGalleryActive(true, images(3));
+                await c.ctrl.setGalleryActive(false);
+                await opening;
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(14)).not.toContain("Retour");
+            });
+
+            it("back to the page, the lock is read again before the repaint", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(3));
+                await c.setVisibility("hidden");
+                mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+                mockPlugin.setKeyImage.mockClear();
+                await c.setVisibility("visible");
+                expect(keysWritten("MK01")).toEqual(range(15));
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+            });
+
+            it("hidden again before the lock read on the way back ends, a lock it finds turns the thumbnails neutral", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(lastFace(0)).toContain("#1");
+                await c.setVisibility("hidden");
+                mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+                mockPlugin.setKeyImage.mockClear();
+                // Back to the page, then behind another app at once, the
+                // screen on: the deck stays lit, its read finds the lock.
+                visibility = "visible";
+                visibilityCb?.();
+                visibility = "hidden";
+                visibilityCb?.();
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+            });
+
+            it("a lockChanged during a press's lock read wins over the read", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.ctrl.setGalleryActive(true, images(20));
+                await settle();
+                let answer: (v: { on: boolean; locked: boolean }) => void = () => {};
+                mockPlugin.screenState.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+                c.press("MK01", 0);
+                await c.lock();
+                expect(lastFace(0)).toEqual(["🔒"]);
+                mockPlugin.setKeyImage.mockClear();
+                // The read started before the lock answers unlocked.
+                answer({ on: true, locked: false });
+                await settle();
+                expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_OPEN, expect.anything());
+                expect(thumbWritten()).toBe(false);
+            });
+
+            it("a screenChanged during the gallery's opening read wins over the read", async () => {
+                const c = await started({ boot: [MK2] });
+                let answer: (v: { on: boolean; locked: boolean }) => void = () => {};
+                mockPlugin.screenState.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+                mockPlugin.setKeyImage.mockClear();
+                const opening = c.ctrl.setGalleryActive(true, images(3));
+                await c.screen(true, true);
+                answer({ on: true, locked: false });
+                await opening;
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+            });
+
+            it("locked at start, the gallery stays neutral", async () => {
+                mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+                const c = make({ boot: [MK2] });
+                await c.ctrl.start();
+                await settle();
+                mockPlugin.setKeyImage.mockClear();
+                await c.ctrl.setGalleryActive(true, images(3));
+                await settle();
+                expect(thumbWritten()).toBe(false);
+                expect(lastFace(0)).toEqual(["🔒"]);
+            });
+        });
+
+        it("locked, the audio and video keys start nothing and say why; a stop still works", async () => {
+            const c = await started({ boot: [MK2] });
+            c.emit(Events.STREAMDECK_NOTE_PAGE_ACTIVE, { active: true });
+            await c.screen(true, true);
+            expect(phoneLocked()).toBe(true);
+            c.press("MK01", 3);
+            c.press("MK01", 2);
+            await settle();
+            expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_ADD_AUDIO, expect.anything());
+            expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_ADD_VIDEO, expect.anything());
+            expect(c.log).toHaveBeenCalledWith("streamdeck key 3 note_add_audio: not started, phone locked");
+            c.emit(Events.NOTE_RECORDING, { kind: "audio", active: true });
+            await settle();
+            c.press("MK01", 3);
+            expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_STOP_RECORDING, { kind: "audio", deckId: "MK01" });
+            await c.unlock();
+            expect(phoneLocked()).toBe(false);
+            await c.ctrl.stop();
+            expect(phoneLockSource()).toBeNull();
+        });
+
+        it("an audio or video key reads the lock first: locked unseen, it starts nothing", async () => {
+            const c = await started({ boot: [MK2] });
+            c.emit(Events.STREAMDECK_NOTE_PAGE_ACTIVE, { active: true });
+            await settle();
+            // Locked with the screen on, before any lockChanged.
+            mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+            c.press("MK01", 3);
+            c.press("MK01", 2);
+            await settle();
+            expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_ADD_AUDIO, expect.anything());
+            expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_ADD_VIDEO, expect.anything());
+            expect(c.log).toHaveBeenCalledWith("streamdeck key 3 note_add_audio: not started, phone locked");
+            expect(phoneLocked()).toBe(true);
+        });
+
+        it("an audio key whose lock read fails starts nothing", async () => {
+            const c = await started({ boot: [MK2] });
+            c.emit(Events.STREAMDECK_NOTE_PAGE_ACTIVE, { active: true });
+            await settle();
+            mockPlugin.screenState.mockRejectedValue(new Error("bridge gone"));
+            c.press("MK01", 3);
+            await settle();
+            expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_ADD_AUDIO, expect.anything());
+            expect(c.log).toHaveBeenCalledWith("streamdeck key 3 note_add_audio: not started, phone locked");
+        });
+
+        it("unlocked as read at the press, an audio key starts its recording", async () => {
+            const c = await started({ boot: [MK2] });
+            c.emit(Events.STREAMDECK_NOTE_PAGE_ACTIVE, { active: true });
+            await settle();
+            mockPlugin.screenState.mockClear();
+            c.press("MK01", 3);
+            await settle();
+            expect(mockPlugin.screenState).toHaveBeenCalledTimes(1);
+            expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_AUDIO, { deckId: "MK01" });
+        });
+
+        it("keep-awake turned off behind another app, screen on, leaves the deck lit", async () => {
+            const c = await started({ boot: [MK2] });
+            c.keepAwake(true);
+            await c.setVisibility("hidden");
+            mockPlugin.setBrightness.mockClear();
+            c.keepAwake(false);
+            await settle();
+            expect(mockPlugin.setBrightness).not.toHaveBeenCalled();
         });
     });
 });

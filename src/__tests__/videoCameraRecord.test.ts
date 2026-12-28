@@ -43,6 +43,7 @@ HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasEl
 import { mount } from "@odoo/owl";
 import { Events } from "../constants/events";
 import { VideoCameraComponent } from "../components/video_camera/video_camera_component";
+import { setPhoneLockSource } from "../services/phoneLock";
 
 describe("VideoCameraComponent and the Stream Deck", () => {
     const apps: Array<{ destroy: () => void }> = [];
@@ -51,6 +52,7 @@ describe("VideoCameraComponent and the Stream Deck", () => {
         apps.splice(0).forEach((a) => a.destroy());
         vi.clearAllMocks();
         Reflect.deleteProperty(document, "visibilityState");
+        setPhoneLockSource(null);
     });
 
     async function mounted(props: Record<string, unknown>, opened = true) {
@@ -218,6 +220,17 @@ describe("VideoCameraComponent and the Stream Deck", () => {
         const release = heldOpen();
         const { eventBus } = await mounted({ autoRecord: true });
         Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+        release();
+        await vi.waitFor(() =>
+            expect(eventBus.trigger).toHaveBeenLastCalledWith(Events.NOTE_RECORDING, { kind: "video", active: false }),
+        );
+        expect(recorder.startRecording).not.toHaveBeenCalled();
+    });
+
+    it("the phone locked once the camera opened, the deck's recording does not start", async () => {
+        const release = heldOpen();
+        const { eventBus } = await mounted({ autoRecord: true });
+        setPhoneLockSource(() => true);
         release();
         await vi.waitFor(() =>
             expect(eventBus.trigger).toHaveBeenLastCalledWith(Events.NOTE_RECORDING, { kind: "video", active: false }),
