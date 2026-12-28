@@ -45,55 +45,56 @@ function albumSlots(from: number, to: number): string[] {
     return Array.from({ length: to - from + 1 }, (_, i) => `A${from + i}`);
 }
 
-const NOTES_HEAD = ["note_new", "note_add_video", "note_add_audio", "note_add_location"];
+/** Note, the gallery right of it, then the three note-page keys. */
+const NOTES_HEAD = ["note_new", "open_gallery", "note_add_video", "note_add_audio", "note_add_location"];
 const TRANSPORT = ["media_previous", "media_toggle", "media_next"];
 
 /** The tables of the plan, one per grid and profile, with 30 albums in the library. */
 const EXPECTED: Record<string, Record<ProfileId, Slot[][]>> = {
     "2x3": {
-        notes: [[...NOTES_HEAD, null, "open_gallery"]],
+        notes: [[...NOTES_HEAD, null]],
         music: [
             [...TRANSPORT, "media_volume_down", "media_volume_up", "page_next"],
             ["A1", "A2", "A3", "media_shuffle", "media_repeat", "page_next"],
         ],
         mixed: [
-            [...NOTES_HEAD, "open_gallery", "page_next"],
+            [...NOTES_HEAD, "page_next"],
             [...TRANSPORT, "media_volume_down", "media_volume_up", "page_next"],
         ],
     },
     "2x4": {
-        notes: [[...NOTES_HEAD, "open_gallery", null, null, null]],
+        notes: [[...NOTES_HEAD, null, null, null]],
         music: [
             [...TRANSPORT, "media_volume_up", "media_shuffle", "media_repeat", "media_volume_down", "page_next"],
             [...albumSlots(1, 7), "page_next"],
         ],
         mixed: [
-            [...NOTES_HEAD, ...TRANSPORT, "page_next"],
-            ["media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "open_gallery", "A1", "A2", "page_next"],
+            ["note_new", "open_gallery", "note_add_video", "note_add_audio", ...TRANSPORT, "page_next"],
+            ["note_add_location", "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "A1", "A2", "page_next"],
         ],
     },
     "3x5": {
-        notes: [[...NOTES_HEAD, null, "open_gallery", ...empty(9)]],
+        notes: [[...NOTES_HEAD, ...empty(10)]],
         music: [[
             ...TRANSPORT, "media_volume_down", "media_volume_up",
             "media_shuffle", "media_repeat", "open_media", "A1", "A2",
             ...albumSlots(3, 7),
         ]],
         mixed: [[
-            ...NOTES_HEAD, "open_media",
-            "open_gallery", ...TRANSPORT, "media_shuffle",
+            ...NOTES_HEAD,
+            "open_media", ...TRANSPORT, "media_shuffle",
             "media_volume_down", "media_volume_up", "media_repeat", "A1", "A2",
         ]],
     },
     "4x8": {
-        notes: [[...NOTES_HEAD, null, null, null, null, "open_gallery", ...empty(23)]],
+        notes: [[...NOTES_HEAD, ...empty(27)]],
         music: [[
             ...TRANSPORT, "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "open_media",
             ...albumSlots(1, 24),
         ]],
         mixed: [[
-            ...NOTES_HEAD, null, null, null, "open_media",
-            "open_gallery", ...TRANSPORT, "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat",
+            ...NOTES_HEAD, null, null, "open_media",
+            ...TRANSPORT, "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", null,
             ...albumSlots(1, 16),
         ]],
     },
@@ -107,7 +108,7 @@ function gridOf(model: DeckModel): string {
 const LONG_ACCENTED: AlbumSlotSource = { rootId: ROOT_ID, relPath: "Enfants/" + "é".repeat(272), name: "C".repeat(120) };
 
 describe("deckProfiles", () => {
-    it("the Notes profile is today's surface on every model", () => {
+    it("the Notes profile puts the gallery right of Note on every model", () => {
         for (const model of DECK_MODELS) {
             const grid = DECK_GRIDS[model];
             const count = keyCountOf(model);
@@ -115,11 +116,9 @@ describe("deckProfiles", () => {
             expect(layout.v).toBe(1);
             expect(layout.model).toBe(model);
             expect(layout.pages).toHaveLength(1);
-            const gallery = galleryKeyFor({ rows: grid.rows, cols: grid.cols, keyCount: count });
-            expect(gallery).not.toBeNull();
+            expect(galleryKeyFor({ rows: grid.rows, cols: grid.cols, keyCount: count })).toBe(1);
             const expected: Slot[] = empty(count);
             NOTES_HEAD.forEach((a, i) => (expected[i] = a));
-            if (gallery !== null) expected[gallery] = "open_gallery";
             expect(slots(layout)).toEqual([expected]);
             expect(defaultLayout(model)).toEqual(layout);
             expect(notesPages(grid.rows, grid.cols)).toEqual(layout.pages);
@@ -127,17 +126,23 @@ describe("deckProfiles", () => {
     });
 
     it("notesPages builds the same page for a grid outside the table", () => {
+        // A grid too small for the five keys keeps the note keys and leaves the gallery out.
         expect(notesPages(1, 3).map((p) => p.keys.map(slotOf))).toEqual([["note_new", "note_add_video", "note_add_audio"]]);
-        expect(notesPages(3, 3).map((p) => p.keys.map(slotOf))).toEqual([[...NOTES_HEAD, null, null, null, null, "open_gallery"]]);
+        expect(notesPages(2, 2).map((p) => p.keys.map(slotOf)))
+            .toEqual([["note_new", "note_add_video", "note_add_audio", "note_add_location"]]);
+        expect(notesPages(1, 5).map((p) => p.keys.map(slotOf))).toEqual([NOTES_HEAD]);
+        expect(notesPages(3, 3).map((p) => p.keys.map(slotOf))).toEqual([[...NOTES_HEAD, null, null, null, null]]);
         expect(notesPages(0, 0)).toEqual([{ keys: [] }]);
     });
 
-    it("galleryKeyFor is unchanged", () => {
+    it("galleryKeyFor is key 1, right of Note, on the first row", () => {
         for (const fn of [galleryKeyFor, controllerGalleryKeyFor]) {
-            expect(fn({ rows: 3, cols: 5, keyCount: 15 })).toBe(5);
-            expect(fn({ rows: 4, cols: 8, keyCount: 32 })).toBe(8);
-            expect(fn({ rows: 2, cols: 4, keyCount: 8 })).toBe(4);
-            expect(fn({ rows: 2, cols: 3, keyCount: 6 })).toBe(5);
+            expect(fn({ rows: 3, cols: 5, keyCount: 15 })).toBe(1);
+            expect(fn({ rows: 4, cols: 8, keyCount: 32 })).toBe(1);
+            expect(fn({ rows: 2, cols: 4, keyCount: 8 })).toBe(1);
+            expect(fn({ rows: 2, cols: 3, keyCount: 6 })).toBe(1);
+            expect(fn({ rows: 1, cols: 5, keyCount: 5 })).toBe(1);
+            expect(fn({ rows: 2, cols: 2, keyCount: 4 })).toBeNull();
             expect(fn({ rows: 1, cols: 3, keyCount: 3 })).toBeNull();
             expect(fn({ rows: 0, cols: 0, keyCount: 0 })).toBeNull();
         }

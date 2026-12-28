@@ -178,9 +178,9 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
     it("tapping an empty key opens the action sheet", async () => {
         await mountPage();
         expect(sheetDialog()).toBeNull();
-        await tapKey(4);
+        await tapKey(5);
         expect(sheetDialog()?.getAttribute("aria-modal")).toBe("true");
-        expect(sheetDialog()?.textContent).toContain(t("streamdeck.keys.action_sheet_title", { key: 5 }));
+        expect(sheetDialog()?.textContent).toContain(t("streamdeck.keys.action_sheet_title", { key: 6 }));
         expect(sheetItem("none")?.querySelector(".action-sheet__icon")?.textContent).toBe("✓");
     });
 
@@ -196,13 +196,13 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
 
     it("choosing an action saves it and selects the key", async () => {
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         await choose("media_toggle");
         expect(sheetDialog()).toBeNull();
-        expect((await storedOf(db))?.pages[0].keys[4]).toEqual({ action: "media_toggle" });
+        expect((await storedOf(db))?.pages[0].keys[5]).toEqual({ action: "media_toggle" });
         expect(showPage).toHaveBeenLastCalledWith("mk2", 0);
-        expect(keyButtons()[4].getAttribute("aria-label")).toContain(t("streamdeck.keys.action.media_toggle"));
-        expect(panel()?.querySelector("h2")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 5, row: 1, col: 5 }));
+        expect(keyButtons()[5].getAttribute("aria-label")).toContain(t("streamdeck.keys.action.media_toggle"));
+        expect(panel()?.querySelector("h2")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 6, row: 2, col: 1 }));
         expect(panel()?.textContent).toContain(t("streamdeck.keys.action_current", { name: t("streamdeck.keys.action.media_toggle") }));
         expect(qa('[role="status"]').some((p) => p.textContent === t("streamdeck.keys.saved"))).toBe(true);
 
@@ -212,12 +212,12 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
         expect(sheetItem("media_toggle")?.querySelector(".action-sheet__icon")?.textContent).toBe("✓");
         expect(sheetItem("none")?.querySelector(".action-sheet__icon")?.textContent).not.toBe("✓");
         await choose("none");
-        expect((await storedOf(db))?.pages[0].keys[4]).toBeNull();
+        expect((await storedOf(db))?.pages[0].keys[5]).toBeNull();
     });
 
     it("the sheet lists the closed actions in their groups", async () => {
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         const groups = qa(".action-sheet [role=\"group\"]");
         expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
             t("streamdeck.keys.group.notes"), t("streamdeck.keys.group.open"),
@@ -244,7 +244,7 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
 
     it("page_go is disabled with one page and lists the other pages", async () => {
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         const go = sheetItem("page_go")!;
         expect(go.getAttribute("aria-disabled")).toBe("true");
         expect(go.querySelector(".action-sheet__hint")?.textContent).toBe(t("streamdeck.keys.one_page_hint"));
@@ -261,7 +261,7 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
         l = ok(addPage(l));
         await insertRow(db, l);
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         expect(sheetItem("page_go")?.getAttribute("aria-disabled")).toBeNull();
         await choose("page_go");
         expect(sheetDialog()?.textContent).toContain(t("streamdeck.keys.page_go_title"));
@@ -269,14 +269,14 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
         expect(sheetItem("page:2")?.querySelector(".action-sheet__label")?.textContent).toBe(t("streamdeck.keys.page_tab", { page: 3 }));
         await choose("page:2");
         expect(sheetDialog()).toBeNull();
-        expect((await storedOf(db))?.pages[0].keys[4]).toEqual({ action: "page_go", page: 2 });
-        expect(keyButtons()[4].getAttribute("aria-label")).toContain(t("streamdeck.keys.action_page_named", { page: 3 }));
+        expect((await storedOf(db))?.pages[0].keys[5]).toEqual({ action: "page_go", page: 2 });
+        expect(keyButtons()[5].getAttribute("aria-label")).toContain(t("streamdeck.keys.action_page_named", { page: 3 }));
     });
 
     it("the album entry is disabled without albums", async () => {
         albums = [];
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         const entry = sheetItem("media_album")!;
         expect(entry.getAttribute("aria-disabled")).toBe("true");
         expect(entry.querySelector(".action-sheet__hint")?.textContent).toBe(t("streamdeck.keys.no_album_hint"));
@@ -288,7 +288,7 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
 
     it("choosing an album saves its reference and shows its cover by default", async () => {
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         await choose("media_album");
         const picker = q(".deck-album-picker [role=\"dialog\"]");
         expect(picker?.textContent).toContain(t("streamdeck.keys.album_title"));
@@ -297,10 +297,10 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
         popEntry("deckAlbumPicker");
         await settle();
         expect(q(".deck-album-picker")).toBeNull();
-        expect((await storedOf(db))?.pages[0].keys[4]).toEqual({
+        expect((await storedOf(db))?.pages[0].keys[5]).toEqual({
             action: "media_album", album: { rootId: ROOT.id, relPath: "Enfants/Comptines", name: "Comptines" },
         });
-        const key = keyButtons()[4];
+        const key = keyButtons()[5];
         expect(key.querySelector("img.deck-keys__cover")?.getAttribute("src")).toBe("file:///covers/a1.jpg");
         expect(key.getAttribute("aria-label")).toContain(t("streamdeck.keys.action_album_named", { name: "Comptines" }));
         const def = qa<HTMLInputElement>('.deck-keys__icons input[type="radio"]')[0];
@@ -311,7 +311,7 @@ describe("OptionsStreamDeckKeysComponent — choosing a key's action", () => {
     it("a page_go or album choice cancelled in its second sheet changes nothing", async () => {
         await mountPage();
         const save = vi.spyOn(store, "save");
-        await tapKey(4);
+        await tapKey(5);
         await choose("media_album");
         q<HTMLButtonElement>(".deck-album-picker .action-sheet__cancel")!.click();
         popEntry("deckAlbumPicker");
@@ -370,7 +370,7 @@ describe("OptionsStreamDeckKeysComponent — a key's icon and label", () => {
 
     it("the icon choices are a fieldset of 25 labelled radios", async () => {
         await mountPage();
-        await tapKey(5);
+        await tapKey(4);
         const fieldset = q("fieldset.deck-keys__icons")!;
         expect(fieldset.querySelector("legend")?.textContent).toBe(t("streamdeck.keys.icon"));
         const radios = [...fieldset.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
@@ -402,12 +402,12 @@ describe("OptionsStreamDeckKeysComponent — swap, clear, missing album, focus",
         expect(q(".deck-keys__swap")?.textContent?.trim()).toBe(t("streamdeck.keys.swap_status", { key: 1 }));
         expect(q(".deck-keys__swap")?.getAttribute("role")).toBe("status");
         expect(sheetDialog()).toBeNull();
-        await tapKey(5);
+        await tapKey(1);
         const keys = (await storedOf(db))?.pages[0].keys ?? [];
         expect(keys[0]).toEqual({ action: "open_gallery" });
-        expect(keys[5]).toEqual({ action: "note_new" });
+        expect(keys[1]).toEqual({ action: "note_new" });
         expect(q(".deck-keys__swap")?.textContent?.trim()).toBe("");
-        expect(panel()?.querySelector("h2")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 6, row: 2, col: 1 }));
+        expect(panel()?.querySelector("h2")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 2, row: 1, col: 2 }));
 
         const save = vi.spyOn(store, "save");
         buttonText(t("streamdeck.keys.swap"))!.click();
@@ -417,9 +417,9 @@ describe("OptionsStreamDeckKeysComponent — swap, clear, missing album, focus",
         await settle();
         expect(q(".deck-keys__swap")?.textContent?.trim()).toBe("");
         expect(buttonText(t("streamdeck.keys.swap_cancel"))).toBeUndefined();
-        await tapKey(1);
+        await tapKey(2);
         expect(save).not.toHaveBeenCalled();
-        expect(panel()?.querySelector("h2")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 2, row: 1, col: 2 }));
+        expect(panel()?.querySelector("h2")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 3, row: 1, col: 3 }));
 
         buttonText(t("streamdeck.keys.swap"))!.click();
         await settle();
@@ -477,10 +477,10 @@ describe("OptionsStreamDeckKeysComponent — swap, clear, missing album, focus",
 
     it("focus comes back to the key after the sheet", async () => {
         await mountPage();
-        await tapKey(4);
+        await tapKey(5);
         expect(sheetDialog()?.contains(document.activeElement)).toBe(true);
         await choose("media_next");
-        expect(document.activeElement).toBe(keyButtons()[4]);
+        expect(document.activeElement).toBe(keyButtons()[5]);
 
         // Through the album picker, a second sheet: back on the key too.
         buttonText(t("streamdeck.keys.change_action"))!.click();
@@ -490,7 +490,7 @@ describe("OptionsStreamDeckKeysComponent — swap, clear, missing album, focus",
         q<HTMLButtonElement>('.deck-album-picker__row[data-album-id="a2"]')!.click();
         popEntry("deckAlbumPicker");
         await settle();
-        expect(document.activeElement).toBe(keyButtons()[4]);
+        expect(document.activeElement).toBe(keyButtons()[5]);
     });
 });
 

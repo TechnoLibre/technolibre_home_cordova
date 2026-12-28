@@ -1210,7 +1210,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "crash. The home surface is the current page of the "
                         + "deck's model layout (streamdeck.keys); without a "
                         + "stored layout it is the Notes profile: key 0 a new "
-                        + "note, keys 1-3 painted only while a NoteComponent is "
+                        + "note, key 1 the gallery, keys 2-4 painted only while a NoteComponent is "
                         + "mounted (notified via the STREAMDECK_NOTE_PAGE_ACTIVE "
                         + "bus event) and firing STREAMDECK_ADD_VIDEO/AUDIO/"
                         + "LOCATION events that the note re-uses to add an "
@@ -1244,7 +1244,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "d'accueil est la page courante de la disposition du "
                         + "modèle du deck (streamdeck.keys) ; sans disposition "
                         + "enregistrée, c'est le profil Notes : la touche 0 une "
-                        + "nouvelle note, les touches 1-3 peintes seulement si "
+                        + "nouvelle note, la touche 1 la galerie, les touches 2-4 peintes seulement si "
                         + "une NoteComponent est montée (notifiée via l'event "
                         + "bus STREAMDECK_NOTE_PAGE_ACTIVE) et qui émettent "
                         + "STREAMDECK_ADD_VIDEO/AUDIO/LOCATION que "
@@ -2104,10 +2104,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "navigates to /applications on a second press. When "
                         + "the page unmounts, the deck repaints its "
                         + "default Note + Galerie surface. Outside the "
-                        + "gallery page, the key directly below the Note "
-                        + "key (5 on a 5x3 deck, 8 on the XL; the last key "
-                        + "on the Mini) is a permanent shortcut to "
-                        + "/applications/gallery.",
+                        + "gallery page, key 1, right of Note on the first "
+                        + "row of every model, the note-page keys after it, "
+                        + "is a permanent shortcut to /applications/gallery.",
                     fr: "Quand la page galerie est montée, le composant "
                         + "Owl émet STREAMDECK_GALLERY_PAGE_ACTIVE avec "
                         + "la liste d'images (URLs + index). Le "
@@ -2123,10 +2122,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "navigue à /applications à la 2e pression. Au "
                         + "démontage, le deck repeint sa surface "
                         + "Note + Galerie par défaut. Hors page "
-                        + "galerie, la touche juste sous Note (5 sur un "
-                        + "deck 5x3, 8 sur le XL ; la dernière sur le "
-                        + "Mini) reste un raccourci permanent vers "
-                        + "/applications/gallery.",
+                        + "galerie, la touche 1, à droite de Note sur la "
+                        + "première rangée de chaque modèle, les touches de "
+                        + "note après elle, reste un raccourci permanent "
+                        + "vers /applications/gallery.",
                 },
                 dependsOn: ["gallery.page", "streamdeck.controller"],
                 demo: { kind: "route", url: "/applications/gallery" },

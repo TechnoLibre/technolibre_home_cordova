@@ -785,6 +785,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   when an XL layout is already saved; the hardware checklist gains the
   keys, pages and album covers on a real deck, phone locked with the deck
   kept lit included
+- **Stream Deck gallery key right of Note** — without a stored layout,
+  and in the Notes and Mixed profiles, the gallery key is the second key,
+  right of Note on the first row of every model; Video, Audio and
+  Location follow it
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

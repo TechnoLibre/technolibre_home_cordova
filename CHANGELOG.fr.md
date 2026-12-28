@@ -885,6 +885,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   enregistrée ; la liste de contrôle matérielle gagne les touches, les
   pages et les pochettes sur un vrai deck, téléphone verrouillé et deck
   gardé allumé compris
+- **Touche galerie du Stream Deck à droite de Note** — sans disposition
+  enregistrée, et dans les profils Notes et Mixte, la touche galerie est la
+  deuxième touche, à droite de Note sur la première rangée de chaque
+  modèle ; Vidéo, Audio et Position la suivent
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

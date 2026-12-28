@@ -30,8 +30,9 @@ Plus, Neo.
 - [ ] Presser chaque touche une fois — `keyChanged {pressed:true}` puis
       `{pressed:false}` rapportés avec le bon index de touche.
 - [ ] Sans disposition enregistrée : la touche 0 ouvre une nouvelle note,
-      les touches 1–3 n'apparaissent que dans une note ouverte, la touche
-      galerie est à sa place.
+      la touche 1, à sa droite sur la première rangée, ouvre la galerie, les
+      touches 2–4 n'apparaissent que dans une note ouverte. Appliquer Notes
+      ou Mixte y met aussi la galerie.
 - [ ] Appliquer Musique dans Options › Stream Deck › Touches et pages : le
       deck se repeint en moins d'1 s ; lecture/pause montre l'état du
       lecteur ; une touche d'album montre sa pochette ; la même touche

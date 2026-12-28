@@ -26,8 +26,9 @@ Plus, Neo.
       its index in the right place.
 - [ ] Press every key once — `keyChanged {pressed:true}` then
       `{pressed:false}` reported with correct key index.
-- [ ] Without a saved layout: key 0 opens a new note, keys 1–3 show only
-      in an open note, the gallery key is where it was.
+- [ ] Without a saved layout: key 0 opens a new note, key 1, right of it
+      on the first row, opens the gallery, keys 2–4 show only in an open
+      note. Applying Notes or Mixed puts the gallery there too.
 - [ ] Apply Music in Options › Stream Deck › Keys and pages: the deck
       repaints within 1 s; play/pause shows the player's state; an album
       key shows its cover; the same album key pressed twice goes on

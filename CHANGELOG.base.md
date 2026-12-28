@@ -791,6 +791,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   when an XL layout is already saved; the hardware checklist gains the
   keys, pages and album covers on a real deck, phone locked with the deck
   kept lit included
+- **Stream Deck gallery key right of Note** — without a stored layout,
+  and in the Notes and Mixed profiles, the gallery key is the second key,
+  right of Note on the first row of every model; Video, Audio and
+  Location follow it
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3281,6 +3285,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   enregistrée ; la liste de contrôle matérielle gagne les touches, les
   pages et les pochettes sur un vrai deck, téléphone verrouillé et deck
   gardé allumé compris
+- **Touche galerie du Stream Deck à droite de Note** — sans disposition
+  enregistrée, et dans les profils Notes et Mixte, la touche galerie est la
+  deuxième touche, à droite de Note sur la première rangée de chaque
+  modèle ; Vidéo, Audio et Position la suivent
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

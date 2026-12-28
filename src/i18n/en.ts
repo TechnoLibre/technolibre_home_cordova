@@ -2050,7 +2050,7 @@ export const translations: Record<string, string> = {
   "streamdeck.keys.profile.notes": "Notes",
   "streamdeck.keys.profile.music": "Music",
   "streamdeck.keys.profile.mixed": "Mixed",
-  "streamdeck.keys.profile_hint.notes": "New note; video, audio and place in a note; gallery",
+  "streamdeck.keys.profile_hint.notes": "New note and gallery; video, audio and place in a note",
   "streamdeck.keys.profile_hint.music": "Playback, volume, shuffle, repeat and the first albums",
   "streamdeck.keys.profile_hint.mixed": "Notes and playback on one deck",
   "streamdeck.keys.apply_title": "Apply the {profile} profile?",

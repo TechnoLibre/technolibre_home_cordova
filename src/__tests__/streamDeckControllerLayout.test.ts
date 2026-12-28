@@ -261,16 +261,16 @@ describe("StreamDeckController layouts", () => {
             const c = make({ boot: [MK2] });
             await c.ctrl.start();
             c.press("MK01", 0);
-            c.press("MK01", 5);
             c.press("MK01", 1);
             c.press("MK01", 2);
             c.press("MK01", 3);
+            c.press("MK01", 4);
             expect(navigations(c.trigger)).toEqual(["/note/n1", "/applications/gallery"]);
             expect(c.trigger).toHaveBeenCalledTimes(2);
             await c.ctrl.setNoteActive(true);
-            c.press("MK01", 1);
             c.press("MK01", 2);
             c.press("MK01", 3);
+            c.press("MK01", 4);
             expect(c.trigger.mock.calls.slice(2)).toEqual([
                 [Events.STREAMDECK_ADD_VIDEO, { deckId: "MK01" }],
                 [Events.STREAMDECK_ADD_AUDIO, { deckId: "MK01" }],
@@ -278,15 +278,15 @@ describe("StreamDeckController layouts", () => {
             ]);
         });
 
-        it("without stored layouts, a press from a deck not yet known runs key 0 and keys 1 to 3", async () => {
+        it("without stored layouts, a press from a deck not yet known runs key 0 and keys 2 to 4", async () => {
             const c = make();
             await c.ctrl.start();
             c.press("NEW1", 0);
             expect(navigations(c.trigger)).toEqual(["/note/n1"]);
             await c.ctrl.setNoteActive(true);
-            c.press("NEW1", 1);
             c.press("NEW1", 2);
             c.press("NEW1", 3);
+            c.press("NEW1", 4);
             expect(c.trigger.mock.calls.slice(1).map(([name]) => name)).toEqual([
                 Events.STREAMDECK_ADD_VIDEO, Events.STREAMDECK_ADD_AUDIO, Events.STREAMDECK_ADD_LOCATION,
             ]);
@@ -361,7 +361,7 @@ describe("StreamDeckController layouts", () => {
             c.layouts.stored.mk2 = notesWith("mk2", { 0: { action: "open_media" } });
             await c.ctrl.start();
             c.press("MK01", 0);
-            c.press("MK01", 5);
+            c.press("MK01", 1);
             await settle();
             expect(c.trigger).not.toHaveBeenCalled();
             c.layouts.finishLoad();
@@ -393,8 +393,8 @@ describe("StreamDeckController layouts", () => {
             expect(keysWritten()).toEqual(range(15));
             const byKey = new Map(writes().map((w) => [w.key, w]));
             expect(byKey.get(0)?.texts).toContain("📝");
-            expect(byKey.get(5)?.texts).toContain("🖼️");
-            expect(byKey.get(1)).toMatchObject({ bg: "#000000", texts: [] });
+            expect(byKey.get(1)?.texts).toContain("🖼️");
+            expect(byKey.get(2)).toMatchObject({ bg: "#000000", texts: [] });
         });
 
         it("a deck attached before the layouts load is painted from the stored layout, never from the default", async () => {
@@ -558,7 +558,7 @@ describe("StreamDeckController layouts", () => {
             await c.ctrl.setNoteActive(true);
             expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
             await c.setVisibility("visible");
-            expect(keysWritten()).toEqual([1, 2, 3]);
+            expect(keysWritten()).toEqual([2, 3, 4]);
         });
 
         it("note-page toggles during a write leave the faces of the last state", async () => {
@@ -582,14 +582,14 @@ describe("StreamDeckController layouts", () => {
                 await Promise.all([a, b]);
                 const last = new Map<number, Written>();
                 for (const w of writes()) last.set(w.key, w);
-                // Key 1 was under way at the second toggle: it is written again.
-                expect(last.get(1)?.texts.includes("🎥")).toBe(second);
-                for (const k of [2, 3]) {
+                // Key 2 was under way at the second toggle: it is written again.
+                expect(last.get(2)?.texts.includes("🎥")).toBe(second);
+                for (const k of [3, 4]) {
                     const face = last.get(k);
                     if (face) expect(face.texts.length > 0).toBe(second);
                 }
                 if (second) {
-                    c.press("MK01", 1);
+                    c.press("MK01", 2);
                     expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_VIDEO, { deckId: "MK01" });
                 }
                 mockPlugin.setKeyImage.mockResolvedValue(undefined);
@@ -614,10 +614,10 @@ describe("StreamDeckController layouts", () => {
             expect(keysWritten()).toEqual([0, 0, ...range(15).slice(1, 5), 5, 5, ...range(15).slice(6)]);
             mockPlugin.setKeyImage.mockClear();
             await c.ctrl.setNoteActive(true);
-            expect(keysWritten()).toEqual([0, 1, 2, 3, 5]);
+            expect(keysWritten()).toEqual([0, 2, 3, 4, 5]);
             mockPlugin.setKeyImage.mockClear();
             await c.ctrl.setNoteActive(false);
-            expect(keysWritten()).toEqual([1, 2, 3]);
+            expect(keysWritten()).toEqual([2, 3, 4]);
             warn.mockRestore();
         });
 

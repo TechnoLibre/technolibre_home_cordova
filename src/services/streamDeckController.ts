@@ -38,12 +38,10 @@ export interface DeckKeyDeps {
 }
 
 /** The note keys a press can run before its deck is known: they need no grid. */
-const GRID_FREE_KEYS: Readonly<Record<number, "note_new" | "note_add_video" | "note_add_audio" | "note_add_location">> = {
-    0: "note_new",
-    1: "note_add_video",
-    2: "note_add_audio",
-    3: "note_add_location",
-};
+type GridFreeAction = "note_new" | "note_add_video" | "note_add_audio" | "note_add_location";
+const GRID_FREE_ACTIONS: ReadonlySet<string> = new Set<GridFreeAction>([
+    "note_new", "note_add_video", "note_add_audio", "note_add_location",
+]);
 
 /** How long a press from a deck not known yet waits for its DeckInfo: the plugin's own bound for held presses. */
 const HELD_PRESS_MS = 10_000;
@@ -119,9 +117,10 @@ interface GalleryImageRef {
  * The Stream Deck controller. Each connected deck shows its home
  * surface: the keys of its current page in the layout of its model
  * (streamdeck.keys). A model with no stored layout has the Notes profile:
- * key 0 a new note, keys 1 to 3 the note-page keys, painted only while a
- * note page is mounted, and the gallery shortcut. A deck whose model or
- * grid is not in the table gets the Notes page of its own grid.
+ * key 0 a new note, key 1 the gallery shortcut, keys 2 to 4 the
+ * note-page keys, painted only while a note page is mounted. A deck
+ * whose model or grid is not in the table gets the Notes page of its own
+ * grid.
  *
  * Takeovers keep priority over the home surface: while the camera
  * streams, the camera streamer owns every key and its presses; while the
@@ -745,8 +744,10 @@ export class StreamDeckController {
 
     /** The note key keyIndex holds on page of every model's layout, or null. */
     private _gridFreeKey(keyIndex: number, page: number): DeckKey | null {
-        const action = GRID_FREE_KEYS[keyIndex];
-        if (action === undefined) return null;
+        const first = this.layouts.layoutFor(DECK_MODELS[0]).pages;
+        const found = first[Math.min(Math.max(0, page), first.length - 1)]?.keys[keyIndex]?.action;
+        if (found === undefined || !GRID_FREE_ACTIONS.has(found)) return null;
+        const action = found as GridFreeAction;
         for (const model of DECK_MODELS) {
             const pages = this.layouts.layoutFor(model).pages;
             const p = Math.min(Math.max(0, page), pages.length - 1);

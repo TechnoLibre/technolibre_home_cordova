@@ -484,13 +484,14 @@ describe("OptionsStreamDeckKeysComponent — grid", () => {
         const labels = keyButtons().map((b) => b.getAttribute("aria-label"));
         expect(labels).toHaveLength(15);
         expect(labels[0]).toBe(t("streamdeck.keys.key_label", { key: 1, row: 1, col: 1, action: t("streamdeck.keys.action.note_new") }));
-        expect(labels[4]).toBe(t("streamdeck.keys.key_label", { key: 5, row: 1, col: 5, action: t("streamdeck.keys.key_empty") }));
-        expect(labels[5]).toBe(t("streamdeck.keys.key_label", { key: 6, row: 2, col: 1, action: t("streamdeck.keys.action.open_gallery") }));
+        expect(labels[1]).toBe(t("streamdeck.keys.key_label", { key: 2, row: 1, col: 2, action: t("streamdeck.keys.action.open_gallery") }));
+        expect(labels[4]).toBe(t("streamdeck.keys.key_label", { key: 5, row: 1, col: 5, action: t("streamdeck.keys.action.note_add_location") }));
+        expect(labels[5]).toBe(t("streamdeck.keys.key_label", { key: 6, row: 2, col: 1, action: t("streamdeck.keys.key_empty") }));
         expect(q('[role="tabpanel"]')?.getAttribute("aria-label"))
             .toBe(t("streamdeck.keys.grid_label", { page: 1, rows: 3, cols: 5 }));
         // The note-page keys show their face in the editor, outside a note too.
-        expect(keyButtons()[1].querySelector(".deck-keys__glyph")?.textContent).toBe("🎥");
-        expect(keyButtons()[1].querySelector(".deck-keys__glyph")?.getAttribute("aria-hidden")).toBe("true");
+        expect(keyButtons()[2].querySelector(".deck-keys__glyph")?.textContent).toBe("🎥");
+        expect(keyButtons()[2].querySelector(".deck-keys__glyph")?.getAttribute("aria-hidden")).toBe("true");
     });
 
     it("a missing album says not found in its label and shows its badge", async () => {
