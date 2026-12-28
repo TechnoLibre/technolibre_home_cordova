@@ -97,6 +97,44 @@ final class CallRinger {
         return true;
     }
 
+    /** What the page's report of an invitation gets: ok, or ended when native code already ended it. */
+    static final class Report {
+        final boolean ok;
+        final boolean ended;
+
+        Report(boolean ok, boolean ended) {
+            this.ok = ok;
+            this.ended = ended;
+        }
+    }
+
+    /**
+     * The page reports an invitation (CallPlugin.reportIncoming), inviting
+     * its inviting session or null when the page gave none. An invitation
+     * ended in this process is refused as ended, with nothing changed. A
+     * free line rings it, owned by owner; the call already holding the line
+     * rings again from the start, owned by owner (the page reloaded while
+     * it rings). The invitation is then the page's in the ledger while
+     * ownerLoaded (owner is the loaded plugin); a report that reaches an
+     * instance already destroyed leaves it to native code.
+     */
+    static Report report(String callId, String name, CallLabels labels, boolean silent,
+            String odooUrl, String db, String sid, Long inviting, Object owner, boolean ownerLoaded) {
+        CallInvitations.Key key = inviting == null ? null : CallInvitations.Key.of(callId, inviting);
+        CallInvitations ledger = CallInvitations.get();
+        if (ledger.endedKey(key)) return new Report(false, true);
+        boolean ok = ring(callId, name, labels, silent, odooUrl, db, sid, owner);
+        if (!ok) {
+            Platform p = platform;
+            boolean same = p != null && p.backend() != null && callId != null
+                && callId.equals(CallRegistry.get().current());
+            if (!same) return new Report(false, false);
+            endUnfollowed(ringTimeout.ringAgain(callId, owner), callId, CallRingTimeout.RING_MS);
+        }
+        ledger.ringing(key, ownerLoaded ? CallInvitations.Owner.PAGE : CallInvitations.Owner.NATIVE);
+        return new Report(true, false);
+    }
+
     /**
      * After ms, ends callId as missed through the backend when its ring or
      * wait `token` (0: none armed) still runs, the call is still held, and

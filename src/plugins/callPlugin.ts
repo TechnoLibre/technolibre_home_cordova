@@ -66,7 +66,10 @@ export interface CallNative {
     /**
      * Rings for an invitation (silent: a notification without ringing);
      * ok false as for startOutgoing. The session serves the call once
-     * answered, from the app or from the notification.
+     * answered, from the app or from the notification. `inviting` is the
+     * inviting session: with it, an invitation native code already ended
+     * in this process (declined or missed with no page, say) answers ok
+     * false and ended true, and nothing rings or changes natively.
      */
     reportIncoming(o: {
         callId: string;
@@ -74,7 +77,8 @@ export interface CallNative {
         silent: boolean;
         labels: CallLabels;
         session?: CallSession;
-    }): Promise<{ ok: boolean }>;
+        inviting?: number;
+    }): Promise<{ ok: boolean; ended?: boolean }>;
     /** The call's state; micLive says whether the foreground service holds the microphone. */
     setState(o: { callId: string; state: "dialing" | "connecting" | "active" | "held"; micLive: boolean }): Promise<void>;
     setMuted(o: { callId: string; muted: boolean }): Promise<void>;

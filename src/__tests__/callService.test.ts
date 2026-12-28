@@ -503,8 +503,22 @@ describe("CallService", () => {
             silent: false,
             labels: LABELS,
             session: { odooUrl: "https://odoo.example.com", database: "demo", sessionId: "s1" },
+            inviting: CALLER,
         }]);
         expect(h.service.snapshot.selfMemberId).toBe(SELF_MEMBER);
+    });
+
+    it("reportIncoming answered ended drops the invite without notice or cancelOwn", async () => {
+        const h = setup();
+        h.native.ended = true;
+        await h.ring();
+        expect(h.native.callsOf("reportIncoming")).toMatchObject([{ callId: `${CFG}/${CHAT}`, inviting: CALLER }]);
+        expect(h.service.snapshot.phase).toBe("idle");
+        expect(h.service.snapshot.cause).toBe("cancelled");
+        expect(h.routes()).toEqual([]);
+        expect(h.notices).toEqual([]);
+        // Native code holds no call of this invitation: the drop does not end anything there
+        expect(h.native.callsOf("end")).toEqual([]);
     });
 
     it("load hands the ringing state of /mail/data to the service", async () => {

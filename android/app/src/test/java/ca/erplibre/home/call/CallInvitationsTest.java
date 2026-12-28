@@ -1,0 +1,126 @@
+package ca.erplibre.home.call;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public class CallInvitationsTest {
+
+    private static final String CALL = "acct/7";
+
+    @Test
+    public void aKeyIsTheAccountTheChannelAndTheInvitingSession() {
+        CallInvitations.Key k = CallInvitations.Key.of(CALL, 4);
+        assertEquals("acct", k.configId);
+        assertEquals(7, k.channelId);
+        assertEquals(4, k.sessionId);
+        assertEquals(CALL, k.callId());
+        assertEquals(k, CallInvitations.Key.of(CALL, 4));
+        assertEquals(k.hashCode(), CallInvitations.Key.of(CALL, 4).hashCode());
+        assertNotEquals(k, CallInvitations.Key.of(CALL, 5));
+        assertNotEquals(k, CallInvitations.Key.of("acct/8", 4));
+        assertNull(CallInvitations.Key.of(null, 4));
+        assertNull(CallInvitations.Key.of("acct/x", 4));
+    }
+
+    @Test
+    public void aKeyNamesItsChannelAndSessionOnly() {
+        assertEquals("Key{7/4}", CallInvitations.Key.of(CALL, 4).toString());
+    }
+
+    @Test
+    public void theSameInvitationRingsOnceAndAReportMovesItsOwner() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key k = CallInvitations.Key.of(CALL, 4);
+        assertTrue(l.ringing(k, CallInvitations.Owner.NATIVE));
+        assertTrue(l.known(k));
+        assertTrue(l.ringing(k, CallInvitations.Owner.PAGE));
+        CallInvitations.Entry e = l.entry(k);
+        assertSame(CallInvitations.State.RINGING, e.state);
+        assertSame(CallInvitations.Owner.PAGE, e.owner);
+        assertEquals(k, l.keyOf(CALL));
+    }
+
+    @Test
+    public void anEndedInvitationStaysEndedWithItsCause() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key k = CallInvitations.Key.of(CALL, 4);
+        l.ringing(k, CallInvitations.Owner.NATIVE);
+        CallInvitations.Entry before = l.ended(CALL, "rejected");
+        assertSame(CallInvitations.State.RINGING, before.state);
+        assertSame(CallInvitations.Owner.NATIVE, before.owner);
+        assertTrue(l.endedKey(k));
+        assertEquals("rejected", l.entry(k).cause);
+        assertFalse(l.ringing(k, CallInvitations.Owner.PAGE));
+        assertTrue(l.endedKey(k));
+        assertNull(l.keyOf(CALL));
+    }
+
+    @Test
+    public void anAnsweredInvitationIsNeitherRungAgainNorEnded() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key k = CallInvitations.Key.of(CALL, 4);
+        l.ringing(k, CallInvitations.Owner.NATIVE);
+        l.answered(CALL);
+        assertSame(CallInvitations.State.ANSWERED, l.entry(k).state);
+        assertFalse(l.ringing(k, CallInvitations.Owner.PAGE));
+        assertSame(CallInvitations.State.ANSWERED, l.entry(k).state);
+        assertFalse(l.endedKey(k));
+    }
+
+    @Test
+    public void theEndOfACallWithoutAnInvitationChangesNothing() {
+        CallInvitations l = new CallInvitations();
+        assertNull(l.ended(CALL, "local"));
+        l.answered(CALL);
+        assertNull(l.keyOf(CALL));
+        assertNull(l.ended(null, "local"));
+    }
+
+    @Test
+    public void aNewInvitationOfTheSameCallIsTheOneItsEndFinds() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key old = CallInvitations.Key.of(CALL, 4);
+        CallInvitations.Key fresh = CallInvitations.Key.of(CALL, 9);
+        l.ringing(old, CallInvitations.Owner.NATIVE);
+        l.ringing(fresh, CallInvitations.Owner.PAGE);
+        // The invitation it replaces on the same call is over: nothing rings it or ends by it later
+        assertEquals(fresh, l.keyOf(CALL));
+        assertTrue(l.endedKey(old));
+        assertEquals("cancelled", l.entry(old).cause);
+        assertEquals(CallInvitations.Owner.NATIVE, l.entry(old).owner);
+        l.ended(CALL, "missed");
+        assertTrue(l.endedKey(fresh));
+        assertEquals("missed", l.entry(fresh).cause);
+        assertEquals("cancelled", l.entry(old).cause);
+    }
+
+    @Test
+    public void theLedgerKeepsTheLastSixtyFourInvitations() {
+        CallInvitations l = new CallInvitations();
+        CallInvitations.Key first = CallInvitations.Key.of("acct/1", 1);
+        l.ringing(first, CallInvitations.Owner.NATIVE);
+        l.ended("acct/1", "missed");
+        for (int i = 2; i <= CallInvitations.MAX; i++) {
+            l.ringing(CallInvitations.Key.of("acct/" + i, i), CallInvitations.Owner.NATIVE);
+        }
+        assertEquals(CallInvitations.MAX, l.size());
+        // Read last-used first: the oldest untouched entry goes, not the one just read
+        assertTrue(l.endedKey(first));
+        l.ringing(CallInvitations.Key.of("acct/99", 99), CallInvitations.Owner.NATIVE);
+        assertEquals(CallInvitations.MAX, l.size());
+        assertTrue(l.endedKey(first));
+        assertFalse(l.known(CallInvitations.Key.of("acct/2", 2)));
+        assertNull(l.keyOf("acct/2"));
+    }
+
+    @Test
+    public void theProcessHasOneLedger() {
+        assertSame(CallInvitations.get(), CallInvitations.get());
+    }
+}

@@ -1,7 +1,8 @@
 /**
  * In-memory fake of CallNative for unit tests. Every call is recorded in
  * `calls` (method and argument, in order); startOutgoing and
- * reportIncoming answer `ok`. `failNext` makes the next call of a method
+ * reportIncoming answer `ok`; with `ended`, reportIncoming answers ok
+ * false and ended true, as for an invitation native code ended. `failNext` makes the next call of a method
  * reject the way the bridge does; `emit` plays a native event to the
  * current listeners. takeLaunchAnswer gives `launchAnswer` once, then null.
  * heldCall gives `held`: the call a startOutgoing or reportIncoming
@@ -16,6 +17,8 @@ export interface FakeCallNative extends CallNative {
     calls: { method: Method; args: unknown }[];
     /** What startOutgoing and reportIncoming answer; true by default. */
     ok: boolean;
+    /** reportIncoming answers {ok: false, ended: true}; false by default. */
+    ended: boolean;
     /** The call id the next takeLaunchAnswer gives; null by default. */
     launchAnswer: string | null;
     /** The call id heldCall gives. */
@@ -44,6 +47,7 @@ export function fakeCallNative(): FakeCallNative {
     const fake: FakeCallNative = {
         calls: [],
         ok: true,
+        ended: false,
         launchAnswer: null,
         held: null,
         failNext(method, message = "refused") {
@@ -66,6 +70,7 @@ export function fakeCallNative(): FakeCallNative {
         },
         async reportIncoming(o) {
             await record("reportIncoming", o);
+            if (fake.ended) return { ok: false, ended: true };
             if (fake.ok && fake.held === null) fake.held = o.callId;
             return { ok: fake.ok };
         },

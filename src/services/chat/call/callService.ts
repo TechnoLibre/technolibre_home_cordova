@@ -947,15 +947,27 @@ export class CallService {
                 const session = await this.d.session(run.configId).catch(() => null);
                 if (run.ended) return;
                 const base = { callId, name: step.snap.name, labels: this.d.labels(), ...(session ? { session } : {}) };
-                let ok = false;
+                const inviting = step.snap.invitingSessionId;
+                let r: { ok: boolean; ended?: boolean } = { ok: false };
                 try {
-                    ok = (eff.op === "startOutgoing"
+                    r = eff.op === "startOutgoing"
                         ? await n.startOutgoing(base)
-                        : await n.reportIncoming({ ...base, silent: step.snap.silent })).ok;
+                        : await n.reportIncoming({
+                            ...base,
+                            silent: step.snap.silent,
+                            ...(inviting !== null ? { inviting } : {}),
+                        });
                 } catch {
-                    ok = false;
+                    r = { ok: false };
                 }
-                if (!ok && !run.ended) await this.inline({ type: "telecomRefused" }, request);
+                if (r.ok || run.ended) return;
+                if (r.ended === true) {
+                    // Native code holds nothing of this invitation, maybe another call: its end is not sent there.
+                    run.nativeBegun = false;
+                    await this.inline({ type: "nativeEnded" }, request);
+                    return;
+                }
+                await this.inline({ type: "telecomRefused" }, request);
                 return;
             }
             case "setState":

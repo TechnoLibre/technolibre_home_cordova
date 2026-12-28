@@ -21,6 +21,8 @@ const session = { odooUrl: "https://odoo.example.com", database: "base", session
 const CASES: [Exclude<keyof CallNative, "onEvent" | "takeLaunchAnswer" | "heldCall">, unknown, unknown, unknown][] = [
     ["startOutgoing", { callId: "a/7", name: "Bruno Tremblay", labels, session }, { ok: true }, { ok: true }],
     ["reportIncoming", { callId: "a/7", name: "Bruno Tremblay", silent: true, labels, session }, { ok: false }, { ok: false }],
+    ["reportIncoming", { callId: "a/7", name: "Bruno Tremblay", silent: false, labels, inviting: 4 },
+        { ok: false, ended: true }, { ok: false, ended: true }],
     ["setState", { callId: "a/7", state: "active", micLive: true }, {}, undefined],
     ["setMuted", { callId: "a/7", muted: true }, {}, undefined],
     ["requestEndpoint", { callId: "a/7", endpointId: "bt:0" }, {}, undefined],

@@ -284,6 +284,19 @@ describe("ringing", () => {
         expect(cancels(r)).toEqual([[SELF_MEMBER]]);
         expectEnded(r, "busy");
     });
+
+    it("an invitation native code already ended → cancelled, with no cancel nor notice", () => {
+        const r = reduce(ringing(), { type: "nativeEnded" });
+        expect(routes(r)).toEqual([]);
+        expect(notices(r)).toEqual([]);
+        expectEnded(r, "cancelled");
+    });
+
+    it("nativeEnded outside the ringing changes nothing", () => {
+        for (const s of [IDLE, joining(), active()]) {
+            expect(reduce(s, { type: "nativeEnded" }).state.phase).toBe(s.phase);
+        }
+    });
 });
 
 describe("joining", () => {

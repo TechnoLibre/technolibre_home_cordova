@@ -195,7 +195,9 @@ public class CallPlugin extends Plugin {
      * second ringing call, and a refusal would roll back the live one.
      * Only a begin that claimed the line rolls it back. An incoming call
      * rings through CallRinger, owned by this page; a page that reports
-     * the ringing call again owns its ring from then on.
+     * the ringing call again owns its ring from then on. With its inviting
+     * session, an invitation native code already ended answers {ok: false,
+     * ended: true} and changes nothing (CallInvitations).
      */
     private void begin(PluginCall call, boolean incoming) {
         String callId = call.getString("callId");
@@ -212,14 +214,14 @@ public class CallPlugin extends Plugin {
         JSObject ret = new JSObject();
         if (incoming) {
             boolean silent = Boolean.TRUE.equals(call.getBoolean("silent", false));
-            boolean ok = CallRinger.ringIncoming(getContext(), callId, name, labels, silent,
-                odooUrl, database, sessionId, this);
-            if (!ok && backend() != null && callId.equals(CallRegistry.get().current())) {
-                CallRinger.endUnfollowed(CallRinger.ringTimeout.ringAgain(callId, this), callId,
-                    CallRingTimeout.RING_MS);
-                ok = true;
-            }
-            ret.put("ok", ok);
+            // A JS number reaches the bridge as an Integer or a Long, whichever fits: getLong reads Longs only
+            Object v = call.getData().opt("inviting");
+            Long inviting = v instanceof Number ? ((Number) v).longValue() : null;
+            CallRinger.attach(getContext());
+            CallRinger.Report r = CallRinger.report(callId, name, labels, silent,
+                odooUrl, database, sessionId, inviting, this, loaded == this);
+            ret.put("ok", r.ok);
+            if (r.ended) ret.put("ended", true);
             call.resolve(ret);
             return;
         }
