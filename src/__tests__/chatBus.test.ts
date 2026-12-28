@@ -171,6 +171,34 @@ describe("ChatBus", () => {
     expect(h.deps.reauth).not.toHaveBeenCalled();
   });
 
+  it("link reports a subscribed socket's close and each subscription; a stop or a socket never subscribed reports no loss", async () => {
+    const h = setup();
+    const links: boolean[] = [];
+    // The bus reads its deps when it calls them
+    Object.assign(h.deps, { link: (up: boolean) => links.push(up) });
+    const bus = h.bus;
+    const t = await opened(h);
+    expect(links).toEqual([true]);
+    t.onClose(1006, "");
+    await flush();
+    expect(links).toEqual([true, false]);
+    vi.advanceTimersByTime(BACKOFF_START_MS + BACKOFF_JITTER_MS);
+    await flush();
+    // The next socket closes before it subscribes: no second loss
+    h.transports[1].onClose(1006, "");
+    await flush();
+    expect(links).toEqual([true, false]);
+    bus.reconnectNow();
+    await flush();
+    h.transports[2].onOpen();
+    await flush();
+    expect(links).toEqual([true, false, true]);
+    bus.stop();
+    h.transports[2].onClose(1000, "");
+    await flush();
+    expect(links).toEqual([true, false, true]);
+  });
+
   it("outdated version stops", async () => {
     const h = setup();
     const t = await opened(h);

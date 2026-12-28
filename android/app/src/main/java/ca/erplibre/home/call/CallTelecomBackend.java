@@ -14,6 +14,8 @@ import android.util.Log;
 
 import androidx.annotation.RequiresApi;
 
+import ca.erplibre.home.chatpush.NativeSession;
+
 import com.getcapacitor.JSObject;
 
 import java.util.Collections;
@@ -66,6 +68,12 @@ final class CallTelecomBackend implements CallBackend {
         void cancelInvitation();
 
         void missed(CallSession s);
+
+        /**
+         * The held call callId ends with cause: called before its session
+         * drops, live the session it held (CallWatch.callEnded).
+         */
+        void ended(String callId, String cause, NativeSession live);
 
         /** Starts the call service for callId, or refreshes it (CallForegroundService.update). */
         void serve(String callId, boolean micLive);
@@ -237,6 +245,7 @@ final class CallTelecomBackend implements CallBackend {
         synchronized (this) {
             if (callId.equals(addedSilent)) addedSilent = null;
         }
+        p.ended(callId, cause, CallSession.live());
         CallRegistry.get().end(callId);
         CallSession.drop(callId);
     }
@@ -312,6 +321,11 @@ final class CallTelecomBackend implements CallBackend {
         @Override
         public void missed(CallSession s) {
             CallNotifier.missed(context, s);
+        }
+
+        @Override
+        public void ended(String callId, String cause, NativeSession live) {
+            CallWatch.callEnded(callId, cause, live);
         }
 
         @Override

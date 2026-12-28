@@ -130,6 +130,23 @@ describe("OdooRpcClient session hooks", () => {
     expect(seen).toEqual([[CREDS, "sid-new", 18, true]]);
   });
 
+  it("a session listener hears each stored session and each forgotten one, until it stops", async () => {
+    server(() => ({ result: { uid: 2, session_id: "sid-new", server_version_info: [18, 0, 0, "final", 0] } }));
+    const rpc = new OdooRpcClient();
+    const seen: string[] = [];
+    const stop = rpc.addSessionListener((creds) => seen.push(creds.username));
+    // A listener that throws leaves the others and the caller unharmed
+    rpc.addSessionListener(() => {
+      throw new Error("listener");
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await rpc.authenticate(CREDS);
+    await rpc.forgetSession(CREDS);
+    stop();
+    await rpc.authenticate(CREDS);
+    expect(seen).toEqual([CREDS.username, CREDS.username]);
+  });
+
   it("storedSession reads the stored session without logging in, null when absent, stale or expired", async () => {
     const calls = server(() => ({ result: { uid: 2, session_id: "sid-new", server_version_info: [18, 0, 0, "final", 0] } }));
     // A client per value: one keeps what it read, and the store is written here behind its back

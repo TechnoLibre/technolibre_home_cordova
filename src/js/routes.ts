@@ -8,6 +8,7 @@ import { ChatMailboxComponent } from "../components/chat/chat_mailbox_component"
 import { ChatInfoComponent } from "../components/chat/chat_info_component";
 import { ChatNewComponent } from "../components/chat/chat_new_component";
 import { ChatThreadComponent } from "../components/chat/chat_thread_component";
+import { ChatCallComponent } from "../components/chat/chat_call_component";
 import { ApplicationsAddComponent } from "../components/applications/add/applications_add_component";
 import { ApplicationsEditComponent } from "../components/applications/edit/applications_edit_component";
 import { ApplicationsPairComponent } from "../components/applications/pair/applications_pair_component";
@@ -32,6 +33,7 @@ import { OptionsLanguageComponent } from "../components/options/language/options
 import { OptionsFeaturesComponent } from "../components/options/features/options_features_component";
 import { OptionsSyncDataComponent } from "../components/options/sync_data/options_sync_data_component";
 import { OptionsDeveloperComponent } from "../components/options/developer/options_developer_component";
+import { OptionsChatBusesComponent } from "../components/options/chat_buses/options_chat_buses_component";
 import { gateDeveloperRoutes } from "../components/options/developer/developer_gate_component";
 import { OptionsLicenseReaderComponent } from "../components/options/licenses/options_license_reader_component";
 import { OptionsNativeLicenseReaderComponent } from "../components/options/licenses/options_native_license_reader_component";
@@ -106,6 +108,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/chat/new", component: ChatNewComponent },
 	{ pathname: "/chat/inbox", component: ChatMailboxComponent },
 	{ pathname: "/chat/starred", component: ChatMailboxComponent },
+	{ pathname: "/chat/call", component: ChatCallComponent },
 	{ pathname: "/chat/:source/:channelId/info", component: ChatInfoComponent },
 	{ pathname: "/chat/:source/:channelId", component: ChatThreadComponent },
 	{ pathname: "/chat", component: ChatListComponent },
@@ -177,6 +180,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/options/features", component: OptionsFeaturesComponent },
 	{ pathname: "/options/sync_data", component: OptionsSyncDataComponent },
 	{ pathname: "/options/developer", component: OptionsDeveloperComponent },
+	{ pathname: "/options/chat-buses", component: OptionsChatBusesComponent },
 	{ pathname: "/options/licenses/native/:slug/:lib", component: OptionsNativeLicenseReaderComponent },
 	{ pathname: "/options/licenses/native/:slug", component: OptionsNativeLicenseReaderComponent },
 	{ pathname: "/options/licenses/:id", component: OptionsLicenseReaderComponent },

@@ -4,15 +4,17 @@
  * it: the composer keeps it, and the keyboard stays open. give() puts it
  * back on the element that held it, when the focus is still in the sheet
  * or nowhere (body): a choice that moved it elsewhere, as Reply to the
- * composer, keeps that place.
+ * composer, keeps that place. take(panel, { always: true }) moves the
+ * focus even from a text field, for a layer that asks for an answer at
+ * once (the ringing call).
  */
 export class SheetFocus {
     private before: HTMLElement | null = null;
 
-    take(panel: HTMLElement | null | undefined): void {
+    take(panel: HTMLElement | null | undefined, opts: { always?: boolean } = {}): void {
         const active = document.activeElement;
         this.before = active instanceof HTMLElement && active !== document.body ? active : null;
-        if (this.before?.matches("textarea, input, [contenteditable='true']")) return;
+        if (!opts.always && this.before?.matches("textarea, input, [contenteditable='true']")) return;
         panel?.focus();
     }
 

@@ -3,16 +3,27 @@ import { Capacitor } from "@capacitor/core";
 
 import { nativeTransport } from "../../plugins/chatSocketPlugin";
 import type { AppService, ApplicationsChange } from "../appService";
+import { CALL_BUILD, chatCallKinds, type CallKinds } from "./call/callKinds";
 import type { ChatService } from "./chatService";
 
 /**
  * Ties the chat's realtime to the app state and to the application list:
- * the buses run while the app is in the foreground and are stopped when it
- * goes to the background. Coming to the foreground, at the launch too, also
+ * the buses run while the app is in the foreground; going to the
+ * background stops every bus but those callKeep() names, which stay open
+ * while Android keeps the process, so a call rings and a live call goes on,
+ * and sends native code the call settings of now (ChatService.callWatch,
+ * flushed: no debounce), with which it rings once the page is gone. A
+ * change of the application list flushes them too, so that a removed
+ * account or a changed session leaves native code at once.
+ * A call that ends in the background stops its account's bus unless that
+ * account is still kept. Coming to the foreground starts the buses not
+ * running, or stopped for good, and leaves the running ones as they are
+ * (ChatService.startRealtime). Each foreground, the launch included, also
  * lets the attachment cache run its due purge and starts a new session of
- * the closed-app notifications (each account registers again at its next
- * load); the start begins them (ChatPush.start). Once the accounts are
- * loaded at that foreground, started or not, the notification actions
+ * the closed-app notifications: each account registers again at its next
+ * load, or at the refresh of an account whose bus kept running; the start
+ * begins them (ChatPush.start). Once the accounts are loaded or refreshed
+ * at that foreground, started or not, the notification actions
  * native code ended or hands over are drained (ChatPushActions.drain), and
  * from the start every `actions` event of the plugin drains too. The bus
  * of an application that is added, edited or deleted stops and starts
@@ -26,7 +37,50 @@ export class ChatLifecycle {
   private active = false;
   private native = false;
 
-  constructor(private chat: ChatService) {}
+  /**
+   * `callBuild`: the kinds of call the build ships (CALL_BUILD). The call
+   * service, when one is attached (ChatService.attachCalls) before this
+   * constructor runs, reports each call's end here
+   * (CallService.addEndedListener). The chat reads isActive() and
+   * callKeep() through its appState, which this constructor sets.
+   */
+  constructor(
+    private chat: ChatService,
+    private callBuild: Readonly<CallKinds> = CALL_BUILD,
+  ) {
+    chat.calls?.addEndedListener((configId) => this.callEnded(configId));
+    chat.appState = this;
+  }
+
+  /** Whether the app is in the foreground, as last known. */
+  isActive(): boolean {
+    return this.active;
+  }
+
+  /**
+   * The accounts whose bus stays open in the background: the live call's
+   * (CallService.liveConfigId), and every account with a running bus that
+   * can take a voice call (chatCallKinds: the build ships voice, the
+   * WebView has RTCPeerConnection, the server reported major 18). While the
+   * build ships no voice, only a live call's account.
+   */
+  callKeep(): Set<string> {
+    const keep = new Set<string>();
+    const live = this.chat.calls?.liveConfigId() ?? null;
+    if (live !== null) keep.add(live);
+    if (!this.callBuild.voice) return keep;
+    const peerConnection = typeof globalThis.RTCPeerConnection === "function";
+    for (const configId of this.chat.realtimeSources()) {
+      const kinds = chatCallKinds({ peerConnection, serverMajor: this.chat.serverMajor(configId) }, this.callBuild);
+      if (kinds.voice) keep.add(configId);
+    }
+    return keep;
+  }
+
+  /** A call ended: in the background, its account's bus stops unless callKeep() still holds it. */
+  private callEnded(configId: string): void {
+    if (!this.active && !this.callKeep().has(configId)) this.chat.stopSourceRealtime(configId);
+  }
 
   /**
    * Follows appStateChange, then reads the present state: realtime starts
@@ -53,13 +107,23 @@ export class ChatLifecycle {
     if (!reported) this.follow(isActive);
   }
 
+  /** Each transition is first written in the history of every bus (ChatService.noteAppState), then acted on. */
   private follow(isActive: boolean): void {
     this.active = isActive;
+    this.chat.noteAppState(isActive);
     if (isActive) {
       this.chat.push.newSession();
       this.startRealtime().finally(() => this.drainActions());
       this.chat.attachments?.maybePurge().catch((e) => console.warn("[chat] cache purge failed:", e));
-    } else this.chat.stopRealtime();
+    } else {
+      this.chat.stopRealtime({ keep: this.callKeep() });
+      // Native code may own the buses from here: it gets the settings of now, without the debounce
+      this.flushWatch();
+    }
+  }
+
+  private flushWatch(): void {
+    this.chat.callWatch?.flush().catch((e) => console.warn("[chat] call watch not sent:", e instanceof Error ? e.name : e));
   }
 
   /**
@@ -106,6 +170,7 @@ export class ChatLifecycle {
     const { kind, configId, previousConfigId } = change;
     if (kind === "delete") {
       if (configId) await this.chat.forgetSource(configId);
+      this.flushWatch();
       return;
     }
     const before = previousConfigId ?? configId;
@@ -115,6 +180,7 @@ export class ChatLifecycle {
       await this.chat.push.dropSession(configId).catch((e) => console.warn("[chat] push session not dropped:", e instanceof Error ? e.message : e));
     }
     if (configId && this.native && this.active) this.startSource(configId);
+    this.flushWatch();
   }
 
   private startSource(configId: string): void {

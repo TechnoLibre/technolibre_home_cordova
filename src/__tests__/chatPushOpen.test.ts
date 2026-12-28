@@ -20,9 +20,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("allowedOpenUrl", () => {
-  it("the three paths pass", () => {
+  it("the four paths pass", () => {
     for (const u of [
       "/chat",
+      "/chat/call",
       `/chat/${ID}/42`,
       `/chat/inbox?s=${ID}&thread=project.task,7`,
       `/chat/inbox?s=${ID}&thread=res.partner,12`,
@@ -39,7 +40,7 @@ describe("allowedOpenUrl", () => {
       "https://odoo.exemple.test/chat", "/chat/", "/chat\n", `/chat/${ID}/42/info`, `/chat/${ID}/x`,
       `/chat/inbox?s=${ID}&thread=project.task,7&x=1`, `/chat/inbox?s=${ID}&thread=Project/Task,7`,
       "/chat/inbox?s=&thread=project.task,7", `/chat/inbox?thread=project.task,7&s=${ID}`,
-      `/chat/inbox?s=${ID}&thread=project.task,`,
+      `/chat/inbox?s=${ID}&thread=project.task,`, "/chat/call/7", "/chat/call?x=1",
     ]) expect(allowedOpenUrl(u as string), String(u)).toBe(false);
   });
 

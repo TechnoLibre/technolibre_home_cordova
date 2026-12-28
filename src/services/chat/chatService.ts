@@ -13,7 +13,9 @@ import { credentialsOf, OdooRpcError, RequestNotSentError, SessionRequiredError,
 import type { OutboxService } from "../outboxService";
 import { nativeChatHttp } from "../../plugins/chatFilePlugin";
 import type { ChatPushNative } from "../../plugins/chatPushPlugin";
-import { BUS_VERSION_FALLBACK, ChatBus, type BusTransport } from "./chatBus";
+import { BUS_VERSION_FALLBACK, ChatBus, idleDiagnostics, type BusDiagnostics, type BusTransport } from "./chatBus";
+import { parseRtcStore } from "./call/callProtocol";
+import { CALL_BUS_TYPES, type CallService } from "./call/callService";
 import { ChatAttachmentCache } from "./chatAttachmentCache";
 import { ChatAvatars } from "./chatAvatars";
 import { bodyText, isEmptyMessage, mentionAnchors } from "./chatBody";
@@ -65,6 +67,8 @@ export const PRESENCE_CAP = 200;
 export const RELOAD_WINDOW_MS = 10000;
 
 const CHANNEL_MODEL = "discuss.channel";
+/** The bus types applyBus hands to the call service (CallService.onBus). */
+const CALL_TYPES: ReadonlySet<string> = new Set(CALL_BUS_TYPES);
 
 /** The account's credentials: a paired record's carry its key (credentialsOf). */
 const credsOf = (app: Application): SyncCredentials => credentialsOf(app, app.database);
@@ -134,6 +138,28 @@ const draftThread = (thread: RecordThread): DraftThread => ({ model: thread.mode
 const recordSendKey = (configId: string, thread: RecordThread): string => `${configId}#${thread.model}#${thread.resId}`;
 
 /**
+ * What the chat knows of the app state, from the object that follows it
+ * (ChatLifecycle): whether the app is in the foreground, and the accounts
+ * whose bus stays open in the background.
+ */
+export interface ChatAppState {
+  isActive(): boolean;
+  callKeep(): Set<string>;
+}
+
+/**
+ * One account in the developer view of the buses (ChatService.busDiagnostics):
+ * `kept` says why its bus stays open in the background: the live call's
+ * account, a call-capable account (ChatLifecycle.callKeep), or not kept.
+ */
+export interface BusDiagnosticsRow {
+  configId: string;
+  label: string;
+  kept: "call" | "call_capable" | null;
+  diag: BusDiagnostics;
+}
+
+/**
  * The chat as the screens and the app lifecycle use it, over the cache
  * (repo) and the chat outbox (queue). Every server call goes through the
  * shared OdooRpcClient; nothing here starts a timer or a listener at
@@ -171,9 +197,45 @@ export class ChatService {
   /** Spike only: receives the raw rtc notifications and every mail.record/insert of the bus, before they are applied. */
   rtcSink: ((configId: string, type: string, payload: any) => void) | null = null;
 
+  /** The call service the bus and the loads feed (attachCalls); null while none is attached. */
+  calls: CallService | null = null;
+  /** The app state as ChatLifecycle follows it, set by its constructor; null without one. */
+  appState: ChatAppState | null = null;
+  /**
+   * The native mirror of the call settings (CallWatchMirror): told at the
+   * end of each load, flushed by ChatLifecycle; null while none is set.
+   */
+  callWatch: { changed(): void; flush(): Promise<void> } | null = null;
+  /** Whether the call service hears of an account's calls (attachCalls). */
+  private callable: (configId: string) => boolean = () => false;
+  /**
+   * Per account, the bus id under which a call notification is a replay:
+   * set by each load to the inbox bus id its /mail/data read is as of, and
+   * raised by each notification applyBus receives. In memory only.
+   */
+  private callFloors = new Map<string, number>();
+  /**
+   * Per account, the bus id of the last call notification handed to the
+   * call service since the last load ended (routeCalls); a load read as
+   * of a lower id holds an older call state (handCallState).
+   */
+  private callHanded = new Map<string, number>();
+
   /** The running bus of each account, and the counter that voids a start overtaken by a stop. */
   private buses = new Map<string, ChatBus>();
+  /** Per account, the callers of busReady waiting for its bus to subscribe. */
+  private readyWaiters = new Map<string, (() => void)[]>();
+  /**
+   * Per account, the bus stopSourceRealtime last stopped: busDiagnostics
+   * reports it, and the account's next bus carries on its events
+   * (ChatBus.inherit). forgetSource drops it.
+   */
+  private retired = new Map<string, ChatBus>();
+  /** The sources' config ids and labels as busDiagnostics last listed them; null before its first call and after forgetSource. */
+  private busListing: { configId: string; label: string }[] | null = null;
   private realtimeRun = 0;
+  /** Per account, the ticket of the bus start in progress (load, then bus), until its bus runs or it gives up. */
+  private starting = new Map<string, object>();
   /** Per account, the counter that voids a bus start overtaken by a stop of that account alone. */
   private sourceRuns = new Map<string, number>();
   /** The transport factory of the last startRealtime, reused to start one account's bus alone. */
@@ -361,6 +423,15 @@ export class ChatService {
     return run;
   }
 
+  /**
+   * Settles once every task queued so far for the account (loads, bus
+   * deliveries, pages, sends) did; never rejects. A queued task must not
+   * await it for its own account: it would wait on itself.
+   */
+  settled(configId: string): Promise<void> {
+    return this.serial(configId, async () => undefined);
+  }
+
   private async raiseBusId(configId: string, busId: number): Promise<void> {
     if (busId > (await this.repo.sourceState(configId)).counterBusId) {
       await this.repo.setSourceState({ configId, counterBusId: busId });
@@ -421,7 +492,7 @@ export class ChatService {
   }
 
   /** The source of an account whatever its version, or null when its application is gone. */
-  private async sourceOf(configId: string): Promise<ChatSource | null> {
+  async sourceOf(configId: string): Promise<ChatSource | null> {
     const app = (await this.db.getAllApplications()).find((a) => a.database && configOf(a) === configId);
     return app ? { configId, app, creds: credsOf(app), label: sourceLabels([app])[0] } : null;
   }
@@ -461,6 +532,7 @@ export class ChatService {
     const { configId, creds } = src;
     const erased = this.erasedSince(configId);
     const startedAt = this.now().toISOString();
+    const floorAtStart = this.callFloors.get(configId);
     const info = await this.rpc.sessionInfo(creds);
     if (erased()) return;
     this.majors.set(configId, info.serverMajor);
@@ -539,26 +611,60 @@ export class ChatService {
     }
     // Set, not raised: the server's bus ids restart from 0 when its bus table is emptied
     if (Number.isFinite(busId)) await this.repo.setSourceState({ configId, counterBusId: busId });
+    // Once the conversations are written, so the call service finds the one an invitation rings in
+    this.handCallState(configId, result, busId, floorAtStart);
+    // The conversations, the own members and the session state native code rings with are written
+    this.callWatch?.changed();
 
-    let module: { state: ChatModuleState; level: ChatModuleLevel | null } | null = null;
-    try {
-      module = await moduleProbe(this.rpc, this.capabilities, creds, { online: true });
-    } catch {
-      // The state stored before stands
-    }
+    const module = await this.moduleFields(creds);
     if (erased()) return;
-    await this.repo.setSourceState({
-      configId,
-      ...(module ? { moduleState: module.state, moduleLevel: module.level } : {}),
-      loadedAt: this.now().toISOString(),
-    });
+    await this.repo.setSourceState({ configId, ...module, loadedAt: this.now().toISOString() });
     this.changed(configId, null);
     this.pushAfterLoad(src, Date.parse(startedAt));
   }
 
   /**
-   * The closed-app notifications after a load, queued in ChatPush's order
-   * and not awaited, so the account's other server writers never wait on
+   * The account's server module state and level to store, or nothing
+   * when the probe fails: the state stored before stands.
+   */
+  private async moduleFields(creds: SyncCredentials): Promise<{ moduleState?: ChatModuleState; moduleLevel?: ChatModuleLevel | null }> {
+    try {
+      const { state, level } = await moduleProbe(this.rpc, this.capabilities, creds, { online: true });
+      return { moduleState: state, moduleLevel: level };
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * A foreground return for an account whose bus kept running, which
+   * keeps its conversations current: what a load reads besides them, the
+   * server major, the notification type (no bus event) and the server
+   * module state, then the closed-app notifications of the new foreground
+   * session (pushAfterLoad). Neither /mail/data nor the bus is touched, so a live
+   * call goes on as it is. Queued behind the account's other server
+   * writers. A paired account without a password fails as load() does.
+   */
+  private refresh(src: ChatSource): Promise<void> {
+    return this.serial(src.configId, async () => {
+      if (chatNeedsPassword(src.app)) throw new SessionRequiredError();
+      const { configId, creds } = src;
+      const erased = this.erasedSince(configId);
+      const startedAt = this.now().toISOString();
+      const fresh = await this.rpc.sessionInfo(creds, { fresh: true });
+      if (erased()) return;
+      this.majors.set(configId, fresh.serverMajor);
+      const module = await this.moduleFields(creds);
+      if (erased()) return;
+      await this.repo.setSourceState({ configId, notificationType: fresh.notificationType, ...module });
+      this.changed(configId, null);
+      this.pushAfterLoad(src, Date.parse(startedAt));
+    });
+  }
+
+  /**
+   * The closed-app notifications after a load or a refresh, queued in
+   * ChatPush's order and not awaited, so the account's other server writers never wait on
    * them: the account registers with Odoo (once per foreground session),
    * the notifications of what was read elsewhere go (those posted before
    * the load started at loadedFrom), and the mirror follows the
@@ -2066,8 +2172,12 @@ export class ChatService {
    */
   async forgetSource(configId: string): Promise<void> {
     this.stopSourceRealtime(configId);
+    this.retired.delete(configId);
+    this.busListing = null;
     this.unknownReloadAt.delete(configId);
     this.majors.delete(configId);
+    this.callFloors.delete(configId);
+    this.callHanded.delete(configId);
     this.generations.set(configId, (this.generations.get(configId) ?? 0) + 1);
     await this.erase(configId);
     // The account is out of the mirror once its rows are gone
@@ -2132,40 +2242,105 @@ export class ChatService {
   // ─── Realtime ─────────────────────────────────────────────────────────────
 
   /**
-   * Starts one ChatBus per source (the buses running before are stopped
-   * first, so there is never more than one per account). The sources start
-   * side by side: each is loaded, then its bus starts, so the bus catches
-   * up from a fresh cache, and a slow or silent server holds back its own
-   * bus only. A load that fails (server unreachable) does not hold its bus
-   * back, which reconnects by itself. A stopRealtime during the start
-   * cancels what has not started yet. The bus follows the presence of
-   * presenceChannels(), read again at each subscribe; applyBus decides
-   * when it subscribes again.
+   * Starts one ChatBus per source that has none running or starting, and
+   * stops the bus of an account no longer a source. A bus that stopped for
+   * good (ChatBus.stoppedReason: the server's worker version changed, or
+   * an insecure url) counts as none, and starts again after a load that
+   * reads the new version. A bus still running is not loaded again nor
+   * restarted, so a return to the foreground leaves a bus kept in the
+   * background (a call's) and its socket as they are: one waiting for its
+   * next attempt tries at once (ChatBus.reconnectNow), one connected or
+   * opening its socket is left to it, and its account is refreshed
+   * (refresh: among others, the closed-app notifications of the new
+   * session). There is never more than one bus per account. The sources start side by side: each is
+   * loaded, then its bus starts, so the bus catches up from a fresh cache,
+   * and a slow or silent server holds back its own bus only. A load that
+   * fails (server unreachable) does not hold its bus back, which
+   * reconnects by itself. A stopRealtime during the start cancels what has
+   * not started yet, except the buses it keeps. The bus follows the
+   * presence of presenceChannels(), read again at each subscribe;
+   * applyBus decides when it subscribes again.
    */
   async startRealtime(transportFor: (configId: string) => BusTransport): Promise<void> {
-    this.stopRealtime();
     this.transportFor = transportFor;
     const run = this.realtimeRun;
     const sources = await this.sources({ online: true });
     if (run !== this.realtimeRun) return;
-    await Promise.all(sources.map((src) => this.startSource(src, run, transportFor)));
+    const listed = new Set(sources.map((src) => src.configId));
+    for (const configId of this.realtimeSources()) {
+      if (!listed.has(configId)) this.stopSourceRealtime(configId);
+    }
+    await Promise.all(sources.map((src) => {
+      if (this.starting.has(src.configId)) return undefined;
+      const bus = this.buses.get(src.configId);
+      if (!bus || bus.stoppedReason !== null) return this.startSource(src, transportFor);
+      if (bus.waiting) bus.reconnectNow();
+      return this.refresh(src).catch((e) => console.warn("chat: refresh of a running account failed", e));
+    }));
+  }
+
+  /** The accounts whose bus runs or is starting. */
+  realtimeSources(): string[] {
+    return [...new Set([...this.buses.keys(), ...this.starting.keys()])];
   }
 
   /**
    * Starts one account's bus alone, after a stop of it: the account is
    * read again from the application list (its credentials may have
    * changed), loaded, and its bus started, the other buses untouched. Does
-   * nothing before startRealtime gave a transport, or for an account that
-   * is not a source.
+   * nothing without a transport (`transportFor`, or the last
+   * startRealtime's), or for an account that is not a source. The start
+   * counts as running from the call on: busReady waits for it, and a
+   * startRealtime meanwhile leaves the account to it.
    */
-  async startSourceRealtime(configId: string): Promise<void> {
-    const transportFor = this.transportFor;
+  async startSourceRealtime(
+    configId: string,
+    transportFor: ((configId: string) => BusTransport) | null = this.transportFor,
+  ): Promise<void> {
     if (!transportFor) return;
     this.stopSourceRealtime(configId);
-    const run = this.realtimeRun;
-    const src = (await this.sources({ online: true })).find((s) => s.configId === configId);
-    if (!src || run !== this.realtimeRun) return;
-    await this.startSource(src, run, transportFor);
+    const ticket = {};
+    this.starting.set(configId, ticket);
+    try {
+      const run = this.realtimeRun;
+      const token = this.sourceRuns.get(configId);
+      const src = (await this.sources({ online: true })).find((s) => s.configId === configId);
+      if (!src || run !== this.realtimeRun || token !== this.sourceRuns.get(configId)) return;
+      await this.startSource(src, transportFor);
+    } finally {
+      if (this.starting.get(configId) === ticket) this.starting.delete(configId);
+      this.settleReady(configId);
+    }
+  }
+
+  /**
+   * Resolves once the account's bus has sent its subscription: a
+   * notification the server publishes from then on reaches applyBus. At
+   * once when it already has, when its bus stopped for good (stoppedReason:
+   * it never subscribes again), and when the account has no bus starting
+   * nor running; a stop of the account, its bus stopping for good, or a
+   * start that ends without a bus, resolves it too.
+   */
+  busReady(configId: string): Promise<void> {
+    const bus = this.buses.get(configId);
+    if (bus?.connected || bus?.stoppedReason != null || (!bus && !this.starting.has(configId))) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const list = this.readyWaiters.get(configId) ?? [];
+      list.push(resolve);
+      this.readyWaiters.set(configId, list);
+    });
+  }
+
+  /** Resolves the account's busReady waiters. */
+  private releaseReady(configId: string): void {
+    const list = this.readyWaiters.get(configId);
+    this.readyWaiters.delete(configId);
+    for (const resolve of list ?? []) resolve();
+  }
+
+  /** Resolves the account's busReady waiters once nothing is left to wait for: no start, no bus. */
+  private settleReady(configId: string): void {
+    if (!this.starting.has(configId) && !this.buses.has(configId)) this.releaseReady(configId);
   }
 
   /** Stops one account's bus, its start still loading and its owed reload; the others keep running. */
@@ -2173,44 +2348,82 @@ export class ChatService {
     clearTimeout(this.unknownReloadOwed.get(configId));
     this.unknownReloadOwed.delete(configId);
     this.sourceRuns.set(configId, (this.sourceRuns.get(configId) ?? 0) + 1);
-    this.buses.get(configId)?.stop();
+    this.starting.delete(configId);
+    const bus = this.buses.get(configId);
+    if (bus) {
+      bus.stop();
+      this.retired.set(configId, bus);
+    }
     this.buses.delete(configId);
+    this.releaseReady(configId);
   }
 
-  private async startSource(src: ChatSource, run: number, transportFor: (configId: string) => BusTransport): Promise<void> {
-    const token = this.sourceRuns.get(src.configId) ?? 0;
-    const current = () => run === this.realtimeRun && token === (this.sourceRuns.get(src.configId) ?? 0);
+  /**
+   * Loads the account, then starts its bus, unless a stop of the account
+   * came in between. Registered in `starting` before its first await, so a
+   * start or a stop that runs meanwhile sees it. A load that fails leaves
+   * the call floor at the account's stored counterBusId.
+   */
+  private async startSource(src: ChatSource, transportFor: (configId: string) => BusTransport): Promise<void> {
+    const configId = src.configId;
+    const token = this.sourceRuns.get(configId) ?? 0;
+    const ticket = {};
+    this.starting.set(configId, ticket);
+    const current = () => token === (this.sourceRuns.get(configId) ?? 0);
     try {
-      await this.load(src);
-    } catch (e) {
-      console.warn("chat: load before realtime failed", e);
+      try {
+        await this.load(src);
+      } catch (e) {
+        console.warn("chat: load before realtime failed", e);
+      }
+      if (!current()) return;
+      if (!this.callFloors.has(configId)) {
+        const { counterBusId } = await this.repo.sourceState(configId);
+        if (!current()) return;
+        this.callFloors.set(configId, counterBusId);
+      }
+      const bus = new ChatBus(src, {
+        transport: () => transportFor(configId),
+        session: async () => ({
+          sessionId: (await this.rpc.getSession(src.creds)).sessionId,
+          version: (await this.repo.sourceState(configId)).wsVersion ?? BUS_VERSION_FALLBACK,
+        }),
+        reauth: async () => {
+          await this.rpc.authenticate(src.creds);
+        },
+        state: () => this.repo.sourceState(configId),
+        saveLast: (id) =>
+          this.repo.setSourceState({ configId, lastBusId: id, busSeenAt: this.now().toISOString() }),
+        channels: () => this.presenceChannels(configId),
+        deliver: (n) => this.applyBus(configId, n),
+        reload: () => this.load(src),
+        subscribed: () => {
+          if (this.buses.get(configId) === bus) this.releaseReady(configId);
+        },
+        stopped: () => {
+          if (this.buses.get(configId) === bus) this.releaseReady(configId);
+        },
+        // A call of the account goes reconnecting while its bus is down (CallService.onBusLink)
+        link: (up) => {
+          if (this.buses.get(configId) === bus) this.callsFor(configId)?.onBusLink(configId, up);
+        },
+      });
+      const previous = this.buses.get(configId) ?? this.retired.get(configId);
+      if (previous) bus.inherit(previous);
+      try {
+        bus.start();
+      } catch (e) {
+        // An insecure server (http without the option) gets no realtime
+        console.warn("chat: realtime not started", e);
+        return;
+      }
+      this.buses.get(configId)?.stop();
+      this.buses.set(configId, bus);
+      this.retired.delete(configId);
+    } finally {
+      if (this.starting.get(configId) === ticket) this.starting.delete(configId);
+      this.settleReady(configId);
     }
-    if (!current()) return;
-    const bus = new ChatBus(src, {
-      transport: () => transportFor(src.configId),
-      session: async () => ({
-        sessionId: (await this.rpc.getSession(src.creds)).sessionId,
-        version: (await this.repo.sourceState(src.configId)).wsVersion ?? BUS_VERSION_FALLBACK,
-      }),
-      reauth: async () => {
-        await this.rpc.authenticate(src.creds);
-      },
-      state: () => this.repo.sourceState(src.configId),
-      saveLast: (id) =>
-        this.repo.setSourceState({ configId: src.configId, lastBusId: id, busSeenAt: this.now().toISOString() }),
-      channels: () => this.presenceChannels(src.configId),
-      deliver: (n) => this.applyBus(src.configId, n),
-      reload: () => this.load(src),
-    });
-    try {
-      bus.start();
-    } catch (e) {
-      // An insecure server (http without the option) gets no realtime
-      console.warn("chat: realtime not started", e);
-      return;
-    }
-    this.buses.get(src.configId)?.stop();
-    this.buses.set(src.configId, bus);
   }
 
   /**
@@ -2277,25 +2490,172 @@ export class ChatService {
       .map((p) => `odoo-presence-res.partner_${p.id}`);
   }
 
+  /**
+   * Adds the app's transition to the history of every bus, running or
+   * last stopped (ChatBus.note); ChatLifecycle calls it before it starts
+   * or stops any bus.
+   */
+  noteAppState(active: boolean): void {
+    for (const bus of [...this.buses.values(), ...this.retired.values()]) bus.note(active ? "foreground" : "background");
+  }
+
+  /**
+   * One row per source (sources, offline: no request is made), in their
+   * order, then one per running bus of an account no longer a source. A
+   * source without a running bus reports its last stopped bus, else idle
+   * diagnostics; one whose start is loading reports "connecting". Read by
+   * the developer view of the buses, and in development builds by
+   * globalThis.__erplibreBusDiagnostics. Listing the sources decrypts
+   * every account's credentials: `relist: false` reuses the list of the
+   * previous call (busListing) when there is one.
+   */
+  async busDiagnostics(opts: { relist?: boolean } = {}): Promise<BusDiagnosticsRow[]> {
+    if (opts.relist !== false || !this.busListing) {
+      this.busListing = (await this.sources({ online: false })).map(({ configId, label }) => ({ configId, label }));
+    }
+    const sources = this.busListing;
+    const live = this.calls?.liveConfigId() ?? null;
+    const keep = this.appState?.callKeep() ?? new Set<string>();
+    const row = (configId: string, label: string): BusDiagnosticsRow => {
+      const bus = this.buses.get(configId);
+      const diag = (bus ?? this.retired.get(configId))?.diagnostics() ?? idleDiagnostics();
+      if (!bus && this.starting.has(configId)) diag.state = "connecting";
+      const kept = configId === live ? "call" : keep.has(configId) ? "call_capable" : null;
+      return { configId, label, kept, diag };
+    };
+    const rows = sources.map((src) => row(src.configId, src.label));
+    const listed = new Set(sources.map((src) => src.configId));
+    for (const [configId, bus] of this.buses) if (!listed.has(configId)) rows.push(row(configId, bus.label));
+    return rows;
+  }
+
   /** The network is back: every bus not connected tries at once (ChatBus.reconnectNow). */
   reconnectNow(): void {
     for (const bus of this.buses.values()) bus.reconnectNow();
   }
 
-  /** Stops and forgets every bus; a start still loading and the owed reloads are cancelled. */
-  stopRealtime(): void {
+  /**
+   * Stops and forgets every bus but those of `keep`; their starts still
+   * loading and their owed reloads are cancelled. A kept bus keeps its
+   * socket, its start in progress and its owed reload.
+   */
+  stopRealtime(opts: { keep?: ReadonlySet<string> } = {}): void {
     this.realtimeRun++;
-    for (const timer of this.unknownReloadOwed.values()) clearTimeout(timer);
-    this.unknownReloadOwed.clear();
-    for (const bus of this.buses.values()) bus.stop();
-    this.buses.clear();
+    const known = new Set([...this.realtimeSources(), ...this.unknownReloadOwed.keys()]);
+    for (const configId of known) {
+      if (!opts.keep?.has(configId)) this.stopSourceRealtime(configId);
+    }
+  }
+
+  /**
+   * Feeds `calls` from now on with what concerns the accounts `callable`
+   * accepts (all by default), read at each delivery and each load: the call
+   * notifications of the bus, ahead of the account's queue (applyBus), and
+   * the call state of each load. The live call's account is fed whatever
+   * `callable` answers (callsFor).
+   */
+  attachCalls(calls: CallService, callable: (configId: string) => boolean = () => true): void {
+    this.calls = calls;
+    this.callable = callable;
+  }
+
+  /**
+   * The call service when it hears of the account's calls: an account
+   * `callable` accepts, or the live call's (CallService.liveConfigId),
+   * which `callable` may refuse while the account's server major is
+   * unknown (a call answered at a launch whose load failed).
+   */
+  private callsFor(configId: string): CallService | null {
+    const calls = this.calls;
+    if (!calls) return null;
+    return calls.liveConfigId() === configId || this.callable(configId) ? calls : null;
+  }
+
+  /**
+   * At the end of a load whose /mail/data answer is as of the inbox bus id
+   * `busId` (NaN when it names none: the floor stays), with the
+   * conversations it read written: hands the call state the answer holds,
+   * if any, to the call service, and moves the account's call floor to
+   * `busId`. A call notification above `busId` handed while
+   * the load ran (routeCalls) is newer than the answer, whose state is then
+   * not handed: it would undo the newer one. The floor is set, not raised,
+   * as counterBusId (the server's bus ids restart from 0 when its bus table
+   * is emptied), unless notifications moved it during the load
+   * (`floorAtStart` differs) or the answer is not handed: it is then
+   * raised, never lowered under a delivery already routed. A handed answer
+   * also lets the call service end the ring native code holds for the
+   * account that the answer no longer holds (CallService.reconcileLoad).
+   */
+  private handCallState(configId: string, result: unknown, busId: number, floorAtStart: number | undefined): void {
+    const handed = this.callHanded.get(configId);
+    this.callHanded.delete(configId);
+    let stale = false;
+    if (Number.isFinite(busId)) {
+      stale = handed !== undefined && handed > busId;
+      const floor = this.callFloors.get(configId);
+      const raise = stale || floor !== floorAtStart;
+      this.callFloors.set(configId, raise && floor !== undefined ? Math.max(floor, busId) : busId);
+    }
+    const calls = this.callsFor(configId);
+    if (stale || !calls) return;
+    try {
+      const delta = parseRtcStore(result);
+      if (delta.channels.length > 0) calls.onStoreRtc(configId, delta);
+      // A ring native code holds for the account, which this answer no longer holds, ends
+      void calls.reconcileLoad(configId, delta, busId);
+    } catch (e: unknown) {
+      console.warn("chat: call state of the load not handed over", e instanceof Error ? e.message : e);
+    }
+  }
+
+  /**
+   * Hands each call notification of a delivery above the account's call
+   * floor to the call service, at once, before the delivery waits for the
+   * account's queue: a load or a page in progress must not delay a ringing
+   * invitation nor a peer's offer. The CALL_BUS_TYPES go to onBus; a
+   * mail.record/insert carrying call state to onStoreRtc, and still goes
+   * through the queue for the rest of its records. Nothing goes to the
+   * call service for an account it does not hear of (callsFor). A
+   * notification at or below the floor is a replay of what the last load
+   * already read, or of a delivery already handed over. Every notification
+   * above the floor raises it; each one handed over is noted (callHanded).
+   * An invitation in a conversation the cache does not hold yet (a direct
+   * chat just created) waits for the queue in the call service's reads
+   * (chatCallDeps), so the delivery's channel join is applied first.
+   */
+  private routeCalls(configId: string, notifications: BusNotification[]): void {
+    let floor = this.callFloors.get(configId) ?? 0;
+    const calls = this.callsFor(configId);
+    for (const n of notifications) {
+      if (!(n.id > floor)) continue;
+      floor = n.id;
+      if (!calls) continue;
+      const type = n.message?.type ?? "";
+      const payload = n.message?.payload ?? {};
+      try {
+        if (CALL_TYPES.has(type)) {
+          this.callHanded.set(configId, n.id);
+          calls.onBus(configId, type, payload);
+        } else if (type === "mail.record/insert") {
+          const delta = parseRtcStore(payload);
+          if (delta.channels.length > 0) {
+            this.callHanded.set(configId, n.id);
+            calls.onStoreRtc(configId, delta);
+          }
+        }
+      } catch (e: unknown) {
+        console.warn("chat: call notification not handed over", e instanceof Error ? e.message : e);
+      }
+    }
+    this.callFloors.set(configId, floor);
   }
 
   // ─── Bus ──────────────────────────────────────────────────────────────────
 
   /**
-   * Applies bus notifications of one account in order. Each handled type
-   * ends with onChange; an unknown type is ignored. See the class for the
+   * Applies bus notifications of one account in order, once the call
+   * notifications among them went to the call service (routeCalls). Each
+   * handled type ends with onChange; an unknown type is ignored. See the class for the
    * bus id rule that guards the counters. Queued behind the account's other
    * server writers; a notification that reloads the account (a channel
    * joined since the last load, a message of an unknown channel) runs that
@@ -2306,6 +2666,7 @@ export class ChatService {
    * failure is only logged, the next page read catching up.
    */
   async applyBus(configId: string, notifications: BusNotification[]): Promise<void> {
+    this.routeCalls(configId, notifications);
     if (this.rtcSink) {
       for (const n of notifications) {
         const type = n.message?.type ?? "";

@@ -158,5 +158,9 @@ export const OPTIONS_ROWS: OptionsRow[] = [
 		id: "database", section: "about", titleKey: "options.database", keywordsKey: kw("database"), icon: "database", kind: "route", url: "/options/database", debugOnly: true,
 		purposeKey: "options.purpose.database",
 	},
+	{
+		id: "chat-buses", section: "about", titleKey: "options.chat_buses", keywordsKey: kw("chat-buses"), icon: "buses", kind: "route", url: "/options/chat-buses", debugOnly: true,
+		purposeKey: "options.purpose.chat-buses",
+	},
 	...CALL_PROBE_OPTIONS_ROWS,
 ];

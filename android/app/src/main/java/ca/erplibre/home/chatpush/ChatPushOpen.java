@@ -34,6 +34,7 @@ public final class ChatPushOpen {
     private static final String SEGMENT = "((?:[A-Za-z0-9._~!'()*-]|%[0-9A-Fa-f]{2})+)";
     private static final String MODEL = "[a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*";
     private static final Pattern LIST = Pattern.compile("/chat");
+    private static final Pattern CALL = Pattern.compile("/chat/call");
     private static final Pattern INBOX = Pattern.compile("/chat/inbox\\?s=" + SEGMENT + "&thread=" + MODEL + ",[0-9]+");
     private static final Pattern CHANNEL = Pattern.compile("/chat/" + SEGMENT + "/[0-9]+");
     /** The id of a phone change, "&lt;at&gt;:&lt;kind&gt;:&lt;package or empty&gt;" (DeviceWatchMath.Change). */
@@ -134,6 +135,19 @@ public final class ChatPushOpen {
         return intent(c, changeId == null ? SECURITY_LOG : securityLogPath(changeId));
     }
 
+    /** The call screen's path, which allowedPath accepts. */
+    public static final String CALL_SCREEN = "/chat/call";
+
+    /**
+     * The content intent of a notice outside chat push that opens path (the
+     * ongoing call's, CALL_SCREEN). A path allowedPath refuses is an
+     * IllegalArgumentException: takeUrl would drop it.
+     */
+    public static PendingIntent open(Context c, String path) {
+        if (!allowedPath(path)) throw new IllegalArgumentException("path not allowed");
+        return intent(c, path);
+    }
+
     /**
      * ACTION_PREFIX followed by the SHA-256 of url in hex. The system logs
      * an activity start with its action (logcat, dumpsys), so the action
@@ -173,6 +187,7 @@ public final class ChatPushOpen {
 
     /**
      * Whether url is one of the app paths a notification opens: "/chat",
+     * "/chat/call",
      * "/chat/inbox?s=&lt;configId&gt;&amp;thread=&lt;model&gt;,&lt;resId&gt;"
      * or "/chat/&lt;configId&gt;/&lt;channelId&gt;", the configId written by
      * encodeURIComponent and, once decoded, of the CONFIG_ID shape; or
@@ -184,7 +199,8 @@ public final class ChatPushOpen {
      */
     static boolean allowedPath(String url) {
         if (url == null) return false;
-        if (LIST.matcher(url).matches() || SECURITY.matcher(url).matches()) return true;
+        if (LIST.matcher(url).matches() || SECURITY.matcher(url).matches()
+                || CALL.matcher(url).matches()) return true;
         Matcher m = INBOX.matcher(url);
         if (!m.matches()) m = CHANNEL.matcher(url);
         if (!m.matches()) return MAP_PATH.matcher(url).matches();

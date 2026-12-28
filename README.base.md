@@ -629,6 +629,27 @@ date, and a notification goes at the next check or when the app opens.
 The build property `-PnoChatRealtime` leaves the permanent service out of the
 APK (a build without levels 1 and 2, for a store that refuses it).
 
+**Calls with the app closed.** In a build with voice calls, the call
+invitations of an Odoo 18 account ring even once the app's screen is
+closed: when the screen goes, Android's side opens its own connection to the
+account's bus, reads the invitations the server still holds, and rings them
+with the app's mutes, quiet hours and « Always ring ». Decline and a ring
+that runs out cancel the invitation for the user only. This needs no service
+of its own and lasts only as long as Android keeps the app's process:
+
+- after the process dies (swiped away on some phones, a memory kill, a
+  reboot), nothing rings until the app is opened again;
+- on a device whose cached-app freezer is on (Android 14 and later by
+  default, some earlier devices too), Android freezes the process a few
+  seconds after the screen closes and the connection hears nothing. The
+  chat's permanent service (levels 1 and 2) keeps the process out of the
+  cache, and so keeps the calls ringing;
+- while no screen is open, the user shows offline to the others: Android's
+  side never claims a presence, which does not stop the invitations;
+- answering from a headset or a watch while no screen is open does not
+  open the app: the call waits 60 s, then ends missed. Answer from the
+  notification instead.
+
 <!-- [fr] -->
 ## Notifications du clavardage
 
@@ -849,3 +870,26 @@ une notification part au prochain contrôle ou à l'ouverture de l'app.
 
 La propriété de construction `-PnoChatRealtime` laisse le service permanent hors
 de l'APK (une version sans les niveaux 1 et 2, pour un magasin qui le refuse).
+
+**Appels l'app fermée.** Dans une version avec les appels vocaux, les
+invitations d'appel d'un compte Odoo 18 sonnent même une fois l'écran de
+l'app fermé : quand l'écran part, le côté Android ouvre sa propre connexion
+au bus du compte, lit les invitations que le serveur porte encore et les
+fait sonner avec les sourdines, les heures silencieuses et « Toujours
+sonner » de l'app. Refuser et une sonnerie qui s'épuise annulent
+l'invitation pour l'utilisateur seul. Cela ne demande aucun service à soi et
+ne dure que tant qu'Android garde le processus de l'app :
+
+- après la mort du processus (balayé sur certains téléphones, manque de
+  mémoire, redémarrage), rien ne sonne avant que l'app soit rouverte ;
+- sur un appareil dont le gel des applis en cache est actif (Android 14 et
+  plus par défaut, aussi certains appareils plus anciens), Android gèle le
+  processus quelques secondes après la fermeture de l'écran et la connexion
+  n'entend plus rien. Le service permanent du clavardage (niveaux 1 et 2)
+  garde le processus hors du cache, donc les appels sonnent ;
+- tant qu'aucun écran n'est ouvert, l'utilisateur paraît hors ligne aux
+  autres : le côté Android n'annonce jamais de présence, ce qui n'empêche
+  pas les invitations ;
+- répondre par un casque ou une montre sans écran ouvert n'ouvre pas
+  l'app : l'appel attend 60 s, puis finit manqué. Répondre plutôt depuis la
+  notification.

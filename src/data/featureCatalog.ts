@@ -9046,6 +9046,100 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "chat.call-service",
+                label: { en: "Call service", fr: "Service d'appel" },
+                description: {
+                    en: "Runs a call from start to end: rings an invitation, joins, links the peers, keeps the call alive on the server and hands it to Android.",
+                    fr: "Mène un appel du début à la fin : fait sonner une invitation, entre dans l'appel, relie les pairs, garde l'appel vivant sur le serveur et le confie à Android.",
+                },
+                status: "experimental",
+                dependsOn: ["chat.call-lifecycle", "chat.call-media", "chat.call-mesh", "chat.calls.voice"],
+                demo: NONE_PLUMBING,
+                howItWorks: {
+                    en: "One queue runs every start, answer, decline and hang-up in order, with the commands the "
+                        + "call lifecycle gives: a hang-up asked during a join runs once join_call has returned and "
+                        + "leaves the session it made. The microphone is asked before join_call: refused, nothing "
+                        + "reaches the server nor Telecom. Peer messages leave batched through "
+                        + "notify_call_members; a ping every 30 s keeps the session and its answer updates the "
+                        + "sessions of the channel; mute and hold reach the peers at once and the server 3 s "
+                        + "after the last change. An invitation rings only when its session is in the channel and "
+                        + "the channel is not public; a muted conversation or account, or quiet hours, show it "
+                        + "without sound or vibration unless « always ring » is on. An invitation during another "
+                        + "call waits beside it, and answering it hangs that call up first. Each call's timers "
+                        + "die with it.",
+                    fr: "Une seule file exécute dans l'ordre chaque appel lancé, réponse, refus et raccrochage, "
+                        + "avec les commandes que donne le cycle de vie de l'appel : un raccrochage demandé pendant "
+                        + "une entrée s'exécute une fois join_call revenu et quitte la session créée. Le micro est "
+                        + "demandé avant join_call : refusé, rien n'atteint le serveur ni Telecom. Les messages "
+                        + "entre pairs partent groupés par notify_call_members ; un ping toutes les 30 s garde la "
+                        + "session et sa réponse met à jour les sessions du canal ; couper le micro et la mise en "
+                        + "attente atteignent les pairs tout de suite et le serveur 3 s après le dernier "
+                        + "changement. Une invitation ne sonne que si sa session est dans le canal et que le canal "
+                        + "n'est pas public ; une conversation ou un compte en sourdine, ou les heures "
+                        + "silencieuses, l'affichent sans son ni vibration sauf si « toujours sonner » est activé. "
+                        + "Une invitation pendant un autre appel attend à côté, et y répondre raccroche d'abord "
+                        + "cet appel. Les minuteries d'un appel meurent avec lui.",
+                },
+                files: [
+                    "src/services/chat/call/callService.ts",
+                ],
+                tests: [
+                    "src/__tests__/callService.test.ts",
+                ],
+            },
+            {
+                id: "chat.call-chat",
+                label: { en: "Calls in the chat", fr: "Appels dans le clavardage" },
+                description: {
+                    en: "Feeds the call service from the chat's realtime bus and loads, and keeps the bus of the accounts that can take a call open in the background.",
+                    fr: "Alimente le service d'appel depuis le bus temps réel et les chargements du clavardage, et garde ouvert en arrière-plan le bus des comptes qui peuvent recevoir un appel.",
+                },
+                status: "experimental",
+                dependsOn: ["chat.call-service", "chat.bus"],
+                demo: NONE_PLUMBING,
+                howItWorks: {
+                    en: "Only in a build that ships voice calls, and for an account whose server reported Odoo 18 "
+                        + "itself. Each call notification of the bus, and each insert carrying call state, goes to "
+                        + "the call service as it arrives, before the account's queue of server writes: a load in "
+                        + "progress delays neither a ringing invitation nor a peer's offer. A notification at or "
+                        + "below the bus id of the last load is a replay and is dropped, so an invitation of a call "
+                        + "already over never rings again; each load hands its own call state over. In the "
+                        + "background the bus of the live call's account and of every account that can take a "
+                        + "call stays open while Android keeps the app's process; the others stop as before. Back "
+                        + "in the foreground, a running bus is left as it is and only the stopped ones load and "
+                        + "start again. When the bus of a call's account drops, the call shows as reconnecting "
+                        + "until the bus subscribes again; the peers keep their audio meanwhile. An invitation of "
+                        + "a muted conversation or account, or inside the account's "
+                        + "quiet hours, shows without sound or vibration unless « always ring » is on. The "
+                        + "account's routes use its stored web session; the conversation's name, the own member, "
+                        + "the mute and the quiet hours come from the phone's cache.",
+                    fr: "Seulement dans une version qui livre les appels vocaux, et pour un compte dont le serveur "
+                        + "a lui-même annoncé Odoo 18. Chaque notification d'appel du bus, et chaque insertion "
+                        + "portant un état d'appel, va au service d'appel dès son arrivée, avant la file des "
+                        + "écritures du compte : un chargement en cours ne retarde ni une invitation qui sonne ni "
+                        + "l'offre d'un pair. Une notification à l'id de bus du dernier chargement ou en dessous "
+                        + "est une reprise et est écartée, si bien que l'invitation d'un appel déjà fini ne sonne "
+                        + "plus ; chaque chargement transmet son propre état d'appel. En arrière-plan, le bus du "
+                        + "compte de l'appel en cours et celui de chaque compte qui peut recevoir un appel restent "
+                        + "ouverts tant qu'Android garde le processus de l'app ; les autres s'arrêtent comme "
+                        + "avant. De retour au premier plan, un bus qui tourne est laissé tel quel et seuls les "
+                        + "bus arrêtés se rechargent et repartent. Quand le bus du compte d'un appel tombe, l'appel "
+                        + "se montre en reconnexion jusqu'au prochain abonnement du bus ; les pairs gardent leur "
+                        + "audio entre-temps. L'invitation d'une conversation ou d'un compte "
+                        + "en sourdine, ou pendant les heures silencieuses du compte, s'affiche sans son ni "
+                        + "vibration, sauf si « toujours sonner » est activé. Les routes du compte passent par sa "
+                        + "session web enregistrée ; le nom de la conversation, le membre de l'utilisateur, la "
+                        + "sourdine et les heures silencieuses viennent du cache du téléphone.",
+                },
+                files: [
+                    "src/services/chat/call/callWiring.ts",
+                ],
+                tests: [
+                    "src/__tests__/chatServiceCalls.test.ts",
+                    "src/__tests__/chatLifecycle.test.ts",
+                ],
+            },
+            {
                 id: "chat.calls",
                 label: { en: "Calls", fr: "Appels" },
                 description: {
@@ -9080,13 +9174,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "Telecom call (CallTelecomBackend, CallConnectionService): an invitation rings with a "
                                 + "plain notification with Answer and Decline, a muted one shows without ringing; a "
                                 + "foreground service of type phoneCall, plus microphone while it is live, carries the "
-                                + "call with its ongoing notification (CallForegroundService, CallNotifier). Below "
+                                + "call with its ongoing notification, whose tap opens the call screen /chat/call "
+                                + "(CallForegroundService, CallNotifier). Below "
                                 + "Android 8 there is no Telecom (CallLegacyBackend): the same notifications and "
                                 + "service carry the call, the app takes the communication audio mode and the audio "
                                 + "focus itself, offers the earpiece and the speaker, and has no hold. The "
                                 + "account session of the call stays in memory (CallSession): swiping the app away "
                                 + "from Recents sends leave_call natively, and Decline with no page left ends the "
-                                + "invitation natively. Telecom knows a call by a random token, never by its account. "
+                                + "invitation natively; unanswered after 30 s, or answered and not taken by a page after 60 s, with "
+                                + "no page left that follows it, it ends as missed. "
+                                + "Each invitation (account, conversation, inviting session) rings once in the "
+                                + "process (CallInvitations): one native code already ended is not rung again when "
+                                + "the page reports it, and the page drops it without a notice. "
+                                + "Telecom knows a call by a random token, never by its account. "
                                 + "On Android 12+, BLUETOOTH_CONNECT is asked "
                                 + "when the user first chooses a Bluetooth route: it names the headset on Android 12 "
                                 + "and 13, Telecom names it from Android 14; refused, the routes still work. "
@@ -9108,13 +9208,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                                 + "notification simple avec Répondre et Refuser, une invitation en sourdine s'affiche "
                                 + "sans sonner ; un service de premier plan de type phoneCall, plus microphone tant "
                                 + "qu'il est ouvert, porte l'appel avec sa notification d'appel en cours "
+                                + "qu'un toucher ouvre sur l'écran d'appel /chat/call "
                                 + "(CallForegroundService, CallNotifier). Avant Android 8, sans Telecom "
                                 + "(CallLegacyBackend), les mêmes notifications et le même service portent l'appel, "
                                 + "l'app prend elle-même le mode audio de communication et le focus audio, offre "
                                 + "l'écouteur et le haut-parleur, sans mise en attente. "
                                 + "La session du compte reste en mémoire "
                                 + "(CallSession) : balayer l'app des Récents envoie leave_call en natif, et Refuser "
-                                + "sans page restante termine l'invitation en natif. Telecom connaît un appel par un "
+                                + "sans page restante termine l'invitation en natif ; sans réponse après 30 s, ou répondue et "
+                                + "non prise par une page après 60 s, sans page restante qui la suit, elle finit comme "
+                                + "manquée. Chaque invitation (compte, conversation, session qui invite) ne sonne "
+                                + "qu'une fois dans le processus (CallInvitations) : celle que le code natif a déjà "
+                                + "terminée ne sonne plus quand la page la signale, et la page l'écarte sans avis. "
+                                + "Telecom connaît un appel par un "
                                 + "jeton aléatoire, jamais par son compte. Dès Android 12, BLUETOOTH_CONNECT est "
                                 + "demandée au premier choix d'une route Bluetooth : elle "
                                 + "nomme le casque sur Android 12 et 13, Telecom le nomme dès Android 14 ; refusée, "
@@ -9143,6 +9249,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/main/java/ca/erplibre/home/call/CallActionReceiver.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallSession.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallLabels.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallRingTimeout.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallRinger.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallInvitations.java",
                             "android/app/src/main/java/ca/erplibre/home/call/CallSpeakerHost.java",
                             "android/app/src/main/java/ca/erplibre/home/chatpush/OdooActions.java",
                             "android/app/src/main/java/ca/erplibre/home/chatpush/ChatPushRuntime.java",
@@ -9162,8 +9271,275 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "android/app/src/test/java/ca/erplibre/home/call/CallNotifierAnswerTest.java",
                             "android/app/src/test/java/ca/erplibre/home/call/CallSessionTokenTest.java",
                             "android/app/src/test/java/ca/erplibre/home/call/CallLegacyBackendTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallRingTimeoutTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallRingerTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallInvitationsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallPluginBeginTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/CallSessionHoldTest.java",
                             "android/app/src/test/java/ca/erplibre/home/chatpush/OdooActionsTest.java",
+                        ],
+                    },
+                    {
+                        id: "chat.calls.ui",
+                        label: { en: "Call screens", fr: "Écrans d'appel" },
+                        description: {
+                            en: "The call screen, the call bar over every screen, the ringing overlay, the call settings, « Rejoindre » in a conversation's header, « Appeler » on a card and 📞 in the list.",
+                            fr: "L'écran d'appel, la barre d'appel sur chaque écran, l'écran de sonnerie, les paramètres de l'appel, « Rejoindre » dans l'en-tête d'une conversation, « Appeler » sur une fiche et 📞 dans la liste.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.call-service", "chat.call-chat", "chat.calls.voice"],
+                        demo: { kind: "route", url: "/chat" },
+                        howItWorks: {
+                            en: "Only in a build that ships voice calls, for an account whose server reported Odoo 18 "
+                                + "itself. The screens follow the call service through two app events: each change of "
+                                + "the call, and each message for the user. « Démarrer un appel » starts the "
+                                + "conversation's call and opens the call screen (/chat/call); while the conversation "
+                                + "holds a call without the user, « Rejoindre » takes the place of the start buttons and "
+                                + "joins it, and the list marks the conversation with 📞. « Appeler » on a person's card "
+                                + "finds or creates the direct chat first. The call screen shows the name, the status or "
+                                + "the duration, a banner while the call reconnects, the other participants with their "
+                                + "mute and their link's quality (audio packets received every 2 s: 80 or more is "
+                                + "good), then mute, audio output and hang up. Outside it, a bar at the top names the "
+                                + "call, with mute and hang up; a tap opens the call screen; the screen starts below "
+                                + "the bar while it shows. While another conversation's call runs, starting or joining "
+                                + "a call opens nothing and the bar says a call is already running, unless that "
+                                + "conversation's invitation waits: « Rejoindre » then answers it. While a call rings, "
+                                + "or an invitation waits during another call, an overlay offers Answer and Decline; "
+                                + "it takes the focus and Android's back does nothing until it goes. The call "
+                                + "settings list Telecom's audio outputs during a call, the ICE servers of the call, and "
+                                + "the « Toujours sonner pour les appels » switch.",
+                            fr: "Seulement dans une version qui livre les appels vocaux, pour un compte dont le serveur "
+                                + "a lui-même annoncé Odoo 18. Les écrans suivent le service d'appel par deux événements "
+                                + "de l'app : chaque changement de l'appel, et chaque message pour l'utilisateur. "
+                                + "« Démarrer un appel » lance l'appel de la conversation et ouvre l'écran d'appel "
+                                + "(/chat/call) ; quand la conversation porte un appel sans l'utilisateur, « Rejoindre » "
+                                + "remplace les boutons d'appel et y entre, et la liste marque la conversation de 📞. "
+                                + "« Appeler » sur la fiche d'une personne trouve ou crée d'abord la conversation "
+                                + "directe. L'écran d'appel montre le nom, l'état ou la durée, un bandeau pendant la "
+                                + "reconnexion, les autres participants avec leur micro et la qualité de leur liaison "
+                                + "(paquets audio reçus toutes les 2 s : 80 ou plus est bon), puis couper le micro, la "
+                                + "sortie audio et raccrocher. Ailleurs, une barre en haut nomme l'appel, avec le micro "
+                                + "et raccrocher ; un toucher ouvre l'écran d'appel ; l'écran commence sous la barre "
+                                + "tant qu'elle s'affiche. Pendant l'appel d'une autre conversation, lancer ou "
+                                + "rejoindre un appel n'ouvre rien et la barre dit qu'un appel est déjà en cours, sauf "
+                                + "si l'invitation de cette conversation attend : « Rejoindre » y répond alors. Quand "
+                                + "un appel sonne, ou qu'une invitation attend pendant un autre appel, un écran offre "
+                                + "Répondre et Refuser ; il prend le focus et le retour d'Android ne fait rien tant "
+                                + "qu'il est là. Les "
+                                + "paramètres de l'appel listent les sorties audio de Telecom pendant un appel, les "
+                                + "serveurs ICE de l'appel et l'interrupteur « Toujours sonner pour les appels ».",
+                        },
+                        files: [
+                            "src/components/chat/chat_call_component.ts",
+                            "src/components/chat/chat_call_bar_component.ts",
+                            "src/components/chat/chat_call_ringing_component.ts",
+                            "src/components/chat/chat_call_settings_component.ts",
+                            "src/components/chat/chatCallView.ts",
+                        ],
+                        tests: [
+                            "src/__tests__/chatCallComponent.test.ts",
+                            "src/__tests__/chatCallBar.test.ts",
+                            "src/__tests__/chatCallRinging.test.ts",
+                            "src/__tests__/chatCallSettings.test.ts",
+                            "src/__tests__/chatThreadHeader.test.ts",
+                            "src/__tests__/chatListComponent.test.ts",
+                            "src/__tests__/chatInfoComponent.test.ts",
+                            "src/__tests__/chatTouchTargets.test.ts",
+                        ],
+                    },
+                    {
+                        id: "chat.calls.native-watch",
+                        label: { en: "Call invitations read natively", fr: "Invitations d'appel lues en natif" },
+                        description: {
+                            en: "Reads Odoo 18 call invitations and the silent rules on Android's side, with the voice accounts' settings the page hands over, for the ringing while no page is open.",
+                            fr: "Lit les invitations d'appel d'Odoo 18 et les règles de silence côté Android, avec les réglages des comptes vocaux que la page lui remet, pour la sonnerie quand aucune page n'est ouverte.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.call-protocol", "chat.calls.voice"],
+                        demo: NONE_PLUMBING,
+                        howItWorks: {
+                            en: "Pure code, no network: CallBusParser reads each bus frame of an account the way "
+                                + "parseRtcStore does (ADD/DELETE commands or a plain list, the inviting session, "
+                                + "the invited own member, the caller's name through the member and the partner). "
+                                + "Notifications at or below the account's highest bus id seen are skipped, and a "
+                                + "frame is applied whole before its signals: invitation, cleared, session gone, own "
+                                + "session added. An invitation rings only when its session is in the conversation "
+                                + "or in the same frame. The /mail/data state sets the bus id and gives every "
+                                + "invitation the server still holds. CallSilence is isSilenced in Java: a muted "
+                                + "conversation or account, or quiet hours, unless « always ring »; one table of "
+                                + "cases runs on both sides. The page hands Android's side, in memory only, what it "
+                                + "rings with: each voice account's session as stored (never a login), its "
+                                + "conversations with their type, name, mute and own member, the account's mute, "
+                                + "quiet hours and « always ring », and the notification texts. It is sent again "
+                                + "when it changes, one second after the last change, and at once when the app "
+                                + "leaves the foreground, an application changes or a session is stored or "
+                                + "forgotten; an account removed leaves with its session.",
+                            fr: "Du code pur, sans réseau : CallBusParser lit chaque trame de bus d'un compte comme "
+                                + "parseRtcStore (commandes ADD/DELETE ou liste simple, la session qui invite, le "
+                                + "membre de l'utilisateur invité, le nom de l'appelant par le membre et le "
+                                + "partenaire). Les notifications à l'id de bus le plus haut vu du compte ou en "
+                                + "dessous sont écartées, et une trame est appliquée en entier avant ses signaux : "
+                                + "invitation, retirée, session partie, session à soi ajoutée. Une invitation ne "
+                                + "sonne que si sa session est dans la conversation ou dans la même trame. L'état de "
+                                + "/mail/data fixe l'id de bus et donne chaque invitation que le serveur porte "
+                                + "encore. CallSilence est isSilenced en Java : conversation ou compte en sourdine, "
+                                + "ou heures silencieuses, sauf « toujours sonner » ; une seule table de cas passe "
+                                + "des deux côtés. La page remet au côté Android, en mémoire seulement, ce avec quoi "
+                                + "il sonne : la session de chaque compte vocal telle qu'elle est stockée (jamais une "
+                                + "connexion), ses conversations avec leur type, leur nom, leur sourdine et le membre "
+                                + "de l'utilisateur, la sourdine du compte, les heures silencieuses et « toujours "
+                                + "sonner », et les textes des notifications. Elle l'envoie de nouveau quand cela "
+                                + "change, une seconde après le dernier changement, et tout de suite quand l'app "
+                                + "quitte le premier plan, qu'une application change ou qu'une session est stockée "
+                                + "ou oubliée ; un compte retiré part avec sa session.",
+                        },
+                        files: [
+                            "android/app/src/main/java/ca/erplibre/home/call/CallBusParser.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallSilence.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatchConfig.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/QuietHours.java",
+                            "src/__tests__/fixtures/call/silence_cases.json",
+                            "src/services/chat/call/callWatchMirror.ts",
+                        ],
+                        tests: [
+                            "android/app/src/test/java/ca/erplibre/home/call/CallBusParserTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallSilenceTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchConfigTest.java",
+                            "src/__tests__/callSilenceParity.test.ts",
+                            "src/__tests__/callWatchMirror.test.ts",
+                        ],
+                    },
+                    {
+                        id: "chat.calls.native-ring",
+                        label: { en: "Calls ring with the app closed", fr: "Les appels sonnent l'app fermée" },
+                        description: {
+                            en: "Once the app's screen is closed, Android's side listens to the voice accounts' bus itself and rings their call invitations, while Android keeps the app's process.",
+                            fr: "Une fois l'écran de l'app fermé, le côté Android écoute lui-même le bus des comptes vocaux et fait sonner leurs invitations d'appel, tant qu'Android garde le processus de l'app.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.calls.native-watch", "chat.calls.voice"],
+                        demo: NONE_PLUMBING,
+                        howItWorks: {
+                            en: "No service of its own: the watch lives in the app's process. While a screen owns an "
+                                + "account's bus socket, the watch does nothing for it; when the screen is "
+                                + "destroyed, the watch takes the accounts that screen opened last. It checks the "
+                                + "session, reads /mail/data (every invitation the server still holds rings), then "
+                                + "opens its own socket from that bus id. An invitation rings once, silent when the "
+                                + "conversation or the account is muted or quiet hours hold; a public channel never "
+                                + "rings, a busy line ends it as busy. The caller hanging up ends the ring as "
+                                + "cancelled, the user's other device answering as answered elsewhere; once "
+                                + "answered, our own join changes nothing. A Decline, a ring that runs out or a "
+                                + "busy line cancels the invitation on the server for the user's own member only "
+                                + "(never leave_call), the member read from the page's list, the bus or the "
+                                + "conversation's info; an unknown member sends nothing. A screen's load that no "
+                                + "longer holds an invitation the watch rang ends it as cancelled, unless the watch "
+                                + "read it after the load's bus id: the screen's bus replay then decides. A screen "
+                                + "opening the account closes the watch's socket first: never two sockets per "
+                                + "account. A dead session stops the account until the screen hands a new one; "
+                                + "other closes reconnect with a growing wait, at once when the network comes "
+                                + "back. Logs name an account only by a hash "
+                                + "keyed in the process.",
+                            fr: "Aucun service à lui : l'écoute vit dans le processus de l'app. Tant qu'un écran "
+                                + "possède le socket du bus d'un compte, l'écoute ne fait rien pour lui ; quand "
+                                + "l'écran est détruit, elle prend les comptes que cet écran a ouverts en dernier. "
+                                + "Elle vérifie la session, lit /mail/data (chaque invitation que le serveur porte "
+                                + "encore sonne), puis ouvre son propre socket à partir de cet id de bus. Une "
+                                + "invitation sonne une fois, en silence si la conversation ou le compte est en "
+                                + "sourdine ou si les heures silencieuses s'appliquent ; un canal public ne sonne "
+                                + "jamais, une ligne occupée la termine comme occupée. L'appelant qui raccroche "
+                                + "termine la sonnerie comme annulée, l'autre appareil de l'utilisateur qui répond "
+                                + "comme répondu ailleurs ; une fois répondu, notre propre entrée dans l'appel ne "
+                                + "change rien. Un refus, une sonnerie qui s'épuise ou une ligne occupée annule "
+                                + "l'invitation sur le serveur pour le seul membre de l'utilisateur (jamais "
+                                + "leave_call), ce membre lu dans la liste de la page, le bus ou l'info de la "
+                                + "conversation ; un membre inconnu n'envoie rien. Le chargement d'un écran qui ne "
+                                + "porte plus une invitation que l'écoute a fait sonner la termine comme annulée, sauf "
+                                + "si l'écoute l'a lue après l'id de bus du chargement : la relecture du bus de "
+                                + "l'écran tranche alors. Un écran qui ouvre le compte "
+                                + "ferme d'abord le socket de l'écoute : "
+                                + "jamais deux sockets par compte. Une session morte arrête le compte jusqu'à ce "
+                                + "que l'écran en remette une ; les autres fermetures se reconnectent avec une "
+                                + "attente croissante, tout de suite au retour du réseau. Les journaux ne nomment un "
+                                + "compte que par une empreinte à clé propre au processus.",
+                        },
+                        files: [
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatch.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatchAndroid.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/CallWatchRpc.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallInvitations.java",
+                            "android/app/src/main/java/ca/erplibre/home/ChatSockets.java",
+                            "android/app/src/main/java/ca/erplibre/home/ChatSocketPlugin.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallTelecomBackend.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallLegacyBackend.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/OdooActions.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/ChatPushRuntime.java",
+                        ],
+                        tests: [
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchSocketTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallWatchHooksSourceTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallInvitationsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/chatpush/CallWatchRpcTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/ChatSocketsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/chatpush/OdooActionsTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/chatpush/CallSessionHoldTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallRingerTest.java",
+                            "src/__tests__/chatServiceCalls.test.ts",
+                        ],
+                    },
+                    {
+                        id: "chat.calls.launch",
+                        label: { en: "Call answered at launch", fr: "Appel répondu au lancement" },
+                        description: {
+                            en: "Answer in a call notification while the app is closed: after the fingerprint or face unlock, the app joins the call before the rest of its start.",
+                            fr: "Répondre dans la notification d'un appel quand l'app est fermée : après le déverrouillage par empreinte ou visage, l'app entre dans l'appel avant le reste de son démarrage.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.call-service", "chat.call-chat", "chat.calls.voice"],
+                        demo: NONE_PLUMBING,
+                        howItWorks: {
+                            en: "Only in a build that ships voice calls. The Answer of a call notification that "
+                                + "starts the app is kept by Android's side until the page asks for it, once. The "
+                                + "biometric unlock, the database and its migrations come first: the protection is "
+                                + "never skipped. The call service is then made alone, the call screen opens, and the "
+                                + "call's account starts its realtime ahead of the other accounts. The microphone "
+                                + "permission is checked first: refused, nothing reaches the server. The microphone "
+                                + "then opens while the conversation's call is read and joined; the offers to the "
+                                + "other participants go out once the microphone, the join and the account's bus are "
+                                + "all ready, so their answers are not taken for replays. A call that is over ends "
+                                + "the Android call as missed. A kept answer joins only the call Android still "
+                                + "holds, and a hang up before the join begins ends the Android call. The start screen reads « Joining the call… », and the rest of "
+                                + "the start waits for the join, 10 s at most. A message of the join, such as a refused "
+                                + "microphone, is held until the screens are up, then shown under the call bar. "
+                                + "Development builds log [call] timing lines, from the activity's creation to the "
+                                + "first audio packet received.",
+                            fr: "Seulement dans une version qui livre les appels vocaux. La réponse donnée dans la "
+                                + "notification d'un appel qui lance l'app est gardée par le côté Android jusqu'à ce "
+                                + "que la page la demande, une fois. Le déverrouillage biométrique, la base et ses "
+                                + "migrations passent d'abord : la protection n'est jamais contournée. Le service "
+                                + "d'appel est alors créé seul, l'écran d'appel s'ouvre et le compte de l'appel lance "
+                                + "son temps réel avant les autres comptes. La permission du micro est vérifiée "
+                                + "d'abord : refusée, rien n'atteint le serveur. Le micro s'ouvre ensuite pendant que "
+                                + "l'appel de la conversation est lu et rejoint ; les offres aux autres participants "
+                                + "partent une fois le micro, l'entrée et le bus du compte tous prêts, si bien que "
+                                + "leurs réponses ne sont pas prises pour des reprises. Un appel déjà fini termine "
+                                + "l'appel Android comme manqué. Une réponse gardée n'entre que dans l'appel que le "
+                                + "côté Android tient encore, et raccrocher avant le début de l'entrée termine l'appel "
+                                + "Android. L'écran de démarrage affiche « Connexion à l'appel… », et le "
+                                + "reste du démarrage attend l'entrée, 10 s au plus. Un message de l'entrée, comme un "
+                                + "micro refusé, est gardé jusqu'à l'affichage des écrans, puis montré sous la barre "
+                                + "d'appel. "
+                                + "Les versions de développement écrivent des lignes de temps [call], de la création "
+                                + "de l'activité au premier paquet audio reçu.",
+                        },
+                        files: [
+                            "src/services/chat/call/callEntry.ts",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallLaunchAnswer.java",
+                            "src/js/app.ts",
+                        ],
+                        tests: [
+                            "src/__tests__/callEntry.test.ts",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallLaunchAnswerTest.java",
                         ],
                     },
                 ],
@@ -9765,13 +10141,65 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/services/chat/chatBus.ts",
                 ],
+                tests: ["src/__tests__/chatBus.test.ts"],
+                children: [
+                    {
+                        id: "chat.bus.diagnostics",
+                        label: { en: "Realtime buses (developer)", fr: "Bus temps réel (développeur)" },
+                        description: {
+                            en: "Developer page of each account's bus: state, url, last frame, reconnects, last close, why it stays open in the background, its events, the native sockets, the native call watch and the push service, with a copy of the diagnostic, server addresses masked.",
+                            fr: "Page développeur du bus de chaque compte : état, adresse, dernière trame, reconnexions, dernière fermeture, raison de le garder en arrière-plan, ses événements, les sockets natifs, l'écoute native des appels et le service push, avec une copie du diagnostic, adresses de serveur masquées.",
+                        },
+                        howItWorks: {
+                            en: "Each ChatBus records, in memory only, its counters, its last close and its newest 50 events "
+                                + "(connect, open, close, a silence of 60 s on an open socket, re-authentication, stop, and the "
+                                + "app's foreground and background, written by ChatLifecycle before any bus starts or stops); "
+                                + "the next bus of an account carries on the events of the one it replaces. "
+                                + "ChatService.busDiagnostics lists every source, reading no server. The page reads it every "
+                                + "second while shown, relisting the sources (which decrypts the credentials) only every "
+                                + "five seconds, and every five seconds also the native sockets (ChatSocket.status: which "
+                                + "sockets OkHttp holds, open or opening, bytes waiting), the native call watch "
+                                + "(CallWatch.status: per voice account, whether the page or the watch owns its bus, its "
+                                + "socket, the highest bus id read and its native rings) and the push service health. The copy "
+                                + "names each account « account N », replaces each server host, and masks any other email, url, "
+                                + "address or host name. Development builds expose globalThis.__erplibreBusDiagnostics.",
+                            fr: "Chaque ChatBus garde, en mémoire seulement, ses compteurs, sa dernière fermeture et ses 50 "
+                                + "événements les plus récents (connexion, ouverture, fermeture, silence de 60 s d'un socket "
+                                + "ouvert, nouvelle connexion au compte, arrêt, et le passage de l'application au premier plan "
+                                + "ou en arrière-plan, écrit par ChatLifecycle avant tout démarrage ou arrêt de bus) ; le bus "
+                                + "suivant d'un compte reprend les événements de celui qu'il remplace. "
+                                + "ChatService.busDiagnostics liste chaque source sans interroger de serveur. La page le lit "
+                                + "chaque seconde tant qu'elle est affichée, ne relisant la liste des sources (qui déchiffre "
+                                + "les identifiants) que toutes les cinq secondes, et toutes les cinq secondes aussi les sockets natifs "
+                                + "(ChatSocket.status : les sockets qu'OkHttp tient, ouverts ou en ouverture, octets en "
+                                + "attente), l'écoute native des appels (CallWatch.status : pour chaque compte vocal, qui de "
+                                + "la page ou de l'écoute tient son bus, son socket, l'id de bus le plus haut lu et ses "
+                                + "sonneries natives) et la santé du service push. La copie nomme chaque compte « account N », remplace "
+                                + "chaque hôte de serveur et masque tout autre courriel, adresse, URL ou nom d'hôte. Les builds de "
+                                + "développement exposent globalThis.__erplibreBusDiagnostics.",
+                        },
+                        status: "experimental",
+                        demo: { kind: "route", url: "/options/chat-buses" },
+                        dependsOn: ["chat.socket", "chat.notifications.native", "security.dev-mode"],
+                        files: [
+                            "src/services/chat/chatBusReport.ts",
+                            "src/components/options/chat_buses/options_chat_buses_component.ts",
+                            "src/components/options/chat_buses/options_chat_buses_component.scss",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallWatch.java",
+                        ],
+                        tests: [
+                            "src/__tests__/chatBusDiagnostics.test.ts",
+                            "src/__tests__/optionsChatBuses.test.ts",
+                        ],
+                    },
+                ],
             },
             {
                 id: "chat.socket",
                 label: { en: "Native websocket", fr: "Websocket natif" },
                 description: {
-                    en: "OkHttp websocket plugin carrying the session cookie and the server's own Origin, with a transport adapter for the bus client; the activity's destroy cancels every socket, so none outlives the app's screen.",
-                    fr: "Plugin websocket OkHttp portant le cookie de session et l'Origin propre du serveur, avec un adaptateur de transport pour le client du bus ; la destruction de l'activité annule chaque socket, pour qu'aucun ne survive à l'écran de l'app.",
+                    en: "OkHttp websocket plugin carrying the session cookie and the server's own Origin, with a transport adapter for the bus client; the activity's destroy cancels every socket, so none outlives the app's screen; status() lists the sockets it holds. No redirect is followed, so the session cookie set by hand never reaches another host.",
+                    fr: "Plugin websocket OkHttp portant le cookie de session et l'Origin propre du serveur, avec un adaptateur de transport pour le client du bus ; la destruction de l'activité annule chaque socket, pour qu'aucun ne survive à l'écran de l'app ; status() liste les sockets qu'il tient. Aucune redirection n'est suivie : le cookie de session posé à la main n'atteint jamais un autre hôte.",
                 },
                 status: "experimental",
                 demo: NONE_PLUMBING,
@@ -10279,7 +10707,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "48rem every action is an icon of the bar, and the layout follows a change of width. "
                         + "The call actions follow chatCallKinds: « Start a video call » with video calls, « Start "
                         + "a call » with voice calls, « Call settings » with either; a kind is offered when the "
-                        + "build ships it (CALL_BUILD, nothing yet), the WebView has RTCPeerConnection and the "
+                        + "build ships it (CALL_BUILD: none in a release, voice only in the CALL_VOICE=1 bench "
+                        + "build), the WebView has RTCPeerConnection and the "
                         + "server itself reported major 18 in get_session_info (ChatService.serverMajor, read at "
                         + "each load). Notification settings and invite open the info "
                         + "screen at that part (`?s=notify`, `?s=invite`). « Search messages » is a sheet that "
@@ -10294,7 +10723,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "barre, et la disposition suit un changement de largeur. Les actions d'appel suivent "
                         + "chatCallKinds : « Démarrer un appel vidéo » avec les appels vidéo, « Démarrer un "
                         + "appel » avec les appels vocaux, « Paramètres de l'appel » avec l'un ou l'autre ; un "
-                        + "type est offert quand la version de l'app le livre (CALL_BUILD, aucun encore), que "
+                        + "type est offert quand la version de l'app le livre (CALL_BUILD : aucun dans une version "
+                        + "de diffusion, la voix seulement dans le build de banc CALL_VOICE=1), que "
                         + "la WebView a RTCPeerConnection et que le serveur a lui-même déclaré la version "
                         + "majeure 18 dans get_session_info (ChatService.serverMajor, lu à chaque chargement). "
                         + "Paramètres de notification et invitation ouvrent l'écran "

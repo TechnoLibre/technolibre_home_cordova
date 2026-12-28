@@ -70,6 +70,10 @@ export const Events: Record<string, string> = {
 	OPTIONS_FOLD_OPENED: "options_fold_opened",
 	/** A track entry → its note screen: open the inspector of where the data lives, detail a DataWhereTarget. */
 	OPEN_DATA_WHERE: "open_data_where",
+	/** The app's call changed (CallService.onChange): the call screens read it again. */
+	CALL_CHANGED: "callchanged",
+	/** A message of the app's call for the user — detail a CallNotice. */
+	CALL_NOTICE: "callnotice",
 	/** A track entry left a note for another (moveTrackEntry) — detail { fromNoteId, toNoteId, entryId }. */
 	TRACK_ENTRY_MOVED: "track_entry_moved",
 }

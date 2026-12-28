@@ -93,6 +93,19 @@
 	font-size: 1.1rem;
 }
 
+// « Rejoindre »: a call runs in the conversation without the user; a green pill with its label.
+.chat-thread__action--join_call {
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0 0.8rem;
+	border-radius: 999px;
+	background: #2e9e4f;
+	color: #fff;
+	font-size: 0.95rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
 .chat-thread__menu {
 	position: absolute;
 	right: 0;

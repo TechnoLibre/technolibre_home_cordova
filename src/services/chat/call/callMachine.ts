@@ -134,6 +134,7 @@ export type CallEvent =
     | { type: "hangup" }
     | { type: "sfuHotSwap" }
     | { type: "telecomRefused" }
+    | { type: "nativeEnded" }
     | { type: "permissionDenied" };
 
 export type CallTimerName = "ring" | "wait" | "reconnect" | "elsewhere" | "withdrawn";
@@ -324,6 +325,9 @@ function onRinging(s: CallSnapshot, e: CallEvent): Result {
             return !cleared && e.ids.includes(s.invitingSessionId!) ? end(s, "cancelled") : same(s);
         case "telecomRefused":
             return end(s, "busy", { before: cancelOwn(s) });
+        case "nativeEnded":
+            // Native code already ended this invitation and cancelled it on the server, or tried to
+            return end(s, "cancelled");
         default:
             return same(s);
     }

@@ -53,6 +53,10 @@ export type BrowserMode = "ring" | "wait" | "quiet";
  * under climbOneBelow % of battery and two under climbTwoBelow %, while
  * climbAuto holds (a threshold 0 is none). browserMode: the BrowserMode
  * the app's device is marked with on every server.
+ *
+ * alwaysRingCalls: a call invitation rings with sound and vibration even
+ * when its conversation or account is muted or quiet hours hold; off, such
+ * an invitation shows without either.
  */
 export interface ChatSettings {
   sendRead: boolean;
@@ -66,6 +70,7 @@ export interface ChatSettings {
   climbOneBelow: ClimbThreshold;
   climbTwoBelow: ClimbThreshold;
   browserMode: BrowserMode;
+  alwaysRingCalls: boolean;
 }
 
 export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
@@ -80,6 +85,7 @@ export const DEFAULT_CHAT_SETTINGS: ChatSettings = {
   climbOneBelow: 30,
   climbTwoBelow: 15,
   browserMode: "wait",
+  alwaysRingCalls: false,
 };
 
 /** A limit in MB: a finite number above 0, else the default. */
@@ -106,8 +112,9 @@ const BROWSER_MODES: readonly BrowserMode[] = ["ring", "wait", "quiet"];
  * The settings stored, or the defaults; unreadable storage counts as the
  * defaults. A missing sendRead or sendTyping counts as on, a missing
  * cachePurge or askCompress as off, a level other than 1 to 5 as
- * DEFAULT_NOTIFY_LEVEL. climbAuto is off only when stored false; a
- * threshold or browser mode outside its type reads as its default.
+ * DEFAULT_NOTIFY_LEVEL. climbAuto is off only when stored false,
+ * alwaysRingCalls on only when stored true; a threshold or browser mode
+ * outside its type reads as its default.
  */
 export function chatSettings(): ChatSettings {
   try {
@@ -125,6 +132,7 @@ export function chatSettings(): ChatSettings {
       climbOneBelow: thresholdOf(raw.climbOneBelow, DEFAULT_CHAT_SETTINGS.climbOneBelow),
       climbTwoBelow: thresholdOf(raw.climbTwoBelow, DEFAULT_CHAT_SETTINGS.climbTwoBelow),
       browserMode: BROWSER_MODES.includes(raw.browserMode) ? raw.browserMode : DEFAULT_CHAT_SETTINGS.browserMode,
+      alwaysRingCalls: raw.alwaysRingCalls === true,
     };
   } catch {
     return DEFAULT_CHAT_SETTINGS;
@@ -137,4 +145,25 @@ export function setChatSettings(settings: ChatSettings): void {
   } catch {
     // Not kept: the defaults apply next time
   }
+  for (const listener of [...settingsListeners]) {
+    try {
+      listener(settings);
+    } catch (e) {
+      console.warn("[chat] settings listener failed:", e instanceof Error ? e.message : e);
+    }
+  }
+}
+
+const settingsListeners = new Set<(settings: ChatSettings) => void>();
+
+/**
+ * Calls `listener` with the settings each time setChatSettings saves them
+ * (the native call watch mirrors alwaysRingCalls); returns the
+ * unsubscribe. A listener that throws is logged and the others still run.
+ */
+export function onChatSettingsChange(listener: (settings: ChatSettings) => void): () => void {
+  settingsListeners.add(listener);
+  return () => {
+    settingsListeners.delete(listener);
+  };
 }

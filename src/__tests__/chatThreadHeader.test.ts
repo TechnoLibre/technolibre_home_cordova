@@ -10,6 +10,8 @@ vi.mock("capacitor-voice-recorder", () => ({ VoiceRecorder: {} }));
 
 import { HEADER_ACTIONS, WIDE_QUERY, headerActions, headerLayout, type HeaderContext } from "../components/chat/chatHeaderActions";
 import type { CallKinds } from "../services/chat/call/callKinds";
+import { Events } from "../constants/events";
+import { callSnap, fakeCalls, rtcSession, type FakeCalls } from "./setup/fakeCallService";
 
 function stubStorage(lang = "fr") {
     const store: Record<string, string> = { app_lang: lang };
@@ -55,7 +57,8 @@ const ctx = (p: Partial<HeaderContext> = {}): HeaderContext =>
 describe("header actions", () => {
     it("are Odoo Discuss's, in its order, « Infos » last", () => {
         expect(ids([...HEADER_ACTIONS])).toEqual([
-            "video_call", "voice_call", "notifications", "invite", "search", "attachments", "pinned", "call_settings", "profile", "info",
+            "video_call", "voice_call", "join_call", "notifications", "invite", "search", "attachments", "pinned", "call_settings",
+            "profile", "info",
         ]);
     });
 
@@ -73,6 +76,22 @@ describe("header actions", () => {
         expect(ids(headerActions(ctx({ callKinds: { voice: false, video: true } })))).toEqual([
             "video_call", "notifications", "invite", "search", "attachments", "pinned", "call_settings", "info",
         ]);
+    });
+
+    it("join pill replaces the call buttons while a call runs without the user", () => {
+        expect(ids(headerActions(ctx({ callKinds: BOTH, liveCall: true })))).toEqual([
+            "join_call", "notifications", "invite", "search", "attachments", "pinned", "call_settings", "info",
+        ]);
+        // Joining is a voice call: without voice, no pill
+        expect(ids(headerActions(ctx({ callKinds: { voice: false, video: true }, liveCall: true })))).toEqual([
+            "notifications", "invite", "search", "attachments", "pinned", "call_settings", "info",
+        ]);
+        expect(ids(headerActions(ctx({ callKinds: BOTH, liveCall: true, member: false })))).toEqual([
+            "search", "attachments", "pinned", "info",
+        ]);
+        const pill = headerActions(ctx({ callKinds: VOICE, liveCall: true }))[0]!;
+        expect(pill).toMatchObject({ id: "join_call", icon: "📞", label: "chat.header_join_call", call: true, always: true });
+        expect(ids(headerLayout(headerActions(ctx({ callKinds: VOICE, liveCall: true })), false).bar)).toEqual(["join_call"]);
     });
 
     it("follow the conversation: the profile for a direct chat, settings and invite for a member, « Infos » always", () => {
@@ -99,12 +118,13 @@ const channel = (p: any = {}) => ({
     correspondentPartnerId: null, lastMessageId: 10, createFailed: false, leftUnsent: false, ...p,
 });
 
-function fakeChat(ch: any) {
+function fakeChat(ch: any, calls: FakeCalls | null = null) {
     const message = {
         configId: "a", channelId: 5, messageId: 10, clientUuid: null, authorPartnerId: 7, body: "<p>Bonjour</p>",
         date: "2026-10-26 10:00:00", messageType: "comment", status: "sent", outboxOpId: null, writeDate: null,
     };
     return {
+        calls,
         sources: vi.fn(async () => [{ configId: "a", label: "Srv", creds: {}, app: { url: "https://odoo.example.com", username: "u", password: "p" } }]),
         isOnline: vi.fn(async () => true),
         serverMajor: vi.fn((_configId: string): number | null => 18),
@@ -150,7 +170,7 @@ function fakeChat(ch: any) {
 }
 
 /** The conversation screen mounted over a channel, the screen `wide` or not; ops and the network are quiet. */
-async function mountThread(ch: any, wide: boolean) {
+async function mountThread(ch: any, wide: boolean, calls: FakeCalls | null = null) {
     const owl = await import("@odoo/owl");
     const { ChatThreadComponent } = await import("../components/chat/chat_thread_component");
     stubStorage();
@@ -158,18 +178,20 @@ async function mountThread(ch: any, wide: boolean) {
     window.history.replaceState({}, "", "/chat/a/5");
     const host = document.createElement("div");
     document.body.appendChild(host);
-    const chat = fakeChat(ch);
+    const chat = fakeChat(ch, calls);
+    const navigated: string[] = [];
     const env = {
         eventBus: new owl.EventBus(),
         router: { getRouteParams: () => new Map([["source", "a"], ["channelId", "5"]]) },
         databaseService: { getOutboxOpsForConfig: vi.fn(async () => []) },
         syncService: { chat, outbox: { retry: vi.fn() } },
     };
+    env.eventBus.addEventListener("routernav", (ev: Event) => navigated.push((ev as CustomEvent).detail.url));
     const c: any = await owl.mount(ChatThreadComponent as any, host, { env } as any);
     c.network = { onChange: async () => () => {} };
     await until(() => expect(host.querySelector(".chat-thread__menu-btn")).not.toBeNull());
     await until(() => expect(c.state.member).toBe(ch.isMember === true));
-    return { c, host, width, chat };
+    return { c, host, width, chat, env, navigated };
 }
 
 /**
@@ -319,6 +341,88 @@ describe("ChatThreadComponent header mounted", { timeout: 30_000 }, () => {
         expect([...host.querySelectorAll(".chat-profile__btn")].map((b) => b.textContent)).toEqual([
             "Écrire un message", "Appeler", "Ouvrir dans Odoo",
         ]);
+        c.__owl__.app.destroy();
+    });
+
+    it("voice_call starts the call and opens the call screen", async () => {
+        withCallBuild(VOICE);
+        const calls = fakeCalls();
+        const { c, host, navigated } = await mountThread(channel(), false, calls);
+        host.querySelector<HTMLElement>(".chat-thread__action--voice_call")!.click();
+        await until(() => expect(calls.start).toHaveBeenCalledWith("a", 5));
+        expect(navigated).toEqual(["/chat/call"]);
+        c.__owl__.app.destroy();
+    });
+
+    it("join pill replaces the call buttons while a call runs without the user", async () => {
+        withCallBuild(BOTH);
+        const calls = fakeCalls();
+        const { c, host, env, navigated } = await mountThread(channel(), false, calls);
+        expect(barOf(host)).toEqual(["Démarrer un appel vidéo", "Démarrer un appel"]);
+        // Someone starts a call in the conversation: the pill takes the buttons' place
+        calls.rosters.set("a/5", [rtcSession(4, "Alice Roy")]);
+        env.eventBus.trigger(Events.CALL_CHANGED);
+        await until(() => expect(barOf(host)).toEqual(["Rejoindre"]));
+        const pill = host.querySelector<HTMLElement>(".chat-thread__action--join_call")!;
+        expect(pill.textContent).toBe("📞 Rejoindre");
+        pill.click();
+        await until(() => expect(calls.start).toHaveBeenCalledWith("a", 5));
+        expect(navigated).toEqual(["/chat/call"]);
+        // The user is in that call: the buttons come back, and starting shows the call without a second start
+        calls.snapshot = callSnap({ phase: "active", channelType: "group", selfSessionId: 3, everActive: true });
+        calls.rosters.set("a/5", [rtcSession(3, "Moi"), rtcSession(4, "Alice Roy")]);
+        env.eventBus.trigger(Events.CALL_CHANGED);
+        await until(() => expect(barOf(host)).toEqual(["Démarrer un appel vidéo", "Démarrer un appel"]));
+        host.querySelector<HTMLElement>(".chat-thread__action--voice_call")!.click();
+        await until(() => expect(navigated).toEqual(["/chat/call", "/chat/call"]));
+        expect(calls.start).toHaveBeenCalledTimes(1);
+        c.__owl__.app.destroy();
+    });
+
+    it("another conversation's call is never opened in this one's place", async () => {
+        withCallBuild(BOTH);
+        const calls = fakeCalls(callSnap({ phase: "active", channelId: 8, selfSessionId: 3, everActive: true }));
+        const { c, host, env, navigated } = await mountThread(channel(), false, calls);
+        const notices: unknown[] = [];
+        env.eventBus.addEventListener(Events.CALL_NOTICE, (ev: Event) => notices.push((ev as CustomEvent).detail));
+        host.querySelector<HTMLElement>(".chat-thread__action--voice_call")!.click();
+        await until(() => expect(notices).toEqual([{ what: "already_in_call" }]));
+        expect(calls.start).not.toHaveBeenCalled();
+        expect(navigated).toEqual([]);
+        // This conversation's invitation waits during that call: « Rejoindre » answers it
+        calls.rosters.set("a/5", [rtcSession(4, "Alice Roy")]);
+        calls.busy = { configId: "a", channelId: 5, name: "Alice Roy", channelName: "Alice Roy" };
+        env.eventBus.trigger(Events.CALL_CHANGED);
+        await until(() => expect(barOf(host)).toEqual(["Rejoindre"]));
+        host.querySelector<HTMLElement>(".chat-thread__action--join_call")!.click();
+        await until(() => expect(calls.answer).toHaveBeenCalledTimes(1));
+        expect(calls.start).not.toHaveBeenCalled();
+        expect(navigated).toEqual(["/chat/call"]);
+        c.__owl__.app.destroy();
+    });
+
+    it("a change of the call that leaves the header as it is renders nothing", async () => {
+        withCallBuild(VOICE);
+        const calls = fakeCalls();
+        const { c, env } = await mountThread(channel(), false, calls);
+        const render = vi.spyOn(c, "render");
+        // A voice activity or a session in another conversation: « Rejoindre » stays away
+        calls.rosters.set("a/8", [rtcSession(4, "Bob")]);
+        env.eventBus.trigger(Events.CALL_CHANGED);
+        env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(render).not.toHaveBeenCalled();
+        calls.rosters.set("a/5", [rtcSession(6, "Alice Roy")]);
+        env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(render).toHaveBeenCalledTimes(1);
+        c.__owl__.app.destroy();
+    });
+
+    it("« Paramètres de l'appel » opens the call settings over the thread", async () => {
+        withCallBuild(VOICE);
+        const { c, host } = await mountThread(channel(), false, fakeCalls());
+        await openMenu(host);
+        host.querySelector<HTMLElement>(".chat-thread__action--call_settings")!.click();
+        await until(() => expect(host.querySelector(".chat-call-settings")).not.toBeNull());
         c.__owl__.app.destroy();
     });
 

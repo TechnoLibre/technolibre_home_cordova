@@ -1,4 +1,4 @@
-import { onMounted, onWillUnmount, useState, xml } from "@odoo/owl";
+import { onMounted, onWillRender, onWillUnmount, useState, xml } from "@odoo/owl";
 
 import { EnhancedComponent } from "../../js/enhancedComponent";
 import { HeadingComponent } from "../heading/heading_component";
@@ -158,7 +158,10 @@ function fileNoticeText(file: NonNullable<ChatNotice["file"]>): string {
  * background and rebuilds on CHAT_CHANGED. The notices of every server
  * show whatever the filter, each with its server. New conversations are
  * offered as Odoo offers them, to an internal user: the button hides once
- * every server read says the user is not one.
+ * every server read says the user is not one. A conversation where a call
+ * runs (rtc sessions in the call service's roster) carries 📞; a
+ * CALL_CHANGED renders the list again only when the set of rows with 📞
+ * changes.
  */
 export class ChatListComponent extends EnhancedComponent {
     declare state: ChatListState;
@@ -238,6 +241,7 @@ export class ChatListComponent extends EnhancedComponent {
             <span class="chat-list__body">
               <span class="chat-list__top">
                 <span t-if="row.onTop" class="chat-list__on-top" role="img" t-att-aria-label="t('chat.on_top')">📌</span>
+                <span t-if="inCall(row)" class="chat-list__call" role="img" t-att-aria-label="t('chat.list_in_call')">📞</span>
                 <span class="chat-list__title" t-esc="row.title"/>
                 <span class="chat-list__time" t-esc="row.time"/>
               </span>
@@ -288,9 +292,25 @@ export class ChatListComponent extends EnhancedComponent {
         if (document.visibilityState === "visible") void this.loadListening();
     };
 
+    /**
+     * A change of the app's call: the list renders again only when the rows
+     * carrying 📞 change (callBadges against its value at the last render),
+     * as the call reports each voice activity and each session.
+     */
+    private _onCall = () => {
+        const badges = this.callBadges();
+        if (badges === this._badgesShown) return;
+        this._badgesShown = badges;
+        this.render();
+    };
+
+    /** callBadges() as the last render, or the render asked last, read it. */
+    private _badgesShown = "";
+
     /** Follows the changes, builds the list from the cache, reads the banner beside the server read (a slow status never delays it). */
     async start(): Promise<void> {
         this.eventBus.addEventListener(Events.CHAT_CHANGED, this._onChanged);
+        this.eventBus.addEventListener(Events.CALL_CHANGED, this._onCall);
         document.addEventListener("visibilitychange", this._onVisible);
         await this.loadCache();
         void this.loadListening();
@@ -318,13 +338,31 @@ export class ChatListComponent extends EnhancedComponent {
             passwordNeeded: [],
         });
         onMounted(() => this.start());
-        onWillUnmount(() => {
-            document.removeEventListener("visibilitychange", this._onVisible);
-            this.eventBus.removeEventListener(Events.CHAT_CHANGED, this._onChanged);
-            if (this._debounce !== null) clearTimeout(this._debounce);
-            if (this._searchTimer !== null) clearTimeout(this._searchTimer);
-            this._searchGen++;
+        onWillRender(() => {
+            this._badgesShown = this.callBadges();
         });
+        onWillUnmount(() => this.stop());
+    }
+
+    /** Stops following the changes and drops the pending timers and searches. */
+    stop(): void {
+        document.removeEventListener("visibilitychange", this._onVisible);
+        this.eventBus.removeEventListener(Events.CHAT_CHANGED, this._onChanged);
+        this.eventBus.removeEventListener(Events.CALL_CHANGED, this._onCall);
+        if (this._debounce !== null) clearTimeout(this._debounce);
+        if (this._searchTimer !== null) clearTimeout(this._searchTimer);
+        this._searchGen++;
+    }
+
+    /** The keys of the shown rows that carry 📞 (inCall), one string to compare. */
+    callBadges(): string {
+        return this.visibleRows().filter((row) => this.inCall(row)).map((row) => row.configId + ":" + row.channelId).join(" ");
+    }
+
+    /** Whether a call runs in the row's conversation: its channel holds rtc sessions. */
+    inCall(row: ChatRow): boolean {
+        const calls = this.chatService.calls;
+        return !!calls && row.channelId > 0 && calls.roster(row.configId, row.channelId).sessionIds.length > 0;
     }
 
     /**

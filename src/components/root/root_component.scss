@@ -43,6 +43,8 @@
 	min-width: 2.75rem;
 }
 
+// The call bar's height while it shows (chat_call_bar_component.scss), 0
+// otherwise: the screen starts below the bar rather than behind it.
 main#main {
 	display: grid;
 	grid-template-areas: "router" "mini" "nav";
@@ -51,6 +53,7 @@ main#main {
 	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: 1fr auto auto;
 	height: 100%;
+	padding-top: var(--call-bar-height, 0px);
 	width: 100%;
 	&.hidden {
 		visibility: hidden;

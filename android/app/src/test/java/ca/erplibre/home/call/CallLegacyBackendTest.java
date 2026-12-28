@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import ca.erplibre.home.chatpush.NativeSession;
+
 import com.getcapacitor.JSObject;
 
 import org.json.JSONArray;
@@ -41,6 +43,13 @@ public class CallLegacyBackendTest {
         }
         @Override public void cancelInvitation() { log.add("cancel invitation"); }
         @Override public void missed(CallSession s) { log.add("missed " + s.callId); }
+        /** Each end hook: the call, the cause, the call still held then, and the session handed. */
+        final List<String> ended = new ArrayList<>();
+        NativeSession endedSession;
+        @Override public void ended(String callId, String cause, NativeSession live) {
+            ended.add(callId + " " + cause + " held " + CallSession.currentId());
+            endedSession = live;
+        }
         @Override public void serve(String callId, boolean micLive) { log.add("serve " + callId + " " + micLive); }
         @Override public void setMuted(boolean muted) { log.add("muted " + muted); }
         @Override public void stopService() { log.add("stop service"); }
@@ -136,6 +145,24 @@ public class CallLegacyBackendTest {
         backend.setState(CALL, "active", false);
         backend.end(CALL, "local");
         assertEquals(1, platform.mode);
+    }
+
+    @Test
+    public void theEndHookRunsWhileTheCallIsStillHeldWithItsSession() {
+        assertTrue(CallRegistry.get().begin(CALL));
+        CallSession.hold(CALL, "Ana", CallLabels.from(null), true, false, "https://odoo.example.com", "db", "sid-x");
+        NativeSession live = CallSession.live();
+        backend.end(CALL, "rejected");
+        assertEquals(List.of(CALL + " rejected held " + CALL), platform.ended);
+        assertTrue(live == platform.endedSession);
+        assertNull(CallSession.current());
+    }
+
+    @Test
+    public void theEndOfACallNotHeldRunsNoHook() {
+        hold(CALL, false, false);
+        backend.end("a/8", "missed");
+        assertTrue(platform.ended.isEmpty());
     }
 
     @Test

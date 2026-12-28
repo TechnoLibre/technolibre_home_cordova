@@ -1,6 +1,6 @@
 # Call protocol goldens: provenance
 
-The seventeen `*.json` files are **captured**, not written: two real Odoo 18
+The seventeen protocol `*.json` files are **captured**, not written: two real Odoo 18
 web clients (`bench_peer` as `a`, `bench_emu` as `b`), each in its own
 headless Chromium with a fake 440 Hz microphone, call each other on the
 ERPLibre mobile test bench. The capture hooks of the bench web peer record
@@ -38,3 +38,16 @@ Command, from the ERPLibre repository root, on a started bench:
 
 Exit 0 means every round passed and the seventeen files were written; they
 are then copied here unchanged. The files are never edited by hand.
+
+## Hand-written: `silence_cases.json`
+
+`silence_cases.json` is the one file of this folder written by hand: a
+table of invented cases (conversation mute, account mute, an instant
+`nowMs`, its local `minuteOfDay`, quiet hours, « always ring ») with the
+answer `silent`. It pins the native `CallSilence` (JUnit `CallSilenceTest`)
+to `isSilenced` of `callService.ts` (`callSilenceParity.test.ts`): both
+read the same rows. A date row states what the WebView's `Date.parse`
+reads of an Odoo datetime with its first space made a `T` and a `Z`
+appended, quirks included (a day past the month's end rolls over,
+`24:00:00` is the next midnight). Edit it by hand; a new row runs on both
+sides.

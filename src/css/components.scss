@@ -105,6 +105,7 @@
 @use "../components/options/guides/guide_page.scss";
 @use "../components/options/security/options_security_component.scss";
 @use "../components/options/developer/options_developer_component.scss";
+@use "../components/options/chat_buses/options_chat_buses_component.scss";
 @use "../components/options/sync_data/options_sync_data_component.scss";
 @use "../components/options/sync_data/data_where_dialog_component.scss";
 @use "../components/options/nfc/options_nfc_component.scss";
@@ -136,6 +137,10 @@
 @use "../components/chat/chat_search_results_component.scss";
 @use "../components/chat/chat_mailbox_component.scss";
 @use "../components/chat/chat_record_reply_component.scss";
+@use "../components/chat/chat_call_component.scss";
+@use "../components/chat/chat_call_bar_component.scss";
+@use "../components/chat/chat_call_ringing_component.scss";
+@use "../components/chat/chat_call_settings_component.scss";
 
 @use "../components/hold_button/hold_button_component.scss";
 @use "../components/action_sheet/action_sheet_component.scss";

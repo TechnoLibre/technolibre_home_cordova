@@ -607,6 +607,7 @@ describe("NotificationService", () => {
             needsPassword: vi.fn().mockResolvedValue(false),
             push: { start: vi.fn().mockResolvedValue(undefined), newSession: vi.fn() },
             pushActions: { start: vi.fn(), drain: vi.fn().mockResolvedValue({ applied: [], kept: [] }) },
+            noteAppState: vi.fn(),
         }) as any;
 
         it("going inactive stops realtime, active starts it", async () => {

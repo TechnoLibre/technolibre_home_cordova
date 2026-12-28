@@ -15,6 +15,7 @@ export const WIDE_QUERY = "(min-width: 48rem)";
 export type HeaderActionId =
     | "video_call"
     | "voice_call"
+    | "join_call"
     | "notifications"
     | "invite"
     | "search"
@@ -40,6 +41,7 @@ export interface HeaderAction {
 export const HEADER_ACTIONS: readonly HeaderAction[] = [
     { id: "video_call", icon: "🎥", label: "chat.header_video_call", call: true, always: true },
     { id: "voice_call", icon: "📞", label: "chat.header_voice_call", call: true, always: true },
+    { id: "join_call", icon: "📞", label: "chat.header_join_call", call: true, always: true },
     { id: "notifications", icon: "🔔", label: "chat.header_notifications", call: false, always: false },
     { id: "invite", icon: "➕", label: "chat.header_invite", call: false, always: false },
     { id: "search", icon: "🔍", label: "chat.header_search", call: false, always: false },
@@ -68,14 +70,16 @@ export interface HeaderContext {
  * The actions offered, in HEADER_ACTIONS order: the call ones only for a
  * conversation a member writes in, « Démarrer un appel vidéo » with video
  * calls, « Démarrer un appel » with voice calls, « Paramètres de l'appel »
- * with either;
+ * with either; while a call runs there without the user (liveCall), the
+ * « Rejoindre » pill takes the place of the two start buttons, with voice
+ * calls;
  * notifications and invite for a member; search, attachments and pinned
  * while the conversation is on the phone; the profile for a direct chat;
  * « Infos » always, as the screen it opens says what is gone.
  */
 export function headerActions(ctx: HeaderContext): HeaderAction[] {
     return HEADER_ACTIONS.filter((a) => {
-        if (a.call) return ctx.found && ctx.member && offersCall(a.id, ctx.callKinds);
+        if (a.call) return ctx.found && ctx.member && offersCall(a.id, ctx.callKinds, ctx.liveCall);
         switch (a.id) {
             case "notifications":
             case "invite":
@@ -92,13 +96,15 @@ export function headerActions(ctx: HeaderContext): HeaderAction[] {
     });
 }
 
-/** Whether the call kinds offer a call action. */
-function offersCall(id: HeaderActionId, kinds: CallKinds): boolean {
+/** Whether the call kinds offer a call action, the start buttons giving way to « Rejoindre » while a call runs without the user. */
+function offersCall(id: HeaderActionId, kinds: CallKinds, liveCall: boolean): boolean {
     switch (id) {
         case "video_call":
-            return kinds.video;
+            return kinds.video && !liveCall;
         case "voice_call":
-            return kinds.voice;
+            return kinds.voice && !liveCall;
+        case "join_call":
+            return kinds.voice && liveCall;
         default:
             return kinds.voice || kinds.video;
     }
@@ -107,7 +113,7 @@ function offersCall(id: HeaderActionId, kinds: CallKinds): boolean {
 /**
  * Where each action shows: on a wide screen every action is an icon of
  * the bar and the ⋮ menu lists none of them; on a phone-width screen the
- * two call buttons are icons and the others, « Paramètres de l'appel »
+ * call buttons (or the « Rejoindre » pill) are icons and the others, « Paramètres de l'appel »
  * included, are the menu's items, in order.
  */
 export function headerLayout(actions: HeaderAction[], wide: boolean): { bar: HeaderAction[]; menu: HeaderAction[] } {

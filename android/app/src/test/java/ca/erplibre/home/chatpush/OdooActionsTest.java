@@ -287,6 +287,38 @@ public class OdooActionsTest {
     }
 
     @Test
+    public void cancelInvitationPostsTheOwnMemberOnly() throws Exception {
+        server.enqueue(new MockResponse().setBody("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}"));
+        actions.cancelInvitation(session, 7, 21, true);
+        RecordedRequest r = server.takeRequest();
+        assertEquals("POST", r.getMethod());
+        assertEquals("/mail/rtc/channel/cancel_call_invitation", r.getPath());
+        assertEquals("session_id=" + SID, r.getHeader("Cookie"));
+        JSONObject p = paramsOf(r);
+        assertEquals(7, p.getInt("channel_id"));
+        assertEquals("[21]", p.getJSONArray("member_ids").toString());
+        assertEquals(2, p.length());
+    }
+
+    @Test
+    public void cancelInvitationWithoutAMemberSendsNothing() {
+        // An empty member_ids would cancel every member's invitation
+        assertEquals(OdooDirectException.Kind.PROTOCOL, failureOf(() -> actions.cancelInvitation(session, 7, -1, true)));
+        assertEquals(OdooDirectException.Kind.PROTOCOL, failureOf(() -> actions.cancelInvitation(session, 7, 0, true)));
+        assertEquals(0, server.getRequestCount());
+    }
+
+    @Test
+    public void cancelInvitationOnADeadSessionIsSessionExpired() throws Exception {
+        answer("dead_session_info");
+        assertEquals(OdooDirectException.Kind.SESSION_EXPIRED, failureOf(() -> actions.alive(session, true)));
+        server.enqueue(new MockResponse().setResponseCode(401));
+        assertEquals(OdooDirectException.Kind.SESSION_EXPIRED,
+                failureOf(() -> actions.cancelInvitation(session, 7, 21, true)));
+        assertEquals(2, server.getRequestCount());
+    }
+
+    @Test
     public void leaveCallOnADeadSessionIsSessionExpired() throws Exception {
         answer("dead_session_info");
         assertEquals(OdooDirectException.Kind.SESSION_EXPIRED, failureOf(() -> actions.alive(session, true)));

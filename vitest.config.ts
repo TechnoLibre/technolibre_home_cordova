@@ -4,6 +4,8 @@ import { resolve } from "path";
 export default defineConfig({
   define: {
     __CALL_SPIKE__: "false",
+    // A normal build: voice calls off; a test stubs the global to read the bench build.
+    __CALL_VOICE__: "false",
   },
   test: {
     globals: true,

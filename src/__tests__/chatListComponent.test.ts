@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { Events } from "../constants/events";
 import { fakeChatPushNative } from "../__mocks__/chatPushNative";
 import type { ChatAttachment } from "../models/chat";
+import { fakeCalls, rtcSession } from "./setup/fakeCallService";
 
 function stubLocale() {
     const store: Record<string, string> = { app_lang: "en" };
@@ -65,6 +66,56 @@ function make(chat: any) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("ChatListComponent calls", () => {
+    it("badge on a conversation with sessions", async () => {
+        const chat: ReturnType<typeof fakeChat> & Record<string, unknown> = fakeChat(["a"], [chan("a", 5), chan("a", 6)]);
+        const calls = fakeCalls();
+        calls.rosters.set("a/5", [rtcSession(4, "Alice Roy")]);
+        chat.calls = calls;
+        const c = make(chat);
+        await c.loadCache();
+        const row = (id: number) => c.state.rows.find((r: { channelId: number }) => r.channelId === id);
+        expect(c.inCall(row(5))).toBe(true);
+        expect(c.inCall(row(6))).toBe(false);
+        expect(c.t("chat.list_in_call")).toBe("Call in progress");
+        // A build without calls: no badge
+        chat.calls = null;
+        expect(c.inCall(row(5))).toBe(false);
+        // The row shows the badge, named for a screen reader
+        const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "..", "components", "chat", "chat_list_component.ts"), "utf8");
+        expect(source).toMatch(/<span t-if="inCall\(row\)" class="chat-list__call" role="img" t-att-aria-label="t\('chat.list_in_call'\)">📞<\/span>/);
+    });
+
+    it("a change of the call renders the list again when a badge changes, until it is unmounted", async () => {
+        const chat: ReturnType<typeof fakeChat> & Record<string, unknown> = fakeChat(["a"], [chan("a", 5), chan("a", 6)]);
+        const calls = fakeCalls();
+        chat.calls = calls;
+        const c = make(chat);
+        c.refreshOnline = vi.fn().mockResolvedValue(undefined);
+        c.render = vi.fn();
+        await c.start();
+        // A voice activity, or a session elsewhere: the badges stay as they are
+        c.env.eventBus.trigger(Events.CALL_CHANGED);
+        calls.rosters.set("a/9", [rtcSession(7, "Bob")]);
+        c.env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(c.render).not.toHaveBeenCalled();
+        calls.rosters.set("a/5", [rtcSession(4, "Alice Roy")]);
+        c.env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(c.render).toHaveBeenCalledTimes(1);
+        // A second session in the same call: the row already carries 📞
+        calls.rosters.set("a/5", [rtcSession(4, "Alice Roy"), rtcSession(8, "Carol")]);
+        c.env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(c.render).toHaveBeenCalledTimes(1);
+        calls.rosters.delete("a/5");
+        c.env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(c.render).toHaveBeenCalledTimes(2);
+        c.stop();
+        calls.rosters.set("a/6", [rtcSession(4, "Alice Roy")]);
+        c.env.eventBus.trigger(Events.CALL_CHANGED);
+        expect(c.render).toHaveBeenCalledTimes(2);
+    });
+});
 
 describe("ChatListComponent", () => {
     it("mode follows the number of sources", async () => {

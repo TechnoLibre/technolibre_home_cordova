@@ -1,0 +1,63 @@
+// « Paramètres de l'appel »: a sheet (.chat-sheet.chat-sheet--fixed) with the
+// audio outputs as a radio group, the « always ring » switch, the ICE servers.
+.chat-call-settings__title {
+	font-size: 1.1rem;
+	margin: 0.2rem 0 0.4rem;
+}
+
+.chat-call-settings__section {
+	border-bottom: 1px solid var(--text-greyed-out);
+	padding: 0.4rem 0;
+}
+
+.chat-call-settings__heading {
+	font-size: 0.95rem;
+	margin: 0 0 0.3rem;
+}
+
+.chat-call-settings__routes {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.chat-call-settings__route {
+	background: transparent;
+	border: 1px solid var(--text-greyed-out);
+	border-radius: 0.5rem;
+	color: inherit;
+	font: inherit;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0 0.75rem;
+	text-align: left;
+}
+
+.chat-call-settings__route--on {
+	border-color: #2e9e4f;
+	background: rgba(46, 158, 79, 0.15);
+	font-weight: 700;
+}
+
+.chat-call-settings__routes-idle,
+.chat-call-settings__hint,
+.chat-call-settings__ice-default {
+	font-size: 0.85rem;
+	margin: 0.2rem 0;
+	opacity: 0.75;
+}
+
+.chat-call-settings__always-ring {
+	align-items: center;
+	display: flex;
+	gap: 0.5rem;
+	min-height: 44px;
+}
+
+.chat-call-settings__ice-list {
+	font-family: monospace;
+	font-size: 0.8rem;
+	margin: 0;
+	padding-left: 1.2rem;
+	word-break: break-all;
+}

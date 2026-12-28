@@ -170,10 +170,15 @@ public final class CallNotifier {
         return KEY;
     }
 
+    /** The app path a tap on the ongoing notification opens: the call screen. */
+    static String ongoingPath() {
+        return ChatPushOpen.CALL_SCREEN;
+    }
+
     /**
      * The ongoing notification of the call s: CallStyle.forOngoingCall with
-     * Hang up, plus Mute or Unmute after muted; a tap opens the call's
-     * conversation. Posted by CallForegroundService, through startForeground
+     * Hang up, plus Mute or Unmute after muted; a tap opens the call screen
+     * (ongoingPath). Posted by CallForegroundService, through startForeground
      * or again by its id.
      */
     static Notification ongoing(Context c, CallSession s, boolean muted) {
@@ -191,7 +196,7 @@ public final class CallNotifier {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setStyle(style)
-            .setContentIntent(ChatPushOpen.channel(c, s.configId, s.channelId))
+            .setContentIntent(ChatPushOpen.open(c, ongoingPath()))
             .addAction(muted ? android.R.drawable.ic_lock_silent_mode_off : android.R.drawable.ic_lock_silent_mode,
                 muted ? s.labels.unmute : s.labels.mute,
                 CallActionReceiver.intent(c, CallActionReceiver.ACTION_MUTE, s.callId, !muted))

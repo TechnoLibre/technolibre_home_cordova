@@ -8,6 +8,7 @@ const { mockApi, handlers } = vi.hoisted(() => {
             open: vi.fn(),
             send: vi.fn(),
             close: vi.fn(),
+            status: vi.fn(),
             addListener: vi.fn(async (name: string, fn: (ev: any) => void) => {
                 handlers[name] = fn;
                 return { remove: async () => {} };
@@ -20,7 +21,7 @@ vi.mock("@capacitor/core", () => ({
     registerPlugin: () => mockApi,
 }));
 
-import { nativeTransport } from "../plugins/chatSocketPlugin";
+import { nativeSocketState, nativeTransport } from "../plugins/chatSocketPlugin";
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -120,5 +121,24 @@ describe("nativeTransport", () => {
         t2.open("wss://x/w", {});
         await flush();
         expect(mockApi.open).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("nativeSocketState", () => {
+    it("reports the listeners, the routed ids and the plugin's own sockets", async () => {
+        mockApi.open.mockReset().mockResolvedValue(undefined);
+        mockApi.status.mockReset().mockResolvedValue({ sockets: [{ id: "s2", open: true, queueSize: 3 }] });
+        nativeTransport("s2").open("wss://x/w", {});
+        await flush();
+        expect(await nativeSocketState()).toEqual({
+            listeners: "ready",
+            routed: expect.arrayContaining(["s2"]),
+            native: [{ id: "s2", open: true, queueSize: 3 }],
+        });
+    });
+
+    it("a plugin that cannot answer reads as unreadable, never a rejection", async () => {
+        mockApi.status.mockReset().mockRejectedValue(new Error("not implemented"));
+        expect((await nativeSocketState()).native).toBeNull();
     });
 });

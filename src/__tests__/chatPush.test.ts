@@ -755,6 +755,15 @@ describe("ChatPush", () => {
       expect(lastMirror().accounts[0].quiet).toEqual({ on: false, from: 600, to: 600 });
     });
 
+    it("saved quiet hours are told to onQuietHours, refused ones are not", async () => {
+      await chat.push.start();
+      const told: string[] = [];
+      chat.push.onQuietHours = (configId) => told.push(configId);
+      await expect(chat.push.setQuietHours(ids[0], { on: true, from: 600, to: 600 })).rejects.toThrow();
+      await chat.push.setQuietHours(ids[1], { on: true, from: 1380, to: 360 });
+      expect(told).toEqual([ids[1]]);
+    });
+
     it("a renamed account keeps its preferences", async () => {
       await chat.push.start();
       await chat.push.applyLink([ids[0]], link());

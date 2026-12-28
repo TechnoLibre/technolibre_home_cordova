@@ -103,6 +103,14 @@
 	padding-left: 0.75rem;
 }
 
+// The bench build's note (CALL_VOICE=1): set off like the build note, in bold.
+.developer__bench {
+	border-left: 3px solid var(--accent-color);
+	font-weight: 600;
+	margin: 0;
+	padding-left: 0.75rem;
+}
+
 .developer__inactive {
 	color: var(--text-greyed-out);
 	margin: 0;

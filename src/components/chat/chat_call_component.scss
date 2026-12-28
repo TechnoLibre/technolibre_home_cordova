@@ -1,0 +1,165 @@
+// The call screen: the call's head (avatar, name, status), the other
+// participants, then the controls in a row at the bottom. The controls
+// take a tap on 48 × 48 px at least, Android's 48 dp for call controls.
+.chat-call {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	min-height: 100%;
+	padding: 0 0.75rem 1rem;
+}
+
+// The banner's live region is always in the screen, empty while the call
+// does not reconnect: its negative margin cancels the screen's gap, which
+// the banner's own margin puts back once it shows.
+.chat-call__banner-region {
+	margin-bottom: -0.75rem;
+}
+
+.chat-call__banner {
+	background: #f9ab00;
+	border-radius: 0.5rem;
+	color: #000;
+	margin-bottom: 0.75rem;
+	padding: 0.5rem 0.75rem;
+	text-align: center;
+}
+
+.chat-call__head {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	margin-top: 1rem;
+}
+
+.chat-call__avatar,
+.chat-call__person-avatar {
+	align-items: center;
+	background: #2e9e4f;
+	border-radius: 50%;
+	color: #fff;
+	display: inline-flex;
+	flex: none;
+	font-weight: 700;
+	justify-content: center;
+}
+
+.chat-call__avatar {
+	font-size: 2rem;
+	height: 6rem;
+	width: 6rem;
+}
+
+.chat-call__name {
+	font-size: 1.3rem;
+	margin: 0.25rem 0 0;
+	text-align: center;
+}
+
+.chat-call__status {
+	font-variant-numeric: tabular-nums;
+	margin: 0;
+	opacity: 0.8;
+}
+
+.chat-call__people {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.chat-call__person {
+	align-items: center;
+	display: flex;
+	gap: 0.5rem;
+}
+
+.chat-call__person-avatar {
+	font-size: 0.9rem;
+	height: 2.25rem;
+	width: 2.25rem;
+}
+
+.chat-call__person-name {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chat-call__person-quality {
+	border-radius: 999px;
+	font-size: 0.75rem;
+	padding: 0.1rem 0.5rem;
+}
+
+.chat-call__person-quality--good {
+	background: rgba(46, 158, 79, 0.2);
+}
+
+.chat-call__person-quality--poor {
+	background: rgba(217, 48, 37, 0.2);
+}
+
+.chat-call__controls {
+	display: flex;
+	gap: 0.75rem;
+	justify-content: center;
+	margin-top: auto;
+}
+
+.chat-call__mute,
+.chat-call__route,
+.chat-call__hangup {
+	align-items: center;
+	background: rgba(127, 127, 127, 0.15);
+	border: none;
+	border-radius: 1rem;
+	color: inherit;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	font: inherit;
+	font-size: 0.8rem;
+	gap: 0.2rem;
+	max-width: 7rem;
+	min-height: 64px;
+	min-width: 48px;
+	padding: 0.4rem;
+}
+
+.chat-call__mute--on {
+	background: rgba(217, 48, 37, 0.25);
+}
+
+.chat-call__hangup {
+	background: #d93025;
+	color: #fff;
+}
+
+.chat-call__control-icon {
+	font-size: 1.4rem;
+}
+
+.chat-call__over {
+	align-items: center;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	margin-top: 2rem;
+}
+
+.chat-call__back {
+	background: transparent;
+	border: 1px solid #2e9e4f;
+	border-radius: 999px;
+	color: inherit;
+	font: inherit;
+	min-height: 48px;
+	min-width: 48px;
+	padding: 0 1rem;
+}

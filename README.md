@@ -417,3 +417,24 @@ date, and a notification goes at the next check or when the app opens.
 
 The build property `-PnoChatRealtime` leaves the permanent service out of the
 APK (a build without levels 1 and 2, for a store that refuses it).
+
+**Calls with the app closed.** In a build with voice calls, the call
+invitations of an Odoo 18 account ring even once the app's screen is
+closed: when the screen goes, Android's side opens its own connection to the
+account's bus, reads the invitations the server still holds, and rings them
+with the app's mutes, quiet hours and « Always ring ». Decline and a ring
+that runs out cancel the invitation for the user only. This needs no service
+of its own and lasts only as long as Android keeps the app's process:
+
+- after the process dies (swiped away on some phones, a memory kill, a
+  reboot), nothing rings until the app is opened again;
+- on a device whose cached-app freezer is on (Android 14 and later by
+  default, some earlier devices too), Android freezes the process a few
+  seconds after the screen closes and the connection hears nothing. The
+  chat's permanent service (levels 1 and 2) keeps the process out of the
+  cache, and so keeps the calls ringing;
+- while no screen is open, the user shows offline to the others: Android's
+  side never claims a presence, which does not stop the invitations;
+- answering from a headset or a watch while no screen is open does not
+  open the app: the call waits 60 s, then ends missed. Answer from the
+  notification instead.

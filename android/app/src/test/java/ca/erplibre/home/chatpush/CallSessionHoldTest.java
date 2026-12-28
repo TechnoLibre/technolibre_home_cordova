@@ -105,6 +105,37 @@ public class CallSessionHoldTest {
     }
 
     @Test
+    public void cancelInvitationChecksTheLiveSessionThenPostsTheOwnMember() throws Exception {
+        aliveThenLeft(liveServer);
+        assertTrue(ChatPushRuntime.cancelInvitation(live(), stored(), actions, true, 7, 21));
+        assertEquals(0, storedServer.getRequestCount());
+        assertEquals("/web/session/get_session_info", liveServer.takeRequest().getPath());
+        RecordedRequest cancel = liveServer.takeRequest();
+        assertEquals("/mail/rtc/channel/cancel_call_invitation", cancel.getPath());
+        assertEquals("session_id=" + LIVE_SID, cancel.getHeader("Cookie"));
+        JSONObject params = new JSONObject(cancel.getBody().readUtf8()).getJSONObject("params");
+        assertEquals(7, params.getInt("channel_id"));
+        assertEquals("[21]", params.getJSONArray("member_ids").toString());
+    }
+
+    @Test
+    public void cancelInvitationFallsBackOnTheStoredSession() throws Exception {
+        aliveThenLeft(storedServer);
+        assertTrue(ChatPushRuntime.cancelInvitation(null, stored(), actions, true, 7, 21));
+        assertEquals(2, storedServer.getRequestCount());
+    }
+
+    @Test
+    public void cancelInvitationOnADeadSessionOrWithoutAMemberPostsNothing() throws Exception {
+        liveServer.enqueue(new MockResponse().setBody(res("dead_session_info")));
+        assertFalse(ChatPushRuntime.cancelInvitation(live(), null, actions, true, 7, 21));
+        assertEquals(1, liveServer.getRequestCount());
+        assertFalse(ChatPushRuntime.cancelInvitation(live(), null, actions, true, 7, -1));
+        assertFalse(ChatPushRuntime.cancelInvitation(null, null, actions, true, 7, 21));
+        assertEquals(1, liveServer.getRequestCount());
+    }
+
+    @Test
     public void anUnreachableServerIsAFailureNotAThrow() throws Exception {
         liveServer.shutdown();
         assertFalse(ChatPushRuntime.leaveCall(live(), null, actions, true, 7));

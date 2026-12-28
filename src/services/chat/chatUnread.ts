@@ -7,7 +7,7 @@ function utcMs(odooDt: string): number {
 }
 
 /** Whether an Odoo date is set and still ahead of `now`. */
-function ahead(dt: string | null | undefined, now: Date): boolean {
+export function ahead(dt: string | null | undefined, now: Date): boolean {
   if (!dt) return false;
   const until = utcMs(dt);
   return Number.isFinite(until) && until > now.getTime();

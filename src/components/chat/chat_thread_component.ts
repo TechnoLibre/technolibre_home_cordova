@@ -1,4 +1,4 @@
-import { markup, onMounted, onPatched, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
+import { markup, onMounted, onPatched, onWillRender, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 import { App } from "@capacitor/app";
 import { Dialog } from "@capacitor/dialog";
 
@@ -54,6 +54,8 @@ import { ChatAvatarComponent, ThreadAvatars, type AuthorView } from "./chat_avat
 import { avatarHue } from "../../services/chat/chatAvatars";
 import { KeyboardInset } from "./chatKeyboardInset";
 import { WIDE_QUERY, headerActions, headerLayout, type HeaderAction, type HeaderActionId } from "./chatHeaderActions";
+import { ChatCallSettingsComponent } from "./chat_call_settings_component";
+import { isCallOf, placeCall } from "./chatCallView";
 import { ChatThreadSearchComponent, type ThreadSearch } from "./chat_thread_search_component";
 import { ChatGalleryComponent, type ThreadGallery } from "./chat_gallery_component";
 import type { GalleryTarget } from "../../services/chat/chatGallery";
@@ -211,6 +213,8 @@ interface ThreadState {
     searching: boolean;
     /** The person whose card « Ouvrir le profil » shows; null when it is closed. */
     profile: ProfilePerson | null;
+    /** « Paramètres de l'appel » is open over the window. */
+    callSettings: boolean;
     /** The screen is WIDE_QUERY wide or more: every header action is an icon (headerLayout). */
     wide: boolean;
     /** The user is a member of the conversation, neither refused nor left: its settings and invites apply. */
@@ -388,7 +392,7 @@ export class ChatThreadComponent extends EnhancedComponent {
         HeadingComponent, ChatComposerAttachComponent, ChatAttachmentsComponent, ChatImageViewerComponent, ChatEmojiPickerComponent,
         ChatMessageMenuComponent, ChatReactionsComponent, ChatReactionWhoComponent, ChatComposerBannerComponent,
         ChatSuggestionsComponent, ChatPinnedComponent, ChatAvatarComponent, ChatThreadSearchComponent, ChatGalleryComponent,
-        ChatProfileComponent,
+        ChatProfileComponent, ChatCallSettingsComponent,
     };
 
     static template = xml`
@@ -405,7 +409,7 @@ export class ChatThreadComponent extends EnhancedComponent {
         <div t-if="layout.bar.length" class="chat-thread__bar" role="toolbar" t-att-aria-label="t('chat.actions_bar')">
           <button t-foreach="layout.bar" t-as="a" t-key="a.id" type="button" class="chat-thread__bar-btn"
                   t-att-class="'chat-thread__action--' + a.id" t-att-title="t(a.label)" t-att-aria-label="t(a.label)"
-                  t-on-click="() => this.onHeaderAction(a.id)" t-esc="a.icon"/>
+                  t-on-click="() => this.onHeaderAction(a.id)" t-esc="a.id === 'join_call' ? a.icon + ' ' + t(a.label) : a.icon"/>
         </div>
         <button class="chat-thread__menu-btn" t-att-aria-label="t('nav.options')" t-att-aria-expanded="state.menu ? 'true' : 'false'"
                 aria-haspopup="menu" t-on-click="onToggleMenu">⋮</button>
@@ -550,6 +554,7 @@ export class ChatThreadComponent extends EnhancedComponent {
                                  onOpen.bind="onSearchHit" onClose.bind="closeSearch"/>
       <ChatReactionWhoComponent t-if="state.who" reaction="state.who" onClose.bind="closeWho"/>
       <ChatImageViewerComponent t-if="state.viewer" ta="attachments" attKey="state.viewer" onClose.bind="closeViewer"/>
+      <ChatCallSettingsComponent t-if="state.callSettings" onClose.bind="closeCallSettings"/>
     </div>`;
 
     /** The composer's picks, chips and voice message (ChatComposerAttachComponent shows them). */
@@ -701,6 +706,7 @@ export class ChatThreadComponent extends EnhancedComponent {
             files: false,
             searching: false,
             profile: null,
+            callSettings: false,
             wide: false,
             member: false,
             direct: false,
@@ -785,9 +791,14 @@ export class ChatThreadComponent extends EnhancedComponent {
             root: () => this.scroller.el,
         });
         this.watchWidth();
+        // What the header's call actions show, for _onCall: the template's `this` is a scope over the component
+        onWillRender(() => {
+            this._liveShown = this.liveCall();
+        });
         onMounted(async () => {
             this.keyboard.start();
             this.eventBus.addEventListener(Events.CHAT_CHANGED, this._onChanged);
+            this.eventBus.addEventListener(Events.CALL_CHANGED, this._onCall);
             this.watchNetwork();
             await this.open();
         });
@@ -811,6 +822,7 @@ export class ChatThreadComponent extends EnhancedComponent {
         this.attachments.dispose();
         this.avatars.dispose();
         this.eventBus.removeEventListener(Events.CHAT_CHANGED, this._onChanged);
+        this.eventBus.removeEventListener(Events.CALL_CHANGED, this._onCall);
         const unwatch = this._unwatchNetwork;
         this._unwatchNetwork = null;
         void unwatch?.then((stop) => stop()).catch(() => {});
@@ -1612,11 +1624,38 @@ export class ChatThreadComponent extends EnhancedComponent {
         this.state.menu = !this.state.menu;
     }
 
+    /**
+     * A change of the app's call: the thread renders again only when the
+     * header's call actions change (liveCall against its value at the last
+     * render), as the call reports each voice activity and each session of
+     * any conversation.
+     */
+    private _onCall = () => {
+        const live = this.liveCall();
+        if (this.destroyed || live === this._liveShown) return;
+        this._liveShown = live;
+        this.render();
+    };
+
+    /** liveCall() as the last render (onWillRender), or the render asked last, read it. */
+    private _liveShown = false;
+
+    /**
+     * Whether a call runs in this conversation without the user: the
+     * channel holds rtc sessions and the app's call is not this one.
+     */
+    liveCall(): boolean {
+        const calls = this.chatService.calls;
+        if (!calls || this.channelId <= 0) return false;
+        if (isCallOf(calls.snapshot, this.configId, this.channelId)) return false;
+        return calls.roster(this.configId, this.channelId).sessionIds.length > 0;
+    }
+
     /** The header's actions this conversation offers (headerActions), in Odoo Discuss's order. */
     headerItems(): HeaderAction[] {
         return headerActions({
             callKinds: this.callKinds(),
-            liveCall: false,
+            liveCall: this.liveCall(),
             found: this.state.found,
             member: this.state.member,
             direct: this.state.direct,
@@ -1633,8 +1672,11 @@ export class ChatThreadComponent extends EnhancedComponent {
      * the notification settings and the invite open the information
      * screen at that part (`?s=notify`, `?s=invite`), the search, the
      * files and the pinned messages open their sheet over the thread, the
-     * profile opens the correspondent's card (openProfile). A call
-     * action does nothing yet.
+     * profile opens the correspondent's card (openProfile). « Démarrer un
+     * appel » and « Rejoindre » go through placeCall: the conversation's
+     * call starts, is joined or is shown on the call screen, and a call of
+     * another conversation is never opened in its place; « Paramètres de
+     * l'appel » opens its sheet.
      */
     async onHeaderAction(id: HeaderActionId): Promise<void> {
         this.state.menu = false;
@@ -1661,15 +1703,28 @@ export class ChatThreadComponent extends EnhancedComponent {
             case "info":
                 this.onInfo();
                 return;
+            case "voice_call":
+            case "join_call":
+                placeCall(this.chatService.calls ?? null, this.configId, this.channelId, (url) => this.navigate(url), this.eventBus);
+                return;
+            case "call_settings":
+                if (!this.sheetOpen()) this.state.callSettings = true;
+                return;
             default:
                 return;
         }
     }
 
+    /** « Paramètres de l'appel » went (its history entry with it). */
+    closeCallSettings(): void {
+        this.state.callSettings = false;
+    }
+
     /** Whether a sheet is open over the thread: no other opens over it. */
     private sheetOpen(): boolean {
         const s = this.state;
-        return !!s.pinned || !!s.files || s.searching || !!s.profile || s.actions !== null || !!s.who || !!s.viewer;
+        return !!s.pinned || !!s.files || s.searching || !!s.profile || s.actions !== null || !!s.who || !!s.viewer
+            || s.callSettings;
     }
 
     /** The searches of this conversation the search sheet runs: the phone's cache, then its server's pages. */
@@ -1832,14 +1887,33 @@ export class ChatThreadComponent extends EnhancedComponent {
      * « Appeler » of the card (shown only while calls are on): the call
      * belongs to the person's direct chat. In theirs, the card closes and
      * the header's « Démarrer un appel » runs; elsewhere, their direct chat
-     * opens, whose header places it.
+     * is found or created (ChatService.startDirect), then, in place of the
+     * card's history entry, its call starts and the call screen opens
+     * (placeCall); a direct chat not on the server yet opens instead.
      */
     async onProfileCall(): Promise<void> {
         const p = this.state.profile;
+        const source = this.source;
         if (!p) return;
-        const here = this.profileIsHere(p);
-        await this.onProfileWrite();
-        if (here) await this.onHeaderAction("voice_call");
+        if (this.profileIsHere(p)) {
+            await this.onProfileWrite();
+            await this.onHeaderAction("voice_call");
+            return;
+        }
+        if (!source) return;
+        try {
+            const r = await this.chatService.startDirect(source, p.partnerId, { background: true });
+            if (this.destroyed) return;
+            this.state.profile = null;
+            BackEntry.leaveAll(() => {
+                if (!placeCall(this.chatService.calls ?? null, r.configId, r.channelId, (url) => this.navigate(url), this.eventBus)) {
+                    this.openConversation(r);
+                }
+            });
+        } catch (e) {
+            console.warn("chat thread: direct chat not opened", e);
+            this.state.error = t("chat.action_error");
+        }
     }
 
     /** « Ouvrir dans Odoo » of the card: the person's form in the web view; the card stays under it. */
