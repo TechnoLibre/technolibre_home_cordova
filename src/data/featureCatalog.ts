@@ -9348,6 +9348,51 @@ export const FEATURE_TREE: FeatureNode[] = [
                         ],
                     },
                     {
+                        id: "chat.calls.native-watch",
+                        label: { en: "Call invitations read natively", fr: "Invitations d'appel lues en natif" },
+                        description: {
+                            en: "Reads Odoo 18 call invitations and the silent rules on Android's side, for the ringing while no page is open.",
+                            fr: "Lit les invitations d'appel d'Odoo 18 et les règles de silence côté Android, pour la sonnerie quand aucune page n'est ouverte.",
+                        },
+                        status: "experimental",
+                        dependsOn: ["chat.call-protocol", "chat.calls.voice"],
+                        demo: NONE_PLUMBING,
+                        howItWorks: {
+                            en: "Pure code, no network: CallBusParser reads each bus frame of an account the way "
+                                + "parseRtcStore does (ADD/DELETE commands or a plain list, the inviting session, "
+                                + "the invited own member, the caller's name through the member and the partner). "
+                                + "Notifications at or below the account's highest bus id seen are skipped, and a "
+                                + "frame is applied whole before its signals: invitation, cleared, session gone, own "
+                                + "session added. An invitation rings only when its session is in the conversation "
+                                + "or in the same frame. The /mail/data state sets the bus id and gives every "
+                                + "invitation the server still holds. CallSilence is isSilenced in Java: a muted "
+                                + "conversation or account, or quiet hours, unless « always ring »; one table of "
+                                + "cases runs on both sides.",
+                            fr: "Du code pur, sans réseau : CallBusParser lit chaque trame de bus d'un compte comme "
+                                + "parseRtcStore (commandes ADD/DELETE ou liste simple, la session qui invite, le "
+                                + "membre de l'utilisateur invité, le nom de l'appelant par le membre et le "
+                                + "partenaire). Les notifications à l'id de bus le plus haut vu du compte ou en "
+                                + "dessous sont écartées, et une trame est appliquée en entier avant ses signaux : "
+                                + "invitation, retirée, session partie, session à soi ajoutée. Une invitation ne "
+                                + "sonne que si sa session est dans la conversation ou dans la même trame. L'état de "
+                                + "/mail/data fixe l'id de bus et donne chaque invitation que le serveur porte "
+                                + "encore. CallSilence est isSilenced en Java : conversation ou compte en sourdine, "
+                                + "ou heures silencieuses, sauf « toujours sonner » ; une seule table de cas passe "
+                                + "des deux côtés.",
+                        },
+                        files: [
+                            "android/app/src/main/java/ca/erplibre/home/call/CallBusParser.java",
+                            "android/app/src/main/java/ca/erplibre/home/call/CallSilence.java",
+                            "android/app/src/main/java/ca/erplibre/home/chatpush/QuietHours.java",
+                            "src/__tests__/fixtures/call/silence_cases.json",
+                        ],
+                        tests: [
+                            "android/app/src/test/java/ca/erplibre/home/call/CallBusParserTest.java",
+                            "android/app/src/test/java/ca/erplibre/home/call/CallSilenceTest.java",
+                            "src/__tests__/callSilenceParity.test.ts",
+                        ],
+                    },
+                    {
                         id: "chat.calls.launch",
                         label: { en: "Call answered at launch", fr: "Appel répondu au lancement" },
                         description: {

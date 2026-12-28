@@ -1,0 +1,450 @@
+[
+  {
+    "name": "nothing set rings",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "conversation muted until later is silent",
+    "muteUntilDt": "2026-03-10 13:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "conversation mute already over rings",
+    "muteUntilDt": "2026-03-10 11:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "conversation mute ending now rings",
+    "muteUntilDt": "2026-03-10 12:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "account muted until later is silent",
+    "muteUntilDt": null,
+    "globalMuteUntil": "2026-03-11 08:00:00",
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "account mute already over rings",
+    "muteUntilDt": null,
+    "globalMuteUntil": "2026-03-09 08:00:00",
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "muted forever is silent",
+    "muteUntilDt": "9999-12-31 23:59:59",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "a T between date and time reads the same",
+    "muteUntilDt": "2026-03-10T13:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "hours and minutes without seconds",
+    "muteUntilDt": "2026-03-10 12:01",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "a fraction counts to the millisecond",
+    "muteUntilDt": "2026-03-10 12:00:00.5",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "a long fraction is cut to the millisecond",
+    "muteUntilDt": "2026-03-10 11:59:59.999999",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "a date alone is its midnight",
+    "muteUntilDt": "2026-03-11",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "a date alone already over rings",
+    "muteUntilDt": "2026-03-10",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "a day past the month's end rolls into the next month",
+    "muteUntilDt": "2026-02-30 13:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1772366400000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "24:00:00 is the next midnight",
+    "muteUntilDt": "2026-03-10 24:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "an empty date rings",
+    "muteUntilDt": "",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "words are no date",
+    "muteUntilDt": "soon",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "a zone suffix is no Odoo date",
+    "muteUntilDt": "2026-03-10 13:00:00Z",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "month 13 is no date",
+    "muteUntilDt": "2026-13-01 00:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "second 60 is no date",
+    "muteUntilDt": "2026-03-10 13:00:60",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "one-digit month is no date",
+    "muteUntilDt": "2026-3-10 13:00:00",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "inside overnight quiet hours is silent",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 1380,
+    "quiet": {
+      "on": true,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "after midnight inside overnight quiet hours is silent",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 60,
+    "quiet": {
+      "on": true,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "outside overnight quiet hours rings",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": true,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "quiet hours start inclusive",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 1320,
+    "quiet": {
+      "on": true,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "quiet hours end exclusive",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 420,
+    "quiet": {
+      "on": true,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "quiet hours off ring",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 1380,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "daytime quiet hours",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 780,
+    "quiet": {
+      "on": true,
+      "from": 720,
+      "to": 840
+    },
+    "alwaysRing": false,
+    "silent": true
+  },
+  {
+    "name": "equal bounds are an empty window",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 600,
+    "quiet": {
+      "on": true,
+      "from": 600,
+      "to": 600
+    },
+    "alwaysRing": false,
+    "silent": false
+  },
+  {
+    "name": "always ring overrides a conversation mute",
+    "muteUntilDt": "9999-12-31 23:59:59",
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": true,
+    "silent": false
+  },
+  {
+    "name": "always ring overrides an account mute",
+    "muteUntilDt": null,
+    "globalMuteUntil": "2026-03-11 08:00:00",
+    "nowMs": 1773144000000,
+    "minuteOfDay": 720,
+    "quiet": {
+      "on": false,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": true,
+    "silent": false
+  },
+  {
+    "name": "always ring overrides quiet hours",
+    "muteUntilDt": null,
+    "globalMuteUntil": null,
+    "nowMs": 1773144000000,
+    "minuteOfDay": 1380,
+    "quiet": {
+      "on": true,
+      "from": 1320,
+      "to": 420
+    },
+    "alwaysRing": true,
+    "silent": false
+  }
+]
