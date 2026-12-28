@@ -405,6 +405,11 @@ export class StreamDeckController {
         this._refreshAll();
     }
 
+    /** The page of thumbnails the gallery remote shows, 0-based. */
+    currentGalleryPage(): number {
+        return this.galleryPage;
+    }
+
     /** The current page of deckId, 0-based; 0 for a deck never seen. */
     currentPage(deckId: string): number {
         const deck = this.decks.get(deckId);
@@ -1126,8 +1131,10 @@ export class StreamDeckController {
 
     /** Paint the gallery-remote layout on `deck`: thumbs for the
      *  current page on the first N-3 keys, then prev / next / back
-     *  on the last three. The thumb count per page adapts to the
-     *  deck's geometry (Mk.2 = 12, XL = 29, Original v2 = 12, etc.). */
+     *  on the last three. Prev and next turn the pages of thumbs, and
+     *  each is blank when no page lies on its side. The thumb count
+     *  per page adapts to the deck's geometry (Mk.2 = 12, XL = 29,
+     *  Original v2 = 12, etc.). */
     private async _paintGallery(deck: DeckInfo): Promise<void> {
         const total = deck.keyCount;
         const thumbCount = Math.max(0, total - 3);
@@ -1154,17 +1161,12 @@ export class StreamDeckController {
         const nextKey = total - 2;
         const backKey = total - 1;
         const pageMax = Math.max(0, Math.ceil(this.galleryImages.length / thumbCount) - 1);
-        const prevAvail = this.galleryPage > 0;
-        const nextAvail = this.galleryPage < pageMax;
-        const dim = "#374151";
-        await this._paintTile(
-            deck, prevKey, "‹", "Préc.",
-            prevAvail ? "#0e7490" : dim,
-        );
-        await this._paintTile(
-            deck, nextKey, "›", "Suiv.",
-            nextAvail ? "#0e7490" : dim,
-        );
+        // A page key shows only when a page of thumbs lies on its side;
+        // otherwise it is blank, and its press does nothing.
+        if (this.galleryPage > 0) await this._paintTile(deck, prevKey, "‹", "Préc.", "#0e7490");
+        else await this._blankKey(deck, prevKey);
+        if (this.galleryPage < pageMax) await this._paintTile(deck, nextKey, "›", "Suiv.", "#0e7490");
+        else await this._blankKey(deck, nextKey);
         await this._paintTile(deck, backKey, "←", "Retour", "#475569");
     }
 

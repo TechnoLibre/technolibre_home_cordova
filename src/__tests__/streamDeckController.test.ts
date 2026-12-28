@@ -1001,6 +1001,74 @@ describe("StreamDeckController", () => {
             expect(new Set(mimes)).toEqual(new Set(["image/jpeg"]));
         });
 
+        /** Stubs the canvas so each key's bytes are the texts drawn on it, joined by "|". */
+        function stubTextCanvas() {
+            vi.stubGlobal("document", {
+                get visibilityState() { return visibilityState; },
+                addEventListener: vi.fn(),
+                createElement: () => {
+                    const texts: string[] = [];
+                    return {
+                        width: 0, height: 0,
+                        getContext: () => ({
+                            translate: vi.fn(), rotate: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(),
+                            fillText: (text: string) => { if (text !== "") texts.push(text); },
+                            set fillStyle(_: string) {},
+                            set font(_: string) {},
+                            set textAlign(_: string) {},
+                            set textBaseline(_: string) {},
+                        }),
+                        toDataURL: () => `data:image/jpeg;base64,${texts.join("|")}`,
+                    };
+                },
+            });
+        }
+
+        /** The texts last written on key, "" for a blank key. */
+        function lastTexts(key: number): string {
+            const calls = (mockPlugin.setKeyImage.mock.calls as [{ key: number; bytes: string }][])
+                .map((c) => c[0]).filter((c) => c.key === key);
+            return calls[calls.length - 1]?.bytes ?? "(never written)";
+        }
+
+        it("a page key shows only when a page lies on its side", async () => {
+            vi.useFakeTimers({ toFake: ["Date"] });
+            vi.setSystemTime(40_000);
+            const { ctrl } = await bootGalleryCtrl();
+            stubTextCanvas();
+            visibilityState = "visible";
+            // 15 keys: 12 thumbs, then prev (12), next (13), back (14).
+            await ctrl.setGalleryActive(true, makeImages(3));
+            expect(lastTexts(12)).toBe("");
+            expect(lastTexts(13)).toBe("");
+            expect(lastTexts(14)).toContain("Retour");
+
+            await ctrl.setGalleryActive(true, makeImages(30));
+            expect(lastTexts(12)).toBe("");
+            expect(lastTexts(13)).toContain("Suiv.");
+
+            listeners["keyChanged"]({ deckId: "AL01", key: 13, pressed: true });
+            await vi.waitFor(() => expect(lastTexts(12)).toContain("Préc."));
+            expect(lastTexts(13)).toContain("Suiv.");
+
+            vi.setSystemTime(40_500);
+            listeners["keyChanged"]({ deckId: "AL01", key: 13, pressed: true });
+            await vi.waitFor(() => expect(lastTexts(13)).toBe(""));
+            expect(lastTexts(12)).toContain("Préc.");
+            expect(ctrl.currentGalleryPage()).toBe(2);
+        });
+
+        it("a blank page key does nothing when pressed", async () => {
+            const { ctrl, trigger, emit } = await bootGalleryCtrl();
+            emit("streamdeck_gallery_page_active", { active: true, images: makeImages(3) });
+            await Promise.resolve();
+            trigger.mockClear();
+            listeners["keyChanged"]({ deckId: "AL01", key: 12, pressed: true });
+            listeners["keyChanged"]({ deckId: "AL01", key: 13, pressed: true });
+            expect(ctrl.currentGalleryPage()).toBe(0);
+            expect(trigger).not.toHaveBeenCalled();
+        });
+
         it("deactivation clears images and resets page", async () => {
             const { ctrl, emit } = await bootGalleryCtrl();
             emit("streamdeck_gallery_page_active", {

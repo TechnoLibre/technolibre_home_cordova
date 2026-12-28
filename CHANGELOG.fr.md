@@ -889,6 +889,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   enregistrée, et dans les profils Notes et Mixte, la touche galerie est la
   deuxième touche, à droite de Note sur la première rangée de chaque
   modèle ; Vidéo, Audio et Position la suivent
+- **Touches de page de la galerie du Stream Deck seulement là où une page
+  se trouve** — dans la galerie, « Préc. » et « Suiv. » tournent les pages
+  de miniatures ; chacune est noire quand aucune page n'est de son côté :
+  une galerie d'une seule page ne montre que « Retour »
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

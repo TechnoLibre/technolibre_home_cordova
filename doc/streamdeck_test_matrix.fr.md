@@ -33,6 +33,11 @@ Plus, Neo.
       la touche 1, à sa droite sur la première rangée, ouvre la galerie, les
       touches 2–4 n'apparaissent que dans une note ouverte. Appliquer Notes
       ou Mixte y met aussi la galerie.
+- [ ] Applications › Galerie avec 12 photos ou moins (MK.2) : le deck
+      montre les miniatures et « Retour », « Préc. » et « Suiv. » noires.
+      Avec plus de photos que de touches de miniature : « Suiv. » montre la
+      page suivante, « Préc. » revient, et chacune est noire à la première
+      et à la dernière page.
 - [ ] Appliquer Musique dans Options › Stream Deck › Touches et pages : le
       deck se repeint en moins d'1 s ; lecture/pause montre l'état du
       lecteur ; une touche d'album montre sa pochette ; la même touche

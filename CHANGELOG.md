@@ -789,6 +789,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and in the Notes and Mixed profiles, the gallery key is the second key,
   right of Note on the first row of every model; Video, Audio and
   Location follow it
+- **Stream Deck gallery page keys only where a page lies** — in the
+  gallery, « Préc. » and « Suiv. » turn the pages of thumbs; each is blank
+  when no page lies on its side, so a gallery of one page shows only
+  « Retour »
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

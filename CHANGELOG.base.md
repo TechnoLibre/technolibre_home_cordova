@@ -795,6 +795,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and in the Notes and Mixed profiles, the gallery key is the second key,
   right of Note on the first row of every model; Video, Audio and
   Location follow it
+- **Stream Deck gallery page keys only where a page lies** — in the
+  gallery, « Préc. » and « Suiv. » turn the pages of thumbs; each is blank
+  when no page lies on its side, so a gallery of one page shows only
+  « Retour »
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3289,6 +3293,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   enregistrée, et dans les profils Notes et Mixte, la touche galerie est la
   deuxième touche, à droite de Note sur la première rangée de chaque
   modèle ; Vidéo, Audio et Position la suivent
+- **Touches de page de la galerie du Stream Deck seulement là où une page
+  se trouve** — dans la galerie, « Préc. » et « Suiv. » tournent les pages
+  de miniatures ; chacune est noire quand aucune page n'est de son côté :
+  une galerie d'une seule page ne montre que « Retour »
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -29,6 +29,10 @@ Plus, Neo.
 - [ ] Without a saved layout: key 0 opens a new note, key 1, right of it
       on the first row, opens the gallery, keys 2–4 show only in an open
       note. Applying Notes or Mixed puts the gallery there too.
+- [ ] Applications › Gallery with 12 photos or fewer (MK.2): the deck shows
+      the thumbs and « Retour », with « Préc. » and « Suiv. » blank. With
+      more photos than thumb keys: « Suiv. » shows the next page, « Préc. »
+      comes back, and each is blank on the first and the last page.
 - [ ] Apply Music in Options › Stream Deck › Keys and pages: the deck
       repaints within 1 s; play/pause shows the player's state; an album
       key shows its cover; the same album key pressed twice goes on
