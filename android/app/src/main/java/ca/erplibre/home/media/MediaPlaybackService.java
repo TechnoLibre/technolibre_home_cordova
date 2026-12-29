@@ -24,7 +24,12 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import androidx.media3.exoplayer.audio.TeeAudioProcessor;
+import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
@@ -34,6 +39,8 @@ import androidx.media3.session.SessionError;
 import androidx.media3.session.SessionResult;
 
 import ca.erplibre.home.ForegroundNotice;
+import ca.erplibre.home.audio.LevelsTee;
+import ca.erplibre.home.audio.PlaybackLevels;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
@@ -61,7 +68,9 @@ import java.util.concurrent.RejectedExecutionException;
  *
  * The player takes audio focus (it pauses for a call or another app's
  * sound and resumes after a transient loss) and pauses on « headphones
- * unplugged »; a partial wake lock keeps it playing screen off.
+ * unplugged »; a partial wake lock keeps it playing screen off. Its audio
+ * sink tees the PCM it writes into PlaybackLevels (LevelsTee), read by the
+ * Stream Deck Neo's lights: the app's own playback, no microphone.
  *
  * Connections: a controller Media3 does not trust is rejected. Every
  * trusted one is offered STOP beside the default commands, so the
@@ -266,7 +275,7 @@ public class MediaPlaybackService extends MediaSessionService {
             modeChanges = new ModeChanges(audio, ContextCompat.getMainExecutor(this), this::watchMode);
         }
         ForegroundNotice.ensureChannel(this, PlayerNotice.channel(strings.get("channel")));
-        player = new ExoPlayer.Builder(this)
+        player = new ExoPlayer.Builder(this, new LevelsRenderers(this))
             .setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -322,6 +331,29 @@ public class MediaPlaybackService extends MediaSessionService {
         player.release();
         loads.shutdownNow();
         super.onDestroy();
+    }
+
+    /**
+     * The default renderers, their audio sink teeing the PCM it writes
+     * into PlaybackLevels.SHARED (LevelsTee), which the Stream Deck Neo's
+     * lights read; the tee passes the audio through unchanged.
+     */
+    private static final class LevelsRenderers extends DefaultRenderersFactory {
+        LevelsRenderers(android.content.Context context) {
+            super(context);
+        }
+
+        @Override
+        protected AudioSink buildAudioSink(android.content.Context context, boolean enableFloatOutput,
+                                           boolean enableAudioOutputPlaybackParameters) {
+            return new DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)
+                .setAudioProcessors(new AudioProcessor[] {
+                    new TeeAudioProcessor(new LevelsTee(PlaybackLevels.SHARED)),
+                })
+                .build();
+        }
     }
 
     /** « Stop » in the notification's overflow, in the app's language. */

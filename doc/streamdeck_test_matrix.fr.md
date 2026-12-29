@@ -271,6 +271,30 @@ Plus, Neo.
       Débrancher puis rebrancher le Neo : les deux points se rallument
       comme avant. Fermer l'appli depuis les applis récentes : les deux
       points s'éteignent.
+- [ ] (Neo seulement) « Avec la musique » sur « Couleurs selon les
+      fréquences » (par défaut), une chanson aux graves marqués en cours :
+      les deux points changent de couleur avec la chanson, rouge-orangé sur
+      les graves, plus verts sur les voix, plus bleus sur les cymbales, plus
+      vifs quand elle est forte ; une chanson menée par ses graves et une
+      menée par ses cymbales montrent des couleurs nettement différentes,
+      pas le même vert. Au rythme de ce qu'on entend (ni avance ni retard
+      visibles). Glisser la barre de lecture, ou passer à la suivante depuis
+      la notification : les couleurs suivent de nouveau en moins d'une
+      seconde. Pause : en moins d'une seconde, les points reviennent à
+      leur veilleuse. « Graves à gauche, aigus à droite » : le point gauche
+      s'allume en orange sur les graves et la grosse caisse, le droit en
+      bleu sur les cymbales et les voix, chacun à son rythme, tous deux
+      allumés presque toute la chanson. « Un éclair à
+      chaque battement » et « Intensité seulement » se voient chacun
+      aussitôt ; une sensibilité à 90 % éclaire davantage une chanson douce
+      qu'à 10 %. Un toucher fait quand même clignoter son côté par-dessus
+      la musique. Android ne demande jamais le microphone.
+- [ ] (Neo seulement) Batterie : « Pas avec la musique », ou les lumières
+      décochées, lire un album 30 minutes écran éteint avec « Reste
+      allumé, toutes ses touches actives » ; puis la même chose avec
+      « Couleurs selon les fréquences ». Noter dans tasks/ la baisse de
+      batterie de chaque essai : la musique ne devrait coûter que quelques
+      pour cent de plus.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

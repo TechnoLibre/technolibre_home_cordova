@@ -1347,9 +1347,12 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * What the Neo touch point LEDs show, applied to every open Neo and to
      * each one connected later (NeoLedDriver): shown (false keeps both
      * black), idle and flash ([left, right] as 0xRRGGBB, the colour at
-     * rest and during a flash), flashMs and brightness (0 to 100, scaling
-     * every colour). An absent field reads as off. Resolves at once; the
-     * writes follow on the LED thread, at most one per Neo every 50 ms.
+     * rest and during a flash), flashMs, brightness (0 to 100, scaling
+     * every colour but a flash), music ("off", "spectrum", "split", "pulse", "level":
+     * how the playing music colours them), sensitivity (0 to 100) and
+     * colours (each LED's full colour, which "level" scales). An absent
+     * field reads as off. Resolves at once; the writes follow on the LED
+     * thread, at most one per Neo every 50 ms.
      */
     @PluginMethod
     public void setNeoLeds(PluginCall call) {
@@ -1358,7 +1361,10 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             colours(call.getArray("idle")),
             colours(call.getArray("flash")),
             call.getInt("flashMs", 0),
-            call.getInt("brightness", 0));
+            call.getInt("brightness", 0),
+            NeoLedConfig.musicOf(call.getString("music")),
+            call.getInt("sensitivity", 50),
+            colours(call.getArray("colours")));
         NeoLedThread leds = neoLeds;
         if (leds != null) leds.driver.setConfig(cfg);
         call.resolve();

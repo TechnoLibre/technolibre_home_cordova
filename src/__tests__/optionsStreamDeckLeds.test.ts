@@ -38,6 +38,9 @@ async function mountPage(): Promise<void> {
     await flush();
 }
 
+/** The brightness slider, the page's last one. */
+const brightnessSlider = () => [...host.querySelectorAll<HTMLInputElement>('input[type="range"]')].at(-1)!;
+
 const box = (label: string) => [...host.querySelectorAll<HTMLLabelElement>("label.options-check")]
     .find((l) => l.textContent?.trim() === label)?.querySelector("input") as HTMLInputElement | undefined;
 
@@ -71,7 +74,7 @@ describe("OptionsStreamDeckLedsComponent", () => {
         expect(box(t("streamdeck.leds.idle_usable"))!.checked).toBe(false);
         expect(box(t("streamdeck.leds.colour_white"))!.checked).toBe(true);
         expect(box(t("streamdeck.leds.flash"))!.checked).toBe(true);
-        const slider = host.querySelector<HTMLInputElement>('input[type="range"]')!;
+        const slider = brightnessSlider();
         expect(slider.value).toBe("40");
         expect(host.textContent).toContain(t("streamdeck.leds.brightness", { percent: 40 }));
     });
@@ -85,11 +88,36 @@ describe("OptionsStreamDeckLedsComponent", () => {
         box(t("streamdeck.leds.flash"))!.click();
         await flush();
         expect(storedNeoLedSettings().flash).toBe(false);
-        const slider = host.querySelector<HTMLInputElement>('input[type="range"]')!;
+        const slider = brightnessSlider();
         slider.value = "30";
         slider.dispatchEvent(new Event("input"));
         await flush();
         expect(storedNeoLedSettings().brightness).toBe(30);
+    });
+
+    it("the music's choices are stored, and its sensitivity shows only with one of them", async () => {
+        await mountPage();
+        expect(box(t("streamdeck.leds.music_spectrum"))!.checked).toBe(true);
+        expect(host.textContent).toContain(t("streamdeck.leds.sensitivity", { percent: 50 }));
+        for (const [key, value] of [
+            ["streamdeck.leds.music_split", "split"],
+            ["streamdeck.leds.music_pulse", "pulse"],
+            ["streamdeck.leds.music_level", "level"],
+        ] as const) {
+            box(t(key))!.click();
+            await flush();
+            expect(storedNeoLedSettings().music).toBe(value);
+        }
+        const sliders = () => [...host.querySelectorAll<HTMLInputElement>('input[type="range"]')];
+        expect(sliders()).toHaveLength(2);
+        sliders()[0].value = "80";
+        sliders()[0].dispatchEvent(new Event("input"));
+        await flush();
+        expect(storedNeoLedSettings().sensitivity).toBe(80);
+        box(t("streamdeck.leds.music_off"))!.click();
+        await flush();
+        expect(storedNeoLedSettings().music).toBe("off");
+        expect(sliders()).toHaveLength(1);
     });
 
     it("turned off, only the switch stays, and the touch points still change the track", async () => {

@@ -117,6 +117,13 @@ export interface NeoLedsConfig {
     /** 0 to 100: the share of each channel that reaches the LEDs, a
      *  flash aside. */
     brightness: number;
+    /** How the music playing in the app's player colours both LEDs in
+     *  place of their glow; "off" leaves them their glow. */
+    music: "off" | "spectrum" | "split" | "pulse" | "level";
+    /** 0 to 100: how much a quiet passage lights the LEDs. */
+    sensitivity: number;
+    /** Each LED's colour at full strength, which "level" scales. */
+    colours: [number, number];
 }
 
 export interface DeckLifecycleEvent {

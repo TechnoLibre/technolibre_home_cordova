@@ -1918,6 +1918,79 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "streamdeck.neo-leds-music",
+                label: { en: "Neo lights with the music", fr: "Lumières du Neo avec la musique" },
+                description: {
+                    en: "The Neo's touch point lights follow the song playing: colours from its frequencies, brightness from its loudness.",
+                    fr: "Les lumières des points tactiles du Neo suivent la chanson : couleurs selon ses fréquences, luminosité selon son intensité.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "MediaPlaybackService builds its audio sink with a TeeAudioProcessor whose "
+                        + "sink, LevelsTee, reads the PCM the player writes: the app's own sound, "
+                        + "never the microphone nor the Visualizer, so no permission. While "
+                        + "PlaybackLevels.SHARED is wanted, AudioAnalyzer mixes it to mono and, "
+                        + "every 50 ms of audio, takes the RMS and the mean power of three bands "
+                        + "(below 250 Hz, to 2 kHz, above) from a 1024-point FFT; each frame is "
+                        + "queued until it is heard (250 ms of audio track ahead, plus its place "
+                        + "in the buffer). NeoLedDriver wants frames only while the LEDs show the "
+                        + "music on a connected Neo, ticks every 50 ms while frames are current "
+                        + "and stops once they are not (pause, stop), woken by the next frame. "
+                        + "MusicLeds reads each measure against its own decaying peak (with the "
+                        + "sensitivity), a band as the square root of that power ratio, its peak "
+                        + "floored only at noise (the treble of a song carries a thousandth of the "
+                        + "bass's power per bin or less), and gives « spectrum » (hue from the balance of "
+                        + "the bands' whole powers, each band's mean times its bins: red on the bass, "
+                        + "green when even, blue to violet on the treble), "
+                        + "« split » (bass left, treble right), « pulse » (a flash on bass hits) "
+                        + "or « level » (the lights' colour, as bright as the song is loud), in "
+                        + "coarse steps so a steady song rewrites little.",
+                    fr: "MediaPlaybackService construit son puits audio avec un TeeAudioProcessor "
+                        + "dont le puits, LevelsTee, lit le PCM qu'écrit le lecteur : le son de "
+                        + "l'appli, jamais le microphone ni le Visualizer, donc aucune permission. "
+                        + "Tant que PlaybackLevels.SHARED est voulu, AudioAnalyzer le mêle en mono "
+                        + "et, toutes les 50 ms d'audio, prend la moyenne quadratique et la "
+                        + "puissance moyenne de trois bandes (sous 250 Hz, jusqu'à 2 kHz, au-delà) "
+                        + "d'une FFT de 1024 points ; chaque trame attend d'être entendue (250 ms "
+                        + "de piste audio d'avance, plus sa place dans le tampon). NeoLedDriver ne "
+                        + "veut de trames que tant que les lumières montrent la musique sur un Neo "
+                        + "branché, bat toutes les 50 ms tant qu'elles sont fraîches et s'arrête "
+                        + "sinon (pause, arrêt), réveillé par la trame suivante. MusicLeds lit "
+                        + "chaque mesure contre son propre pic décroissant (avec la sensibilité), "
+                        + "une bande comme la racine de ce rapport de puissances, son pic borné "
+                        + "seulement au bruit (les aigus d'une chanson portent un millième de la "
+                        + "puissance par raie des graves ou moins), "
+                        + "et donne « spectre » (teinte selon l'équilibre des puissances entières "
+                        + "des bandes, la moyenne de chacune fois ses raies : rouge sur les graves, "
+                        + "vert à parts égales, bleu à violet sur les aigus), « partagé » "
+                        + "(graves à gauche, aigus à droite), « pulsation » (un éclair sur les "
+                        + "coups de grave) ou « niveau » (la couleur des lumières, aussi vive que "
+                        + "la chanson est forte), par paliers pour qu'une chanson égale réécrive peu.",
+                },
+                dependsOn: ["streamdeck.neo-leds"],
+                demo: { kind: "route", url: "/options/streamdeck/leds" },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/audio/LevelsTee.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/AudioAnalyzer.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/Fft.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/LevelFrame.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/PlaybackLevels.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/MusicLeds.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedDriver.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaPlaybackService.java",
+                    "src/services/streamdeck/neoLeds.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/audio/AudioAnalyzerTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/audio/PlaybackLevelsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/MusicLedsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/MusicPcmTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedDriverTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaPlaybackServiceSourceTest.java",
+                    "src/__tests__/optionsStreamDeckLeds.test.ts",
+                ],
+            },
+            {
                 id: "streamdeck.power-options",
                 label: { en: "Power options", fr: "Options d'énergie" },
                 description: {

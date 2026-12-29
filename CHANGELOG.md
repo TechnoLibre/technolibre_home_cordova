@@ -885,6 +885,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lights can also stay dark or always glow, in white too, with a maximum
   brightness for the glow; they can be turned off, the touch points still
   changing the track. They go dark with the deck, and when the app closes
+- **Stream Deck Neo lights follow the music** — while a song plays in the
+  app's player, the Neo's touch point lights follow it, in step with
+  what is heard: colours from its frequencies (red for bass to blue for
+  treble) and brightness from its loudness by default, or bass on the
+  left and treble on the right, a flash on each beat, or the intensity
+  alone in the lights' colour, with a sensitivity. A press still flashes
+  over the music, and a pause brings the glow back. The app's own sound
+  is read, never the microphone: no permission is asked. The analysis
+  runs only while a Neo shows the music, and stops with the song
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

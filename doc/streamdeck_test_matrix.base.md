@@ -242,6 +242,27 @@ Plus, Neo.
       off: they keep glowing. Unplug the Neo and plug it back in: both
       points glow again as before. Close the app from the recent apps:
       both points go dark.
+- [ ] (Neo only) « With the music » on « Colours from the frequencies »
+      (the default), a song with a marked bass line playing: both points
+      change colour with the song, red-orange on the bass, greener on
+      voices, bluer on cymbals, brighter when it is loud; a song led by
+      its bass and one led by its cymbals show plainly different
+      colours, not the same green. In step with what is
+      heard (no visible lead or lag). Drag the seek bar, or skip from the
+      notification: the colours follow again within a second. Pause:
+      within a second the points go back to their glow. « Bass on the
+      left, treble on the right »: the left point lights orange on the
+      bass and the kick, the right one blue on cymbals and voices, each on
+      its own rhythm, both lit through most of a song.
+      « A flash on each beat » and « Intensity only » each show at once;
+      a sensitivity at 90 % lights a quiet song more than at 10 %. A tap
+      still flashes its side over the music. Android never asks for the
+      microphone.
+- [ ] (Neo only) Battery: « Not with the music », or the lights off,
+      play an album for 30 minutes screen off with « Stays lit, every key
+      working »; then the same with « Colours from the frequencies ». Note
+      in tasks/ the battery drop of each run: the music should cost only a
+      few percent more.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.
@@ -538,6 +559,30 @@ Plus, Neo.
       Débrancher puis rebrancher le Neo : les deux points se rallument
       comme avant. Fermer l'appli depuis les applis récentes : les deux
       points s'éteignent.
+- [ ] (Neo seulement) « Avec la musique » sur « Couleurs selon les
+      fréquences » (par défaut), une chanson aux graves marqués en cours :
+      les deux points changent de couleur avec la chanson, rouge-orangé sur
+      les graves, plus verts sur les voix, plus bleus sur les cymbales, plus
+      vifs quand elle est forte ; une chanson menée par ses graves et une
+      menée par ses cymbales montrent des couleurs nettement différentes,
+      pas le même vert. Au rythme de ce qu'on entend (ni avance ni retard
+      visibles). Glisser la barre de lecture, ou passer à la suivante depuis
+      la notification : les couleurs suivent de nouveau en moins d'une
+      seconde. Pause : en moins d'une seconde, les points reviennent à
+      leur veilleuse. « Graves à gauche, aigus à droite » : le point gauche
+      s'allume en orange sur les graves et la grosse caisse, le droit en
+      bleu sur les cymbales et les voix, chacun à son rythme, tous deux
+      allumés presque toute la chanson. « Un éclair à
+      chaque battement » et « Intensité seulement » se voient chacun
+      aussitôt ; une sensibilité à 90 % éclaire davantage une chanson douce
+      qu'à 10 %. Un toucher fait quand même clignoter son côté par-dessus
+      la musique. Android ne demande jamais le microphone.
+- [ ] (Neo seulement) Batterie : « Pas avec la musique », ou les lumières
+      décochées, lire un album 30 minutes écran éteint avec « Reste
+      allumé, toutes ses touches actives » ; puis la même chose avec
+      « Couleurs selon les fréquences ». Noter dans tasks/ la baisse de
+      batterie de chaque essai : la musique ne devrait coûter que quelques
+      pour cent de plus.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

@@ -7,9 +7,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
+import ca.erplibre.home.audio.LevelFrame;
+
 /**
  * Writes the touch point LEDs of every connected Neo from the app's last
- * config and the flashes it asked (NeoLedMix). Every update runs on
+ * config, the flashes it asked and the music playing (NeoLedMix,
+ * MusicLeds). Every update runs on
  * {@code executor}, one at a time, and writes to a Neo only the LEDs whose
  * colour changed since the last write that went through, so a steady
  * state costs no USB transfer. Writes to one Neo are at least
@@ -18,10 +21,18 @@ import java.util.concurrent.Executor;
  * leaves that LED unknown and ends the round for that Neo, which is tried
  * again after a delay doubling from 2 * MIN_WRITE_INTERVAL_MS up to
  * MAX_RETRY_MS, so a Neo that refuses the writes costs one transfer every
- * few seconds rather than one per update. connected forgets what a
+ * few seconds rather than one per music tick. connected forgets what a
  * Neo showed: a replugged one starts dark under the same id. The only
  * scheduled update is the next one due (a flash's end, a throttled
- * change or retry); none is scheduled while nothing is due.
+ * change or retry, the next music tick or the first queued frame's due
+ * time); none is scheduled while nothing is due.
+ *
+ * Music: playback frames are wanted (Levels.want) only while the config
+ * shows the music and a Neo is connected, so the analysis stops with the
+ * LEDs, the music setting or the last Neo. While frames are current an
+ * update runs every MUSIC_TICK_MS; once none is (the music paused or
+ * stopped), the glow comes back and nothing ticks until a frame is
+ * queued again, whose listener calls refresh.
  */
 public final class NeoLedDriver {
 
@@ -29,6 +40,18 @@ public final class NeoLedDriver {
     public static final long MIN_WRITE_INTERVAL_MS = 50;
     /** The longest wait before trying a Neo whose writes fail again. */
     public static final long MAX_RETRY_MS = 5000;
+    /** Time between two updates while the music colours the LEDs. */
+    public static final long MUSIC_TICK_MS = 50;
+
+    /** The playback analysis (PlaybackLevels). */
+    public interface Levels {
+        /** The current frame at nowMs, null when none is. */
+        LevelFrame latest(long nowMs);
+        /** When the next queued frame is due, -1 when none is queued. */
+        long nextDue();
+        /** Whether the analysis should run. */
+        void want(boolean on);
+    }
 
     /** A connected Neo. */
     public interface Target {
@@ -58,6 +81,7 @@ public final class NeoLedDriver {
     private final Clock clock;
     private final Scheduler scheduler;
     private final Executor executor;
+    private final Levels levels;
 
     // Read and written on the executor only.
     private NeoLedConfig config = NeoLedConfig.OFF;
@@ -68,12 +92,17 @@ public final class NeoLedDriver {
     private final Map<String, Long> nextWriteAt = new HashMap<>();
     /** Per Neo, the rounds in a row that ended on a failed write. */
     private final Map<String, Integer> failedRounds = new HashMap<>();
+    private final MusicLeds music = new MusicLeds();
+    /** The last frame MusicLeds read, and the colours it gave. */
+    private LevelFrame musicFrame;
+    private int[] musicColours;
 
-    public NeoLedDriver(Targets targets, Clock clock, Scheduler scheduler, Executor executor) {
+    public NeoLedDriver(Targets targets, Clock clock, Scheduler scheduler, Executor executor, Levels levels) {
         this.targets = targets;
         this.clock = clock;
         this.scheduler = scheduler;
         this.executor = executor;
+        this.levels = levels;
     }
 
     /** Applies cfg to every Neo. */
@@ -111,10 +140,32 @@ public final class NeoLedDriver {
 
     private void update() {
         long now = clock.now();
-        int[] want = NeoLedMix.colours(config, flashUntil, now);
+        List<Target> list = targets.list();
         long nextIn = -1;
+        boolean wantMusic = config.musicShown() && !list.isEmpty();
+        levels.want(wantMusic);
+        int[] musicNow = null;
+        if (wantMusic) {
+            LevelFrame f = levels.latest(now);
+            if (f != null) {
+                if (f != musicFrame) {
+                    musicColours = music.colours(f, config.music, config.sensitivity, config.colours());
+                    musicFrame = f;
+                }
+                musicNow = musicColours;
+                nextIn = MUSIC_TICK_MS;
+            } else {
+                long due = levels.nextDue();
+                if (due >= 0) nextIn = Math.max(0, due - now);
+            }
+        }
+        if (musicNow == null) {
+            musicFrame = null;
+            musicColours = null;
+        }
+        int[] want = NeoLedMix.colours(config, flashUntil, now, musicNow);
         Set<String> seen = new HashSet<>();
-        for (Target t : targets.list()) {
+        for (Target t : list) {
             String id = t.id();
             seen.add(id);
             int[] last = written.get(id);

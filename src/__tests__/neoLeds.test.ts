@@ -47,23 +47,34 @@ afterEach(() => {
 });
 
 describe("Neo LED settings", () => {
-    it("default to lit when usable, in the music keys' colour, flashing, at full brightness", () => {
+    it("default to lit when usable, in the music keys' colour, flashing, at full brightness, the spectrum with the music", () => {
         stubStorage();
         expect(storedNeoLedSettings()).toEqual(NEO_LED_DEFAULTS);
-        expect(NEO_LED_DEFAULTS).toEqual({ enabled: true, idle: "usable", colour: "action", flash: true, brightness: 100 });
+        expect(NEO_LED_DEFAULTS).toEqual({
+            enabled: true, idle: "usable", colour: "action", flash: true, brightness: 100,
+            music: "spectrum", sensitivity: 50,
+        });
     });
 
     it("read back what was stored, and announce it on the bus", () => {
         const store = stubStorage();
         const bus = { trigger: vi.fn() };
-        const next: NeoLedSettings = { enabled: false, idle: "always", colour: "white", flash: false, brightness: 40 };
+        const next: NeoLedSettings = {
+            enabled: false, idle: "always", colour: "white", flash: false, brightness: 40, music: "pulse", sensitivity: 80,
+        };
         storeNeoLedSettings(next, bus);
         expect(JSON.parse(store.get(NEO_LEDS_KEY)!)).toEqual(next);
         expect(storedNeoLedSettings()).toEqual(next);
         expect(bus.trigger).toHaveBeenCalledWith(Events.STREAMDECK_NEO_LEDS, { settings: next });
     });
 
-    it("replace each field it does not know by its default, and clamp the brightness", () => {
+    it("replace each field it does not know by its default, and clamp the brightness and the sensitivity", () => {
+        stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ music: "disco", sensitivity: 140 }) });
+        expect(storedNeoLedSettings().music).toBe("spectrum");
+        expect(storedNeoLedSettings().sensitivity).toBe(100);
+        stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ music: "off", sensitivity: -3 }) });
+        expect(storedNeoLedSettings().music).toBe("off");
+        expect(storedNeoLedSettings().sensitivity).toBe(0);
         stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ enabled: "yes", idle: "sometimes", colour: "white", flash: false, brightness: 500 }) });
         expect(storedNeoLedSettings()).toEqual({ ...NEO_LED_DEFAULTS, colour: "white", flash: false, brightness: 100 });
         stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ brightness: 1 }) });
@@ -107,6 +118,9 @@ describe("neoLedsConfig", () => {
             flash: [0xffffff, 0xffffff],
             flashMs: NEO_LED_FLASH_MS,
             brightness: 100,
+            music: "spectrum",
+            sensitivity: 50,
+            colours: [PINK, PINK],
         });
     });
 
@@ -135,7 +149,14 @@ describe("neoLedsConfig", () => {
         expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, enabled: false }, [true, true], true).shown).toBe(false);
     });
 
-    it("carries the brightness", () => {
-        expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, brightness: 30 }, [true, true], true).brightness).toBe(30);
+    it("carries the brightness, the music and its sensitivity", () => {
+        const cfg = neoLedsConfig({ ...NEO_LED_DEFAULTS, brightness: 30, music: "split", sensitivity: 70 }, [true, true], true);
+        expect(cfg.brightness).toBe(30);
+        expect(cfg.music).toBe("split");
+        expect(cfg.sensitivity).toBe(70);
+    });
+
+    it("the colours LEVEL scales follow the colour setting", () => {
+        expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, colour: "white" }, [true, true], true).colours).toEqual([0xffffff, 0xffffff]);
     });
 });

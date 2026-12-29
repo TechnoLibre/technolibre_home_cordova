@@ -5,6 +5,7 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { HeadingComponent } from "../../heading/heading_component";
 import {
     clampNeoLedBrightness,
+    clampNeoLedSensitivity,
     NEO_LED_BRIGHTNESS_MIN,
     storeNeoLedSettings,
     storedNeoLedSettings,
@@ -14,7 +15,8 @@ import {
 /**
  * The settings page of the Stream Deck Neo's touch point LEDs,
  * /options/streamdeck/leds: the LEDs on or off, when they glow at rest,
- * their colour, the flash on a press and the maximum brightness. Each
+ * their colour, the flash on a press, how the music playing colours them
+ * and how strongly, and the maximum brightness. Each
  * change is stored at once (storeNeoLedSettings), which the controller
  * hears on the bus and sends to the deck; a change made elsewhere while
  * the page is open shows here too. Turned off, only the switch stays.
@@ -70,6 +72,42 @@ export class OptionsStreamDeckLedsComponent extends EnhancedComponent {
             <t t-esc="t('streamdeck.leds.flash')"/>
           </label>
           <p class="options-check__hint" t-esc="t('streamdeck.leds.flash_hint')"/>
+          <fieldset class="streamdeck-leds__group">
+            <legend class="streamdeck-leds__legend" t-esc="t('streamdeck.leds.music_title')"/>
+            <p class="options-check__hint" t-esc="t('streamdeck.leds.music_intro')"/>
+            <label class="options-check">
+              <input type="radio" name="neo-led-music" t-att-checked="state.settings.music === 'off'"
+                     t-on-change="() => this.set({ music: 'off' })"/>
+              <t t-esc="t('streamdeck.leds.music_off')"/>
+            </label>
+            <label class="options-check">
+              <input type="radio" name="neo-led-music" t-att-checked="state.settings.music === 'spectrum'"
+                     t-on-change="() => this.set({ music: 'spectrum' })"/>
+              <t t-esc="t('streamdeck.leds.music_spectrum')"/>
+            </label>
+            <p class="options-check__hint" t-esc="t('streamdeck.leds.music_spectrum_hint')"/>
+            <label class="options-check">
+              <input type="radio" name="neo-led-music" t-att-checked="state.settings.music === 'split'"
+                     t-on-change="() => this.set({ music: 'split' })"/>
+              <t t-esc="t('streamdeck.leds.music_split')"/>
+            </label>
+            <label class="options-check">
+              <input type="radio" name="neo-led-music" t-att-checked="state.settings.music === 'pulse'"
+                     t-on-change="() => this.set({ music: 'pulse' })"/>
+              <t t-esc="t('streamdeck.leds.music_pulse')"/>
+            </label>
+            <label class="options-check">
+              <input type="radio" name="neo-led-music" t-att-checked="state.settings.music === 'level'"
+                     t-on-change="() => this.set({ music: 'level' })"/>
+              <t t-esc="t('streamdeck.leds.music_level')"/>
+            </label>
+            <label t-if="state.settings.music !== 'off'" class="streamdeck-leds__slider">
+              <span t-esc="t('streamdeck.leds.sensitivity', { percent: state.settings.sensitivity })"/>
+              <input type="range" min="0" max="100" step="10"
+                     t-att-value="state.settings.sensitivity"
+                     t-on-input="(ev) => this.set({ sensitivity: clampSensitivity(ev.target.value) })"/>
+            </label>
+          </fieldset>
           <label class="streamdeck-leds__slider">
             <span t-esc="t('streamdeck.leds.brightness', { percent: state.settings.brightness })"/>
             <input type="range" t-att-min="brightnessMin" max="100" step="10"
@@ -106,6 +144,11 @@ export class OptionsStreamDeckLedsComponent extends EnhancedComponent {
     /** A slider's value as a stored brightness. */
     clamp(value: string): number {
         return clampNeoLedBrightness(Number(value));
+    }
+
+    /** A slider's value as a stored sensitivity. */
+    clampSensitivity(value: string): number {
+        return clampNeoLedSensitivity(Number(value));
     }
 
     /** Stores the settings with change applied; the bus carries them to

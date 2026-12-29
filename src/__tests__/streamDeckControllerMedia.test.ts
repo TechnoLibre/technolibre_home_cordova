@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeckInfo, DeckModel, NeoLedsConfig } from "../plugins/streamDeckPlugin";
-import { NEO_LED_DEFAULTS, neoLedsConfig } from "../services/streamdeck/neoLeds";
+import { NEO_LED_DEFAULTS, NEO_LED_MUSICS, neoLedsConfig, storeNeoLedSettings } from "../services/streamdeck/neoLeds";
 import { Events } from "../constants/events";
 import { emptySnapshot, type PlayerSnapshot, type PlayOutcome } from "../services/media/mediaPlayerService";
 import type { MediaAlbum, MediaRoot } from "../services/media/mediaLibraryStore";
@@ -1252,6 +1252,20 @@ describe("StreamDeckController Neo touch points", () => {
         c.press("NE01", 0);
         expect(c.media.player.next).toHaveBeenCalledTimes(1);
         expect(mockPlugin.flashNeoLed).toHaveBeenLastCalledWith({ index: 1 });
+        await c.ctrl.stop();
+    });
+
+    it("each music choice of the settings page reaches the plugin, a change at a time", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        const bus = { trigger: (name: string, detail: Record<string, unknown>) => c.emit(name, detail) };
+        for (const music of NEO_LED_MUSICS) {
+            const sent = mockPlugin.setNeoLeds.mock.calls.length;
+            storeNeoLedSettings({ ...NEO_LED_DEFAULTS, music }, bus);
+            expect(lastLeds()?.music).toBe(music);
+            expect(mockPlugin.setNeoLeds.mock.calls.length).toBe(sent + 1);
+        }
         await c.ctrl.stop();
     });
 

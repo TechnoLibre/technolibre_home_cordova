@@ -18,12 +18,22 @@ import { actionBackground } from "./deckKeyFaces";
  * NEO_LED_FLASH_MS (flash), so the flash shows over the glow whatever the
  * colour. brightness caps every other colour on the LEDs, never the
  * flash.
+ *
+ * While music plays in the app's player, music other than "off" colours
+ * both LEDs from the sound in place of their glow, a flash still showing
+ * over it (natively, MusicLeds): "spectrum" one colour from the balance
+ * of bass and treble, as bright as the sound is loud; "split" the bass on
+ * the left, the treble on the right; "pulse" a flash on each bass hit;
+ * "level" the LEDs' colour, as bright as the sound is loud. sensitivity
+ * (0 to 100) makes a quiet passage light more.
  */
 
 /** When a LED glows at rest: never, always, or while its action is usable. */
 export type NeoLedIdle = "off" | "always" | "usable";
 /** The LEDs' colour: the music keys' own, or white. */
 export type NeoLedColour = "action" | "white";
+/** How the music playing colours the LEDs; "off" leaves them their glow. */
+export type NeoLedMusic = "off" | "spectrum" | "split" | "pulse" | "level";
 
 export interface NeoLedSettings {
     /** false keeps both LEDs off. */
@@ -34,6 +44,9 @@ export interface NeoLedSettings {
     flash: boolean;
     /** NEO_LED_BRIGHTNESS_MIN to 100: the cap of every colour on the LEDs but the flash. */
     brightness: number;
+    music: NeoLedMusic;
+    /** 0 to 100: how much a quiet passage lights the LEDs. */
+    sensitivity: number;
 }
 
 export const NEO_LED_DEFAULTS: Readonly<NeoLedSettings> = {
@@ -42,6 +55,8 @@ export const NEO_LED_DEFAULTS: Readonly<NeoLedSettings> = {
     colour: "action",
     flash: true,
     brightness: 100,
+    music: "spectrum",
+    sensitivity: 50,
 };
 
 /** localStorage key of the settings, as JSON. */
@@ -57,6 +72,8 @@ export const NEO_LED_BRIGHTNESS_MIN = 10;
 
 const IDLES: readonly NeoLedIdle[] = ["off", "always", "usable"];
 const COLOURS: readonly NeoLedColour[] = ["action", "white"];
+/** The music choices, in the order the settings page lists them. */
+export const NEO_LED_MUSICS: readonly NeoLedMusic[] = ["off", "spectrum", "split", "pulse", "level"];
 
 /** Reads a stored value: v when ok says it fits, the default otherwise. */
 function pick<T>(v: unknown, ok: (v: unknown) => v is T, fallback: T): T {
@@ -66,6 +83,13 @@ function pick<T>(v: unknown, ok: (v: unknown) => v is T, fallback: T): T {
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 const isIdle = (v: unknown): v is NeoLedIdle => typeof v === "string" && (IDLES as readonly string[]).includes(v);
 const isColour = (v: unknown): v is NeoLedColour => typeof v === "string" && (COLOURS as readonly string[]).includes(v);
+const isMusic = (v: unknown): v is NeoLedMusic => typeof v === "string" && (NEO_LED_MUSICS as readonly string[]).includes(v);
+
+/** sensitivity clamped to 0..100 and rounded; the default for a non-number. */
+export function clampNeoLedSensitivity(v: unknown): number {
+    if (typeof v !== "number" || !Number.isFinite(v)) return NEO_LED_DEFAULTS.sensitivity;
+    return Math.max(0, Math.min(100, Math.round(v)));
+}
 
 /** brightness clamped to NEO_LED_BRIGHTNESS_MIN..100 and rounded; the default for a non-number. */
 export function clampNeoLedBrightness(v: unknown): number {
@@ -90,6 +114,8 @@ export function storedNeoLedSettings(): NeoLedSettings {
         colour: pick(raw.colour, isColour, NEO_LED_DEFAULTS.colour),
         flash: pick(raw.flash, isBool, NEO_LED_DEFAULTS.flash),
         brightness: raw.brightness === undefined ? NEO_LED_DEFAULTS.brightness : clampNeoLedBrightness(raw.brightness),
+        music: pick(raw.music, isMusic, NEO_LED_DEFAULTS.music),
+        sensitivity: raw.sensitivity === undefined ? NEO_LED_DEFAULTS.sensitivity : clampNeoLedSensitivity(raw.sensitivity),
     };
 }
 
@@ -152,5 +178,8 @@ export function neoLedsConfig(
         flash: settings.flash ? [NEO_LED_FLASH_RGB, NEO_LED_FLASH_RGB] : idle,
         flashMs: NEO_LED_FLASH_MS,
         brightness: settings.brightness,
+        music: settings.music,
+        sensitivity: settings.sensitivity,
+        colours: full,
     };
 }

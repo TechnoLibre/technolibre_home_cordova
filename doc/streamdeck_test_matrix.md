@@ -237,6 +237,27 @@ Plus, Neo.
       off: they keep glowing. Unplug the Neo and plug it back in: both
       points glow again as before. Close the app from the recent apps:
       both points go dark.
+- [ ] (Neo only) « With the music » on « Colours from the frequencies »
+      (the default), a song with a marked bass line playing: both points
+      change colour with the song, red-orange on the bass, greener on
+      voices, bluer on cymbals, brighter when it is loud; a song led by
+      its bass and one led by its cymbals show plainly different
+      colours, not the same green. In step with what is
+      heard (no visible lead or lag). Drag the seek bar, or skip from the
+      notification: the colours follow again within a second. Pause:
+      within a second the points go back to their glow. « Bass on the
+      left, treble on the right »: the left point lights orange on the
+      bass and the kick, the right one blue on cymbals and voices, each on
+      its own rhythm, both lit through most of a song.
+      « A flash on each beat » and « Intensity only » each show at once;
+      a sensitivity at 90 % lights a quiet song more than at 10 %. A tap
+      still flashes its side over the music. Android never asks for the
+      microphone.
+- [ ] (Neo only) Battery: « Not with the music », or the lights off,
+      play an album for 30 minutes screen off with « Stays lit, every key
+      working »; then the same with « Colours from the frequencies ». Note
+      in tasks/ the battery drop of each run: the music should cost only a
+      few percent more.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.

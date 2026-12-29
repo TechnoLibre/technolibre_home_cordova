@@ -10,13 +10,17 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import ca.erplibre.home.audio.LevelFrame;
+import ca.erplibre.home.audio.PlaybackLevels;
 import ca.erplibre.home.streamdeck.leds.NeoLedDriver;
 
 /**
  * The Neo LED driver on its own daemon thread ("neo-leds"), its targets
- * the open sessions with touch points: a LED write is a blocking control
- * transfer, kept off the plugin and main threads. Once stopped, every
- * call is dropped and no LED is written any more.
+ * the open sessions with touch points, its music the player's
+ * PlaybackLevels.SHARED, whose first frame after a quiet spell refreshes
+ * it: a LED write is a blocking control transfer, kept off the plugin and
+ * main threads. Once stopped, every call is dropped, no LED is written
+ * any more and the analysis is no longer wanted.
  */
 final class NeoLedThread {
 
@@ -54,7 +58,13 @@ final class NeoLedThread {
                 } catch (RejectedExecutionException e) {
                     // stopped: the plugin is going away
                 }
+            },
+            new NeoLedDriver.Levels() {
+                @Override public LevelFrame latest(long nowMs) { return PlaybackLevels.SHARED.latest(nowMs); }
+                @Override public long nextDue() { return PlaybackLevels.SHARED.nextDue(); }
+                @Override public void want(boolean on) { PlaybackLevels.SHARED.want(on); }
             });
+        PlaybackLevels.SHARED.setListener(driver::refresh);
     }
 
     /** Drops every call from now on, and waits up to STOP_WAIT_MS for an
@@ -62,6 +72,8 @@ final class NeoLedThread {
      *  a write landing after the caller's own black would leave a LED lit. */
     void stop() {
         stopped = true;
+        PlaybackLevels.SHARED.setListener(null);
+        PlaybackLevels.SHARED.want(false);
         thread.shutdownNow();
         try {
             thread.awaitTermination(STOP_WAIT_MS, TimeUnit.MILLISECONDS);

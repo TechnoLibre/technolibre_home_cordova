@@ -1001,6 +1001,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   luminosité maximale pour la veilleuse ; elles se désactivent, les points
   tactiles changeant quand même de piste. Elles s'éteignent avec le deck,
   et quand l'appli se ferme
+- **Les lumières du Stream Deck Neo suivent la musique** — pendant qu'une
+  chanson joue dans le lecteur de l'appli, les lumières des points
+  tactiles du Neo la suivent, au rythme de ce qu'on entend : couleurs
+  selon ses fréquences (rouge pour les graves jusqu'au bleu pour les
+  aigus) et luminosité selon son intensité par défaut, ou graves à gauche
+  et aigus à droite, un éclair à chaque battement, ou l'intensité seule
+  dans la couleur des lumières, avec une sensibilité. Un appui clignote
+  quand même par-dessus la musique, et une pause ramène la veilleuse.
+  C'est le son de l'appli qui est lu, jamais le microphone : aucune
+  permission n'est demandée. L'analyse ne tourne que tant qu'un Neo montre
+  la musique, et s'arrête avec la chanson
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

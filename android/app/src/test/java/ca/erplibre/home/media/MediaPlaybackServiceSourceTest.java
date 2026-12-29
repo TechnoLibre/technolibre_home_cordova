@@ -650,4 +650,25 @@ public class MediaPlaybackServiceSourceTest {
         assertTrue(destroy.indexOf("session.release()") > destroy.indexOf("savePosition();"));
         assertTrue(destroy.contains("player.release()"));
     }
+
+    @Test
+    public void the_audio_sink_tees_its_pcm_into_the_playback_levels() throws IOException {
+        String src = read(SERVICE);
+        assertTrue(src.contains("new ExoPlayer.Builder(this, new LevelsRenderers(this))"));
+        String sink = body(SERVICE, "protected AudioSink buildAudioSink(");
+        assertTrue(sink.contains("setEnableFloatOutput(enableFloatOutput)"));
+        assertTrue(sink.contains("setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParameters)"));
+        assertTrue(sink.contains("new TeeAudioProcessor(new LevelsTee(PlaybackLevels.SHARED))"));
+    }
+
+    @Test
+    public void the_playback_levels_need_no_microphone() throws IOException {
+        for (String name : new String[] {"LevelsTee", "AudioAnalyzer", "PlaybackLevels"}) {
+            String src = read(Paths.get("src/main/java/ca/erplibre/home/audio/" + name + ".java"));
+            String code = src.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "");
+            assertFalse(name, code.contains("Visualizer"));
+            assertFalse(name, code.contains("AudioRecord"));
+            assertFalse(name, code.contains("RECORD_AUDIO"));
+        }
+    }
 }

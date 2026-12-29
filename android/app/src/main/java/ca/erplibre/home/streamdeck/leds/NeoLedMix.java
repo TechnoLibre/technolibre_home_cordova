@@ -3,8 +3,9 @@ package ca.erplibre.home.streamdeck.leds;
 /**
  * The colour each Neo touch point LED shows at a given time; pure. A LED
  * in its flash (now before its end) shows the flash colour at full
- * strength, otherwise its colour at rest; every channel of any other
- * colour is then scaled by the brightness, and hidden LEDs are black.
+ * strength, otherwise the music's colour when the music colours it, else
+ * its colour at rest; every channel of any other colour is then scaled by
+ * the brightness, and hidden LEDs are black.
  */
 public final class NeoLedMix {
 
@@ -13,12 +14,13 @@ public final class NeoLedMix {
 
     private NeoLedMix() {}
 
-    /** The colour of both LEDs at nowMs, flashUntil holding each flash's end. */
-    public static int[] colours(NeoLedConfig cfg, long[] flashUntil, long nowMs) {
+    /** The colour of both LEDs at nowMs, flashUntil holding each flash's
+     *  end, music the music's colours or null when it colours nothing. */
+    public static int[] colours(NeoLedConfig cfg, long[] flashUntil, long nowMs, int[] music) {
         int[] out = new int[LEDS];
         if (!cfg.shown) return out;
         for (int i = 0; i < LEDS; i++) {
-            int c = nowMs < flashUntil[i] ? cfg.flash(i) : cfg.idle(i);
+            int c = nowMs < flashUntil[i] ? cfg.flash(i) : music != null ? music[i] : cfg.idle(i);
             out[i] = nowMs < flashUntil[i] ? c : scale(c, cfg.brightness);
         }
         return out;

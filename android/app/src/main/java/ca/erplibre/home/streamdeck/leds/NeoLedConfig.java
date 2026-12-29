@@ -4,13 +4,17 @@ package ca.erplibre.home.streamdeck.leds;
  * What the Neo's two touch point LEDs show, as the app last asked
  * (StreamDeckPlugin.setNeoLeds); immutable. Index 0 is the left touch
  * point, 1 the right one. Colours are 0xRRGGBB at full strength, scaled
- * by brightness when written.
+ * by brightness when written. With music other than OFF, the playing
+ * music colours both LEDs in place of their glow (MusicLeds).
  */
 public final class NeoLedConfig {
 
+    /** How the music colours the LEDs; OFF leaves them to their glow. */
+    public enum Music { OFF, SPECTRUM, SPLIT, PULSE, LEVEL }
+
     /** Both LEDs off. */
-    public static final NeoLedConfig OFF =
-        new NeoLedConfig(false, new int[] {0, 0}, new int[] {0, 0}, 0, 0);
+    public static final NeoLedConfig OFF = new NeoLedConfig(false, new int[] {0, 0}, new int[] {0, 0},
+        0, 0, Music.OFF, 0, new int[] {0, 0});
 
     /** Whether the LEDs show anything; false keeps both black. */
     public final boolean shown;
@@ -24,13 +28,40 @@ public final class NeoLedConfig {
     /** 0 to 100: the share of each channel that reaches the LED, but
      *  during a flash. */
     public final int brightness;
+    public final Music music;
+    /** 0 to 100: how strongly a quiet passage lights the LEDs. */
+    public final int sensitivity;
+    /** Each LED's colour at full strength, which LEVEL scales. */
+    private final int[] colours;
 
-    public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness) {
+    public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness,
+                        Music music, int sensitivity, int[] colours) {
         this.shown = shown;
         this.idle = new int[] {rgb(idle, 0), rgb(idle, 1)};
         this.flash = new int[] {rgb(flash, 0), rgb(flash, 1)};
         this.flashMs = Math.max(0, flashMs);
         this.brightness = Math.max(0, Math.min(100, brightness));
+        this.music = music == null ? Music.OFF : music;
+        this.sensitivity = Math.max(0, Math.min(100, sensitivity));
+        this.colours = new int[] {rgb(colours, 0), rgb(colours, 1)};
+    }
+
+    /** Both LEDs' colours at full strength, a copy. */
+    public int[] colours() { return colours.clone(); }
+
+    /** Whether the playing music colours the LEDs. */
+    public boolean musicShown() { return shown && music != Music.OFF; }
+
+    /** The Music named name ("spectrum", "split", "pulse", "level"), OFF for any other. */
+    public static Music musicOf(String name) {
+        if (name == null) return Music.OFF;
+        switch (name) {
+            case "spectrum": return Music.SPECTRUM;
+            case "split": return Music.SPLIT;
+            case "pulse": return Music.PULSE;
+            case "level": return Music.LEVEL;
+            default: return Music.OFF;
+        }
     }
 
     /** The colour of LED i at rest. */

@@ -891,6 +891,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lights can also stay dark or always glow, in white too, with a maximum
   brightness for the glow; they can be turned off, the touch points still
   changing the track. They go dark with the deck, and when the app closes
+- **Stream Deck Neo lights follow the music** — while a song plays in the
+  app's player, the Neo's touch point lights follow it, in step with
+  what is heard: colours from its frequencies (red for bass to blue for
+  treble) and brightness from its loudness by default, or bass on the
+  left and treble on the right, a flash on each beat, or the intensity
+  alone in the lights' colour, with a sensitivity. A press still flashes
+  over the music, and a pause brings the glow back. The app's own sound
+  is read, never the microphone: no permission is asked. The analysis
+  runs only while a Neo shows the music, and stops with the song
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3507,6 +3516,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   luminosité maximale pour la veilleuse ; elles se désactivent, les points
   tactiles changeant quand même de piste. Elles s'éteignent avec le deck,
   et quand l'appli se ferme
+- **Les lumières du Stream Deck Neo suivent la musique** — pendant qu'une
+  chanson joue dans le lecteur de l'appli, les lumières des points
+  tactiles du Neo la suivent, au rythme de ce qu'on entend : couleurs
+  selon ses fréquences (rouge pour les graves jusqu'au bleu pour les
+  aigus) et luminosité selon son intensité par défaut, ou graves à gauche
+  et aigus à droite, un éclair à chaque battement, ou l'intensité seule
+  dans la couleur des lumières, avec une sensibilité. Un appui clignote
+  quand même par-dessus la musique, et une pause ramène la veilleuse.
+  C'est le son de l'appli qui est lu, jamais le microphone : aucune
+  permission n'est demandée. L'analyse ne tourne que tant qu'un Neo montre
+  la musique, et s'arrête avec la chanson
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
