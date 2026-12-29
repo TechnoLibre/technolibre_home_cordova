@@ -1793,6 +1793,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unlocked. Each press, and each touch and dial turn of the Plus, now
   carries the time it happened, and the app drops one it receives more
   than 2 s late, written in the Stream Deck journal; a press held on purpose until the app listened still runs
+- **Stream Deck Neo touch points reach the app** — the Neo reports its
+  two touch points in the key report, after its eight keys, and they were
+  never read: a tap on either one did nothing. Each tap now reaches the
+  app once, journaled as `neoTouched`
 - **Track recording notification opens the map** — a tap on « Trace en
   cours d'enregistrement » brings the app forward on the map, on the track
   being recorded, its live line drawn; before, the tap did nothing. A map

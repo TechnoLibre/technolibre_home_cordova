@@ -236,8 +236,9 @@ Plus, Neo.
       true/false.
 - [ ] (Plus seulement) Toucher, appui long et glissement sur le LCD —
       événements `lcdTouched` avec type et coordonnées.
-- [ ] (Neo seulement) Toucher chaque point capacitif — événements `neoTouched`
-      avec le bon index.
+- [ ] (Neo seulement) Toucher une fois chaque point capacitif : le journal
+      montre une ligne `neoTouched` par toucher, `index=0` pour le point de
+      gauche et `index=1` pour celui de droite.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

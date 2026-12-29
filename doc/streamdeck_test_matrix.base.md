@@ -210,8 +210,9 @@ Plus, Neo.
 - [ ] (Plus only) Press each dial — `dialPressed` true/false events.
 - [ ] (Plus only) Tap, long-press, and drag on LCD — `lcdTouched`
       events with type and coordinates.
-- [ ] (Neo only) Tap each capacitive touch point — `neoTouched` events
-      with correct index.
+- [ ] (Neo only) Tap each capacitive touch point once: the journal shows
+      one `neoTouched` line per tap, `index=0` for the left point and
+      `index=1` for the right one.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.
@@ -473,8 +474,9 @@ Plus, Neo.
       true/false.
 - [ ] (Plus seulement) Toucher, appui long et glissement sur le LCD —
       événements `lcdTouched` avec type et coordonnées.
-- [ ] (Neo seulement) Toucher chaque point capacitif — événements `neoTouched`
-      avec le bon index.
+- [ ] (Neo seulement) Toucher une fois chaque point capacitif : le journal
+      montre une ligne `neoTouched` par toucher, `index=0` pour le point de
+      gauche et `index=1` pour celui de droite.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

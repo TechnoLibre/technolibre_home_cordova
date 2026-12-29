@@ -2019,6 +2019,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lieu, et l'application écarte celui qu'elle reçoit plus de 2 s en
   retard, noté dans le journal du Stream Deck ; un appui
   retenu exprès jusqu'à ce que l'application écoute s'exécute toujours
+- **Les points tactiles du Stream Deck Neo arrivent à l'application** —
+  le Neo rapporte ses deux points tactiles dans le rapport des touches,
+  après ses huit touches, et ils n'étaient jamais lus : toucher l'un ou
+  l'autre ne faisait rien. Chaque toucher arrive désormais une fois à
+  l'application, noté `neoTouched` au journal
 - **La notification d'enregistrement de trace ouvre la carte** — un
   toucher sur « Trace en cours d'enregistrement » ramène l'application sur
   la carte, sur la trace en cours, sa ligne en direct tracée ; avant, le

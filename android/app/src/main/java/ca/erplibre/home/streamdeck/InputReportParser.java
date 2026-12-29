@@ -14,12 +14,18 @@ import java.util.List;
  * only send key reports, and their byte 1 belongs to the header.
  *
  *   keys:        one byte per key, non-zero pressed, from offset 1 on gen 1
- *                (TransportKind.V1), 4 on gen 2.
+ *                (TransportKind.V1), 4 on gen 2. On the Neo the two touch
+ *                points follow the keys in the same report, one byte each,
+ *                as python-elgato-streamdeck reads them (TOUCH_KEY_COUNT).
  *   Plus dials:  byte 4 is 0 for a press (bytes 5.. are each dial's state)
  *                or 1 for a rotation (bytes 5.. are signed deltas, 0 none).
  *   Plus touch:  byte 4 is 1 short, 2 long, 3 drag; x and y are LE u16 at
  *                6 and 8, a drag's end at 10 and 12.
  *   Neo touch:   byte 5 is a bitmask, bit n set for touch point n pressed.
+ *
+ * Key and touch point events are transitions only, against the last
+ * state: its first keyCount entries hold the keys, the next touchPoints
+ * entries the touch points (stateSize).
  */
 final class InputReportParser {
 
@@ -61,11 +67,16 @@ final class InputReportParser {
 
     private InputReportParser() {}
 
+    /** The length of the last state parse tracks for spec: its keys, then its touch points. */
+    static int stateSize(DeckSpec spec) {
+        return spec.keyCount + spec.touchPoints;
+    }
+
     /**
-     * The events of the first {@code len} bytes of {@code buf}. Key events
-     * are transitions only: {@code lastKeyPressed}, one entry per key, holds
-     * the state last reported and is updated; null reports every key the
-     * report carries. Dial and touch reports read their fixed offsets in
+     * The events of the first {@code len} bytes of {@code buf}. Key and
+     * touch point events are transitions only: {@code lastKeyPressed}
+     * (stateSize entries) holds the state last reported and is updated; null,
+     * or an entry beyond its length, reports every state the report carries. Dial and touch reports read their fixed offsets in
      * {@code buf}, which the readers size for the largest report.
      */
     static List<Event> parse(DeckSpec spec, byte[] buf, int len, boolean[] lastKeyPressed) {
@@ -81,11 +92,15 @@ final class InputReportParser {
             for (int k = 0; k < spec.keyCount; k++) {
                 if (offset + k >= len) break;
                 boolean pressed = buf[offset + k] != 0;
-                if (lastKeyPressed != null && k < lastKeyPressed.length) {
-                    if (lastKeyPressed[k] == pressed) continue;
-                    lastKeyPressed[k] = pressed;
-                }
+                if (!changed(lastKeyPressed, k, pressed)) continue;
                 out.add(Event.pressed(Event.Kind.KEY, k, pressed));
+            }
+            for (int t = 0; t < spec.touchPoints; t++) {
+                int at = offset + spec.keyCount + t;
+                if (at >= len) break;
+                boolean pressed = buf[at] != 0;
+                if (!changed(lastKeyPressed, spec.keyCount + t, pressed)) continue;
+                out.add(Event.pressed(Event.Kind.NEO_TOUCH, t, pressed));
             }
         } else if (subType == 0x03 && spec.dialCount > 0) {
             int kind = buf[4] & 0xFF;
@@ -110,10 +125,20 @@ final class InputReportParser {
         } else if (subType == 0x04 && spec.touchPoints > 0) {
             int mask = buf[5] & 0xFF;
             for (int t = 0; t < spec.touchPoints; t++) {
-                out.add(Event.pressed(Event.Kind.NEO_TOUCH, t, (mask & (1 << t)) != 0));
+                boolean pressed = (mask & (1 << t)) != 0;
+                if (!changed(lastKeyPressed, spec.keyCount + t, pressed)) continue;
+                out.add(Event.pressed(Event.Kind.NEO_TOUCH, t, pressed));
             }
         }
         return out;
+    }
+
+    /** Whether state i moves to pressed, recorded in last; true when last does not track i. */
+    private static boolean changed(boolean[] last, int i, boolean pressed) {
+        if (last == null || i >= last.length) return true;
+        if (last[i] == pressed) return false;
+        last[i] = pressed;
+        return true;
     }
 
     private static int le16(byte[] b, int off) {

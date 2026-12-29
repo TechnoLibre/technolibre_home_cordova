@@ -118,7 +118,8 @@ public final class DeckSession implements KeyWriteTarget {
     private boolean heartbeatOn = false;
     static final long HEARTBEAT_MS = 700;
     private volatile boolean running = false;
-    /** Last known pressed-state per key. Used to dedupe keyChanged
+    /** Last known pressed-state per key, then per Neo touch point
+     *  (InputReportParser.stateSize). Used to dedupe keyChanged
      *  emissions in polled mode where the device returns the full
      *  snapshot every tick — without this we'd flood JS with one
      *  keyChanged per key per tick (~32 × 33 Hz ≈ 1056 events/s). */
@@ -326,7 +327,7 @@ public final class DeckSession implements KeyWriteTarget {
 
         lastReportAt = SystemClock.elapsedRealtime();
         running = true;
-        lastKeyPressed = new boolean[spec.keyCount];
+        lastKeyPressed = new boolean[InputReportParser.stateSize(spec)];
         readerThread = new Thread(this::readerLoop, "deck-reader-" + serial);
         writerThread = new Thread(this::writerLoop, "deck-writer-" + serial);
         readerThread.setDaemon(true);
@@ -881,7 +882,9 @@ public final class DeckSession implements KeyWriteTarget {
      * Emits the events of one HID IN report, which InputReportParser reads
      * per model: keyChanged (transitions only, against lastKeyPressed),
      * dialPressed, dialRotated, lcdTouched, neoTouched, each stamped atMs
-     * with the wall-clock time read. A key press also runs keyPressHook.
+     * with the wall-clock time read. A key press also runs keyPressHook; a
+     * touch point press does not, so a touch point never brings the app
+     * forward nor turns the screen on.
      */
     private void parseInputReport(byte[] buf, int len) {
         lastReportAt = SystemClock.elapsedRealtime();
