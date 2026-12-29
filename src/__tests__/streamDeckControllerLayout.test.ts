@@ -223,7 +223,7 @@ function make(opts: { boot?: DeckInfo[]; ready?: boolean } = {}) {
     /** The deck kept lit with every key during sleep, or not. */
     const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
     /** What the deck does while the phone sleeps. */
-    const sleepMode = (mode: "off" | "lit" | "media") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
+    const sleepMode = (mode: "off" | "lit" | "media" | "neo") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
     return { ctrl, layouts, trigger, emit, log, press, connect, disconnect, setVisibility, keepAwake, sleepMode };
 }
 
@@ -1377,9 +1377,9 @@ describe("StreamDeckController layouts", () => {
             const lastFace = (key: number) => writes("MK01").filter((w) => w.key === key).at(-1)?.texts ?? [];
             const images = (n: number) => range(n).map((i) => ({ index: i, url: `file:///g/${i}.jpg` }));
 
-            it("the screen going off keeps the deck lit, its note and gallery keys 🌙; back on, they return", async () => {
+            it.each(["media", "neo"] as const)("%s: the screen going off keeps the deck lit, its note and gallery keys 🌙; back on, they return", async (mode) => {
                 const c = await started({ boot: [MK2] });
-                c.sleepMode("media");
+                c.sleepMode(mode);
                 await settle();
                 mockPlugin.setKeyImage.mockClear();
                 await c.screen(false, true);
@@ -1393,9 +1393,9 @@ describe("StreamDeckController layouts", () => {
                 expect(lastFace(1)[0]).not.toBe("🌙");
             });
 
-            it("asleep, a note or library key does nothing and a page key turns the page", async () => {
+            it.each(["media", "neo"] as const)("%s asleep, a note or library key does nothing and a page key turns the page", async (mode) => {
                 const c = await started({ boot: [MK2] });
-                c.sleepMode("media");
+                c.sleepMode(mode);
                 await c.screen(false, true);
                 c.press("MK01", 0);
                 await settle();

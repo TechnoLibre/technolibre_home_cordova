@@ -9,21 +9,28 @@ import { t } from "../i18n";
  * Couples two settings of Options › Sleep:
  *  - deckSleep — what the Stream Deck does while the phone sleeps: "off"
  *    goes dark with the screen, "lit" stays lit with every key working,
- *    "media" stays lit for the music only (the controller's faces and
- *    presses, and the plugin's wake-on-key-press, follow it);
+ *    "media" stays lit for the music only, "neo" as "media" with the
+ *    Neo's touch point lights kept on (the controller's faces, presses
+ *    and lights, and the plugin's wake-on-key-press, follow it);
  *  - keepAwake — the Stream Deck power option (wake lock and USB
  *    heartbeat) without which the bus may suspend with the screen off,
  *    so the deck goes dark and a press reaches nothing.
- * A deck kept lit ("lit" or "media") depends on keepAwake: choosing one
+ * A deck kept lit ("lit", "media" or "neo") depends on keepAwake: choosing one
  * turns keepAwake on, turning keepAwake off lets the deck go dark. The
  * other directions change one setting only. deckSleep is never stored
  * lit while keepAwake is off.
  */
 
 /** What the Stream Deck does while the phone sleeps. */
-export type DeckSleepMode = "off" | "lit" | "media";
+export type DeckSleepMode = "off" | "lit" | "media" | "neo";
 
-const MODES: readonly DeckSleepMode[] = ["off", "lit", "media"];
+const MODES: readonly DeckSleepMode[] = ["off", "lit", "media", "neo"];
+
+/** Whether mode keeps the deck lit for the music only, the phone asleep:
+ *  "media", or "neo" with the Neo's lights on. */
+export function isMusicSleep(mode: DeckSleepMode): boolean {
+    return mode === "media" || mode === "neo";
+}
 
 /** localStorage key of deckSleep; StreamDeckController reads it at boot. */
 export const DECK_SLEEP_KEY = "options.keepAwake.deckSleep";
@@ -224,7 +231,7 @@ export async function restoreDeckSleepAtBoot(bus?: EventBus): Promise<DeckSleepO
 
 /**
  * Whether Options › Sleep asks for Android's battery optimization
- * exemption: the deck kept lit (mode "lit" or "media") and the app known
+ * exemption: the deck kept lit (any mode but "off") and the app known
  * not to be exempt; null (unknown, web preview) asks nothing. In deep
  * Doze Android ignores the partial wake lock of keepAwake for an app it
  * does not exempt, as soon as no foreground service of the app runs
@@ -239,11 +246,12 @@ export function needsBatteryExemption(mode: DeckSleepMode, exempt: boolean | nul
  * The plugin's wake-on-key-press for mode: a press brings the paused app
  * forward over a lit screen only with the deck lit with every key
  * ("lit"), and a press with the screen off may turn it on (with the
- * showOverLockScreen power option) in every mode but "media", where the
- * phone stays asleep while the deck plays music.
+ * showOverLockScreen power option) in every mode but the music ones
+ * ("media", "neo"), where the phone stays asleep while the deck plays
+ * music.
  */
 export function wakeOnKeyPressOf(mode: DeckSleepMode): { enabled: boolean; screenOff: boolean } {
-    return { enabled: mode === "lit", screenOff: mode !== "media" };
+    return { enabled: mode === "lit", screenOff: !isMusicSleep(mode) };
 }
 
 /**

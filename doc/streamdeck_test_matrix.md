@@ -258,6 +258,20 @@ Plus, Neo.
       working »; then the same with « Colours from the frequencies ». Note
       in tasks/ the battery drop of each run: the music should cost only a
       few percent more.
+- [ ] (Neo only) Options › Sleep shows a fourth choice, « Stays lit for
+      music, with the Neo's lights », its ⚙ opening the lights' settings
+      (Back returns to Options › Sleep). Choose it, an album playing, lock
+      the phone: the screen stays off, the keys behave as with « Stays lit
+      for music » (🌙 on note and gallery keys), and both touch points keep
+      their lights: they follow the music, a tap changes the track and
+      flashes, and the right one goes dark at the album's last track once
+      paused. Choose « Stays lit for music » again: screen off, the lights
+      go dark, the touch points still change the track.
+- [ ] (Neo only) « Stays lit for music, with the Neo's lights »,
+      Applications › Gallery open, an album playing: lock the phone and
+      wait over 2 minutes. The deck shows its music keys; play/pause, the
+      track keys and both touch points still work at once, the lights
+      follow and flash, and nothing replays at the unlock.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.

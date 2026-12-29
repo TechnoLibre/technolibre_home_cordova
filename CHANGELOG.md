@@ -894,6 +894,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   over the music, and a pause brings the glow back. The app's own sound
   is read, never the microphone: no permission is asked. The analysis
   runs only while a Neo shows the music, and stops with the song
+- **Fourth sleep choice for the Stream Deck: music with the Neo's lights**
+  — Options › Sleep adds « Stays lit for music, with the Neo's lights »:
+  as « Stays lit for music », the phone asleep, and the Neo's touch
+  points keep their lights with the screen off, glowing, flashing and
+  following the music as set by the ⚙ beside the choice. With « Stays lit
+  for music » the lights go dark with the screen, the touch points still
+  changing the track
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

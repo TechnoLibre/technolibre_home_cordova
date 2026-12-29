@@ -263,6 +263,20 @@ Plus, Neo.
       working »; then the same with « Colours from the frequencies ». Note
       in tasks/ the battery drop of each run: the music should cost only a
       few percent more.
+- [ ] (Neo only) Options › Sleep shows a fourth choice, « Stays lit for
+      music, with the Neo's lights », its ⚙ opening the lights' settings
+      (Back returns to Options › Sleep). Choose it, an album playing, lock
+      the phone: the screen stays off, the keys behave as with « Stays lit
+      for music » (🌙 on note and gallery keys), and both touch points keep
+      their lights: they follow the music, a tap changes the track and
+      flashes, and the right one goes dark at the album's last track once
+      paused. Choose « Stays lit for music » again: screen off, the lights
+      go dark, the touch points still change the track.
+- [ ] (Neo only) « Stays lit for music, with the Neo's lights »,
+      Applications › Gallery open, an album playing: lock the phone and
+      wait over 2 minutes. The deck shows its music keys; play/pause, the
+      track keys and both touch points still work at once, the lights
+      follow and flash, and nothing replays at the unlock.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.
@@ -583,6 +597,23 @@ Plus, Neo.
       « Couleurs selon les fréquences ». Noter dans tasks/ la baisse de
       batterie de chaque essai : la musique ne devrait coûter que quelques
       pour cent de plus.
+- [ ] (Neo seulement) Options › Mise en veille montre un quatrième choix,
+      « Reste allumé pour la musique, avec les lumières du Neo », dont le ⚙
+      ouvre les réglages des lumières (Retour revient à Options › Mise en
+      veille). Le choisir, un album en cours, verrouiller le téléphone :
+      l'écran reste éteint, les touches se comportent comme avec « Reste
+      allumé pour la musique » (🌙 sur les touches de notes et de galerie),
+      et les deux points tactiles gardent leurs lumières : elles suivent la
+      musique, un toucher change de piste et clignote, et celui de droite
+      s'éteint à la dernière piste de l'album une fois en pause. Rechoisir
+      « Reste allumé pour la musique » : écran éteint, les lumières
+      s'éteignent, les points tactiles changent quand même de piste.
+- [ ] (Neo seulement) « Reste allumé pour la musique, avec les lumières
+      du Neo », Applications › Galerie ouverte, un album en cours :
+      verrouiller le téléphone et attendre plus de 2 minutes. Le deck
+      montre ses touches de musique ; lecture/pause, les touches de piste et
+      les deux points tactiles marchent aussitôt, les lumières suivent et
+      clignotent, et rien ne rejoue au déverrouillage.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

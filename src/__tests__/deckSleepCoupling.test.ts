@@ -30,8 +30,8 @@ import { translations as en } from "../i18n/en";
 import { translations as fr } from "../i18n/fr";
 
 const ON_OFF = [true, false];
-const LIT_MODES: DeckSleepMode[] = ["lit", "media"];
-const MODES: DeckSleepMode[] = ["off", "lit", "media"];
+const LIT_MODES: DeckSleepMode[] = ["lit", "media", "neo"];
+const MODES: DeckSleepMode[] = ["off", "lit", "media", "neo"];
 
 function settings(deckSleep: DeckSleepMode, keepAwake: boolean): DeckSleepSettings {
     return { deckSleep, keepAwake };
@@ -218,10 +218,11 @@ describe("storedDeckSleep", () => {
 });
 
 describe("wakeOnKeyPressOf", () => {
-    it("arms the bring-forward for lit, and the screen wake for every mode but media", () => {
+    it("arms the bring-forward for lit, and the screen wake for every mode but the two music ones", () => {
         expect(wakeOnKeyPressOf("off")).toEqual({ enabled: false, screenOff: true });
         expect(wakeOnKeyPressOf("lit")).toEqual({ enabled: true, screenOff: true });
         expect(wakeOnKeyPressOf("media")).toEqual({ enabled: false, screenOff: false });
+        expect(wakeOnKeyPressOf("neo")).toEqual({ enabled: false, screenOff: false });
     });
 });
 
@@ -229,11 +230,11 @@ describe("needsBatteryExemption", () => {
     // In deep Doze Android ignores the partial wake lock of an app it
     // does not exempt, once no foreground service holds it up: a deck
     // kept lit then stays lit with its keys dead.
-    it.each(["lit", "media"] as const)("asks for it with the deck %s and the app not exempt", (mode) => {
+    it.each(["lit", "media", "neo"] as const)("asks for it with the deck %s and the app not exempt", (mode) => {
         expect(needsBatteryExemption(mode, false)).toBe(true);
     });
 
-    it.each(["lit", "media"] as const)("asks nothing with the deck %s and the app exempt or unknown", (mode) => {
+    it.each(["lit", "media", "neo"] as const)("asks nothing with the deck %s and the app exempt or unknown", (mode) => {
         expect(needsBatteryExemption(mode, true)).toBe(false);
         expect(needsBatteryExemption(mode, null)).toBe(false);
     });

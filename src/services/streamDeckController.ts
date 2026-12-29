@@ -4,7 +4,7 @@ import { Events } from "../constants/events";
 import { t } from "../i18n";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
 import { phoneLockSource, setPhoneLockSource } from "./phoneLock";
-import { isDeckSleepMode, storedDeckSleep, type DeckSleepMode } from "./deckSleepCoupling";
+import { isDeckSleepMode, isMusicSleep, storedDeckSleep, type DeckSleepMode } from "./deckSleepCoupling";
 import { streamDeckEventLog } from "./streamDeckEventLog";
 import type { MediaAlbum, MediaRoot } from "./media/mediaLibraryStore";
 import type { PlayerSnapshot } from "./media/mediaPlayerService";
@@ -172,9 +172,10 @@ interface GalleryImageRef {
  * logged (deckPressAge): the WebView suspends the page with the screen
  * off and delivers the presses of that time at once when it resumes.
  *
- * Keep-awake has two modes (deckSleep): "lit" keeps every key working
- * with the screen off, "media" keeps the deck for the music only. Asleep
- * in "media" (the screen off, _asleep), the keys that need the screen
+ * Keep-awake has three modes (deckSleep): "lit" keeps every key working
+ * with the screen off, "media" keeps the deck for the music only, "neo"
+ * as "media" with the Neo's lights kept on. Asleep in "media" or "neo"
+ * (the screen off, _asleep), the keys that need the screen
  * (needsScreen: notes, gallery, media library) show 🌙 and do nothing,
  * the music and page keys work and their faces follow the player, and
  * the gallery remote gives the deck back to the home surface until the
@@ -224,8 +225,8 @@ interface GalleryImageRef {
  * (STREAMDECK_NEO_LEDS, read from storage at boot), which side's action
  * is usable now (neoLedUsable; neither while the camera streamer or the
  * gallery remote owns the deck) and whether they show: while the decks
- * are lit, except asleep. The config goes only to a plugin with a Neo
- * connected, and only when it changed, or when a Neo connects. A
+ * are lit, except asleep in "media". The config goes only to a plugin
+ * with a Neo connected, and only when it changed, or when a Neo connects. A
  * previous or next track that a touch point or a media key started
  * flashes the LED of its side (flashNeoLed), with the flash setting on.
  *
@@ -295,9 +296,9 @@ export class StreamDeckController {
     private galleryActiveListener?: (e: any) => void;
     /** What the deck does while the phone sleeps, from Options › Mise en
      *  veille via STREAMDECK_KEEP_AWAKE ({ mode }). "off" dims it with the
-     *  screen; "lit" and "media" (keep-awake) keep it lit with the screen
-     *  off, the LCDs keeping their image, "media" for the music only
-     *  (_asleep). A kept-lit deck works reliably only with the keepAwake
+     *  screen; "lit", "media" and "neo" (keep-awake) keep it lit with the
+     *  screen off, the LCDs keeping their image, "media" and "neo" for
+     *  the music only (_asleep), "neo" with the Neo's lights on. A kept-lit deck works reliably only with the keepAwake
      *  power option, which keeps the USB bus up and which
      *  deckSleepCoupling turns on with it, and lets the deck go dark
      *  with. Read from localStorage at boot, so it holds from the first
@@ -458,7 +459,8 @@ export class StreamDeckController {
                 // traffic) and catches up the faces they missed while
                 // dimmed; letting it go dark dims them, so the deck does
                 // not drain power needlessly. A deck a press lit stays
-                // lit. Between "lit" and "media", the surface follows.
+                // lit. Between "lit" and the music modes, the surface
+                // follows; the Neo's lights follow every change.
                 if (this._deckLit() !== wasLit) this._applyLit(this._deckLit());
                 else if (this._asleep() !== wasAsleep) this._asleepChanged();
                 this._syncNativeAll();
@@ -801,9 +803,9 @@ export class StreamDeckController {
                 if (this.screenOn !== null) return;
                 if (this.deckSleep !== "off") {
                     // The page hidden stands for the screen off: locked,
-                    // and asleep in "media".
+                    // and asleep in "media" or "neo".
                     this._lockedSince(false);
-                    if (this.deckSleep === "media") this._asleepChanged();
+                    if (isMusicSleep(this.deckSleep)) this._asleepChanged();
                     // The deck kept lit during sleep skips the dim, so
                     // the LCDs keep their last frame. USB stays
                     // enumerated only with the plugin's keepAwake power
@@ -1114,10 +1116,10 @@ export class StreamDeckController {
         return this._screenLit() || this.deckSleep !== "off" || this.pressLit;
     }
 
-    /** Whether the deck serves the music only: kept lit in "media", the
-     *  screen off. */
+    /** Whether the deck serves the music only: kept lit in "media" or
+     *  "neo", the screen off. */
     private _asleep(): boolean {
-        return this.deckSleep === "media" && !this._screenLit();
+        return isMusicSleep(this.deckSleep) && !this._screenLit();
     }
 
     /** Whether the gallery remote owns the deck: the gallery page is
@@ -1681,9 +1683,10 @@ export class StreamDeckController {
         return false;
     }
 
-    /** Whether the Neo LEDs show: the decks lit, not asleep. */
+    /** Whether the Neo LEDs show: the decks lit, and not asleep in
+     *  "media", the choice that keeps them dark. */
     private _neoLedsShown(): boolean {
-        return this._deckLit() && !this._asleep();
+        return this._deckLit() && !(this._asleep() && this.deckSleep === "media");
     }
 
     /** Sends the Neo LED config when a Neo is connected and the config
@@ -1831,7 +1834,7 @@ export class StreamDeckController {
      * Hands the plugin every page of deck's layout (setNativeMediaKeys),
      * MAX_PAGES at most, each key with its faces (deckNativeKeys: a media
      * key one per state, an album key with its media tag, _albumTag),
-     * drawn for the screen off (asleep in « media »,
+     * drawn for the screen off (asleep in « media » or « neo »,
      * the keys that need the screen then showing 🌙), with the black of an
      * empty key, the page shown, the « Track n of N » its Neo strip
      * shows and, on a Neo, its touch points (touch), when a face or the
@@ -1841,20 +1844,20 @@ export class StreamDeckController {
      * lit, since the WebView suspends this page then. None with the deck
      * going dark (« off »), without a player, while the camera streamer
      * owns the deck, or while the gallery remote stays on it with the
-     * screen off (gallery mounted, deck lit with every key); in « media »,
-     * the home page takes the deck from the gallery with the screen off,
-     * so its layout is handed. A refused hand-over is tried again at the
+     * screen off (gallery mounted, deck lit with every key); in « media »
+     * and « neo » (isMusicSleep), the home page takes the deck from the
+     * gallery with the screen off, so its layout is handed. A refused hand-over is tried again at the
      * next change. Renders only when a face changed; a deck never handed a
      * layout is not told it has none.
      */
     private _syncNative(deck: DeckInfo): void {
         const id = deck.deckId;
         const wanted = this.media !== null && this.deckSleep !== "off" && !this.cameraStreaming
-            && !(this.galleryActive && this.deckSleep !== "media");
+            && !(this.galleryActive && !isMusicSleep(this.deckSleep));
         const pages = wanted && this.layouts.isReady() ? this._pagesOf(deck).slice(0, MAX_PAGES) : [];
         const page = pages.length > 0 ? this._pageOf(id, pages.length) : 0;
         const trackOf = t("media.player.track_of");
-        const asleep = this.deckSleep === "media";
+        const asleep = isMusicSleep(this.deckSleep);
         const drawn = (p: number) => (key: DeckKey, player: PlayerFaceState) =>
             this._faceOn(deck, pages, p, key, player, asleep);
         const tagOf = (key: DeckKey) => this._albumTag(key);

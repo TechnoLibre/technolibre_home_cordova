@@ -294,7 +294,7 @@ function make(opts: { boot?: DeckInfo[]; player?: PlayerSnapshot; albums?: Media
     /** The deck kept lit with every key during sleep, or not. */
     const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
     /** What the deck does while the phone sleeps. */
-    const sleepMode = (mode: "off" | "lit" | "media") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
+    const sleepMode = (mode: "off" | "lit" | "media" | "neo") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
     /** A tap on touch point index of a Neo, a second after the last press. */
     const touch = (deckId: string, index: number, pressed = true) => {
         clock += 1000;
@@ -510,6 +510,19 @@ describe("StreamDeckController media keys", () => {
         c.sleepMode("off");
         await settle();
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "NE01", pages: [], page: 0, strings: { trackOf: expect.any(String) }, touch: false });
+        await c.ctrl.stop();
+    });
+
+    it("in « neo » as in « media », the pages handed draw 🌙 on the keys that need the screen", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("neo");
+        await c.ctrl.start();
+        await settle();
+        const pushed = mockPlugin.setNativeMediaKeys.mock.lastCall?.[0];
+        const note = pushed?.pages[0].keys.find((k) => k.key === 1);
+        expect(note?.action).toBe("note_new");
+        expect(faceTexts(note!.faces.default)[0]).toBe("🌙");
         await c.ctrl.stop();
     });
 
@@ -1127,6 +1140,23 @@ describe("StreamDeckController Neo touch points", () => {
         await c.ctrl.stop();
     });
 
+    it("the gallery shown, « neo » hands the music keys and touch points as « media » does, « lit » none", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        storeMusic(c, "neo", []);
+        c.sleepMode("neo");
+        await c.ctrl.start();
+        await settle();
+        await c.ctrl.setGalleryActive(true, [{ url: "https://invented.example/a.jpg", index: 0 }]);
+        await settle();
+        const neo = mockPlugin.setNativeMediaKeys.mock.lastCall?.[0];
+        expect(neo?.touch).toBe(true);
+        expect(neo?.pages[neo.page].keys.map((k) => k.action)).toEqual(expect.arrayContaining(["media_toggle", "media_next", "media_previous"]));
+        c.sleepMode("lit");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0]).toMatchObject({ pages: [], touch: false });
+        await c.ctrl.stop();
+    });
+
     it("a tap the plugin ran itself is not run again, one delivered late is dropped, logged", async () => {
         const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
         c.sleepMode("media");
@@ -1320,6 +1350,28 @@ describe("StreamDeckController Neo touch points", () => {
         c.sleepMode("media");
         await settle();
         expect(lastLeds()!.shown).toBe(false);
+        await c.ctrl.stop();
+    });
+
+    it("lit for the music with the Neo's lights, screen off, the LEDs stay shown and the touch points play", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        c.sleepMode("neo");
+        await c.ctrl.start();
+        await settle();
+        await c.setVisibility("hidden");
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        expect(c.ctrl.isLit()).toBe(true);
+        expect(lastLeds()!.shown).toBe(true);
+        c.touch("NE01", 1);
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        expect(mockPlugin.flashNeoLed).toHaveBeenLastCalledWith({ index: 1 });
+        c.sleepMode("media");
+        await settle();
+        expect(lastLeds()!.shown).toBe(false);
+        c.sleepMode("neo");
+        await settle();
+        expect(lastLeds()!.shown).toBe(true);
         await c.ctrl.stop();
     });
 
