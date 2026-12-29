@@ -10,11 +10,16 @@ import { OptionsIconComponent } from "../optionsIcons";
 import {
     applyDeckSleepChange,
     deckSleepEffects,
-    storedWakeOnKeyPress,
+    isDeckSleepMode,
+    needsBatteryExemption,
+    storedDeckSleep,
+    type DeckSleepMode,
 } from "../../../services/deckSleepCoupling";
 import {
     DECK_POWER_DEFAULTS,
+    loadDeckBatteryExempt,
     loadDeckPowerOptions,
+    requestDeckBatteryExemption,
     setDeckPowerOption,
 } from "../../../services/streamDeckPowerOptions";
 import { streamDeckEventLog } from "../../../services/streamDeckEventLog";
@@ -25,18 +30,24 @@ import {
 
 /**
  * Options › Sleep: the phone's screen kept on, then every setting of the
- * Stream Deck while the phone sleeps, grouped: the deck kept lit, the
- * phone kept awake while a deck is connected (the keepAwake power
- * option), and a deck key press turning the screen on (the
+ * Stream Deck while the phone sleeps, grouped: what the deck does with
+ * the screen off (deckSleep: dark, lit with every key, lit for the music
+ * only), the phone kept awake while a deck is connected (the keepAwake
+ * power option), and a deck key press turning the screen on (the
  * showOverLockScreen power option).
  *
  * « Prevent sleep » sets FLAG_KEEP_SCREEN_ON on the activity window
  * through KeepAwakePlugin and persists in localStorage; app boot
- * (restoreKeepAwakeAtBoot) sets the flag again. The deck kept lit is
- * stored in localStorage and depends on keepAwake (deckSleepCoupling):
+ * (restoreKeepAwakeAtBoot) sets the flag again. deckSleep is stored in
+ * localStorage, and a deck kept lit depends on keepAwake (deckSleepCoupling):
  * a change of one may move the other, and the line under the group says
  * so. Both power options are stored by the plugin. Mounting only shows
  * the stored values; app boot applies them.
+ *
+ * A deck kept lit with the app not exempt from battery optimization gets
+ * a warning and a button to the system list (needsBatteryExemption): the
+ * exemption is read on mount, after each lit choice, and each time the
+ * page is visible again, as on the return from that list.
  */
 export class OptionsKeepAwakeComponent extends EnhancedComponent {
     static template = xml`
@@ -67,14 +78,41 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
               <p class="options-check__hint" t-esc="t('sleep.deck_intro')"/>
               <div class="options-camera-stream__setting">
                 <label class="options-check">
-                  <input type="checkbox"
-                         t-att-checked="state.deckEnabled"
-                         t-on-change="onToggleDeck" />
+                  <input type="radio" name="deck-sleep" value="off"
+                         t-att-checked="state.deckSleep === 'off'"
+                         t-on-change="(ev) => this.onDeckSleep('off', ev.target)" />
+                  <t t-esc="t('sleep.deck_mode_off')"/>
+                </label>
+                <p class="options-check__hint"
+                   t-esc="t('sleep.deck_mode_off_hint')"/>
+              </div>
+              <div class="options-camera-stream__setting">
+                <label class="options-check">
+                  <input type="radio" name="deck-sleep" value="lit"
+                         t-att-checked="state.deckSleep === 'lit'"
+                         t-on-change="(ev) => this.onDeckSleep('lit', ev.target)" />
                   <t t-esc="t('sleep.deck_awake')"/>
                 </label>
                 <p class="options-check__hint"
                    t-esc="t('sleep.deck_awake_hint')"/>
               </div>
+              <div class="options-camera-stream__setting">
+                <label class="options-check">
+                  <input type="radio" name="deck-sleep" value="media"
+                         t-att-checked="state.deckSleep === 'media'"
+                         t-on-change="(ev) => this.onDeckSleep('media', ev.target)" />
+                  <t t-esc="t('sleep.deck_media')"/>
+                </label>
+                <p class="options-check__hint"
+                   t-esc="t('sleep.deck_media_hint')"/>
+              </div>
+              <div t-if="batteryWarning" class="options-camera-stream__setting options-keep-awake__battery">
+                <p class="options-check__hint" t-esc="t('sleep.deck_battery_warning')"/>
+                <button type="button" class="options-button"
+                        t-on-click="() => this.onBatteryExemption()"
+                        t-esc="t('sleep.deck_battery_open')"/>
+              </div>
+              <p class="options-check__hint" t-esc="t('sleep.deck_needs_keep_awake')"/>
               <div class="options-camera-stream__setting">
                 <label class="options-check">
                   <input type="checkbox"
@@ -111,12 +149,15 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
     state = useState({
         expanded: false,
         enabled: false,
-        // "Keep the Stream Deck lit during sleep", i.e. wake-on-key-press;
-        // stored apart from the screen-on flag above.
-        deckEnabled: false,
+        // What the Stream Deck does while the phone sleeps; stored apart
+        // from the screen-on flag above.
+        deckSleep: "off" as DeckSleepMode,
         // Mirror of the two native power options; both off until
         // loadPowerOptions reads what the plugin stores.
         power: { ...DECK_POWER_DEFAULTS } as DeckPowerOptions,
+        // Whether Android exempts the app from battery optimization; null
+        // until read, and where the plugin cannot tell.
+        batteryExempt: null as boolean | null,
         // Line saying which other deck setting a change moved, and why.
         notice: "",
         error: "",
@@ -124,6 +165,7 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
 
     private _deckListener?: (e: any) => void;
     private _powerListener?: (e: any) => void;
+    private _visibleListener?: () => void;
 
     /** Undefined where the component runs without an Owl env (tests). */
     private get _bus(): EventBus | undefined {
@@ -141,7 +183,8 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
         // Mirror both deck settings however they change, app boot's
         // repair of a broken coupling included.
         this._deckListener = (e: any) => {
-            this.state.deckEnabled = !!e?.detail?.enabled;
+            const mode = e?.detail?.mode;
+            if (isDeckSleepMode(mode)) this.state.deckSleep = mode;
         };
         this._powerListener = (e: any) => {
             if (e?.detail) this.state.power = { ...e.detail };
@@ -155,21 +198,30 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
             if (this._powerListener) {
                 this._bus?.removeEventListener(Events.STREAMDECK_POWER_OPTIONS, this._powerListener);
             }
+            if (this._visibleListener) {
+                document.removeEventListener("visibilitychange", this._visibleListener);
+            }
         });
+        // Back from the system list of battery exemptions: read it again.
+        this._visibleListener = () => {
+            if (document.visibilityState === "visible") void this.loadBatteryExempt();
+        };
         onMounted(async () => {
+            document.addEventListener("visibilitychange", this._visibleListener!);
             this.showStored();
             await this.loadPowerOptions();
+            await this.loadBatteryExempt();
         });
     }
 
-    /** Shows the screen-on and deck-lit choices as stored, without
-     *  calling a plugin: app boot applies them (restoreKeepAwakeAtBoot,
-     *  restoreDeckSleepAtBoot, the latter keeping wake-on-key-press
+    /** Shows the screen-on and deck choices as stored, without calling a
+     *  plugin: app boot applies them (restoreKeepAwakeAtBoot,
+     *  restoreDeckSleepAtBoot, the latter keeping a deck kept lit
      *  coupled with keepAwake). */
     showStored(): void {
         try {
             this.state.enabled = storedKeepAwake();
-            this.state.deckEnabled = storedWakeOnKeyPress();
+            this.state.deckSleep = storedDeckSleep();
         } catch (e) {
             this.state.error = e instanceof Error ? e.message : String(e);
         }
@@ -180,13 +232,37 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
         this.state.power = await loadDeckPowerOptions();
     }
 
+    /** Shows whether Android exempts the app from battery optimization. */
+    async loadBatteryExempt(): Promise<void> {
+        this.state.batteryExempt = await loadDeckBatteryExempt();
+    }
+
+    /** The warning under the deck choices: a deck kept lit, the app not
+     *  exempt from battery optimization. */
+    get batteryWarning(): boolean {
+        return needsBatteryExemption(this.state.deckSleep, this.state.batteryExempt);
+    }
+
+    /** Opens the system list of battery exemptions, where the user picks
+     *  the app; the answer is read again on the return
+     *  (visibilitychange). A phone without the list gets the error. */
+    async onBatteryExemption(): Promise<void> {
+        this.state.error = "";
+        try {
+            const r = await requestDeckBatteryExemption();
+            if (r.alreadyExempt) this.state.batteryExempt = true;
+        } catch (e) {
+            this.state.error = e instanceof Error ? e.message : String(e);
+        }
+    }
+
     toggle(): void {
         this.fold.toggle();
     }
 
     /** Stores and shows the state the plugin answers once the window flag
      *  is applied. A refused or failed change puts the box back by hand,
-     *  as onToggleDeck does: an unchanged state renders nothing. */
+     *  as onDeckSleep does: an unchanged state renders nothing. */
     async onToggle(ev: Event): Promise<void> {
         const box = ev.target as HTMLInputElement;
         const checked = box.checked;
@@ -203,38 +279,45 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
         box.checked = this.state.enabled;
     }
 
-    /** Turning it on first turns on the keepAwake power option it depends
-     *  on (deckSleepCoupling), and says so; when that option stays off,
-     *  this one does too and the error says why. The checkbox is set back
-     *  by hand: an unchanged state renders nothing. */
-    async onToggleDeck(ev: Event): Promise<void> {
-        const box = ev.target as HTMLInputElement;
-        const checked = box.checked;
+    /** Choosing a deck kept lit ("lit", "media") first turns on the
+     *  keepAwake power option it depends on (deckSleepCoupling), and says
+     *  so; when that option stays off, the deck stays as it was and the
+     *  error says why. A deck left lit reads the battery exemption again,
+     *  for the warning. `input` is the radio touched: when the choice did
+     *  not take, it is unchecked and the radio of the choice in force
+     *  checked again by hand, as an unchanged state renders nothing. */
+    async onDeckSleep(mode: DeckSleepMode, input?: HTMLInputElement | { checked: boolean }): Promise<void> {
         this.state.error = "";
         this.state.notice = "";
         try {
             const power = await loadDeckPowerOptions();
             const r = await applyDeckSleepChange(
-                { wakeOnKeyPress: this.state.deckEnabled, keepAwake: power.keepAwake },
-                { setting: "wakeOnKeyPress", enabled: checked },
+                { deckSleep: this.state.deckSleep, keepAwake: power.keepAwake },
+                { setting: "deckSleep", mode },
                 deckSleepEffects(this._bus),
             );
-            this.state.deckEnabled = r.settings.wakeOnKeyPress;
+            this.state.deckSleep = r.settings.deckSleep;
             if (r.power) this.state.power = r.power;
             if (r.notice) this.state.notice = this.t(r.notice);
             if (r.coupledError) this.state.error = r.coupledError;
         } catch (e) {
             this.state.error = e instanceof Error ? e.message : String(e);
-            this.state.deckEnabled = !checked;
         }
-        box.checked = this.state.deckEnabled;
+        if (this.state.deckSleep !== "off") await this.loadBatteryExempt();
+        if (input && this.state.deckSleep !== mode) {
+            input.checked = false;
+            const kept = (input as HTMLInputElement).closest?.(".options-keep-awake__deck")?.querySelector?.(
+                `input[name="deck-sleep"][value="${this.state.deckSleep}"]`,
+            ) as HTMLInputElement | null | undefined;
+            if (kept) kept.checked = true;
+        }
     }
 
     /** The checkbox shows what the plugin stored, so a refused change
      *  puts it back and says why. `input` is the checkbox itself: the
      *  state did not change, so no render would uncheck it. Turning
-     *  keepAwake off also turns off the deck kept lit, which depends on
-     *  it (deckSleepCoupling), and says so. */
+     *  keepAwake off also lets a deck kept lit go dark, as it depends on
+     *  keepAwake (deckSleepCoupling), and says so. */
     async togglePowerOption(
         name: keyof DeckPowerOptions,
         enabled: boolean,
@@ -245,12 +328,12 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
         try {
             if (name === "keepAwake") {
                 const r = await applyDeckSleepChange(
-                    { wakeOnKeyPress: storedWakeOnKeyPress(), keepAwake: this.state.power.keepAwake },
+                    { deckSleep: storedDeckSleep(), keepAwake: this.state.power.keepAwake },
                     { setting: "keepAwake", enabled },
                     deckSleepEffects(this._bus),
                 );
                 if (r.power) this.state.power = r.power;
-                this.state.deckEnabled = r.settings.wakeOnKeyPress;
+                this.state.deckSleep = r.settings.deckSleep;
                 if (r.notice) this.state.notice = this.t(r.notice);
                 if (r.coupledError) this.state.error = r.coupledError;
             } else {

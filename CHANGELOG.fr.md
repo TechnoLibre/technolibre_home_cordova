@@ -911,8 +911,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deck s'éteint maintenant avec l'écran, non avec l'application : passer à
   une autre application le laisse allumé, ses touches actives et leurs
   faces à jour, les pages de la télécommande de galerie comprises ; il
-  s'éteint avec l'écran, sauf si « Garder le Stream Deck allumé pendant la veille »
-  est cochée, et se rallume avec l'écran. Après une longue période écran
+  s'éteint avec l'écran, sauf s'il est réglé pour rester allumé pendant la
+  veille, et se rallume avec l'écran. Après une longue période écran
   éteint, un deck qui n'a rien envoyé depuis redémarre dès que l'écran se
   rallume, l'application devant ou non. Tant que le téléphone est
   verrouillé, écran allumé compris, la télécommande de galerie ne montre
@@ -941,6 +941,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deck allumer l'écran et afficher l'application par-dessus l'écran
   verrouillé », dans Options › Stream Deck). Chacun dit simplement ce
   qu'il fait et ce qu'il coûte en batterie
+- **Stream Deck allumé pour la musique pendant la veille** — dans Options
+  › Mise en veille, le deck a désormais trois choix pour quand l'écran
+  s'éteint : « S'éteint », « Reste allumé, toutes ses touches actives »
+  ou « Reste allumé pour la musique ». Avec ce dernier, le téléphone reste
+  en veille pendant que le deck continue de jouer : lecture/pause,
+  pistes, volume, aléatoire, répéter, albums et pages marchent, les
+  écrans du Neo et du Plus suivent ce qui joue, et les touches de notes,
+  de galerie et de bibliothèque montrent 🌙 et ne font rien jusqu'au
+  retour de l'écran ; aucun appui n'allume l'écran, touche d'album
+  comprise. Les deux choix « Reste allumé » cochent « Garder le téléphone
+  éveillé tant qu'un deck est branché », et coûtent de la batterie. Un
+  téléphone longtemps immobile sans musique en cours peut quand même
+  tomber dans la veille profonde d'Android, le deck allumé mais ses
+  touches sans effet : sans dispense d'optimisation de la batterie,
+  Options › Mise en veille le dit et ouvre la liste du système
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

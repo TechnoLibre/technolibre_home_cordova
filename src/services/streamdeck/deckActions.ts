@@ -14,6 +14,11 @@
  * stop always works. Page
  * keys change nothing themselves: the caller sets the page they answer.
  *
+ * Asleep (the screen off, the deck lit for the music only), the keys that
+ * need the screen (needsScreen: notes, gallery, media library) do
+ * nothing, logged; the stop of a recording under way, the media keys and
+ * the page keys work.
+ *
  * Media keys call the player, and only they do. Play/pause needs
  * something to play (a live or a restored queue, which toggle resumes);
  * next, previous, shuffle and repeat need a live queue; the volume steps
@@ -51,7 +56,7 @@ export type DeckAlbumState =
 export type DeckActionResult =
     | { kind: "done" }
     | { kind: "page"; page: number }
-    | { kind: "ignored"; why: "empty" | "inactive" | "recording" | "hidden" | "locked" | "nothing_playing" | "album_missing" | "no_player" }
+    | { kind: "ignored"; why: "empty" | "inactive" | "recording" | "hidden" | "locked" | "asleep" | "nothing_playing" | "album_missing" | "no_player" }
     | { kind: "started"; done: Promise<void> };
 
 /** What media keys use of the player and of the library. */
@@ -83,6 +88,9 @@ export interface DeckActionContext {
     locked?: boolean;
     /** The note recording under way, absent or null when none runs. */
     recording?: RecordingKind | null;
+    /** The screen is off and the deck lit for the music only: the keys
+     *  that need the screen do nothing (needsScreen). Absent is awake. */
+    asleep?: boolean;
 }
 
 /** What a note records from the deck: an audio entry or a video. */
@@ -190,6 +198,22 @@ function runMediaAction(key: DeckKey, ctx: DeckActionContext, deps: DeckActionDe
     }
 }
 
+/** The actions whose press shows something on the phone's screen. */
+const SCREEN_ACTIONS: ReadonlySet<DeckActionId> = new Set<DeckActionId>([
+    "note_new", "note_add_video", "note_add_audio", "note_add_location", "open_gallery", "open_media",
+]);
+
+/** Whether key needs the phone's screen: a note, gallery or media
+ *  library key, except the audio or video key while its own recording
+ *  runs, whose press stops it. null is an empty key, which needs none. */
+export function needsScreen(
+    key: DeckKey | null, ctx: Pick<DeckActionContext, "noteActive" | "recording">,
+): boolean {
+    if (key === null || !SCREEN_ACTIONS.has(key.action)) return false;
+    const running = ctx.recording ?? null;
+    return !(ctx.noteActive && running !== null && RECORDING_OF[key.action] === running);
+}
+
 /** Whether a press of key in ctx starts a recording: an audio or video
  *  key on a note page, no recording under way. The caller reads the
  *  lock before such a press. */
@@ -203,6 +227,10 @@ export function startsRecording(
 /** Runs key's action for a press described by ctx; null is an empty key. */
 export function runDeckAction(key: DeckKey | null, ctx: DeckActionContext, deps: DeckActionDeps): DeckActionResult {
     if (key === null) return { kind: "ignored", why: "empty" };
+    if (ctx.asleep && needsScreen(key, ctx)) {
+        deps.log(`streamdeck key ${ctx.keyIndex} ${key.action}: screen off, music only`);
+        return { kind: "ignored", why: "asleep" };
+    }
     const count = Math.max(1, ctx.pageCount);
     switch (key.action) {
         case "note_new":

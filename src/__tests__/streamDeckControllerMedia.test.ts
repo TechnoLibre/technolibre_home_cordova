@@ -269,8 +269,11 @@ function make(opts: { boot?: DeckInfo[]; player?: PlayerSnapshot; albums?: Media
         visibilityCb?.();
         await settle();
     };
-    const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { enabled });
-    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake };
+    /** The deck kept lit with every key during sleep, or not. */
+    const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
+    /** What the deck does while the phone sleeps. */
+    const sleepMode = (mode: "off" | "lit" | "media") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
+    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake, sleepMode };
 }
 
 /** The music profile of model with albums in its slots, stored for model. */
@@ -366,6 +369,28 @@ describe("StreamDeckController media keys", () => {
         expect(mockPlugin.setKeyImage).toHaveBeenCalled();
         c.press("MK01", 8);
         expect(c.media.player.tagAction).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("lit for the music only, screen off, the music keys play and follow the player", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const albums = [album(1)];
+        const c = make({ boot: [MK2], albums, player: snap({ playing: false }) });
+        storeMusic(c, "mk2", albums);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        await c.setVisibility("hidden");
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        expect(c.ctrl.isLit()).toBe(true);
+        expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MK01", percent: 0 });
+        c.press("MK01", 8);
+        expect(c.media.player.tagActionInActivity).toHaveBeenCalledTimes(1);
+        mockPlugin.setKeyImage.mockClear();
+        c.media.publish(snap({ playing: true }));
+        await settle();
+        expect(mockPlugin.setKeyImage).toHaveBeenCalled();
         await c.ctrl.stop();
     });
 

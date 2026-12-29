@@ -5,6 +5,7 @@ import {
     type DeckActionDeps,
     type DeckActionResult,
     type DeckMediaDeps,
+    needsScreen,
     runDeckAction,
     startsRecording,
 } from "../services/streamdeck/deckActions";
@@ -168,6 +169,46 @@ describe("runDeckAction", () => {
             expect(runDeckAction(key, ctx(), d)).toEqual({ kind: "ignored", why: "no_player" });
         }
         expect(trigger).not.toHaveBeenCalled();
+    });
+
+    describe("asleep, the deck lit for the music only", () => {
+        const SCREEN: DeckKey[] = [
+            { action: "note_new" }, { action: "note_add_video" }, { action: "note_add_audio" },
+            { action: "note_add_location" }, { action: "open_gallery" }, { action: "open_media" },
+        ];
+
+        it("the keys that need the screen do nothing, logged", () => {
+            for (const key of SCREEN) {
+                const { d, trigger, log } = deps();
+                expect(runDeckAction(key, ctx({ keyIndex: 4, noteActive: true, hidden: true, asleep: true }), d))
+                    .toEqual({ kind: "ignored", why: "asleep" });
+                expect(trigger).not.toHaveBeenCalled();
+                expect(log).toHaveBeenCalledWith(`streamdeck key 4 ${key.action}: screen off, music only`);
+            }
+        });
+
+        it("the stop of a recording under way still works", () => {
+            const { d, trigger } = deps();
+            expect(runDeckAction({ action: "note_add_audio" }, ctx({ noteActive: true, asleep: true, recording: "audio" }), d))
+                .toEqual({ kind: "done" });
+            expect(trigger).toHaveBeenCalledWith(Events.STREAMDECK_STOP_RECORDING, { kind: "audio", deckId: "D1" });
+        });
+
+        it("page keys still turn the pages", () => {
+            const { d } = deps();
+            expect(runDeckAction({ action: "page_next" }, ctx({ pageCount: 2, asleep: true }), d))
+                .toEqual({ kind: "page", page: 1 });
+        });
+
+        it("needsScreen names the keys that need the screen, not the stop key nor music and pages", () => {
+            for (const key of SCREEN) expect(needsScreen(key, { noteActive: true, recording: null }), key.action).toBe(true);
+            expect(needsScreen({ action: "note_add_video" }, { noteActive: true, recording: "video" })).toBe(false);
+            expect(needsScreen({ action: "note_add_audio" }, { noteActive: true, recording: "video" })).toBe(true);
+            for (const key of [{ action: "media_toggle" }, { action: "page_next" }, { action: "page_go", page: 0 }] as DeckKey[]) {
+                expect(needsScreen(key, { noteActive: true, recording: null }), key.action).toBe(false);
+            }
+            expect(needsScreen(null, { noteActive: true, recording: null })).toBe(false);
+        });
     });
 
     describe("media keys", () => {

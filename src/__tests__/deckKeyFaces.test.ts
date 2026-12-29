@@ -39,6 +39,25 @@ function keyOf(action: DeckActionId): DeckKey {
 }
 
 describe("keyFace", () => {
+    it("asleep, the keys that need the screen show 🌙 on grey with their label", () => {
+        const asleep = ctx({ noteActive: true, asleep: true, keyPx: 4000 });
+        for (const action of ["note_new", "note_add_video", "note_add_audio", "note_add_location", "open_gallery", "open_media"] as const) {
+            expect(keyFace({ action }, asleep), action)
+                .toMatchObject({ icon: "🌙", label: tileLabel(action, echo), bg: "#111827", cover: null, mark: "none", blank: false });
+        }
+        expect(keyFace({ action: "open_gallery", icon: "star", label: "Photos" }, asleep))
+            .toMatchObject({ icon: "🌙", label: "Photos" });
+        // Outside a note the note-page keys stay blank.
+        expect(keyFace({ action: "note_add_audio" }, ctx({ asleep: true })).blank).toBe(true);
+        // The stop key of a recording under way stays one.
+        expect(keyFace({ action: "note_add_audio" }, { ...asleep, recording: "audio" })).toMatchObject({ icon: "⏹️" });
+        // Music and page keys keep their faces.
+        expect(keyFace({ action: "media_next" }, asleep)).toEqual(keyFace({ action: "media_next" }, ctx({ noteActive: true, keyPx: 4000 })));
+        expect(keyFace({ action: "page_next" }, asleep).icon).not.toBe("🌙");
+        expect(faceKey(keyFace({ action: "note_new" }, asleep)))
+            .not.toBe(faceKey(keyFace({ action: "note_new" }, ctx({ noteActive: true, keyPx: 4000 }))));
+    });
+
     it("the audio or video key shows a stop key while its recording runs", () => {
         // Wide keys: the label is not cut.
         const audio = ctx({ noteActive: true, recording: "audio", keyPx: 4000 });

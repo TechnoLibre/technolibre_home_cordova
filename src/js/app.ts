@@ -435,8 +435,8 @@ async function startApp() {
 	restoreKeepAwakeAtBoot(KeepAwakePlugin).catch((e) =>
 		console.warn("[boot] restoreKeepAwakeAtBoot failed:", e),
 	);
-	// After the controller exists: it follows the restored deck-lit
-	// option through STREAMDECK_KEEP_AWAKE.
+	// After the controller exists: it follows the restored deck sleep
+	// mode through STREAMDECK_KEEP_AWAKE.
 	restoreDeckSleepAtBoot(eventBus).catch((e) =>
 		console.warn("[boot] restoreDeckSleepAtBoot failed:", e),
 	);

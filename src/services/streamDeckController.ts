@@ -4,6 +4,7 @@ import { Events } from "../constants/events";
 import { t } from "../i18n";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
 import { phoneLockSource, setPhoneLockSource } from "./phoneLock";
+import { isDeckSleepMode, storedDeckSleep, type DeckSleepMode } from "./deckSleepCoupling";
 import { streamDeckEventLog } from "./streamDeckEventLog";
 import type { MediaAlbum, MediaRoot } from "./media/mediaLibraryStore";
 import type { PlayerSnapshot } from "./media/mediaPlayerService";
@@ -160,6 +161,14 @@ interface GalleryImageRef {
  * then take presses as with keep-awake, until PRESS_LIT_MS pass without
  * a press, the screen still off, or the screen comes back on.
  *
+ * Keep-awake has two modes (deckSleep): "lit" keeps every key working
+ * with the screen off, "media" keeps the deck for the music only. Asleep
+ * in "media" (the screen off, _asleep), the keys that need the screen
+ * (needsScreen: notes, gallery, media library) show 🌙 and do nothing,
+ * the music and page keys work and their faces follow the player, and
+ * the gallery remote gives the deck back to the home surface until the
+ * screen is on again.
+ *
  * Locked phone. The gallery remote's thumbnails are private: while the
  * phone is locked (_locked: the plugin's KeyguardManager.isDeviceLocked,
  * the screen off counting as locked, and a lock not read yet too), a lit
@@ -235,18 +244,16 @@ export class StreamDeckController {
     private galleryImages: GalleryImageRef[] = [];
     private galleryPage = 0;
     private galleryActiveListener?: (e: any) => void;
-    /** "Keep deck lit while phone is in sleep" — driven by the Options
-     *  → Mise en veille checkbox via STREAMDECK_KEEP_AWAKE. When true,
-     *  the screen going off does not dim the deck, the LCDs keep
-     *  their last image, and the wake-on-keypress native path (armed
-     *  via StreamDeckPlugin.setWakeOnKeyPress) brings the phone back
-     *  on — only with the showOverLockScreen power option, and reliably
-     *  only with the keepAwake power option, which keeps
-     *  the USB bus up and which deckSleepCoupling turns on with this
-     *  flag, and turns this flag off with. The flag is rehydrated from localStorage at boot
-     *  so it survives an app restart without relying on the toggle's
-     *  mount. */
-    private keepDeckAwake = false;
+    /** What the deck does while the phone sleeps, from Options › Mise en
+     *  veille via STREAMDECK_KEEP_AWAKE ({ mode }). "off" dims it with the
+     *  screen; "lit" and "media" (keep-awake) keep it lit with the screen
+     *  off, the LCDs keeping their image, "media" for the music only
+     *  (_asleep). A kept-lit deck works reliably only with the keepAwake
+     *  power option, which keeps the USB bus up and which
+     *  deckSleepCoupling turns on with it, and lets the deck go dark
+     *  with. Read from localStorage at boot, so it holds from the first
+     *  event without waiting for the Options section's mount. */
+    private deckSleep: DeckSleepMode = "off";
     private keepAwakeListener?: (e: any) => void;
     /** Whether the phone's screen is on, from the plugin's screenState
      *  and screenChanged; null until the plugin tells, and where it
@@ -375,16 +382,19 @@ export class StreamDeckController {
                 this.galleryActiveListener,
             );
             this.keepAwakeListener = (e: any) => {
-                const next = !!e?.detail?.enabled;
-                if (next === this.keepDeckAwake) return;
+                const next = e?.detail?.mode;
+                if (!isDeckSleepMode(next) || next === this.deckSleep) return;
                 const wasLit = this._deckLit();
-                this.keepDeckAwake = next;
-                // Applied at once while the screen is off: turning the
-                // flag on lights the decks back up (~50 ms of USB
+                const wasAsleep = this._asleep();
+                this.deckSleep = next;
+                // Applied at once while the screen is off: keeping the
+                // deck lit lights the decks back up (~50 ms of USB
                 // traffic) and catches up the faces they missed while
-                // dimmed; turning it off dims them, so the deck does not
-                // drain power needlessly. A deck a press lit stays lit.
-                if (this._deckLit() !== wasLit) this._applyLit(next);
+                // dimmed; letting it go dark dims them, so the deck does
+                // not drain power needlessly. A deck a press lit stays
+                // lit. Between "lit" and "media", the surface follows.
+                if (this._deckLit() !== wasLit) this._applyLit(this._deckLit());
+                else if (this._asleep() !== wasAsleep) this._asleepChanged();
             };
             this.eventBus.addEventListener(
                 Events.STREAMDECK_KEEP_AWAKE,
@@ -392,21 +402,11 @@ export class StreamDeckController {
             );
         }
         this.layoutUnsubscribe = this.layouts.subscribe((model) => this._layoutChanged(model));
-        // Re-hydrate the user's "keep deck lit during sleep" choice
-        // from localStorage. We can't await an event from the
-        // checkbox component because by the time it mounts the
-        // controller may already have processed a visibilitychange
-        // (e.g. the phone briefly sleeps during the cold-start
-        // hardware probe). Reading the storage key directly avoids
-        // that race; the checkbox stays the single source of truth
-        // for the *user-facing* state.
-        try {
-            if (typeof localStorage !== "undefined") {
-                this.keepDeckAwake = localStorage.getItem(
-                    "options.keepAwake.deckEnabled",
-                ) === "true";
-            }
-        } catch { /* private browsing / SSR — ignore */ }
+        // The stored deckSleep, read now rather than awaited from the
+        // Options section: the controller may handle a visibilitychange
+        // (a brief sleep during the cold-start hardware probe) before
+        // that section mounts, or before app boot applies the setting.
+        if (typeof localStorage !== "undefined") this.deckSleep = storedDeckSleep();
     }
 
     setCameraStreaming(active: boolean): void {
@@ -517,7 +517,7 @@ export class StreamDeckController {
     async repaintAll(): Promise<void> {
         if (this.cameraStreaming) return;
         for (const info of this.decks.values()) {
-            if (this.galleryActive) {
+            if (this._galleryShown()) {
                 await this._galleryPaintOrMark(info);
                 continue;
             }
@@ -585,7 +585,7 @@ export class StreamDeckController {
                     return;
                 }
                 if (this.pressLit) this._armPressLit();
-                if (this.galleryActive) {
+                if (this._galleryShown()) {
                     this._handleGalleryKey(ev.deckId, ev.key, now);
                     return;
                 }
@@ -594,7 +594,7 @@ export class StreamDeckController {
                     // layout: the press runs once it is read, in order.
                     this.lastPressAt.set(ev.key, now);
                     void this.layouts.ready().then(() => {
-                        if (this.cameraStreaming || this.galleryActive) return;
+                        if (this.cameraStreaming || this._galleryShown()) return;
                         this._press(ev.deckId, ev.key, now);
                     });
                     return;
@@ -666,17 +666,19 @@ export class StreamDeckController {
                 this.hiddenAt = Date.now();
                 if (this.screenOffAt === 0) this.lastOffAt = 0;
                 if (this.screenOn !== null) return;
-                if (this.keepDeckAwake) {
-                    // The page hidden stands for the screen off: locked.
+                if (this.deckSleep !== "off") {
+                    // The page hidden stands for the screen off: locked,
+                    // and asleep in "media".
                     this._lockedSince(false);
-                    // User opted in to "keep the deck lit during phone
-                    // sleep" — skip the dim so the LCDs keep their
-                    // last frame. USB stays enumerated only with the
-                    // plugin's keepAwake power option (wake lock and
-                    // heartbeat), which turning this flag on also turns
-                    // on (deckSleepCoupling); without it the deck may
-                    // flicker or go dark, and a press reaches neither
-                    // the reader nor the wake-on-keypress path.
+                    if (this.deckSleep === "media") this._asleepChanged();
+                    // The deck kept lit during sleep skips the dim, so
+                    // the LCDs keep their last frame. USB stays
+                    // enumerated only with the plugin's keepAwake power
+                    // option (wake lock and heartbeat), which keeping
+                    // the deck lit also turns on (deckSleepCoupling);
+                    // without it the deck may flicker or go dark, and a
+                    // press reaches neither the reader nor the
+                    // wake-on-keypress path.
                     return;
                 }
                 this._applyLit(false);
@@ -765,7 +767,7 @@ export class StreamDeckController {
             console.warn("[streamdeck] restore brightness:", e),
         );
         if (this.cameraStreaming) return;
-        if (this.galleryActive) {
+        if (this._galleryShown()) {
             this._paintGallery(info).catch((e) =>
                 console.warn("[streamdeck] gallery repaint on visible:", e),
             );
@@ -781,7 +783,7 @@ export class StreamDeckController {
      * thumbnails. False, and nothing done, otherwise.
      */
     private _lockedGalleryFirst(info: DeckInfo, why: string): boolean {
-        if (this.cameraStreaming || !this.galleryActive || !this._locked()) return false;
+        if (this.cameraStreaming || !this._galleryShown() || !this._locked()) return false;
         this._paintGallery(info)
             .catch((e) => console.warn(`[streamdeck] gallery paint on ${why} deckId=${info.deckId}:`, e))
             .then(() => StreamDeckPlugin.setBrightness({ deckId: info.deckId, percent: this.getBrightness(info.deckId) }))
@@ -874,7 +876,7 @@ export class StreamDeckController {
      *  whole once unlocked. */
     private _lockedSince(wasLocked: boolean): void {
         if (this._locked() === wasLocked) return;
-        if (this.cameraStreaming || !this.galleryActive) return;
+        if (this.cameraStreaming || !this._galleryShown()) return;
         for (const info of this.decks.values()) {
             this._galleryPaintOrMark(info).catch((e) =>
                 console.warn(`[streamdeck] gallery repaint on lock deckId=${info.deckId}:`, e),
@@ -896,7 +898,39 @@ export class StreamDeckController {
      *  remote with the phone locked, or off and lit by a press
      *  (PRESS_LIT_MS). */
     private _deckLit(): boolean {
-        return this._screenLit() || this.keepDeckAwake || this.pressLit;
+        return this._screenLit() || this.deckSleep !== "off" || this.pressLit;
+    }
+
+    /** Whether the deck serves the music only: kept lit in "media", the
+     *  screen off. */
+    private _asleep(): boolean {
+        return this.deckSleep === "media" && !this._screenLit();
+    }
+
+    /** Whether the gallery remote owns the deck: the gallery page is
+     *  mounted, and the deck is not asleep (_asleep), when the home
+     *  surface's music keys take the deck. */
+    private _galleryShown(): boolean {
+        return this.galleryActive && !this._asleep();
+    }
+
+    /** The deck went asleep or woke (_asleep) while it stays lit: the
+     *  gallery remote and the home surface trade places, a full paint;
+     *  on the home surface the keys that need the screen change face, a
+     *  state refresh. */
+    private _asleepChanged(): void {
+        if (this.cameraStreaming) return;
+        for (const info of this.decks.values()) {
+            if (!this.galleryActive) {
+                this._refreshFaces(info).catch((e) =>
+                    console.warn(`[streamdeck] refresh deckId=${info.deckId}:`, e),
+                );
+            } else if (this._galleryShown()) {
+                void this._galleryPaintOrMark(info);
+            } else {
+                void this._paintHome(info);
+            }
+        }
     }
 
     /** Lights every deck (lit) with its brightness and the surface the
@@ -952,6 +986,7 @@ export class StreamDeckController {
         this.lockEvents++;
         const wasLit = this._deckLit();
         const wasLocked = this._locked();
+        const wasAsleep = this._asleep();
         const offFor = on && this.screenOffAt > 0 ? Date.now() - this.screenOffAt : 0;
         if (!on && this.screenOffAt === 0) this.screenOffAt = this.lastOffAt = Date.now();
         if (on) this.screenOffAt = 0;
@@ -966,7 +1001,9 @@ export class StreamDeckController {
             return;
         }
         if (this._deckLit() === wasLit) {
-            this._lockedSince(wasLocked);
+            // Asleep or awake, the surface follows; it reads the lock.
+            if (this._asleep() !== wasAsleep) this._asleepChanged();
+            else this._lockedSince(wasLocked);
             return;
         }
         this._applyLit(on);
@@ -1094,7 +1131,7 @@ export class StreamDeckController {
         this.lastPressAt.set(keyIndex, at);
         void this._freshLock().then((fresh) => {
             if (fresh !== null) this._lockChanged(fresh);
-            if (this.cameraStreaming || this.galleryActive) return;
+            if (this.cameraStreaming || this._galleryShown()) return;
             this._runAction(deckId, keyIndex, key, page, pageCount, at, fresh === null || this._locked());
         });
     }
@@ -1109,7 +1146,7 @@ export class StreamDeckController {
             {
                 deckId, keyIndex, page, pageCount,
                 noteActive: this.noteActive, hidden: this._isHidden(), locked,
-                recording: this.recording,
+                recording: this.recording, asleep: this._asleep(),
             },
             this.actionDeps,
         );
@@ -1146,7 +1183,7 @@ export class StreamDeckController {
         const list = this.held.get(deckId);
         if (!list) return;
         this.held.delete(deckId);
-        const takenOver = this.cameraStreaming || this.galleryActive;
+        const takenOver = this.cameraStreaming || this._galleryShown();
         for (const press of list) {
             clearTimeout(press.timer);
             if (takenOver) {
@@ -1199,6 +1236,7 @@ export class StreamDeckController {
      *  lit, so its keys show the page its presses act on. Neutral faces
      *  while locked (_paintGallery). */
     private async _galleryPaintOrMark(deck: DeckInfo): Promise<void> {
+        if (!this._galleryShown()) return;
         if (!this._deckLit()) {
             this.stale.add(deck.deckId);
             return;
@@ -1229,7 +1267,7 @@ export class StreamDeckController {
             console.warn(`[streamdeck] brightness on attach deckId=${info.deckId}:`, e),
         );
         if (this.cameraStreaming) return;
-        if (this.galleryActive) {
+        if (this._galleryShown()) {
             await this._paintGallery(info).catch((e) =>
                 console.warn(`[streamdeck] gallery paint on attach deckId=${info.deckId}:`, e),
             );
@@ -1242,7 +1280,7 @@ export class StreamDeckController {
 
     /** Whether the home surface of deck may be written now. */
     private _homeWritable(deck: DeckInfo): boolean {
-        return !this.cameraStreaming && !this.galleryActive && this._deckLit()
+        return !this.cameraStreaming && !this._galleryShown() && this._deckLit()
             && this.decks.get(deck.deckId) === deck;
     }
 
@@ -1262,6 +1300,7 @@ export class StreamDeckController {
             player: this.playerFace,
             album: (ref) => this._albumState(ref),
             recording: this.recording,
+            asleep: this._asleep(),
         });
         if (face.cover === null) return { face, cover: null };
         const cover = this._coverFor(deck.deckId, face.cover);
@@ -1601,7 +1640,7 @@ export class StreamDeckController {
         void this._freshLock().then((fresh) => {
             if (fresh !== null) this._lockChanged(fresh);
             if (fresh === null || this._locked()) return;
-            if (!this.galleryActive || this.cameraStreaming) return;
+            if (!this._galleryShown() || this.cameraStreaming) return;
             const current = this.decks.get(deckId);
             if (current) this._galleryPress(current, key, now);
         });

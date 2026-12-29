@@ -63,20 +63,22 @@ Plus, Neo.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le
-      groupe « Stream Deck pendant la veille du téléphone » réunit
-      « Garder le Stream Deck allumé pendant la veille », « Garder le
-      téléphone éveillé tant qu'un deck est branché » et « Un appui sur le
-      deck allume l'écran du téléphone », chaque explication disant ce
-      qu'elle fait et ce qu'elle coûte en batterie ; Options › Stream Deck
-      ne fait qu'y renvoyer. Cocher la première coche la deuxième, avec une
-      ligne qui le dit ; décocher la deuxième décoche la première.
-- [ ] « Garder le Stream Deck allumé pendant la veille » décochée : passer à une
+      groupe « Stream Deck pendant la veille du téléphone » réunit trois
+      choix, « S'éteint », « Reste allumé, toutes ses touches actives » et
+      « Reste allumé pour la musique », puis « Garder le téléphone éveillé
+      tant qu'un deck est branché » et « Un appui sur le deck allume
+      l'écran du téléphone », chaque explication disant ce qu'elle fait et
+      ce qu'elle coûte en batterie ; Options › Stream Deck ne fait qu'y
+      renvoyer. Choisir un « Reste allumé » coche « Garder le téléphone
+      éveillé… », avec une ligne qui le dit ; décocher celle-ci remet le
+      deck sur « S'éteint ».
+- [ ] « S'éteint » choisi : passer à une
       autre application (bouton d'accueil, ou les applications récentes) :
       le deck reste allumé, ses touches marchent et leurs faces suivent le
       lecteur. Éteindre l'écran : le deck s'éteint. Le rallumer, à l'écran
       verrouillé ou dans l'autre application : le deck se rallume avec ses
       touches du moment.
-- [ ] « Garder le Stream Deck allumé pendant la veille » décochée, « Garder le
+- [ ] « S'éteint » choisi, « Garder le
       téléphone éveillé tant qu'un deck est branché » cochée : éteindre
       l'écran, le deck s'éteint. Presser Note : le deck se rallume avec ses
       touches et aucune note ne s'ouvre (le journal indique « deck lit, key
@@ -84,29 +86,73 @@ Plus, Neo.
       30 s : le deck s'éteint de nouveau. Avec « Un appui sur le deck allume
       l'écran du téléphone » cochée aussi, l'appui sur le deck noir allume aussi l'écran
       et affiche l'application par-dessus l'écran verrouillé.
+- [ ] « Reste allumé pour la musique » choisi, Musique appliquée, un album
+      en cours : éteindre l'écran. Le deck reste allumé ; lecture/pause,
+      suivante, précédente, volume, aléatoire, répéter et les touches
+      d'album marchent et leurs faces suivent la file ; la touche de page
+      tourne les pages. Note, la galerie et la bibliothèque montrent 🌙 et
+      ne font rien (le journal indique « screen off, music only ») ; aucun
+      appui n'allume l'écran, « Un appui sur le deck allume l'écran du
+      téléphone » cochée ou non. Rallumer l'écran : les touches 🌙
+      retrouvent leur face.
+- [ ] « Reste allumé pour la musique », « Un appui sur le deck allume
+      l'écran du téléphone » cochée, Musique appliquée : lancer un album,
+      le mettre en pause du deck, éteindre l'écran, puis presser une autre
+      touche d'album. L'album joue et l'écran reste éteint, l'application
+      jamais affichée par-dessus l'écran verrouillé.
+- [ ] « Reste allumé pour la musique », « Un appui sur le deck allume
+      l'écran du téléphone » cochée : verrouiller le téléphone, débrancher
+      le deck, le rebrancher. L'écran reste éteint, l'application jamais
+      affichée par-dessus l'écran verrouillé. Choisir « Reste allumé,
+      toutes ses touches actives » et recommencer : l'écran s'allume et
+      affiche l'application par-dessus l'écran verrouillé.
+- [ ] L'un ou l'autre choix « Reste allumé », l'application sans dispense
+      d'optimisation de la batterie : Options › Mise en veille affiche un
+      avertissement sous les choix et « Ouvrir le réglage de batterie ».
+      Le bouton ouvre la liste du système ; y retirer l'application de
+      l'optimisation, revenir : l'avertissement a disparu. « S'éteint » ne
+      l'affiche jamais.
+- [ ] « Reste allumé pour la musique », l'application dispensée, le deck
+      branché et sans chargeur : mettre la musique en pause du deck et
+      laisser le téléphone immobile, écran éteint, plus d'une heure (ou
+      forcer le Doze profond par `adb shell dumpsys deviceidle
+      force-idle`). Lecture/pause sur le deck relance toujours la musique,
+      écran éteint.
+- [ ] (Neo, Plus) « Reste allumé pour la musique », un album en cours,
+      écran éteint : la bande du Neo et l'écran du Plus continuent de
+      décompter le temps et suivent un changement de piste fait du deck.
+- [ ] « Reste allumé pour la musique », Applications › Galerie ouverte,
+      téléphone protégé par un NIP : éteindre l'écran. Le deck montre ses
+      touches de musique, pas la galerie ; allumer l'écran sur l'écran de
+      verrouillage : la galerie revient avec 🔒 et « Retour » seulement,
+      aucune miniature, jusqu'au déverrouillage.
+- [ ] « Reste allumé pour la musique », un enregistrement audio en cours
+      dans une note ouverte : éteindre l'écran ; « Arrêter » sur le deck
+      finit toujours l'enregistrement.
 - [ ] Applications › Galerie avec plus de photos que de touches de
       miniature, puis passer à une autre application, écran allumé :
       « Suiv. » et « Préc. » y tournent aussi les pages du deck ; de retour
       dans ERPLibre, une miniature ouvre la photo qu'elle montre.
 - [ ] Téléphone protégé par un NIP, Applications › Galerie ouverte,
-      « Garder le Stream Deck allumé pendant la veille » cochée : verrouiller le
+      « Reste allumé, toutes ses touches actives » choisi : verrouiller le
       téléphone. Le deck ne montre que 🔒 et « Retour », aucune miniature ;
       « Suiv. » et les touches de miniature ne font rien. Allumer l'écran
       sur l'écran de verrouillage : toujours aucune miniature. Déverrouiller :
       les miniatures reviennent sur la page laissée. Les touches de musique
       jouent et mettent en pause tout du long ; dans une note ouverte, les
       touches audio et vidéo n'enregistrent rien téléphone verrouillé.
-- [ ] « Garder le Stream Deck allumé pendant la veille » décochée, ERPLibre derrière
+- [ ] « S'éteint » choisi, ERPLibre derrière
       une autre application : verrouiller le téléphone 30 minutes, puis
       déverrouiller dans l'autre application sans ouvrir ERPLibre. Le deck
       se rallume et ses touches répondent (un deck devenu muet pendant la
       veille redémarre une fois, touches noires un instant, puis
       repeintes).
-- [ ] Téléphone verrouillé, « Garder le Stream Deck allumé pendant la veille »
-      coché, Musique appliquée sur deux pages : la touche de page montre la
+- [ ] Téléphone verrouillé, « Reste allumé, toutes ses touches actives »
+      choisi, Musique appliquée sur deux pages : la touche de page montre la
       page suivante sur le deck ; lecture/pause, aléatoire, répéter et le
       cadre de l'album qui joue suivent la file à mesure qu'elle avance.
-- [ ] Téléphone verrouillé, deck gardé allumé, lecteur arrêté : presser une
+- [ ] Téléphone verrouillé, « Reste allumé, toutes ses touches actives »
+      choisi, lecteur arrêté : presser une
       touche d'album, une fois l'écran de verrouillage allumé, une fois
       l'écran éteint, sous chaque choix de « Tags média, téléphone
       verrouillé ». Avec « Jouer sans déverrouiller », l'album joue
@@ -152,7 +198,7 @@ Plus, Neo.
       le volet de l'application pendant que le dialogue s'affiche dans
       l'autre : aucune ligne au journal avant 30 s ; accepter le dialogue :
       le deck s'allume.
-- [ ] Deux decks, « Garder le Stream Deck allumé pendant la veille » et « Un appui sur
+- [ ] Deux decks, « Reste allumé, toutes ses touches actives » choisi et « Un appui sur
       le deck allume l'écran du téléphone » activés : l'un ouvert, verrouiller le
       téléphone, brancher l'autre, appuyer sur une touche du premier :
       l'application s'affiche sur l'écran verrouillé ; aucune ligne au

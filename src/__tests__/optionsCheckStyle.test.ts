@@ -269,6 +269,8 @@ describe("options check style", () => {
         const cases: [number, string][] = [
             [0, "sleep.screen_on_hint"],
             [0, "sleep.deck_awake_hint"],
+            [0, "sleep.deck_mode_off_hint"],
+            [0, "sleep.deck_media_hint"],
             [1, "camera_stream.skip_identical_hint"],
             [1, "camera_stream.face_detect_hint"],
             [0, "streamdeck.power_show_over_lock_screen_hint"],

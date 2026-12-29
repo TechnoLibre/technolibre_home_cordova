@@ -13,7 +13,8 @@ import {
     NOTICE_KEEP_AWAKE_TURNED_ON,
     NOTICE_WAKE_OFF_AT_BOOT,
     NOTICE_WAKE_TURNED_OFF,
-    WAKE_ON_KEY_PRESS_KEY,
+    DECK_SLEEP_KEY,
+    LEGACY_DECK_LIT_KEY,
 } from "../services/deckSleepCoupling";
 import { OptionsKeepAwakeComponent } from "../components/options/keep_awake/options_keep_awake_component";
 import { FEATURE_TREE, type FeatureNode } from "../data/featureCatalog";
@@ -30,19 +31,22 @@ function stubStorage(initial: Record<string, string> = {}): Map<string, string> 
 }
 
 /** A plugin whose stored power options follow setPowerOptions. */
-function mockPlugin(keepAwake: boolean) {
+function mockPlugin(keepAwake: boolean, batteryExempt: boolean = true) {
     let power = { showOverLockScreen: false, keepAwake };
+    const requestBatteryExemption = vi.fn(async () => ({ alreadyExempt: batteryExempt, opened: !batteryExempt }));
     const setPowerOptions = vi.fn(async (opts: Partial<typeof power>) => {
         power = { ...power, ...opts };
         return power;
     });
-    const setWakeOnKeyPress = vi.fn(async (o: { enabled: boolean }) => o);
+    const setWakeOnKeyPress = vi.fn(async (o: { enabled: boolean; screenOff?: boolean }) => o);
     __setPluginMock("StreamDeckPlugin", {
         getPowerOptions: vi.fn(async () => power),
         setPowerOptions,
         setWakeOnKeyPress,
+        batteryExempt: vi.fn(async () => ({ exempt: batteryExempt })),
+        requestBatteryExemption,
     });
-    return { setPowerOptions, setWakeOnKeyPress };
+    return { setPowerOptions, setWakeOnKeyPress, requestBatteryExemption };
 }
 
 function sleepPanel(bus?: EventBus): any {
@@ -51,22 +55,23 @@ function sleepPanel(bus?: EventBus): any {
     return c;
 }
 
-describe("Options › Sleep › keep the deck lit", () => {
+describe("Options › Sleep › what the deck does while the phone sleeps", () => {
     beforeEach(() => {
         __clearPluginMocks();
     });
 
-    it("turns keepAwake on with it, and says so", async () => {
+    it.each(["lit", "media"] as const)("choosing %s turns keepAwake on with it, and says so", async (mode) => {
         const store = stubStorage();
         const { setPowerOptions, setWakeOnKeyPress } = mockPlugin(false);
         const c = sleepPanel();
 
-        await c.onToggleDeck({ target: { checked: true } });
+        await c.onDeckSleep(mode, { checked: true });
 
-        expect(setWakeOnKeyPress).toHaveBeenCalledWith({ enabled: true });
+        expect(setWakeOnKeyPress).toHaveBeenCalledWith({ enabled: mode === "lit", screenOff: mode === "lit" });
         expect(setPowerOptions).toHaveBeenCalledWith({ keepAwake: true });
-        expect(store.get(WAKE_ON_KEY_PRESS_KEY)).toBe("true");
-        expect(c.state.deckEnabled).toBe(true);
+        expect(store.get(DECK_SLEEP_KEY)).toBe(mode);
+        expect(c.state.deckSleep).toBe(mode);
+        expect(c.state.power.keepAwake).toBe(true);
         expect(c.state.notice).toBe(t(NOTICE_KEEP_AWAKE_TURNED_ON));
         expect(c.state.error).toBe("");
     });
@@ -76,27 +81,27 @@ describe("Options › Sleep › keep the deck lit", () => {
         const { setPowerOptions } = mockPlugin(true);
         const c = sleepPanel();
 
-        await c.onToggleDeck({ target: { checked: true } });
+        await c.onDeckSleep("media", { checked: true });
 
         expect(setPowerOptions).not.toHaveBeenCalled();
         expect(c.state.notice).toBe("");
     });
 
-    it("turns off without touching keepAwake", async () => {
-        const store = stubStorage({ [WAKE_ON_KEY_PRESS_KEY]: "true" });
+    it("goes dark without touching keepAwake", async () => {
+        const store = stubStorage({ [DECK_SLEEP_KEY]: "lit" });
         const { setPowerOptions, setWakeOnKeyPress } = mockPlugin(true);
         const c = sleepPanel();
-        c.state.deckEnabled = true;
+        c.state.deckSleep = "lit";
 
-        await c.onToggleDeck({ target: { checked: false } });
+        await c.onDeckSleep("off", { checked: true });
 
-        expect(setWakeOnKeyPress).toHaveBeenCalledWith({ enabled: false });
+        expect(setWakeOnKeyPress).toHaveBeenCalledWith({ enabled: false, screenOff: true });
         expect(setPowerOptions).not.toHaveBeenCalled();
-        expect(store.get(WAKE_ON_KEY_PRESS_KEY)).toBe("false");
-        expect(c.state.deckEnabled).toBe(false);
+        expect(store.get(DECK_SLEEP_KEY)).toBe("off");
+        expect(c.state.deckSleep).toBe("off");
     });
 
-    it("stays off and says why when keepAwake cannot be stored", async () => {
+    it("stays as it was and says why when keepAwake cannot be stored", async () => {
         const store = stubStorage();
         const setWakeOnKeyPress = vi.fn().mockResolvedValue({ enabled: true });
         __setPluginMock("StreamDeckPlugin", {
@@ -105,19 +110,19 @@ describe("Options › Sleep › keep the deck lit", () => {
             setWakeOnKeyPress,
         });
         const c = sleepPanel();
-        const box = { checked: true };
+        const radio = { checked: true };
 
-        await c.onToggleDeck({ target: box });
+        await c.onDeckSleep("media", radio);
 
         expect(setWakeOnKeyPress).not.toHaveBeenCalled();
-        expect(store.has(WAKE_ON_KEY_PRESS_KEY)).toBe(false);
-        expect(c.state.deckEnabled).toBe(false);
-        expect(box.checked).toBe(false);
+        expect(store.has(DECK_SLEEP_KEY)).toBe(false);
+        expect(c.state.deckSleep).toBe("off");
+        expect(radio.checked).toBe(false);
         expect(c.state.notice).toBe("");
         expect(c.state.error).toContain("refused");
     });
 
-    it("stays off and says why when the plugin stores keepAwake off", async () => {
+    it("stays as it was and says why when the plugin stores keepAwake off", async () => {
         const store = stubStorage();
         __setPluginMock("StreamDeckPlugin", {
             getPowerOptions: vi.fn().mockResolvedValue({ keepAwake: false }),
@@ -125,27 +130,34 @@ describe("Options › Sleep › keep the deck lit", () => {
             setWakeOnKeyPress: vi.fn().mockResolvedValue({ enabled: true }),
         });
         const c = sleepPanel();
-        const box = { checked: true };
+        const radio = { checked: true };
 
-        await c.onToggleDeck({ target: box });
+        await c.onDeckSleep("lit", radio);
 
-        expect(store.has(WAKE_ON_KEY_PRESS_KEY)).toBe(false);
-        expect(c.state.deckEnabled).toBe(false);
-        expect(box.checked).toBe(false);
+        expect(store.has(DECK_SLEEP_KEY)).toBe(false);
+        expect(c.state.deckSleep).toBe("off");
+        expect(radio.checked).toBe(false);
         expect(c.state.notice).toBe("");
         expect(c.state.error).toBe(t(ERROR_KEEP_AWAKE_NOT_STORED));
     });
 
-    it("follows a change of the deck kept lit made elsewhere", () => {
+    it("shows the stored choice, a deck-lit choice stored before the modes as lit", () => {
+        stubStorage({ [LEGACY_DECK_LIT_KEY]: "true" });
+        const c = sleepPanel();
+        c.showStored();
+        expect(c.state.deckSleep).toBe("lit");
+    });
+
+    it("follows a change of the deck made elsewhere", () => {
         stubStorage();
         const bus = new EventBus();
         const c = sleepPanel(bus);
         c.setup();
-        c.state.deckEnabled = true;
+        c.state.deckSleep = "media";
 
-        bus.trigger(Events.STREAMDECK_KEEP_AWAKE, { enabled: false });
+        bus.trigger(Events.STREAMDECK_KEEP_AWAKE, { mode: "off" });
 
-        expect(c.state.deckEnabled).toBe(false);
+        expect(c.state.deckSleep).toBe("off");
     });
 });
 
@@ -154,8 +166,8 @@ describe("Options › Sleep › keep the phone awake", () => {
         __clearPluginMocks();
     });
 
-    it("turns the deck kept lit off with it, and says so", async () => {
-        const store = stubStorage({ [WAKE_ON_KEY_PRESS_KEY]: "true" });
+    it("lets the deck kept lit go dark with it, and says so", async () => {
+        const store = stubStorage({ [DECK_SLEEP_KEY]: "media" });
         const { setPowerOptions, setWakeOnKeyPress } = mockPlugin(true);
         const c = sleepPanel();
         c.state.power = { showOverLockScreen: false, keepAwake: true };
@@ -164,15 +176,15 @@ describe("Options › Sleep › keep the phone awake", () => {
         await c.togglePowerOption("keepAwake", false, box);
 
         expect(setPowerOptions).toHaveBeenCalledWith({ keepAwake: false });
-        expect(setWakeOnKeyPress).toHaveBeenCalledWith({ enabled: false });
-        expect(store.get(WAKE_ON_KEY_PRESS_KEY)).toBe("false");
+        expect(setWakeOnKeyPress).toHaveBeenCalledWith({ enabled: false, screenOff: true });
+        expect(store.get(DECK_SLEEP_KEY)).toBe("off");
         expect(c.state.power.keepAwake).toBe(false);
         expect(box.checked).toBe(false);
         expect(c.state.notice).toBe(t(NOTICE_WAKE_TURNED_OFF));
-        expect(c.state.deckEnabled).toBe(false);
+        expect(c.state.deckSleep).toBe("off");
     });
 
-    it("turns off alone when the deck-lit option is already off", async () => {
+    it("turns off alone when the deck already goes dark", async () => {
         stubStorage();
         const { setWakeOnKeyPress } = mockPlugin(true);
         const c = sleepPanel();
@@ -184,7 +196,7 @@ describe("Options › Sleep › keep the phone awake", () => {
         expect(c.state.notice).toBe("");
     });
 
-    it("turns on without touching the deck-lit option", async () => {
+    it("turns on without touching the deck", async () => {
         const store = stubStorage();
         const { setWakeOnKeyPress } = mockPlugin(false);
         const c = sleepPanel();
@@ -193,7 +205,7 @@ describe("Options › Sleep › keep the phone awake", () => {
 
         expect(c.state.power.keepAwake).toBe(true);
         expect(setWakeOnKeyPress).not.toHaveBeenCalled();
-        expect(store.has(WAKE_ON_KEY_PRESS_KEY)).toBe(false);
+        expect(store.has(DECK_SLEEP_KEY)).toBe(false);
     });
 
     it("follows a change of the power options made elsewhere", () => {
@@ -210,25 +222,90 @@ describe("Options › Sleep › keep the phone awake", () => {
     });
 });
 
+describe("Options › Sleep › battery optimization exemption of a deck kept lit", () => {
+    beforeEach(() => {
+        __clearPluginMocks();
+    });
+
+    it.each(["lit", "media"] as const)("choosing %s with the app not exempt shows the warning", async (mode) => {
+        stubStorage();
+        mockPlugin(true, false);
+        const c = sleepPanel();
+
+        await c.onDeckSleep(mode, { checked: true });
+
+        expect(c.state.batteryExempt).toBe(false);
+        expect(c.batteryWarning).toBe(true);
+    });
+
+    it("shows no warning with the app exempt, nor with the deck going dark", async () => {
+        stubStorage();
+        mockPlugin(true, true);
+        const c = sleepPanel();
+        await c.onDeckSleep("media", { checked: true });
+        expect(c.batteryWarning).toBe(false);
+
+        mockPlugin(true, false);
+        await c.onDeckSleep("off", { checked: true });
+        expect(c.batteryWarning).toBe(false);
+    });
+
+    it("reads the exemption again when asked, as on the return from the system list", async () => {
+        stubStorage({ [DECK_SLEEP_KEY]: "media" });
+        mockPlugin(true, false);
+        const c = sleepPanel();
+        c.showStored();
+        await c.loadBatteryExempt();
+        expect(c.batteryWarning).toBe(true);
+
+        mockPlugin(true, true);
+        await c.loadBatteryExempt();
+        expect(c.batteryWarning).toBe(false);
+    });
+
+    it("opens the system list from its button, and says why when it cannot", async () => {
+        stubStorage();
+        const { requestBatteryExemption } = mockPlugin(true, false);
+        const c = sleepPanel();
+        await c.onBatteryExemption();
+        expect(requestBatteryExemption).toHaveBeenCalledTimes(1);
+        expect(c.state.error).toBe("");
+
+        __setPluginMock("StreamDeckPlugin", {
+            batteryExempt: vi.fn(async () => ({ exempt: false })),
+            requestBatteryExemption: vi.fn(async () => { throw new Error("no settings"); }),
+        });
+        await c.onBatteryExemption();
+        expect(c.state.error).toBe("no settings");
+    });
+});
+
 describe("i18n — coupled deck sleep settings", () => {
     it.each([["en", en], ["fr", fr]])("%s lines name the setting that moved", (_, dict) => {
         expect(dict[NOTICE_KEEP_AWAKE_TURNED_ON]).toContain(dict["streamdeck.power_keep_awake"]);
-        expect(dict[NOTICE_WAKE_TURNED_OFF]).toContain(dict["sleep.deck_awake"]);
+        expect(dict[NOTICE_WAKE_TURNED_OFF]).toContain(dict["sleep.deck_mode_off"]);
+        expect(dict[NOTICE_WAKE_TURNED_OFF]).toContain(dict["streamdeck.power_keep_awake"]);
     });
 
     it.each([["en", en], ["fr", fr]])("%s refusal names the option that stayed off", (_, dict) => {
         expect(dict[ERROR_KEEP_AWAKE_NOT_STORED]).toContain(dict["streamdeck.power_keep_awake"]);
-        expect(dict[ERROR_KEEP_AWAKE_NOT_STORED]).toContain(dict["sleep.deck_awake"]);
     });
 
-    it.each([["en", en], ["fr", fr]])("%s boot journal line names both options", (_, dict) => {
-        expect(dict[NOTICE_WAKE_OFF_AT_BOOT]).toContain(dict["sleep.deck_awake"]);
+    it.each([["en", en], ["fr", fr]])("%s boot journal line names both settings", (_, dict) => {
+        expect(dict[NOTICE_WAKE_OFF_AT_BOOT]).toContain(dict["sleep.deck_mode_off"]);
         expect(dict[NOTICE_WAKE_OFF_AT_BOOT]).toContain(dict["streamdeck.power_keep_awake"]);
     });
 
     it.each([["en", en], ["fr", fr]])("%s hints name the setting they move", (_, dict) => {
-        expect(dict["sleep.deck_awake_hint"]).toContain(dict["streamdeck.power_keep_awake"]);
-        expect(dict["streamdeck.power_keep_awake_hint"]).toContain(dict["sleep.deck_awake"]);
+        expect(dict["sleep.deck_needs_keep_awake"]).toContain(dict["streamdeck.power_keep_awake"]);
+        expect(dict["streamdeck.power_keep_awake_hint"]).toContain(dict["sleep.deck_mode_off"]);
+    });
+
+    it.each([["en", en], ["fr", fr]])("%s the « stays lit » quotes start both stay-lit labels", (_, dict) => {
+        const quoted = /[«“]\s?([^»”]+?)\s?[»”]/.exec(dict["sleep.deck_needs_keep_awake"])?.[1] ?? "";
+        expect(quoted).not.toBe("");
+        expect(dict["sleep.deck_awake"].startsWith(quoted)).toBe(true);
+        expect(dict["sleep.deck_media"].startsWith(quoted)).toBe(true);
     });
 });
 
@@ -242,6 +319,29 @@ describe("i18n — screen wake by a deck key press", () => {
 
     it.each([["en", en], ["fr", fr]])("%s lock-screen hint names the option a press with the screen off needs", (_, dict) => {
         expect(dict["streamdeck.power_show_over_lock_screen_hint"]).toContain(dict["streamdeck.power_keep_awake"]);
+    });
+
+    it.each([["en", en], ["fr", fr]])("%s lock-screen hint says the music choice never wakes the screen", (_, dict) => {
+        expect(dict["streamdeck.power_show_over_lock_screen_hint"]).toContain(dict["sleep.deck_media"]);
+    });
+
+    it.each([["en", en], ["fr", fr]])("%s dark-deck hint names the option a press with the screen off needs", (_, dict) => {
+        // A press on the dark deck lights it only if it reaches the phone.
+        expect(dict["sleep.deck_mode_off_hint"]).toContain(dict["streamdeck.power_keep_awake"]);
+    });
+});
+
+describe("i18n — battery optimization exemption of a deck kept lit", () => {
+    // The words the hints and the warning share, so the hint names what
+    // the warning asks for.
+    it.each([
+        ["en", en, "battery optimization exemption"],
+        ["fr", fr, "dispense d'optimisation de la batterie"],
+    ])("%s stays-lit hints name what the warning asks for", (_, dict, term) => {
+        for (const key of ["sleep.deck_awake_hint", "sleep.deck_media_hint", "sleep.deck_battery_warning"]) {
+            expect(dict[key]).toContain(term);
+        }
+        expect(dict["sleep.deck_battery_open"]).not.toBe("");
     });
 });
 

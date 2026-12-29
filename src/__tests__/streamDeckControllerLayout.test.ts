@@ -220,8 +220,11 @@ function make(opts: { boot?: DeckInfo[]; ready?: boolean } = {}) {
         visibilityCb?.();
         await settle();
     };
-    const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { enabled });
-    return { ctrl, layouts, trigger, emit, log, press, connect, disconnect, setVisibility, keepAwake };
+    /** The deck kept lit with every key during sleep, or not. */
+    const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
+    /** What the deck does while the phone sleeps. */
+    const sleepMode = (mode: "off" | "lit" | "media") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
+    return { ctrl, layouts, trigger, emit, log, press, connect, disconnect, setVisibility, keepAwake, sleepMode };
 }
 
 function navigations(trigger: ReturnType<typeof makeBus>["trigger"]): string[] {
@@ -1366,6 +1369,89 @@ describe("StreamDeckController layouts", () => {
                 c.keepAwake(false);
                 await settle();
                 expect(mockPlugin.setBrightness).not.toHaveBeenCalled();
+            });
+        });
+
+        describe("the deck lit for the music only", () => {
+            /** The texts last written on key of MK01. */
+            const lastFace = (key: number) => writes("MK01").filter((w) => w.key === key).at(-1)?.texts ?? [];
+            const images = (n: number) => range(n).map((i) => ({ index: i, url: `file:///g/${i}.jpg` }));
+
+            it("the screen going off keeps the deck lit, its note and gallery keys 🌙; back on, they return", async () => {
+                const c = await started({ boot: [MK2] });
+                c.sleepMode("media");
+                await settle();
+                mockPlugin.setKeyImage.mockClear();
+                await c.screen(false, true);
+                expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MK01", percent: 0 });
+                expect(c.ctrl.isLit()).toBe(true);
+                expect(lastFace(0)[0]).toBe("🌙");
+                expect(lastFace(1)[0]).toBe("🌙");
+                mockPlugin.setKeyImage.mockClear();
+                await c.screen(true, true);
+                expect(lastFace(0)[0]).not.toBe("🌙");
+                expect(lastFace(1)[0]).not.toBe("🌙");
+            });
+
+            it("asleep, a note or library key does nothing and a page key turns the page", async () => {
+                const c = await started({ boot: [MK2] });
+                c.sleepMode("media");
+                await c.screen(false, true);
+                c.press("MK01", 0);
+                await settle();
+                expect(navigations(c.trigger)).toEqual([]);
+                expect(c.log).toHaveBeenCalledWith("streamdeck key 0 note_new: screen off, music only");
+                expect(c.log).not.toHaveBeenCalledWith("streamdeck key 0: deck lit, key not run");
+                c.layouts.save(pagesLayout("mk2", 2));
+                await settle();
+                c.press("MK01", 1);
+                c.press("MK01", 14);
+                await settle();
+                expect(navigations(c.trigger)).toEqual([]);
+                expect(c.ctrl.currentPage("MK01")).toBe(1);
+            });
+
+            it("the gallery open, the screen off shows the home surface; back on, the gallery", async () => {
+                const c = await started({ boot: [MK2] });
+                c.sleepMode("media");
+                await c.ctrl.setGalleryActive(true, images(20));
+                await settle();
+                expect(lastFace(14)).toContain("Retour");
+                mockPlugin.setKeyImage.mockClear();
+                await c.screen(false, true);
+                expect(lastFace(0)[0]).toBe("🌙");
+                expect(lastFace(14)).not.toContain("Retour");
+                // The gallery's back key is no longer there.
+                c.press("MK01", 14);
+                await settle();
+                expect(c.trigger).not.toHaveBeenCalledWith(Events.STREAMDECK_GALLERY_BACK, expect.anything());
+                mockPlugin.setKeyImage.mockClear();
+                await c.screen(true, true);
+                expect(lastFace(0)).toEqual(["🔒"]);
+                expect(lastFace(14)).toContain("Retour");
+            });
+
+            it("chosen with the screen off, the note keys turn 🌙 at once; dark chosen, the deck dims", async () => {
+                const c = await started({ boot: [MK2] });
+                c.keepAwake(true);
+                await c.screen(false, true);
+                mockPlugin.setKeyImage.mockClear();
+                c.sleepMode("media");
+                await settle();
+                expect(lastFace(0)[0]).toBe("🌙");
+                c.sleepMode("off");
+                await settle();
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 0 });
+            });
+
+            it("chosen with the deck dark, the deck lights with its note keys 🌙", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.screen(false, true);
+                mockPlugin.setKeyImage.mockClear();
+                c.sleepMode("media");
+                await settle();
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+                expect(lastFace(0)[0]).toBe("🌙");
             });
         });
 

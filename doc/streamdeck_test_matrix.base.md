@@ -62,44 +62,82 @@ Plus, Neo.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while
-      the phone sleeps » group holds « Keep the Stream Deck lit while the
-      phone sleeps », « Keep the phone awake while a deck is connected »
-      and « A deck key press turns the phone's screen on », each hint
-      saying what it does and its battery cost; Options › Stream Deck only
-      points there. Checking the first checks the second, with a line
-      saying so; unchecking the second unchecks the first.
-- [ ] « Keep the Stream Deck lit while the phone sleeps » off: switch to another app
+      the phone sleeps » group holds three choices, « Goes dark », « Stays
+      lit, every key working » and « Stays lit for music », then « Keep
+      the phone awake while a deck is connected » and « A deck key press
+      turns the phone's screen on », each hint saying what it does and its
+      battery cost; Options › Stream Deck only points there. Choosing a
+      « Stays lit » checks « Keep the phone awake… », with a line saying
+      so; unchecking that one sets the deck back to « Goes dark ».
+- [ ] « Goes dark » chosen: switch to another app
       (home button, or the recent apps): the deck stays lit, its keys work
       and their faces follow the player. Turn the screen off: the deck goes
       dark. Turn it on, at the lock screen or in the other app: the deck
       lights again with its current keys.
-- [ ] « Keep the Stream Deck lit while the phone sleeps » off, « Keep the phone
+- [ ] « Goes dark » chosen, « Keep the phone
       awake while a deck is connected » on: turn the screen off, the deck
       goes dark. Press Note: the deck lights with its keys and no note
       opens (the log reads « deck lit, key not run »); press a page key:
       the page turns. Leave it 30 s: dark again. With « A deck key press
       turns the phone's screen on » on too, the press on the dark deck also
       turns the screen on and shows the app over the lock screen.
+- [ ] « Stays lit for music » chosen, Music applied, an album playing:
+      turn the screen off. The deck stays lit; play/pause, next, previous,
+      volume, shuffle, repeat and the album keys work and their faces
+      follow the queue; the page key turns the pages. Note, the gallery and
+      the library keys show 🌙 and do nothing (the log reads « screen off,
+      music only »); no press turns the screen on, « A deck key press turns
+      the phone's screen on » checked or not. Turn the screen on: the 🌙
+      keys get their faces back.
+- [ ] « Stays lit for music », « A deck key press turns the phone's
+      screen on » checked, Music applied: start an album, pause it from the
+      deck, turn the screen off, then press another album key. The album
+      plays and the screen stays off, the app never shown over the lock
+      screen.
+- [ ] « Stays lit for music », « A deck key press turns the phone's
+      screen on » checked: lock the phone, unplug the deck, plug it back.
+      The screen stays off, the app never shown over the lock screen.
+      Choose « Stays lit, every key working » and do it again: the screen
+      turns on and shows the app over the lock screen.
+- [ ] Either « Stays lit » choice, the app not exempt from battery
+      optimization: Options › Sleep shows a warning under the choices and
+      « Open the battery setting ». The button opens the system list; take
+      the app out of battery optimization, come back: the warning is gone.
+      « Goes dark » never shows it.
+- [ ] « Stays lit for music », the app exempt, the deck plugged in and no
+      charger: pause the music from the deck and leave the phone still,
+      screen off, for over an hour (or force deep Doze with
+      `adb shell dumpsys deviceidle force-idle`). Play/pause on the deck
+      still starts the music, the screen off.
+- [ ] (Neo, Plus) « Stays lit for music », an album playing, screen off:
+      the Neo's strip and the Plus's LCD keep counting the time down and
+      follow a track change made from the deck.
+- [ ] « Stays lit for music », Applications › Gallery open, phone with a
+      PIN: turn the screen off. The deck shows its music keys, not the
+      gallery; turn the screen on at the lock screen: the gallery comes
+      back with 🔒 and « Retour » only, no thumbnail, until unlocked.
+- [ ] « Stays lit for music », an audio recording running in an open note:
+      turn the screen off; the deck's « Stop » still ends the recording.
 - [ ] Applications › Gallery with more photos than thumb keys, then switch
       to another app, screen on: « Suiv. » and « Préc. » turn the deck's
       pages there too; back in ERPLibre, a thumb opens the photo it shows.
-- [ ] Phone with a PIN, Applications › Gallery open, « Keep the Stream
-      Deck lit while the phone sleeps » on: lock the phone. The deck shows 🔒 and
+- [ ] Phone with a PIN, Applications › Gallery open, « Stays lit, every
+      key working » chosen: lock the phone. The deck shows 🔒 and
       « Retour » only, no thumbnail; « Suiv. » and the thumb keys do
       nothing. Turn the screen on at the lock screen: still no thumbnail.
       Unlock: the thumbnails come back on the page left. Music keys play
       and pause throughout; in an open note, the audio and video keys
       record nothing while locked.
-- [ ] « Keep the Stream Deck lit while the phone sleeps » off, ERPLibre behind
+- [ ] « Goes dark » chosen, ERPLibre behind
       another app: lock the phone for 30 minutes, then unlock into the
       other app without opening ERPLibre. The deck lights again and its
       keys answer (a deck that went quiet over the sleep restarts once, its
       keys black for a moment, then repainted).
-- [ ] Phone locked, « Keep the Stream Deck lit while the phone sleeps » on, Music
+- [ ] Phone locked, « Stays lit, every key working » chosen, Music
       applied with two pages: the page key shows the next page on the
       deck; play/pause, shuffle, repeat and the playing frame follow the
       queue as it moves on.
-- [ ] Phone locked, keep-lit on, player stopped: press an album key, once
+- [ ] Phone locked, « Stays lit, every key working » chosen, player stopped: press an album key, once
       with the lock screen lit and once with the screen off, under each
       choice of « Media tags, phone locked ». With « Play without
       unlocking », the album plays with the phone locked. With « Ask to
@@ -140,8 +178,8 @@ Plus, Neo.
 - [ ] Split screen, the app in one pane: replug, then tap the app's pane
       while the dialog shows in the other: no journal line before 30 s;
       accept the dialog: the deck lights.
-- [ ] Two decks, "Keep the Stream Deck lit while the phone sleeps" and "A deck key press
-      turns the phone's screen on" on: one open, lock the phone, plug the other,
+- [ ] Two decks, « Stays lit, every key working » chosen and « A deck key press
+      turns the phone's screen on » on: one open, lock the phone, plug the other,
       press a key on the first: the app shows over the lock screen; no
       journal line for the second before 30 s.
 
@@ -210,20 +248,22 @@ Plus, Neo.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le
-      groupe « Stream Deck pendant la veille du téléphone » réunit
-      « Garder le Stream Deck allumé pendant la veille », « Garder le
-      téléphone éveillé tant qu'un deck est branché » et « Un appui sur le
-      deck allume l'écran du téléphone », chaque explication disant ce
-      qu'elle fait et ce qu'elle coûte en batterie ; Options › Stream Deck
-      ne fait qu'y renvoyer. Cocher la première coche la deuxième, avec une
-      ligne qui le dit ; décocher la deuxième décoche la première.
-- [ ] « Garder le Stream Deck allumé pendant la veille » décochée : passer à une
+      groupe « Stream Deck pendant la veille du téléphone » réunit trois
+      choix, « S'éteint », « Reste allumé, toutes ses touches actives » et
+      « Reste allumé pour la musique », puis « Garder le téléphone éveillé
+      tant qu'un deck est branché » et « Un appui sur le deck allume
+      l'écran du téléphone », chaque explication disant ce qu'elle fait et
+      ce qu'elle coûte en batterie ; Options › Stream Deck ne fait qu'y
+      renvoyer. Choisir un « Reste allumé » coche « Garder le téléphone
+      éveillé… », avec une ligne qui le dit ; décocher celle-ci remet le
+      deck sur « S'éteint ».
+- [ ] « S'éteint » choisi : passer à une
       autre application (bouton d'accueil, ou les applications récentes) :
       le deck reste allumé, ses touches marchent et leurs faces suivent le
       lecteur. Éteindre l'écran : le deck s'éteint. Le rallumer, à l'écran
       verrouillé ou dans l'autre application : le deck se rallume avec ses
       touches du moment.
-- [ ] « Garder le Stream Deck allumé pendant la veille » décochée, « Garder le
+- [ ] « S'éteint » choisi, « Garder le
       téléphone éveillé tant qu'un deck est branché » cochée : éteindre
       l'écran, le deck s'éteint. Presser Note : le deck se rallume avec ses
       touches et aucune note ne s'ouvre (le journal indique « deck lit, key
@@ -231,29 +271,73 @@ Plus, Neo.
       30 s : le deck s'éteint de nouveau. Avec « Un appui sur le deck allume
       l'écran du téléphone » cochée aussi, l'appui sur le deck noir allume aussi l'écran
       et affiche l'application par-dessus l'écran verrouillé.
+- [ ] « Reste allumé pour la musique » choisi, Musique appliquée, un album
+      en cours : éteindre l'écran. Le deck reste allumé ; lecture/pause,
+      suivante, précédente, volume, aléatoire, répéter et les touches
+      d'album marchent et leurs faces suivent la file ; la touche de page
+      tourne les pages. Note, la galerie et la bibliothèque montrent 🌙 et
+      ne font rien (le journal indique « screen off, music only ») ; aucun
+      appui n'allume l'écran, « Un appui sur le deck allume l'écran du
+      téléphone » cochée ou non. Rallumer l'écran : les touches 🌙
+      retrouvent leur face.
+- [ ] « Reste allumé pour la musique », « Un appui sur le deck allume
+      l'écran du téléphone » cochée, Musique appliquée : lancer un album,
+      le mettre en pause du deck, éteindre l'écran, puis presser une autre
+      touche d'album. L'album joue et l'écran reste éteint, l'application
+      jamais affichée par-dessus l'écran verrouillé.
+- [ ] « Reste allumé pour la musique », « Un appui sur le deck allume
+      l'écran du téléphone » cochée : verrouiller le téléphone, débrancher
+      le deck, le rebrancher. L'écran reste éteint, l'application jamais
+      affichée par-dessus l'écran verrouillé. Choisir « Reste allumé,
+      toutes ses touches actives » et recommencer : l'écran s'allume et
+      affiche l'application par-dessus l'écran verrouillé.
+- [ ] L'un ou l'autre choix « Reste allumé », l'application sans dispense
+      d'optimisation de la batterie : Options › Mise en veille affiche un
+      avertissement sous les choix et « Ouvrir le réglage de batterie ».
+      Le bouton ouvre la liste du système ; y retirer l'application de
+      l'optimisation, revenir : l'avertissement a disparu. « S'éteint » ne
+      l'affiche jamais.
+- [ ] « Reste allumé pour la musique », l'application dispensée, le deck
+      branché et sans chargeur : mettre la musique en pause du deck et
+      laisser le téléphone immobile, écran éteint, plus d'une heure (ou
+      forcer le Doze profond par `adb shell dumpsys deviceidle
+      force-idle`). Lecture/pause sur le deck relance toujours la musique,
+      écran éteint.
+- [ ] (Neo, Plus) « Reste allumé pour la musique », un album en cours,
+      écran éteint : la bande du Neo et l'écran du Plus continuent de
+      décompter le temps et suivent un changement de piste fait du deck.
+- [ ] « Reste allumé pour la musique », Applications › Galerie ouverte,
+      téléphone protégé par un NIP : éteindre l'écran. Le deck montre ses
+      touches de musique, pas la galerie ; allumer l'écran sur l'écran de
+      verrouillage : la galerie revient avec 🔒 et « Retour » seulement,
+      aucune miniature, jusqu'au déverrouillage.
+- [ ] « Reste allumé pour la musique », un enregistrement audio en cours
+      dans une note ouverte : éteindre l'écran ; « Arrêter » sur le deck
+      finit toujours l'enregistrement.
 - [ ] Applications › Galerie avec plus de photos que de touches de
       miniature, puis passer à une autre application, écran allumé :
       « Suiv. » et « Préc. » y tournent aussi les pages du deck ; de retour
       dans ERPLibre, une miniature ouvre la photo qu'elle montre.
 - [ ] Téléphone protégé par un NIP, Applications › Galerie ouverte,
-      « Garder le Stream Deck allumé pendant la veille » cochée : verrouiller le
+      « Reste allumé, toutes ses touches actives » choisi : verrouiller le
       téléphone. Le deck ne montre que 🔒 et « Retour », aucune miniature ;
       « Suiv. » et les touches de miniature ne font rien. Allumer l'écran
       sur l'écran de verrouillage : toujours aucune miniature. Déverrouiller :
       les miniatures reviennent sur la page laissée. Les touches de musique
       jouent et mettent en pause tout du long ; dans une note ouverte, les
       touches audio et vidéo n'enregistrent rien téléphone verrouillé.
-- [ ] « Garder le Stream Deck allumé pendant la veille » décochée, ERPLibre derrière
+- [ ] « S'éteint » choisi, ERPLibre derrière
       une autre application : verrouiller le téléphone 30 minutes, puis
       déverrouiller dans l'autre application sans ouvrir ERPLibre. Le deck
       se rallume et ses touches répondent (un deck devenu muet pendant la
       veille redémarre une fois, touches noires un instant, puis
       repeintes).
-- [ ] Téléphone verrouillé, « Garder le Stream Deck allumé pendant la veille »
-      coché, Musique appliquée sur deux pages : la touche de page montre la
+- [ ] Téléphone verrouillé, « Reste allumé, toutes ses touches actives »
+      choisi, Musique appliquée sur deux pages : la touche de page montre la
       page suivante sur le deck ; lecture/pause, aléatoire, répéter et le
       cadre de l'album qui joue suivent la file à mesure qu'elle avance.
-- [ ] Téléphone verrouillé, deck gardé allumé, lecteur arrêté : presser une
+- [ ] Téléphone verrouillé, « Reste allumé, toutes ses touches actives »
+      choisi, lecteur arrêté : presser une
       touche d'album, une fois l'écran de verrouillage allumé, une fois
       l'écran éteint, sous chaque choix de « Tags média, téléphone
       verrouillé ». Avec « Jouer sans déverrouiller », l'album joue
@@ -299,7 +383,7 @@ Plus, Neo.
       le volet de l'application pendant que le dialogue s'affiche dans
       l'autre : aucune ligne au journal avant 30 s ; accepter le dialogue :
       le deck s'allume.
-- [ ] Deux decks, « Garder le Stream Deck allumé pendant la veille » et « Un appui sur
+- [ ] Deux decks, « Reste allumé, toutes ses touches actives » choisi et « Un appui sur
       le deck allume l'écran du téléphone » activés : l'un ouvert, verrouiller le
       téléphone, brancher l'autre, appuyer sur une touche du premier :
       l'application s'affiche sur l'écran verrouillé ; aucune ligne au

@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * StartWait token checked before anything is parsed, the text read by
  * MediaTag.parse (never through the NFC launch guard), an album and
  * nothing else, and the screen turned on only under the deck's
- * showOverLockScreen option.
+ * showOverLockScreen option with its screen-off wake armed.
  */
 public class MediaKeyActivitySourceTest {
 
@@ -104,10 +104,13 @@ public class MediaKeyActivitySourceTest {
     }
 
     @Test
-    public void turns_the_screen_on_only_under_showOverLockScreen() throws IOException {
+    public void turns_the_screen_on_only_under_showOverLockScreen_and_the_screen_off_wake() throws IOException {
         String src = code();
         String hook = body(src, "protected MediaTag tagFromIntent(");
-        assertTrue(hook.contains("if (DeckPowerOptions.of(this).showOverLockScreen()) turnScreenOn();"));
+        // The deck lit for music disarms the plugin's screen-off wake: the
+        // album then starts with the phone left asleep.
+        assertTrue(hook.replaceAll("\\s+", " ").contains(
+            "if (DeckPowerOptions.of(this).albumKeyTurnsScreenOn(StreamDeckPlugin.screenOffWakeArmed())) { turnScreenOn(); }"));
         assertTrue("only after the token", hook.indexOf("turnScreenOn()") > hook.indexOf("StartWait.shared()"));
         String on = body(src, "private void turnScreenOn(");
         int check = on.indexOf("Build.VERSION.SDK_INT >= 27");

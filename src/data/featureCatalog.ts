@@ -1560,6 +1560,91 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: ["android/app/src/main/java/ca/erplibre/home/streamdeck/DeckSession.java"],
             },
             {
+                id: "streamdeck.sleep-music",
+                label: { en: "Deck lit for music while the phone sleeps", fr: "Deck allumé pour la musique pendant la veille" },
+                description: {
+                    en: "The deck stays lit with the screen off for the music only: media and page keys work, note and gallery keys show 🌙.",
+                    fr: "Le deck reste allumé écran éteint pour la musique seulement : touches média et de page actives, notes et galerie en 🌙.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "Options › Sleep offers three choices for the deck while the phone "
+                        + "sleeps (deckSleepCoupling.DeckSleepMode, stored under "
+                        + "options.keepAwake.deckSleep, the former deck-lit boolean read as "
+                        + "« lit »): dark, lit with every key, lit for the music. Both lit "
+                        + "choices need the keepAwake power option and turn it on. In "
+                        + "« media » with the screen off, StreamDeckController._asleep holds: "
+                        + "keyFace draws the keys that need the screen (needsScreen: notes, "
+                        + "gallery, media library) as 🌙 on dark grey, runDeckAction ignores "
+                        + "them (logged « screen off, music only »), the stop of a recording "
+                        + "under way still works, and the gallery remote yields the deck to "
+                        + "the home surface until the screen is on again. The decks stay lit "
+                        + "(isLit), so the Neo and Plus screens keep following the music. "
+                        + "setWakeOnKeyPress gets screenOff false: no press turns the screen "
+                        + "on (DeckPowerOptions.wakeScreenOnKeyPress), nor does MediaKeyActivity, "
+                        + "which an album key starts with the app hidden and the player "
+                        + "stopped (albumKeyTurnsScreenOn reads StreamDeckPlugin."
+                        + "screenOffWakeArmed). In deep Doze Android ignores keepAwake's "
+                        + "wake lock once no foreground service of the app runs (the "
+                        + "player's leaves the foreground some minutes after a pause): "
+                        + "with both lit choices and the app not exempt from battery "
+                        + "optimization (StreamDeckPlugin.batteryExempt), Options › Sleep "
+                        + "shows a warning and a button to the system list "
+                        + "(requestBatteryExemption, needsBatteryExemption), read again "
+                        + "each time the page is visible.",
+                    fr: "Options › Mise en veille offre trois choix pour le deck pendant la "
+                        + "veille (deckSleepCoupling.DeckSleepMode, rangé sous "
+                        + "options.keepAwake.deckSleep, l'ancien booléen « deck allumé » lu "
+                        + "comme « lit ») : éteint, allumé avec toutes ses touches, allumé "
+                        + "pour la musique. Les deux choix allumés ont besoin de l'option "
+                        + "d'énergie keepAwake et la cochent. En « media » écran éteint, "
+                        + "StreamDeckController._asleep tient : keyFace dessine les touches qui "
+                        + "ont besoin de l'écran (needsScreen : notes, galerie, bibliothèque) "
+                        + "en 🌙 sur gris foncé, runDeckAction les ignore (journal « screen "
+                        + "off, music only »), l'arrêt d'un enregistrement en cours marche "
+                        + "toujours, et la télécommande de galerie rend le deck à la surface "
+                        + "d'accueil jusqu'au retour de l'écran. Les decks restent allumés "
+                        + "(isLit), donc les écrans du Neo et du Plus suivent la musique. "
+                        + "setWakeOnKeyPress reçoit screenOff faux : aucun appui n'allume "
+                        + "l'écran (DeckPowerOptions.wakeScreenOnKeyPress), ni MediaKeyActivity, "
+                        + "qu'une touche d'album lance appli cachée et lecteur à l'arrêt "
+                        + "(albumKeyTurnsScreenOn lit StreamDeckPlugin.screenOffWakeArmed). "
+                        + "En Doze profond, Android ignore le verrou de veille de keepAwake "
+                        + "dès qu'aucun service au premier plan de l'appli ne tourne (celui "
+                        + "du lecteur quitte le premier plan quelques minutes après une "
+                        + "pause) : avec les deux choix allumés et l'appli sans dispense "
+                        + "d'optimisation de la batterie (StreamDeckPlugin.batteryExempt), "
+                        + "Options › Mise en veille affiche un avertissement et un bouton "
+                        + "vers la liste du système (requestBatteryExemption, "
+                        + "needsBatteryExemption), relue chaque fois que la page redevient "
+                        + "visible.",
+                },
+                dependsOn: ["streamdeck.power-options"],
+                demo: { kind: "options", sectionId: "keep-awake" },
+                files: [
+                    "src/services/deckSleepCoupling.ts",
+                    "src/services/streamDeckController.ts",
+                    "src/services/streamdeck/deckActions.ts",
+                    "src/services/streamdeck/deckKeyFaces.ts",
+                    "src/services/streamDeckPowerOptions.ts",
+                    "src/components/options/keep_awake/options_keep_awake_component.ts",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/DeckPowerOptions.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaKeyActivity.java",
+                ],
+                tests: [
+                    "src/__tests__/deckSleepCoupling.test.ts",
+                    "src/__tests__/deckSleepPanels.test.ts",
+                    "src/__tests__/streamDeckPowerOptions.test.ts",
+                    "src/__tests__/streamDeckControllerLayout.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "src/__tests__/deckActions.test.ts",
+                    "src/__tests__/deckKeyFaces.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/DeckPowerOptionsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaKeyActivitySourceTest.java",
+                ],
+            },
+            {
                 id: "streamdeck.power-options",
                 label: { en: "Power options", fr: "Options d'énergie" },
                 description: {
@@ -1578,18 +1663,27 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "clears them in onStop; any other launch stays behind "
                         + "the lock screen. A deck key press lights the screen "
                         + "only with this option (wakeScreenOnKeyPress), and "
-                        + "does so whenever the screen is off. keepAwake: the partial wake lock is "
+                        + "does so whenever the screen is off, except while the "
+                        + "deck stays lit for music, where the phone stays asleep "
+                        + "and MediaKeyActivity leaves the screen off too "
+                        + "(albumKeyTurnsScreenOn). That screen-off wake, armed "
+                        + "or not, is stored beside the two options, so that "
+                        + "while the deck stays lit for music a USB attach or a "
+                        + "deck relaunch shows nothing over the lock screen, the "
+                        + "WebView not started yet included. keepAwake: the partial wake lock is "
                         + "held and each session sends its 700 ms heartbeat while "
                         + "a deck is open; the lock stays held while a self-closed "
                         + "deck waits to be reopened. Off, the phone may suspend the USB bus "
                         + "with the screen off: the deck may flicker or go dark "
                         + "and its keys may not reach the app, nor wake the phone. "
-                        + "deckSleepCoupling ties keepAwake to the deck kept "
-                        + "lit beside it, which needs it: turning "
-                        + "that option on turns keepAwake on first, and leaves "
-                        + "the option off when keepAwake stays off; turning "
-                        + "keepAwake off turns that option off, and a line "
-                        + "under the group says so.",
+                        + "deckSleepCoupling ties keepAwake to the deck's two "
+                        + "lit choices beside it, which need it: choosing one "
+                        + "turns keepAwake on first, and leaves the deck as it "
+                        + "was when keepAwake stays off; turning keepAwake off "
+                        + "sets the deck back to dark, and a line under the "
+                        + "group says so. batteryExempt and "
+                        + "requestBatteryExemption read the battery "
+                        + "optimization exemption and open its system list.",
                     fr: "DeckPowerOptions range deux booléens dans les "
                         + "SharedPreferences, faux tant que l'utilisateur ne les "
                         + "coche pas dans Options › Mise en veille ; getPowerOptions / "
@@ -1601,7 +1695,15 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "retire dans onStop ; tout autre lancement reste derrière "
                         + "l'écran verrouillé. Une touche du deck n'allume l'écran "
                         + "qu'avec cette option (wakeScreenOnKeyPress), et "
-                        + "l'allume dès qu'il est éteint. keepAwake : le verrou de veille "
+                        + "l'allume dès qu'il est éteint, sauf pendant que le deck "
+                        + "reste allumé pour la musique, où le téléphone reste en "
+                        + "veille et MediaKeyActivity laisse aussi l'écran éteint "
+                        + "(albumKeyTurnsScreenOn). Ce réveil écran éteint, armé "
+                        + "ou non, est enregistré à côté des deux options : tant "
+                        + "que le deck reste allumé pour la musique, un "
+                        + "branchement USB ou une relance par le deck n'affiche "
+                        + "rien par-dessus l'écran verrouillé, même avant le "
+                        + "démarrage de la WebView. keepAwake : le verrou de veille "
                         + "partiel est tenu et chaque session envoie son battement "
                         + "de 700 ms tant qu'un deck est ouvert ; le verrou reste "
                         + "tenu tant qu'un deck fermé de lui-même attend sa "
@@ -1609,12 +1711,15 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "téléphone peut suspendre le bus USB écran éteint : le "
                         + "deck peut clignoter ou s'éteindre et ses touches ne plus "
                         + "atteindre l'application, ni réveiller le téléphone. "
-                        + "deckSleepCoupling lie keepAwake à l'option « deck "
-                        + "allumé pendant la veille » à côté, qui "
-                        + "en a besoin : cocher celle-ci coche d'abord keepAwake, "
-                        + "et la laisse décochée si keepAwake reste désactivé ; "
-                        + "décocher keepAwake la décoche, et une ligne sous le "
-                        + "groupe le dit.",
+                        + "deckSleepCoupling lie keepAwake aux deux choix "
+                        + "allumés du deck à côté, qui en ont besoin : en "
+                        + "choisir un coche d'abord keepAwake, et laisse le deck "
+                        + "comme avant si keepAwake reste désactivé ; décocher "
+                        + "keepAwake remet le deck sur éteint, et une ligne sous "
+                        + "le groupe le dit. batteryExempt et "
+                        + "requestBatteryExemption lisent la dispense "
+                        + "d'optimisation de la batterie et ouvrent sa liste du "
+                        + "système.",
                 },
                 dependsOn: ["streamdeck.plugin-native"],
                 demo: { kind: "options", sectionId: "keep-awake" },
@@ -5525,15 +5630,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "App start (restoreKeepAwakeAtBoot, "
                         + "keepAwakePreference) sets the flag again when the "
                         + "stored choice is on; the Options row only shows "
-                        + "the stored choice. (2) Garder le Stream Deck allumé en veille "
-                        + "— signals StreamDeckController to skip the "
-                        + "brightness=0 dim when the screen goes off, AND "
-                        + "calls StreamDeckPlugin.setWakeOnKeyPress(true) "
+                        + "the stored choice. (2) The deck while the phone sleeps, "
+                        + "three choices (DeckSleepMode): « off » dims it "
+                        + "with the screen, a press lighting it 30 s; « lit » "
+                        + "and « media » tell StreamDeckController to skip "
+                        + "the brightness=0 dim, « media » for the music "
+                        + "only (streamdeck.sleep-music). Each choice calls "
+                        + "StreamDeckPlugin.setWakeOnKeyPress (wakeOnKeyPressOf), "
                         + "which arms a native keyPressHook in DeckSession. "
                         + "When a key is pressed while MainActivity is "
                         + "paused, the plugin starts the launch intent with "
-                        + "REORDER_TO_FRONT if the screen is lit already or "
-                        + "the Stream Deck showOverLockScreen power option is "
+                        + "REORDER_TO_FRONT if « lit » and the screen is lit "
+                        + "already, or the screen is off, not in « media », "
+                        + "and the Stream Deck showOverLockScreen power option is "
                         + "on; only that option makes it acquire "
                         + "SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP "
                         + "and show the app over the lock screen. Without "
@@ -5571,16 +5680,20 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "(restoreKeepAwakeAtBoot, keepAwakePreference) "
                         + "repose le drapeau quand le choix enregistré est "
                         + "activé ; la ligne d'Options ne fait qu'afficher "
-                        + "le choix enregistré. (2) Garder le Stream "
-                        + "Deck allumé en veille — indique à "
+                        + "le choix enregistré. (2) Le deck pendant la "
+                        + "veille, trois choix (DeckSleepMode) : « off » "
+                        + "l'éteint avec l'écran, un appui le rallumant "
+                        + "30 s ; « lit » et « media » indiquent à "
                         + "StreamDeckController de sauter le dim "
-                        + "brightness=0 quand l'écran s'éteint, ET "
-                        + "appelle StreamDeckPlugin.setWakeOnKeyPress(true) "
+                        + "brightness=0, « media » pour la musique seulement "
+                        + "(streamdeck.sleep-music). Chaque choix appelle "
+                        + "StreamDeckPlugin.setWakeOnKeyPress (wakeOnKeyPressOf), "
                         + "qui arme un keyPressHook natif dans "
                         + "DeckSession. Sur pression touche pendant que "
                         + "MainActivity est en pause, le plugin lance "
-                        + "l'intent avec REORDER_TO_FRONT si l'écran est déjà "
-                        + "allumé ou si l'option showOverLockScreen du Stream "
+                        + "l'intent avec REORDER_TO_FRONT si « lit » et l'écran "
+                        + "est déjà allumé, ou si l'écran est éteint, hors « media », "
+                        + "et l'option showOverLockScreen du Stream "
                         + "Deck est activée ; seule cette option lui fait "
                         + "acquérir SCREEN_BRIGHT_WAKE_LOCK | "
                         + "ACQUIRE_CAUSES_WAKEUP et montrer l'application "

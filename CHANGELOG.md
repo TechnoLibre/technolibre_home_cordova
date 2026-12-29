@@ -809,8 +809,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Stream Deck stays lit behind another app** — the deck now dims with
   the screen, not with the app: switching to another app leaves it lit,
   its keys working and their faces live, the gallery remote's pages
-  included; it goes dark with the screen off, unless « Keep the Stream
-  Deck lit while the phone sleeps » is on, and lights again with the screen. After a
+  included; it goes dark with the screen off, unless set to stay lit
+  while the phone sleeps, and lights again with the screen. After a
   long stretch off, a deck that sent nothing since is restarted as soon as
   the screen comes back on, the app in front or not. While the phone is
   locked, the screen on included, the gallery remote shows no thumbnail
@@ -835,6 +835,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now « Let the deck turn the screen on and show the app over the lock
   screen », in Options › Stream Deck). Each says plainly what it does and
   what it costs in battery
+- **Stream Deck lit for music while the phone sleeps** — in Options ›
+  Sleep, the deck now has three choices for when the screen turns off:
+  « Goes dark », « Stays lit, every key working », or « Stays lit for
+  music ». With the last one the phone stays asleep while the deck keeps
+  playing: play/pause, tracks, volume, shuffle, repeat, albums and pages
+  work, the Neo and Plus screens follow what plays, and the note, gallery
+  and library keys show 🌙 and do nothing until the screen is back on; no
+  press turns the screen on, an album key included. Both « Stays lit »
+  choices turn on « Keep the phone awake while a deck is connected », and
+  cost battery. A phone left still for long with no music playing may
+  still fall into Android's deep sleep, the deck lit but its keys dead:
+  without a battery optimization exemption, Options › Sleep says so and
+  opens the system list
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

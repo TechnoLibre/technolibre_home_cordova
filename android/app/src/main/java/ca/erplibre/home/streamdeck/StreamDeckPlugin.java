@@ -36,6 +36,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import ca.erplibre.home.BatteryExemption;
 import ca.erplibre.home.streamdeck.encoder.ImageEncoder;
 import ca.erplibre.home.streamdeck.events.EventEmitter;
 import ca.erplibre.home.streamdeck.usb.AttachedDevice;
@@ -158,6 +159,17 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      *  wakeScreenOnKeyPress). Static so the per-session
      *  keyPressHook can read it without holding a reference to the plugin. */
     private static volatile boolean wakeOnKeyPress = false;
+    /** "A deck press with the screen off may turn it on" (with
+     *  showOverLockScreen) — on unless the JS side keeps the deck lit for
+     *  the music only, where the phone stays asleep; set with
+     *  setWakeOnKeyPress's screenOff, which DeckPowerOptions stores too,
+     *  and read back from it by load(). */
+    private static volatile boolean wakeWhenScreenOff = true;
+
+    /** Whether a deck press with the screen off may turn it on, as last
+     *  set by setWakeOnKeyPress's screenOff; true until set. Read by
+     *  MediaKeyActivity, which a deck press starts too. */
+    public static boolean screenOffWakeArmed() { return wakeWhenScreenOff; }
     /** True between handleOnPause and handleOnResume — the only window
      *  where the wake-on-press path should actually fire an intent.
      *  Without this gate every press would relaunch MainActivity even
@@ -239,6 +251,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         usb = (UsbManager) ctx.getSystemService(Context.USB_SERVICE);
         permissions = new UsbPermissionRequester(ctx, usb);
         power = DeckPowerOptions.of(ctx);
+        wakeWhenScreenOff = power.screenOffWakeArmed();
         reattachTimer = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "deck-reattach");
             t.setDaemon(true);
@@ -1228,14 +1241,23 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * normally take them. With the screen off, a press does so, armed or
      * not, only with showOverLockScreen on, and then acquires a
      * screen-bright wake lock first; without that option the screen stays
-     * off and the press reaches the app only as keyChanged.
+     * off and the press reaches the app only as keyChanged. screenOff
+     * false (absent is true) disarms that screen-off wake too, so a press
+     * never turns the screen on: the deck then plays music with the phone
+     * asleep. screenOff is stored in DeckPowerOptions, where MainActivity
+     * reads it before the WebView starts: disarmed, a USB attach shows
+     * nothing over the lock screen either. Resolves {enabled, screenOff}.
      */
     @PluginMethod
     public void setWakeOnKeyPress(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled"));
+        boolean screenOff = !Boolean.FALSE.equals(call.getBoolean("screenOff", true));
         wakeOnKeyPress = enabled;
+        wakeWhenScreenOff = screenOff;
+        power.setScreenOffWakeArmed(screenOff);
         JSObject r = new JSObject();
         r.put("enabled", enabled);
+        r.put("screenOff", screenOff);
         call.resolve(r);
     }
 
@@ -1267,6 +1289,45 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         call.resolve(powerOptionsJson());
     }
 
+    /**
+     * Whether Android exempts the app from battery optimization, without
+     * which deep Doze ignores keepAwake's wake lock once no foreground
+     * service of the app runs: the deck kept lit stays lit, its keys
+     * dead. Resolves {exempt}.
+     */
+    @PluginMethod
+    public void batteryExempt(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("exempt", BatteryExemption.ignoringBatteryOptimizations(getContext()));
+        call.resolve(r);
+    }
+
+    /**
+     * Opens the system list of battery optimization exemptions, where the
+     * user picks the app (BatteryExemption.openBatterySettings), not the
+     * direct request dialog, which Google Play keeps for a few kinds of
+     * app. Resolves {alreadyExempt: true} without opening anything when
+     * the app already is exempt, {alreadyExempt: false, opened: true}
+     * once the list opens; rejects when the phone has no such list.
+     */
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        JSObject r = new JSObject();
+        if (BatteryExemption.ignoringBatteryOptimizations(getContext())) {
+            r.put("alreadyExempt", true);
+            call.resolve(r);
+            return;
+        }
+        try {
+            BatteryExemption.openBatterySettings(getContext());
+            r.put("alreadyExempt", false);
+            r.put("opened", true);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("battery settings not found: " + e.getMessage());
+        }
+    }
+
     private JSObject powerOptionsJson() {
         JSObject r = new JSObject();
         r.put("showOverLockScreen", power.showOverLockScreen());
@@ -1279,8 +1340,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * every accepted key down (release events are filtered upstream),
      * after keyChanged has been emitted. Returns at once unless DeckPowerOptions
      * .bringAppForwardOnKeyPress holds: the activity paused, and either the
-     * screen off with showOverLockScreen on, or wakeOnKeyPress armed with
-     * the screen lit already or showOverLockScreen on. The activity is
+     * screen off with showOverLockScreen on and wakeWhenScreenOff armed, or
+     * wakeOnKeyPress armed with the screen lit already or
+     * showOverLockScreen on. The activity is
      * never relaunched while the user is in it, and the screen is turned
      * on only under wakeScreenOnKeyPress, which needs showOverLockScreen.
      */
@@ -1293,7 +1355,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             boolean interactive = pm != null && pm.isInteractive();
-            if (!p.bringAppForwardOnKeyPress(wakeOnKeyPress, activityPaused, interactive)) return;
+            if (!p.bringAppForwardOnKeyPress(wakeOnKeyPress, wakeWhenScreenOff, activityPaused, interactive)) return;
             // SCREEN_BRIGHT_WAKE_LOCK + ACQUIRE_CAUSES_WAKEUP +
             // ON_AFTER_RELEASE is the smallest API surface that
             // actually wakes the display from off — modern guidance
@@ -1302,7 +1364,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             // foreground. We need the wake to happen even when the
             // OS is throttling activity launches, so the deprecated
             // wake lock combo is the right tool here.
-            if (pm != null && p.wakeScreenOnKeyPress(wakeOnKeyPress, activityPaused, interactive)) {
+            if (pm != null && p.wakeScreenOnKeyPress(wakeOnKeyPress, wakeWhenScreenOff, activityPaused, interactive)) {
                 int flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                           | PowerManager.ACQUIRE_CAUSES_WAKEUP
                           | PowerManager.ON_AFTER_RELEASE;

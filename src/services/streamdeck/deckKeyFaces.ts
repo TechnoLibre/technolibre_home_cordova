@@ -11,7 +11,9 @@
  * key's size by shortLabel. An empty key is blank (black, no text), and
  * so are the note-page keys while no note page is mounted. While the
  * audio or video recording of a note runs, its key is a stop key (⏹️ on
- * red), whatever its own icon and label.
+ * red), whatever its own icon and label. Asleep (the screen off, the deck
+ * lit for the music only), a key that needs the screen (needsScreen)
+ * shows 🌙 on a dark grey with its label, since its press does nothing.
  *
  * Media keys follow the player: the toggle shows what a press does
  * (pause while playing, play otherwise), shuffle and repeat are lit while
@@ -22,7 +24,7 @@
  */
 import type { PlayerPhase, PlayerSnapshot } from "../media/mediaPlayerService";
 import type { RepeatMode } from "../../plugins/mediaPlayerPlugin";
-import type { DeckAlbumState, RecordingKind } from "./deckActions";
+import { needsScreen, type DeckAlbumState, type RecordingKind } from "./deckActions";
 import { type DeckActionId, type DeckAlbumRef, type DeckIconId, type DeckKey, ICON_GLYPHS } from "./deckLayout";
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -78,7 +80,12 @@ export interface FaceContext {
     album: (ref: DeckAlbumRef) => DeckAlbumState;
     /** The note recording under way, absent or null when none runs. */
     recording?: RecordingKind | null;
+    /** The screen is off and the deck lit for the music only. */
+    asleep?: boolean;
 }
+
+/** The background of a key that needs the screen, asleep. */
+const ASLEEP_BG = "#111827";
 
 const BLANK: Readonly<KeyFace> = {
     icon: "", label: "", bg: "#000000", cover: null, mark: "none", missing: false, blank: true,
@@ -226,6 +233,10 @@ export function keyFace(key: DeckKey | null, ctx: FaceContext): KeyFace {
         // A press stops the recording: the key says so, whatever its own icon and label.
         const label = shortLabel(ctx.t("streamdeck.keys.tile.recording_stop"), ctx.keyPx);
         return { icon: "⏹️", label, bg: STOP_BG, cover: null, mark: "none", missing: false, blank: false };
+    }
+    if (ctx.asleep && needsScreen(key, ctx)) {
+        const label = shortLabel(key.label ?? tileLabel(key.action, ctx.t), ctx.keyPx);
+        return { icon: "🌙", label, bg: ASLEEP_BG, cover: null, mark: "none", missing: false, blank: false };
     }
     const album = key.action === "media_album" ? ctx.album(key.album) : null;
     const label = shortLabel(key.label ?? defaultLabel(key, ctx, album), ctx.keyPx);

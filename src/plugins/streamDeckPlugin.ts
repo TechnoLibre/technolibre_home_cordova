@@ -286,9 +286,13 @@ interface StreamDeckPluginApi {
      * A press reaches the reader with
      * the screen off reliably only with the keepAwake power option, whose
      * wake lock and heartbeat keep the USB bus up; this method only arms
-     * the wake-on-press path.
+     * the wake-on-press path. screenOff false (absent is true) disarms the
+     * screen-off wake too: no press turns the screen on, as while the deck
+     * plays music with the phone asleep. The plugin stores screenOff, so a
+     * USB attach, read before any JS runs, shows nothing over the lock
+     * screen either while it is false.
      */
-    setWakeOnKeyPress(opts: { enabled: boolean }): Promise<{ enabled: boolean }>;
+    setWakeOnKeyPress(opts: { enabled: boolean; screenOff?: boolean }): Promise<{ enabled: boolean; screenOff?: boolean }>;
 
     /** Whether the phone's screen is on now (PowerManager.isInteractive)
      *  and the phone locked (KeyguardManager.isDeviceLocked, true when
@@ -307,6 +311,16 @@ interface StreamDeckPluginApi {
     /** Store the fields given, leave the others; resolves with both.
      *  keepAwake applies at once to the open decks. */
     setPowerOptions(opts: Partial<DeckPowerOptions>): Promise<DeckPowerOptions>;
+    /** Whether Android exempts the app from battery optimization
+     *  (PowerManager.isIgnoringBatteryOptimizations; true before Android
+     *  6, false when it cannot be read). Exempt, the app keeps keepAwake's
+     *  wake lock in deep Doze. */
+    batteryExempt(): Promise<{ exempt: boolean }>;
+    /** Opens the system list of battery optimization exemptions, where
+     *  the user picks the app; resolves {alreadyExempt: true} without
+     *  opening anything when it already is exempt. Rejects when the
+     *  phone has no such list. */
+    requestBatteryExemption(): Promise<{ alreadyExempt: boolean; opened?: boolean }>;
 
     /** Rejects "missing:key" / "invalid_key:N" for a key the deck lacks,
      *  "image_oversized:WxH>KWxKH" for an image larger than the key, and

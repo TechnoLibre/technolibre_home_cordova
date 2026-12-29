@@ -58,11 +58,12 @@ export const Events: Record<string, string> = {
 	STREAMDECK_GALLERY_OPEN: "streamdeck_gallery_open",
 	/** Controller → component: close fullscreen / navigate back. */
 	STREAMDECK_GALLERY_BACK: "streamdeck_gallery_back",
-	/** deckSleepCoupling → controller and Options › Sleep: keep deck lit
-	 *  during phone sleep instead of dimming brightness to 0 on hidden. */
+	/** deckSleepCoupling → controller and Options › Sleep: { mode }, what
+	 *  the deck does while the phone sleeps (DeckSleepMode): dark, lit
+	 *  with every key, or lit for the music only. */
 	STREAMDECK_KEEP_AWAKE: "streamdeck_keep_awake",
-	/** deckSleepCoupling → Options › Stream Deck: both power options as
-	 *  the plugin now stores them, after a write from another section. */
+	/** deckSleepCoupling → Options › Sleep: both power options as the
+	 *  plugin now stores them, after a write. */
 	STREAMDECK_POWER_OPTIONS: "streamdeck_power_options",
 	/** The chat cache changed — the screens reread conversations and counters. */
 	CHAT_CHANGED: "chatchanged",

@@ -815,8 +815,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Stream Deck stays lit behind another app** — the deck now dims with
   the screen, not with the app: switching to another app leaves it lit,
   its keys working and their faces live, the gallery remote's pages
-  included; it goes dark with the screen off, unless « Keep the Stream
-  Deck lit while the phone sleeps » is on, and lights again with the screen. After a
+  included; it goes dark with the screen off, unless set to stay lit
+  while the phone sleeps, and lights again with the screen. After a
   long stretch off, a deck that sent nothing since is restarted as soon as
   the screen comes back on, the app in front or not. While the phone is
   locked, the screen on included, the gallery remote shows no thumbnail
@@ -841,6 +841,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now « Let the deck turn the screen on and show the app over the lock
   screen », in Options › Stream Deck). Each says plainly what it does and
   what it costs in battery
+- **Stream Deck lit for music while the phone sleeps** — in Options ›
+  Sleep, the deck now has three choices for when the screen turns off:
+  « Goes dark », « Stays lit, every key working », or « Stays lit for
+  music ». With the last one the phone stays asleep while the deck keeps
+  playing: play/pause, tracks, volume, shuffle, repeat, albums and pages
+  work, the Neo and Plus screens follow what plays, and the note, gallery
+  and library keys show 🌙 and do nothing until the screen is back on; no
+  press turns the screen on, an album key included. Both « Stays lit »
+  choices turn on « Keep the phone awake while a deck is connected », and
+  cost battery. A phone left still for long with no music playing may
+  still fall into Android's deep sleep, the deck lit but its keys dead:
+  without a battery optimization exemption, Options › Sleep says so and
+  opens the system list
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3357,8 +3370,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deck s'éteint maintenant avec l'écran, non avec l'application : passer à
   une autre application le laisse allumé, ses touches actives et leurs
   faces à jour, les pages de la télécommande de galerie comprises ; il
-  s'éteint avec l'écran, sauf si « Garder le Stream Deck allumé pendant la veille »
-  est cochée, et se rallume avec l'écran. Après une longue période écran
+  s'éteint avec l'écran, sauf s'il est réglé pour rester allumé pendant la
+  veille, et se rallume avec l'écran. Après une longue période écran
   éteint, un deck qui n'a rien envoyé depuis redémarre dès que l'écran se
   rallume, l'application devant ou non. Tant que le téléphone est
   verrouillé, écran allumé compris, la télécommande de galerie ne montre
@@ -3387,6 +3400,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deck allumer l'écran et afficher l'application par-dessus l'écran
   verrouillé », dans Options › Stream Deck). Chacun dit simplement ce
   qu'il fait et ce qu'il coûte en batterie
+- **Stream Deck allumé pour la musique pendant la veille** — dans Options
+  › Mise en veille, le deck a désormais trois choix pour quand l'écran
+  s'éteint : « S'éteint », « Reste allumé, toutes ses touches actives »
+  ou « Reste allumé pour la musique ». Avec ce dernier, le téléphone reste
+  en veille pendant que le deck continue de jouer : lecture/pause,
+  pistes, volume, aléatoire, répéter, albums et pages marchent, les
+  écrans du Neo et du Plus suivent ce qui joue, et les touches de notes,
+  de galerie et de bibliothèque montrent 🌙 et ne font rien jusqu'au
+  retour de l'écran ; aucun appui n'allume l'écran, touche d'album
+  comprise. Les deux choix « Reste allumé » cochent « Garder le téléphone
+  éveillé tant qu'un deck est branché », et coûtent de la batterie. Un
+  téléphone longtemps immobile sans musique en cours peut quand même
+  tomber dans la veille profonde d'Android, le deck allumé mais ses
+  touches sans effet : sans dispense d'optimisation de la batterie,
+  Options › Mise en veille le dit et ouvre la liste du système
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -5,6 +5,7 @@ import android.os.Build;
 import android.view.WindowManager;
 
 import ca.erplibre.home.streamdeck.DeckPowerOptions;
+import ca.erplibre.home.streamdeck.StreamDeckPlugin;
 
 /**
  * Plays the album of a Stream Deck key pressed while the app is hidden,
@@ -31,7 +32,9 @@ import ca.erplibre.home.streamdeck.DeckPowerOptions;
  * Screen: with DeckPowerOptions' showOverLockScreen on, the option that
  * already lets a deck press light the screen, it turns the screen on
  * (setTurnScreenOn from API 27, FLAG_TURN_SCREEN_ON below), so an
- * unlock prompt or a message can be seen; otherwise the screen stays as
+ * unlock prompt or a message can be seen; otherwise, and while the deck
+ * plays music with the phone asleep (the plugin's screen-off wake
+ * disarmed, DeckPowerOptions.albumKeyTurnsScreenOn), the screen stays as
  * it is.
  *
  * Rebuilt from saved state, it finishes and runs nothing: there is no NFC
@@ -51,7 +54,9 @@ public final class MediaKeyActivity extends MediaTagActivity {
             finish();
             return null;
         }
-        if (DeckPowerOptions.of(this).showOverLockScreen()) turnScreenOn();
+        if (DeckPowerOptions.of(this).albumKeyTurnsScreenOn(StreamDeckPlugin.screenOffWakeArmed())) {
+            turnScreenOn();
+        }
         MediaTag tag;
         try {
             tag = MediaTag.parse(intent.getStringExtra(EXTRA_TAG));
