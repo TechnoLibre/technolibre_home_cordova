@@ -61,6 +61,13 @@ Plus, Neo.
       and their faces follow the player. Turn the screen off: the deck goes
       dark. Turn it on, at the lock screen or in the other app: the deck
       lights again with its current keys.
+- [ ] « Keep the Stream Deck lit during sleep » off, « Keep the phone
+      awake while a deck is connected » on: turn the screen off, the deck
+      goes dark. Press Note: the deck lights with its keys and no note
+      opens (the log reads « deck lit, key not run »); press a page key:
+      the page turns. Leave it 30 s: dark again. With « Let the deck turn
+      the screen on… » on too, the press on the dark deck also turns the
+      screen on and shows the app over the lock screen.
 - [ ] Applications › Gallery with more photos than thumb keys, then switch
       to another app, screen on: « Suiv. » and « Préc. » turn the deck's
       pages there too; back in ERPLibre, a thumb opens the photo it shows.

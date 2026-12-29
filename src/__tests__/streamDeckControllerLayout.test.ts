@@ -42,7 +42,7 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
 
 vi.mock("../plugins/streamDeckPlugin", () => ({ StreamDeckPlugin: mockPlugin }));
 
-import { StreamDeckController } from "../services/streamDeckController";
+import { PRESS_LIT_MS, StreamDeckController } from "../services/streamDeckController";
 import { phoneLocked, phoneLockSource } from "../services/phoneLock";
 
 let visibility: "visible" | "hidden" = "visible";
@@ -405,7 +405,6 @@ describe("StreamDeckController layouts", () => {
         });
 
         it("presses wait for the stored layouts while they load, in order", async () => {
-            visibility = "hidden";
             const c = make({ boot: [MK2], ready: false });
             c.layouts.stored.mk2 = notesWith("mk2", { 0: { action: "open_media" } });
             await c.ctrl.start();
@@ -578,20 +577,20 @@ describe("StreamDeckController layouts", () => {
             expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MI01", percent: 0 });
         });
 
-        it("while the deck is dimmed, a page key changes the page and visible paints it", async () => {
+        it("while the deck is dimmed, a page key lights it and changes no page", async () => {
             const c = make({ boot: [MINI] });
             c.layouts.stored.mini = valid(buildProfile("music", "mini", []));
             await c.ctrl.start();
             await c.setVisibility("hidden");
             expect(mockPlugin.setBrightness).toHaveBeenCalledWith({ deckId: "MI01", percent: 0 });
-            mockPlugin.setKeyImage.mockClear();
+            c.press("MI01", 5);
+            await settle();
+            expect(c.ctrl.currentPage("MI01")).toBe(0);
+            expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MI01", percent: 50 });
             c.press("MI01", 5);
             await settle();
             expect(c.ctrl.currentPage("MI01")).toBe(1);
-            expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
-            await c.setVisibility("visible");
-            expect(keysWritten()).toEqual(range(6));
-            expect(writes().find((w) => w.key === 5)?.texts).toEqual(["➡️", "2/2"]);
+            expect(writes().at(-1)?.texts).toEqual(["➡️", "2/2"]);
         });
 
         it("a brief hide repaints only changed faces", async () => {
@@ -957,10 +956,14 @@ describe("StreamDeckController layouts", () => {
                 await c.setVisibility("hidden");
                 await c.screen(false);
                 mockPlugin.setKeyImage.mockClear();
+                // The press lights the dark deck: neutral faces, no page turned.
                 c.press("MK01", 13);
                 await settle();
                 expect(c.ctrl.currentGalleryPage()).toBe(0);
-                expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+                expect(lastFace(0)).toEqual(["🔒"]);
+                c.press("MK01", 13);
+                await settle();
+                expect(c.ctrl.currentGalleryPage()).toBe(0);
                 await c.screen(true);
                 expect(lastFace(0)).toContain("#1");
             });
@@ -1279,6 +1282,111 @@ describe("StreamDeckController layouts", () => {
             expect(mockPlugin.screenState).toHaveBeenCalledTimes(1);
             expect(c.trigger).toHaveBeenCalledWith(Events.STREAMDECK_ADD_AUDIO, { deckId: "MK01" });
         });
+
+        describe("a press on the deck dark with the screen off", () => {
+            it("lights the deck without running its key; the next press runs", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.setVisibility("hidden");
+                await c.screen(false);
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 0 });
+                c.press("MK01", 0);
+                await settle();
+                expect(navigations(c.trigger)).toEqual([]);
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+                expect(c.ctrl.isLit()).toBe(true);
+                expect(c.log).toHaveBeenCalledWith("streamdeck key 0: deck lit, key not run");
+                c.press("MK01", 0);
+                await settle();
+                expect(navigations(c.trigger)).toEqual(["/note/n1"]);
+            });
+
+            it("paints the faces the deck missed while dark", async () => {
+                const c = await started({ boot: [MK2] });
+                await c.screen(false);
+                c.layouts.save(valid(buildProfile("music", "mk2", [])));
+                await settle();
+                mockPlugin.setKeyImage.mockClear();
+                c.press("MK01", 0);
+                await settle();
+                expect(keysWritten()).toEqual(range(15));
+            });
+
+            it("the deck goes dark again after PRESS_LIT_MS without a press, the screen still off", async () => {
+                vi.useRealTimers();
+                vi.useFakeTimers();
+                vi.setSystemTime(clock);
+                const c = await startedFake({ boot: [MK2] });
+                await c.screen(false);
+                c.press("MK01", 0);
+                await vi.advanceTimersByTimeAsync(PRESS_LIT_MS - 1_000);
+                // A press while lit runs, and keeps the deck lit longer.
+                c.press("MK01", 14);
+                await vi.advanceTimersByTimeAsync(PRESS_LIT_MS - 1_000);
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 50 });
+                await vi.advanceTimersByTimeAsync(1_000);
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 0 });
+                expect(c.ctrl.isLit()).toBe(false);
+            });
+
+            it("the screen back on keeps the deck lit past PRESS_LIT_MS", async () => {
+                vi.useRealTimers();
+                vi.useFakeTimers();
+                vi.setSystemTime(clock);
+                const c = await startedFake({ boot: [MK2] });
+                await c.screen(false);
+                c.press("MK01", 0);
+                await vi.advanceTimersByTimeAsync(1_000);
+                await c.screen(true);
+                mockPlugin.setBrightness.mockClear();
+                await vi.advanceTimersByTimeAsync(PRESS_LIT_MS);
+                expect(mockPlugin.setBrightness).not.toHaveBeenCalled();
+                expect(c.ctrl.isLit()).toBe(true);
+            });
+
+            it("a deck kept lit by keep-awake runs the press at once", async () => {
+                const c = await started({ boot: [MK2] });
+                c.keepAwake(true);
+                await c.screen(false);
+                c.press("MK01", 0);
+                await settle();
+                expect(navigations(c.trigger)).toEqual(["/note/n1"]);
+            });
+
+            it("keep-awake turned off while the press keeps the deck lit leaves it lit", async () => {
+                const c = await started({ boot: [MK2] });
+                c.keepAwake(true);
+                await c.screen(false);
+                c.keepAwake(false);
+                await settle();
+                expect(mockPlugin.setBrightness).toHaveBeenLastCalledWith({ deckId: "MK01", percent: 0 });
+                c.press("MK01", 0);
+                await settle();
+                mockPlugin.setBrightness.mockClear();
+                c.keepAwake(true);
+                c.keepAwake(false);
+                await settle();
+                expect(mockPlugin.setBrightness).not.toHaveBeenCalled();
+            });
+        });
+
+        /** started() under fake timers: settles with the timers advanced by 0. */
+        async function startedFake(opts: { boot?: DeckInfo[] } = {}) {
+            let state = { on: true, locked: false };
+            const set = (next: Partial<typeof state>) => {
+                state = { ...state, ...next };
+                mockPlugin.screenState.mockResolvedValue(state);
+            };
+            set({});
+            const c = make(opts);
+            await c.ctrl.start();
+            await vi.advanceTimersByTimeAsync(0);
+            const screen = async (on: boolean, locked = false) => {
+                set({ on, locked });
+                listeners["screenChanged"]({ on, locked });
+                await vi.advanceTimersByTimeAsync(0);
+            };
+            return { ...c, screen };
+        }
 
         it("keep-awake turned off behind another app, screen on, leaves the deck lit", async () => {
             const c = await started({ boot: [MK2] });

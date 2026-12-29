@@ -68,6 +68,14 @@ Plus, Neo.
       lecteur. Éteindre l'écran : le deck s'éteint. Le rallumer, à l'écran
       verrouillé ou dans l'autre application : le deck se rallume avec ses
       touches du moment.
+- [ ] « Garder le Stream Deck allumé en veille » décochée, « Garder le
+      téléphone éveillé tant qu'un deck est branché » cochée : éteindre
+      l'écran, le deck s'éteint. Presser Note : le deck se rallume avec ses
+      touches et aucune note ne s'ouvre (le journal indique « deck lit, key
+      not run ») ; presser une touche de page : la page tourne. Attendre
+      30 s : le deck s'éteint de nouveau. Avec « Laisser le deck allumer
+      l'écran… » cochée aussi, l'appui sur le deck noir allume aussi l'écran
+      et affiche l'application par-dessus l'écran verrouillé.
 - [ ] Applications › Galerie avec plus de photos que de touches de
       miniature, puis passer à une autre application, écran allumé :
       « Suiv. » et « Préc. » y tournent aussi les pages du deck ; de retour

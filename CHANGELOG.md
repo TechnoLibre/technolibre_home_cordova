@@ -821,6 +821,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   n of N », the album and the time left counting down, with the album
   cover on the Plus; nothing changes on them while nothing plays. On the
   Plus, a touch on the screen plays or pauses, and a dial sets the volume
+- **A key press lights the dark Stream Deck** — with the screen off and
+  the deck dark, a key press lights the deck with its keys without running
+  the key; the next presses run, and the deck goes dark again after 30 s
+  without a press. With « Let the deck turn the screen on… », that press
+  also turns the screen on and shows the app over the lock screen. Presses
+  reach the app with the screen off only with « Keep the phone awake while
+  a deck is connected »
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

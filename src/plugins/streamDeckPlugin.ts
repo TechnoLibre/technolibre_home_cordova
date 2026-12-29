@@ -278,10 +278,11 @@ interface StreamDeckPluginApi {
 
     /**
      * When enabled, a key press while the host activity is paused brings
-     * MainActivity to the foreground. With the screen off it does so only
-     * with the showOverLockScreen power option on, which turns the screen
-     * on and shows the app over the lock screen; without that option the
-     * screen stays off and the press arrives as keyChanged only.
+     * MainActivity to the foreground, over a lit screen too. With the
+     * screen off, a press does so, enabled or not, only with the
+     * showOverLockScreen power option on, which turns the screen on and
+     * shows the app over the lock screen; without that option the screen
+     * stays off and the press arrives as keyChanged only.
      * A press reaches the reader with
      * the screen off reliably only with the keepAwake power option, whose
      * wake lock and heartbeat keep the USB bus up; this method only arms

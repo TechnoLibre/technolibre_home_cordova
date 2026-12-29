@@ -47,6 +47,11 @@ const GRID_FREE_ACTIONS: ReadonlySet<string> = new Set<GridFreeAction>([
 /** How long a press from a deck not known yet waits for its DeckInfo: the plugin's own bound for held presses. */
 const HELD_PRESS_MS = 10_000;
 
+/** How long a press lights a deck dark with the screen off: the deck
+ *  goes dark again once this long passes without a press, the screen
+ *  still off. */
+export const PRESS_LIT_MS = 30_000;
+
 /** At most this many characters of a reported model reach the log. */
 const LOGGED_MODEL_MAX = 32;
 
@@ -151,6 +156,9 @@ interface GalleryImageRef {
  * keep-awake, brightness 0) is not written: a full paint it misses marks
  * it stale, and the screen back on paints it whole, while every other
  * deck only gets a state refresh, since a dimmed deck keeps its images.
+ * A press on a dimmed deck runs no key: it lights the decks, which
+ * then take presses as with keep-awake, until PRESS_LIT_MS pass without
+ * a press, the screen still off, or the screen comes back on.
  *
  * Locked phone. The gallery remote's thumbnails are private: while the
  * phone is locked (_locked: the plugin's KeyguardManager.isDeviceLocked,
@@ -256,6 +264,12 @@ export class StreamDeckController {
     private lockWatched = false;
     /** The reader of the lock this controller published (phoneLock). */
     private readonly lockReader = () => this._locked();
+    /** Whether the decks were dimmed for the sleep and not lit since. */
+    private dimmed = false;
+    /** Whether a press on a dimmed deck lit the decks, the screen off;
+     *  pressLitTimer dims them again (PRESS_LIT_MS). */
+    private pressLit = false;
+    private pressLitTimer: ReturnType<typeof setTimeout> | undefined;
     /** When the screen went off, 0 while it is on. */
     private screenOffAt = 0;
     /** When the last stretch off that no health check covered yet
@@ -363,23 +377,14 @@ export class StreamDeckController {
             this.keepAwakeListener = (e: any) => {
                 const next = !!e?.detail?.enabled;
                 if (next === this.keepDeckAwake) return;
+                const wasLit = this._deckLit();
                 this.keepDeckAwake = next;
                 // Applied at once while the screen is off: turning the
                 // flag on lights the decks back up (~50 ms of USB
                 // traffic) and catches up the faces they missed while
                 // dimmed; turning it off dims them, so the deck does not
-                // drain power needlessly.
-                if (!this._screenLit()) {
-                    for (const info of this.decks.values()) {
-                        const pct = next ? this.getBrightness(info.deckId) : 0;
-                        const set = StreamDeckPlugin.setBrightness({
-                            deckId: info.deckId, percent: pct,
-                        }).catch((err) =>
-                            console.warn("[streamdeck] keep-awake re-apply:", err),
-                        );
-                        if (next) void set.then(() => this._catchUp(info));
-                    }
-                }
+                // drain power needlessly. A deck a press lit stays lit.
+                if (this._deckLit() !== wasLit) this._applyLit(next);
             };
             this.eventBus.addEventListener(
                 Events.STREAMDECK_KEEP_AWAKE,
@@ -571,6 +576,15 @@ export class StreamDeckController {
                 const now = Date.now();
                 const lastPress = this.lastPressAt.get(ev.key) ?? 0;
                 if (now - lastPress < StreamDeckController.NOTE_DEBOUNCE_MS) return;
+                if (this.dimmed && !this._deckLit() && this.decks.has(ev.deckId)) {
+                    // A press on a dimmed deck lights it; its key does not
+                    // run. A deck not known yet keeps its press (_press).
+                    this.lastPressAt.set(ev.key, now);
+                    this.log(`streamdeck key ${ev.key}: deck lit, key not run`);
+                    this._lightByPress();
+                    return;
+                }
+                if (this.pressLit) this._armPressLit();
                 if (this.galleryActive) {
                     this._handleGalleryKey(ev.deckId, ev.key, now);
                     return;
@@ -665,13 +679,7 @@ export class StreamDeckController {
                     // the reader nor the wake-on-keypress path.
                     return;
                 }
-                for (const info of this.decks.values()) {
-                    StreamDeckPlugin.setBrightness({
-                        deckId: info.deckId, percent: 0,
-                    }).catch((e) =>
-                        console.warn("[streamdeck] dim on hidden:", e),
-                    );
-                }
+                this._applyLit(false);
                 return;
             }
             const hiddenFor = this.hiddenAt > 0 ? Date.now() - this.hiddenAt : 0;
@@ -748,6 +756,7 @@ export class StreamDeckController {
      *  the home surface gets a state refresh, and a full paint only
      *  when one was missed while dimmed. */
     private _restoreOnVisible(info: DeckInfo): void {
+        this.dimmed = false;
         if (this._lockedGalleryFirst(info, "visible")) return;
         StreamDeckPlugin.setBrightness({
             deckId: info.deckId,
@@ -884,13 +893,55 @@ export class StreamDeckController {
     /** A lit deck is shown, so it is painted: the screen is on, the app
      *  in front or behind another app, or off with keep-awake on, where
      *  the deck keeps its brightness and its presses, and serves as a
-     *  remote with the phone locked. */
+     *  remote with the phone locked, or off and lit by a press
+     *  (PRESS_LIT_MS). */
     private _deckLit(): boolean {
-        return this._screenLit() || this.keepDeckAwake;
+        return this._screenLit() || this.keepDeckAwake || this.pressLit;
+    }
+
+    /** Lights every deck (lit) with its brightness and the surface the
+     *  current page owns, the faces it missed included, or dims it to 0. */
+    private _applyLit(lit: boolean): void {
+        if (!lit) this.dimmed = true;
+        for (const info of this.decks.values()) {
+            if (lit) {
+                this._restoreOnVisible(info);
+                continue;
+            }
+            StreamDeckPlugin.setBrightness({ deckId: info.deckId, percent: 0 }).catch((e) =>
+                console.warn("[streamdeck] dim:", e),
+            );
+        }
+    }
+
+    /** A press on a dimmed deck: the decks light, for PRESS_LIT_MS. */
+    private _lightByPress(): void {
+        this.pressLit = true;
+        this._armPressLit();
+        this._applyLit(true);
+    }
+
+    /** Starts PRESS_LIT_MS again; at its end the decks dim, unless
+     *  something else keeps them lit. */
+    private _armPressLit(): void {
+        clearTimeout(this.pressLitTimer);
+        this.pressLitTimer = setTimeout(() => {
+            this.pressLitTimer = undefined;
+            this._endPressLit();
+            if (!this._deckLit()) this._applyLit(false);
+        }, PRESS_LIT_MS);
+    }
+
+    /** The decks no longer lit by a press. */
+    private _endPressLit(): void {
+        clearTimeout(this.pressLitTimer);
+        this.pressLitTimer = undefined;
+        this.pressLit = false;
     }
 
     /** The screen went on or off, locked or not as the plugin read it
-     *  then. Off without keep-awake, every deck dims to 0; on, a dimmed
+     *  then. Off without keep-awake, every deck dims to 0; on, the decks
+     *  no longer wait for PRESS_LIT_MS to dim, and a dimmed
      *  deck gets its brightness back and the surface the current page
      *  owns, the faces it missed included. Back on after a stretch off
      *  longer than HEALTH_CHECK_AFTER_HIDDEN_MS, the decks' health is
@@ -905,6 +956,8 @@ export class StreamDeckController {
         if (!on && this.screenOffAt === 0) this.screenOffAt = this.lastOffAt = Date.now();
         if (on) this.screenOffAt = 0;
         this.screenOn = on;
+        // The screen back on keeps the decks lit from now on.
+        if (on) this._endPressLit();
         if (locked !== undefined) this.deviceLocked = locked;
         if (on && this.lastOffAt > 0 && shouldCheckHealth(offFor)) {
             this._resumeAfterLongHide(offFor, this._takeQuietSpan()).catch((e) =>
@@ -916,18 +969,11 @@ export class StreamDeckController {
             this._lockedSince(wasLocked);
             return;
         }
-        for (const info of this.decks.values()) {
-            if (!on) {
-                StreamDeckPlugin.setBrightness({ deckId: info.deckId, percent: 0 }).catch((e) =>
-                    console.warn("[streamdeck] dim on screen off:", e),
-                );
-                continue;
-            }
-            this._restoreOnVisible(info);
-        }
+        this._applyLit(on);
     }
 
     async stop(): Promise<void> {
+        this._endPressLit();
         if (phoneLockSource() === this.lockReader) setPhoneLockSource(null);
         this._watchLock(false);
         for (const h of this.listeners) {

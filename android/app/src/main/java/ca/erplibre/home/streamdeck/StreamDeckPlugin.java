@@ -150,10 +150,11 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /** Both off by default; see DeckPowerOptions. */
     private DeckPowerOptions power;
 
-    /** "Wake the phone on a deck press while the host activity is
-     *  paused" — armed by the JS-side Mise en veille checkbox via
-     *  setWakeOnKeyPress; it lights the screen only with showOverLockScreen
-     *  on (see DeckPowerOptions.bringAppForwardOnKeyPress and
+    /** "A deck press brings the paused app forward, over a lit screen
+     *  too" — armed by the JS side with the deck kept lit during sleep,
+     *  via setWakeOnKeyPress. A press lights a screen off only with
+     *  showOverLockScreen on, armed or not (see
+     *  DeckPowerOptions.bringAppForwardOnKeyPress and
      *  wakeScreenOnKeyPress). Static so the per-session
      *  keyPressHook can read it without holding a reference to the plugin. */
     private static volatile boolean wakeOnKeyPress = false;
@@ -1222,11 +1223,12 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
 
     /**
      * Arm or disarm the wake-on-keypress path. When armed, a key press
-     * while the host activity is paused re-launches MainActivity so the
-     * user lands back where the deck press would normally take them. With
-     * the screen off, it does so only with showOverLockScreen on, and then
-     * acquires a screen-bright wake lock first; without that option the
-     * screen stays off and the press reaches the app only as keyChanged.
+     * while the host activity is paused re-launches MainActivity, over a
+     * lit screen too, so the user lands back where the deck press would
+     * normally take them. With the screen off, a press does so, armed or
+     * not, only with showOverLockScreen on, and then acquires a
+     * screen-bright wake lock first; without that option the screen stays
+     * off and the press reaches the app only as keyChanged.
      */
     @PluginMethod
     public void setWakeOnKeyPress(PluginCall call) {
@@ -1276,11 +1278,11 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * keyPressHook from DeckSession, posted to the main thread. Fires on
      * every accepted key down (release events are filtered upstream),
      * after keyChanged has been emitted. Returns at once unless DeckPowerOptions
-     * .bringAppForwardOnKeyPress holds: wakeOnKeyPress armed, the activity
-     * paused, and the screen lit already or showOverLockScreen on. The
-     * activity is never relaunched while the user is in it, and the screen
-     * is turned on only under wakeScreenOnKeyPress, which needs
-     * showOverLockScreen.
+     * .bringAppForwardOnKeyPress holds: the activity paused, and either the
+     * screen off with showOverLockScreen on, or wakeOnKeyPress armed with
+     * the screen lit already or showOverLockScreen on. The activity is
+     * never relaunched while the user is in it, and the screen is turned
+     * on only under wakeScreenOnKeyPress, which needs showOverLockScreen.
      */
     @SuppressWarnings("deprecation")
     private void onDeckKeyPressed() {
@@ -1300,7 +1302,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             // foreground. We need the wake to happen even when the
             // OS is throttling activity launches, so the deprecated
             // wake lock combo is the right tool here.
-            if (pm != null && p.wakeScreenOnKeyPress(wakeOnKeyPress, activityPaused)) {
+            if (pm != null && p.wakeScreenOnKeyPress(wakeOnKeyPress, activityPaused, interactive)) {
                 int flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                           | PowerManager.ACQUIRE_CAUSES_WAKEUP
                           | PowerManager.ON_AFTER_RELEASE;

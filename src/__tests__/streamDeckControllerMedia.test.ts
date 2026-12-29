@@ -323,6 +323,8 @@ describe("StreamDeckController media keys", () => {
             const c = make({ boot: [MK2], albums, player: snap({ playing: false }) });
             storeMusic(c, "mk2", albums);
             c.keepAwake(awake);
+            // Behind another app, screen on: the deck is lit and takes presses.
+            mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
             await c.ctrl.start();
             await settle();
             await c.setVisibility("hidden");

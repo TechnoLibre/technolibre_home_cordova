@@ -1964,7 +1964,7 @@ export const translations: Record<string, string> = {
   "streamdeck.request_permission": "🔓 Request permission",
   "streamdeck.power_title": "🔋 Phone sleep",
   "streamdeck.power_show_over_lock_screen": "Let the deck turn the screen on and show the app over the lock screen",
-  "streamdeck.power_show_over_lock_screen_hint": "Off by default: a deck never turns the screen on, and the app never appears over the lock screen. On: only a launch by the deck — plugging it in, or a key press with “Keep the Stream Deck lit during sleep” (Sleep section) — turns the screen on and shows the app without unlocking, to whoever holds the deck.",
+  "streamdeck.power_show_over_lock_screen_hint": "Off by default: a deck never turns the screen on, and the app never appears over the lock screen. On: only a launch by the deck — plugging it in, or a key pressed with the screen off — turns the screen on and shows the app without unlocking, to whoever holds the deck. With the screen off, a key press reaches the phone only with “Keep the phone awake while a deck is connected”.",
   "streamdeck.power_keep_awake": "Keep the phone awake while a deck is connected",
   "streamdeck.power_keep_awake_hint": "Off by default. On: a wake lock holds the processor and the deck is pinged every 0.7 s while it is connected, at a cost in battery. Off: with the screen off, the deck may flicker or go dark, and its keys may do nothing — waking the phone included — until the screen is back on. Turning it off also turns off “Keep the Stream Deck lit during sleep” (Sleep section), which needs it.",
   "streamdeck.wake_turned_off": "“Keep the Stream Deck lit during sleep” was turned off in the Sleep section: it needs this option.",

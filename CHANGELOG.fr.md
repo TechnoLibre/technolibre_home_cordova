@@ -926,6 +926,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   la pochette sur le Plus ; rien n'y change quand rien ne joue. Sur le
   Plus, un toucher de l'écran lit ou met en pause, et une molette règle le
   volume
+- **Un appui rallume le Stream Deck éteint** — écran éteint et deck noir,
+  un appui sur une touche rallume le deck avec ses touches sans lancer la
+  touche ; les appuis suivants agissent, et le deck s'éteint de nouveau
+  après 30 s sans appui. Avec « Laisser le deck allumer l'écran… », cet
+  appui allume aussi l'écran et affiche l'application par-dessus l'écran
+  verrouillé. Les appuis n'arrivent écran éteint qu'avec « Garder le
+  téléphone éveillé tant qu'un deck est branché »
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

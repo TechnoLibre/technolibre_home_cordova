@@ -827,6 +827,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   n of N », the album and the time left counting down, with the album
   cover on the Plus; nothing changes on them while nothing plays. On the
   Plus, a touch on the screen plays or pauses, and a dial sets the volume
+- **A key press lights the dark Stream Deck** — with the screen off and
+  the deck dark, a key press lights the deck with its keys without running
+  the key; the next presses run, and the deck goes dark again after 30 s
+  without a press. With « Let the deck turn the screen on… », that press
+  also turns the screen on and shows the app over the lock screen. Presses
+  reach the app with the screen off only with « Keep the phone awake while
+  a deck is connected »
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3358,6 +3365,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   la pochette sur le Plus ; rien n'y change quand rien ne joue. Sur le
   Plus, un toucher de l'écran lit ou met en pause, et une molette règle le
   volume
+- **Un appui rallume le Stream Deck éteint** — écran éteint et deck noir,
+  un appui sur une touche rallume le deck avec ses touches sans lancer la
+  touche ; les appuis suivants agissent, et le deck s'éteint de nouveau
+  après 30 s sans appui. Avec « Laisser le deck allumer l'écran… », cet
+  appui allume aussi l'écran et affiche l'application par-dessus l'écran
+  verrouillé. Les appuis n'arrivent écran éteint qu'avec « Garder le
+  téléphone éveillé tant qu'un deck est branché »
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -245,7 +245,7 @@ describe("i18n — screen wake by a deck key press", () => {
         expect(dict["sleep.deck_awake_hint"]).toContain(dict["streamdeck.power_show_over_lock_screen"]);
     });
 
-    it.each([["en", en], ["fr", fr]])("%s lock-screen hint names the Sleep option", (_, dict) => {
-        expect(dict["streamdeck.power_show_over_lock_screen_hint"]).toContain(dict["sleep.deck_awake"]);
+    it.each([["en", en], ["fr", fr]])("%s lock-screen hint names the option a press with the screen off needs", (_, dict) => {
+        expect(dict["streamdeck.power_show_over_lock_screen_hint"]).toContain(dict["streamdeck.power_keep_awake"]);
     });
 });

@@ -90,20 +90,23 @@ public class DeckPowerOptionsTest {
     }
 
     @Test
-    public void key_press_wakes_the_screen_only_with_wake_on_key_press_and_lock_screen_option() {
-        // wakeOnKeyPress x showOverLockScreen, with the host activity paused.
+    public void key_press_wakes_the_screen_off_with_the_lock_screen_option() {
+        // wakeOnKeyPress x showOverLockScreen x screen interactive, app paused.
         boolean[][] table = {
-            // wakeOnKeyPress, showOverLockScreen, wakes
-            { false, false, false },
-            { false, true,  false },
-            { true,  false, false },
-            { true,  true,  true  },
+            // wakeOnKeyPress, showOverLockScreen, interactive, wakes
+            { false, false, false, false },
+            { false, true,  false, true  },
+            { false, true,  true,  false },
+            { true,  false, false, false },
+            { true,  true,  false, true  },
+            { true,  true,  true,  true  },
         };
         for (boolean[] row : table) {
             DeckPowerOptions p = new DeckPowerOptions(new MapStore());
             p.setShowOverLockScreen(row[1]);
-            assertEquals("wakeOnKeyPress=" + row[0] + " showOverLockScreen=" + row[1],
-                row[2], p.wakeScreenOnKeyPress(row[0], true));
+            assertEquals("wakeOnKeyPress=" + row[0] + " showOverLockScreen=" + row[1]
+                    + " interactive=" + row[2],
+                row[3], p.wakeScreenOnKeyPress(row[0], true, row[2]));
         }
     }
 
@@ -111,17 +114,18 @@ public class DeckPowerOptionsTest {
     public void key_press_never_wakes_the_screen_while_the_app_is_in_front() {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         p.setShowOverLockScreen(true);
-        assertFalse(p.wakeScreenOnKeyPress(true, false));
+        assertFalse(p.wakeScreenOnKeyPress(true, false, false));
+        assertFalse(p.wakeScreenOnKeyPress(false, false, false));
     }
 
     @Test
     public void key_press_wake_ignores_keep_awake() {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         p.setKeepAwake(true);
-        assertFalse(p.wakeScreenOnKeyPress(true, true));
+        assertFalse(p.wakeScreenOnKeyPress(true, true, false));
         p.setShowOverLockScreen(true);
         p.setKeepAwake(false);
-        assertTrue(p.wakeScreenOnKeyPress(true, true));
+        assertTrue(p.wakeScreenOnKeyPress(true, true, false));
     }
 
     @Test
@@ -129,8 +133,10 @@ public class DeckPowerOptionsTest {
         // wakeOnKeyPress x showOverLockScreen x screen interactive, app paused.
         boolean[][] table = {
             // wakeOnKeyPress, showOverLockScreen, interactive, brings forward
+            { false, false, false, false },
             { false, false, true,  false },
-            { false, true,  false, false },
+            { false, true,  false, true  },
+            { false, true,  true,  false },
             { true,  false, false, false },
             { true,  false, true,  true  },
             { true,  true,  false, true  },
@@ -150,5 +156,6 @@ public class DeckPowerOptionsTest {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         p.setShowOverLockScreen(true);
         assertFalse(p.bringAppForwardOnKeyPress(true, false, true));
+        assertFalse(p.bringAppForwardOnKeyPress(false, false, false));
     }
 }

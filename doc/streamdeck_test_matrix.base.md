@@ -66,6 +66,13 @@ Plus, Neo.
       and their faces follow the player. Turn the screen off: the deck goes
       dark. Turn it on, at the lock screen or in the other app: the deck
       lights again with its current keys.
+- [ ] « Keep the Stream Deck lit during sleep » off, « Keep the phone
+      awake while a deck is connected » on: turn the screen off, the deck
+      goes dark. Press Note: the deck lights with its keys and no note
+      opens (the log reads « deck lit, key not run »); press a page key:
+      the page turns. Leave it 30 s: dark again. With « Let the deck turn
+      the screen on… » on too, the press on the dark deck also turns the
+      screen on and shows the app over the lock screen.
 - [ ] Applications › Gallery with more photos than thumb keys, then switch
       to another app, screen on: « Suiv. » and « Préc. » turn the deck's
       pages there too; back in ERPLibre, a thumb opens the photo it shows.
@@ -201,6 +208,14 @@ Plus, Neo.
       lecteur. Éteindre l'écran : le deck s'éteint. Le rallumer, à l'écran
       verrouillé ou dans l'autre application : le deck se rallume avec ses
       touches du moment.
+- [ ] « Garder le Stream Deck allumé en veille » décochée, « Garder le
+      téléphone éveillé tant qu'un deck est branché » cochée : éteindre
+      l'écran, le deck s'éteint. Presser Note : le deck se rallume avec ses
+      touches et aucune note ne s'ouvre (le journal indique « deck lit, key
+      not run ») ; presser une touche de page : la page tourne. Attendre
+      30 s : le deck s'éteint de nouveau. Avec « Laisser le deck allumer
+      l'écran… » cochée aussi, l'appui sur le deck noir allume aussi l'écran
+      et affiche l'application par-dessus l'écran verrouillé.
 - [ ] Applications › Galerie avec plus de photos que de touches de
       miniature, puis passer à une autre application, écran allumé :
       « Suiv. » et « Préc. » y tournent aussi les pages du deck ; de retour
