@@ -213,6 +213,20 @@ Plus, Neo.
 - [ ] (Neo only) Tap each capacitive touch point once: the journal shows
       one `neoTouched` line per tap, `index=0` for the left point and
       `index=1` for the right one.
+- [ ] (Neo only) An album playing from its second track: the left touch
+      point plays the previous track, the right one the next, on every
+      page of the deck, with « Stays lit for music » screen off too. With
+      Applications › Gallery open, screen on, they do nothing. Nothing
+      queued: they do nothing.
+- [ ] (Neo only) « Stays lit for music », an album playing from its
+      second track: turn the screen off and wait over 2 minutes. The left
+      touch point plays the previous track, the right one the next, at
+      once, the screen off and at the lock screen; logcat (tag
+      `StreamDeckPlugin`) shows « native media press media_previous » or
+      « media_next » for each tap. Turn to page 2 with the page key, the
+      screen still off: the touch points change the track the same way
+      and the deck stays on page 2. Unlock: no track change runs again,
+      the deck still on page 2.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.
@@ -477,6 +491,21 @@ Plus, Neo.
 - [ ] (Neo seulement) Toucher une fois chaque point capacitif : le journal
       montre une ligne `neoTouched` par toucher, `index=0` pour le point de
       gauche et `index=1` pour celui de droite.
+- [ ] (Neo seulement) Un album lancé à sa deuxième piste : le point tactile
+      gauche joue la piste précédente, le droit la suivante, sur chaque
+      page du deck, avec « Reste allumé pour la musique » écran éteint
+      aussi. Applications › Galerie ouverte, écran allumé, ils ne font
+      rien. Rien en file : ils ne font rien.
+- [ ] (Neo seulement) « Reste allumé pour la musique », un album lancé à
+      sa deuxième piste : éteindre l'écran et attendre plus de 2 minutes.
+      Le point tactile gauche joue la piste précédente, le droit la
+      suivante, aussitôt, écran éteint et sur l'écran de verrouillage ;
+      logcat (étiquette `StreamDeckPlugin`) montre « native media press
+      media_previous » ou « media_next » pour chaque toucher. Passer à la
+      page 2 avec la touche de page, écran toujours éteint : les points
+      tactiles changent de piste de la même façon et le deck reste sur la
+      page 2. Déverrouiller : aucun changement de piste ne se rejoue, le
+      deck toujours sur la page 2.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

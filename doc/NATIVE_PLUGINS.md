@@ -450,7 +450,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `setLcdImage({deckId, bytes})` | Plus only — a full 800×100 JPEG. |
 | `setLcdRegion({deckId, x, y, w, h, bytes})` | Plus only — a JPEG for a partial region. |
 | `setInfoBar({deckId, index, bytes})` | Neo only — a 248×58 JPEG on the info screen. The Neo has a single screen; `index` must be 0 (forward compatibility with future models). The screen is mounted like the keys: send the image rotated 180°. |
-| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Every page of the layout the deck shows, for the screen off (`NativeKeyMap`, 10 pages at most): `pages[i].keys` is `[{key, action, faces, page?, now?, tag?}]`, empty keys left out; `faces` holds one image per state the key can show (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, else `default`) in `setKeyImage`'s format; `page` is a `page_go` key's page, `now` the state a shuffle or repeat key shows, used while the plugin has no player, `tag` an album key's media tag text, absent for an album the library reports missing or ambiguous. `blank` is an empty key's image, `page` the page the deck shows: while the plugin runs the keys, it keeps its own page. Replaces the deck's layout; an empty `pages` forgets it. `strings.trackOf`, « Track {index} of {count} » in the app's language, is what the Neo strip drawn natively shows. See « Screen off: native media and page keys ». Resolves `{keys, pages, page}` (`page` -1 once forgotten). |
+| `setNativeMediaKeys({deckId, pages, page, blank?, strings?, touch?})` | Every page of the layout the deck shows, for the screen off (`NativeKeyMap`, 10 pages at most): `pages[i].keys` is `[{key, action, faces, page?, now?, tag?}]`, empty keys left out; `faces` holds one image per state the key can show (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, else `default`) in `setKeyImage`'s format; `page` is a `page_go` key's page, `now` the state a shuffle or repeat key shows, used while the plugin has no player, `tag` an album key's media tag text, absent for an album the library reports missing or ambiguous. `blank` is an empty key's image, `page` the page the deck shows: while the plugin runs the keys, it keeps its own page. Replaces the deck's layout; an empty `pages` forgets it. `strings.trackOf`, « Track {index} of {count} » in the app's language, is what the Neo strip drawn natively shows. `touch` true hands the Neo's touch points too (previous and next track); a deck without touch points ignores it. See « Screen off: native media and page keys ». Resolves `{keys, pages, page}` (`page` -1 once forgotten). |
 | `setNativePage({deckId, page})` | The page the deck shows, as the app turns it while it runs; ignored while the plugin runs the keys. Resolves `{page}`, the page the deck shows, -1 without a layout. |
 | `nativeKeysState()` | Resolves `{active, pages}`: whether the plugin runs the keys now, and the page each deck shows, by `deckId`, as `nativeKeys` reports them. |
 | `getPowerOptions()` | Resolves `{showOverLockScreen, keepAwake}`, both `false` until the user turns them on. |
@@ -476,7 +476,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` as `keyChanged`'s: a turn delivered more than 2 s late does not step the volume (`deckNowPlaying`, `deckPressAge`), logged. |
 | `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
 | `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). A touch delivered more than 2 s late does not play or pause, logged. |
-| `neoTouched` | `{deckId, index, pressed, atMs}` (Neo) |
+| `neoTouched` | `{deckId, index, pressed, atMs, handledNatively?}` (Neo): `handledNatively` marks a tap the plugin ran itself (« Screen off: native media and page keys »); the controller drops a tap delivered more than 2 s after `atMs`, as for `keyChanged`. |
 | `screenChanged` | `{on, locked}` — the screen went on or off, with the lock read then (`ScreenWatch`, a receiver of `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF` and `ACTION_USER_PRESENT` registered from `load` to `handleOnDestroy`). The keyguard may lock after the screen goes off, so the app counts the screen off as locked. |
 | `lockChanged` | `{locked}` — the user unlocked the phone (`ACTION_USER_PRESENT`, sent once the keyguard is gone, with the lock read then, after which the poll sends its next reading whatever it is); or, while `watchLock` polls, the lock read: the poll's first reading, then each change and each locked reading. |
 | `nativeKeys` | `{active, pages}` — the plugin starts or stops running the keys itself, or turned a deck's page meanwhile; `pages` is the page each deck shows, by `deckId`. See « Screen off: native media and page keys ». |
@@ -530,8 +530,9 @@ page sends late is dropped (`{dropped: true}`, counted in a debug line
 `page key write dropped`), and so is a `setInfoBar` write; the page writes
 already queued when it takes over are dropped from the writer queue, so
 none lands after the native page. An unplugged deck has its layout
-forgotten, as the page forgets it: plugged again, its keys are the page's
-until the page hands it a layout anew. When either ends it, the page reads the
+and its Neo touch points forgotten, as the page forgets it: plugged
+again, its keys and its taps are the page's until the page hands it a
+layout anew. When either ends it, the page reads the
 plugin's pages (`nativeKeysState`), adopts the one each deck shows rather
 than its own, and paints the deck whole.
 
@@ -558,6 +559,18 @@ black once the queue ends; the page leaves the strip to it meanwhile. The
 Plus's LCD is not drawn natively. The note, gallery and library keys stay
 with the page: they wait for the unlock, and a press
 of theirs delivered late is dropped (`keyChanged`).
+
+The Neo's touch points go the same way. The page hands them with its
+keys (`touch` of `setNativeMediaKeys`), except while the gallery remote
+or the camera stream owns the deck; with the screen off or the phone
+locked and the deck kept lit, a tap on the left one plays the previous
+track, on the right one the next, run natively as the media keys are
+(`routeTouch`, `NativeMediaRoute.handlesTouch`, the same logcat line) and
+forwarded as `neoTouched` with `handledNatively: true`. They belong to
+no page: whatever page the deck shows, turned by the page or natively,
+they keep their track change, and a page turn leaves them handed
+(`NativeKeyMap.putTouch`, apart from the pages). A tap the page receives
+late is dropped, as a key press is.
 
 Beside it, a try the path does not rely on: entering that state, the
 plugin asks the WebView to keep its renderer at

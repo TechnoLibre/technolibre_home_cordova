@@ -875,6 +875,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   screen off or at the lock screen, it now starts its album at once, as
   it does with the app hidden, from Android's side of the app; an album
   the library no longer holds still does nothing
+- **Stream Deck Neo touch points change the track** — the Neo's left
+  touch point plays the previous track, the right one the next, on every
+  page of the deck and in every sleep choice where the music keys work.
+  The gallery remote and the camera stream keep the deck to themselves,
+  and a tap on a dark deck lights it, as a key press does. With the deck
+  kept lit, they keep working with the screen off and at the lock screen,
+  run by Android's side of the app as the music keys are, and a tap made
+  meanwhile never replays at the unlock
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3472,6 +3480,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   elle lance désormais aussitôt son album, comme application cachée,
   depuis le côté Android de l'application ; un album que la bibliothèque
   ne contient plus ne fait toujours rien
+- **Les points tactiles du Stream Deck Neo changent de piste** — le point
+  tactile gauche du Neo joue la piste précédente, le droit la suivante,
+  sur chaque page du deck et dans chaque choix de veille où les touches
+  de musique marchent. La télécommande de galerie et la caméra gardent le
+  deck pour elles, et toucher un deck éteint l'allume, comme un appui sur
+  une touche. Deck gardé allumé, ils continuent de marcher écran éteint et
+  sur l'écran de verrouillage, exécutés par le côté Android de
+  l'application comme les touches de musique, et un toucher fait
+  entre-temps ne se rejoue jamais au déverrouillage
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

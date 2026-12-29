@@ -208,6 +208,20 @@ Plus, Neo.
 - [ ] (Neo only) Tap each capacitive touch point once: the journal shows
       one `neoTouched` line per tap, `index=0` for the left point and
       `index=1` for the right one.
+- [ ] (Neo only) An album playing from its second track: the left touch
+      point plays the previous track, the right one the next, on every
+      page of the deck, with « Stays lit for music » screen off too. With
+      Applications › Gallery open, screen on, they do nothing. Nothing
+      queued: they do nothing.
+- [ ] (Neo only) « Stays lit for music », an album playing from its
+      second track: turn the screen off and wait over 2 minutes. The left
+      touch point plays the previous track, the right one the next, at
+      once, the screen off and at the lock screen; logcat (tag
+      `StreamDeckPlugin`) shows « native media press media_previous » or
+      « media_next » for each tap. Turn to page 2 with the page key, the
+      screen still off: the touch points change the track the same way
+      and the deck stays on page 2. Unlock: no track change runs again,
+      the deck still on page 2.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.

@@ -124,7 +124,7 @@ public class NativeMediaSourceTest {
         assertTrue(changed.contains("nativeKeys.forgetPainted();"));
         assertTrue(changed.contains("emitter.emit(\"nativeKeys\", nativeKeysEvent())"));
         String push = body(src, "public void setNativeMediaKeys(PluginCall call)");
-        assertTrue(push.contains("pageWrites.put(s.serial(), s.queue(), layout, asked == null ? 0 : asked)"));
+        assertTrue(push.contains("pageWrites.put(deckId, s.queue(), layout, asked == null ? 0 : asked)"));
         String page = body(src, "public void setNativePage(PluginCall call)");
         assertTrue("the plugin keeps its own page while it owns the deck",
             page.contains("page == null ? nativeKeys.pageOf(deckId) : pageWrites.setPage(deckId, page)"));
@@ -243,5 +243,21 @@ public class NativeMediaSourceTest {
         String state = body(src, "public NativeMediaKeys.State state()");
         assertTrue(state.contains("PlayerModes.isActive(c.getMediaItemCount(), c.getPlaybackState())"));
         assertTrue(state.contains("c.isPlaying()"));
+    }
+
+    @Test
+    public void a_neo_touch_is_routed_before_the_page_gets_it_and_run_natively_once() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        String emitter = src.substring(src.indexOf("private final EventEmitter emitter"));
+        emitter = emitter.substring(0, emitter.indexOf("};"));
+        assertTrue(emitter.contains("if (\"neoTouched\".equals(name)) routeTouch(data);"));
+        assertTrue(emitter.indexOf("routeTouch(data)") < emitter.indexOf("notifyListeners(name, data)"));
+        String route = body(src, "private void routeTouch(JSObject ev)");
+        assertTrue(route.contains("NativeMediaRoute.handlesTouch(screenOn, locked, deckSleep, nativeKeys.touchHanded(deckId), index)"));
+        assertTrue(route.contains("ev.put(\"handledNatively\", true)"));
+        assertTrue(route.contains("runNativeMedia(NativeMediaRoute.touchAction(index))"));
+        String set = body(src, "public void setNativeMediaKeys(PluginCall call)");
+        assertTrue(set.contains("nativeKeys.putTouch(deckId, touch)"));
+        assertTrue(set.contains("s.spec().touchPoints > 0"));
     }
 }

@@ -869,6 +869,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   screen off or at the lock screen, it now starts its album at once, as
   it does with the app hidden, from Android's side of the app; an album
   the library no longer holds still does nothing
+- **Stream Deck Neo touch points change the track** — the Neo's left
+  touch point plays the previous track, the right one the next, on every
+  page of the deck and in every sleep choice where the music keys work.
+  The gallery remote and the camera stream keep the deck to themselves,
+  and a tap on a dark deck lights it, as a key press does. With the deck
+  kept lit, they keep working with the screen off and at the lock screen,
+  run by Android's side of the app as the music keys are, and a tap made
+  meanwhile never replays at the unlock
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

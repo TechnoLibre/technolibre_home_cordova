@@ -1807,6 +1807,60 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "streamdeck.neo-touch",
+                label: { en: "Neo touch points: previous and next track", fr: "Points tactiles du Neo : piste précédente et suivante" },
+                description: {
+                    en: "The Neo's left touch point plays the previous track, the right one the next.",
+                    fr: "Le point tactile gauche du Neo joue la piste précédente, le droit la suivante.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "The Neo reports its two touch points in the key report, one byte each "
+                        + "after its eight keys (InputReportParser, transitions only), as "
+                        + "neoTouched {index, pressed}. StreamDeckController._touch runs "
+                        + "NEO_TOUCH_ACTIONS[index] (media_previous, media_next) through "
+                        + "runDeckAction on the home surface, on every page and in every sleep "
+                        + "mode where the media keys work; the gallery remote and the camera "
+                        + "streamer keep their deck, and a tap on a dimmed deck lights it. A "
+                        + "touch point runs no keyPressHook: it never brings the app forward. "
+                        + "_syncNative hands the touch points to the plugin with the media keys "
+                        + "(setNativeMediaKeys touch), but while the camera streamer or the "
+                        + "gallery remote owns the deck: with the screen off or the phone locked "
+                        + "and the deck kept lit, StreamDeckPlugin.routeTouch runs the tap on "
+                        + "the player itself (NativeMediaRoute.handlesTouch) and forwards it "
+                        + "marked handledNatively, which the controller never runs; a tap "
+                        + "delivered late is dropped (staleBy), logged.",
+                    fr: "Le Neo rapporte ses deux points tactiles dans le rapport des touches, "
+                        + "un octet chacun après ses huit touches (InputReportParser, "
+                        + "transitions seulement), en neoTouched {index, pressed}. "
+                        + "StreamDeckController._touch lance NEO_TOUCH_ACTIONS[index] "
+                        + "(media_previous, media_next) par runDeckAction sur la surface "
+                        + "d'accueil, sur chaque page et dans chaque mode de veille où les "
+                        + "touches média marchent ; la télécommande de galerie et la caméra "
+                        + "gardent leur deck, et toucher un deck éteint l'allume. Un point "
+                        + "tactile ne lance pas keyPressHook : il n'amène jamais l'appli devant. "
+                        + "_syncNative cède les points tactiles au plugin avec les touches média "
+                        + "(touch de setNativeMediaKeys), sauf tant que la caméra ou la "
+                        + "télécommande de galerie occupe le deck : écran éteint ou téléphone "
+                        + "verrouillé et deck gardé allumé, StreamDeckPlugin.routeTouch exécute "
+                        + "le toucher sur le lecteur lui-même (NativeMediaRoute.handlesTouch) et "
+                        + "le transmet marqué handledNatively, que le contrôleur n'exécute "
+                        + "jamais ; un toucher livré en retard est écarté (staleBy), noté.",
+                },
+                dependsOn: ["streamdeck.controller", "streamdeck.reader"],
+                demo: { kind: "none", reason: { en: "Needs a Stream Deck Neo plugged in.", fr: "Demande un Stream Deck Neo branché." } },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/InputReportParser.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeMediaRoute.java",
+                    "src/services/streamDeckController.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/InputReportParserTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaRouteTest.java",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                ],
+            },
+            {
                 id: "streamdeck.power-options",
                 label: { en: "Power options", fr: "Options d'énergie" },
                 description: {

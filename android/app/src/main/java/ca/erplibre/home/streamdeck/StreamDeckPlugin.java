@@ -95,8 +95,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
                 ev.put("deckId", s.serial());
                 if (reason != null) ev.put("reason", reason);
                 emitter.emit("deckDisconnected", ev);
-                // The page forgets the deck's layout: so does the plugin,
-                // so a deck plugged again is the page's until it hands one.
+                // The page forgets the deck's layout and touch points: so
+                // does the plugin, so a deck plugged again is the page's
+                // until it hands them anew.
                 pageWrites.forget(s.serial());
                 mainHandler.post(StreamDeckPlugin.this::nativeMediaChanged);
             }
@@ -283,6 +284,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             routeKey(data);
             keyGate.submit(data, SystemClock.elapsedRealtime());
         } else {
+            if ("neoTouched".equals(name)) routeTouch(data);
             notifyListeners(name, data);
         }
     };
@@ -1360,14 +1362,16 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /**
      * Every page of the layout deckId shows, pushed by the page whenever a
      * face changes: {deckId, pages: [{keys: [{key, action, faces: {state:
-     * base64}, page?, now?, tag?}]}], page, blank?, strings?: {trackOf}},
-     * the faces in the format setKeyImage takes, one per state a media key
-     * can show (NativeMediaKeys.faceState), "default" for the others;
-     * page, a page_go key's page; now, the state the page drew a shuffle
-     * or repeat key in; tag, an album key's media tag text, absent for an
-     * album the library does not hold; blank, an empty key's image; page, the page the
-     * page shows. trackOf, the page's « Track {index} of {count} », is
-     * what the Neo strip drawn natively shows. Replaces the deck's layout
+     * base64}, page?, now?, tag?}]}], page, blank?, strings?: {trackOf},
+     * touch?}, the faces in the format setKeyImage takes, one per state a
+     * media key can show (NativeMediaKeys.faceState), "default" for the
+     * others; page, a page_go key's page; now, the state the page drew a
+     * shuffle or repeat key in; tag, an album key's media tag text, absent
+     * for an album the library does not hold; blank, an empty key's image;
+     * page, the page the page shows. trackOf, the page's « Track {index}
+     * of {count} », is what the Neo strip drawn natively shows; touch true
+     * hands the deck's Neo touch points too (routeTouch), ignored on a deck
+     * without any. Replaces the deck's layout
      * (NativeKeyMap.parse, put): while the keys run natively the deck
      * keeps the page it shows, else it takes page; an empty pages array
      * forgets it, as unplugging the deck does. While the keys run natively, the keys whose image
@@ -1384,7 +1388,10 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         String trackOf = strings == null ? null : strings.getString("trackOf");
         if (trackOf != null) nativeTrackOf = trackOf;
         Integer asked = call.getInt("page");
-        int page = pageWrites.put(s.serial(), s.queue(), layout, asked == null ? 0 : asked);
+        String deckId = s.serial();
+        boolean touch = Boolean.TRUE.equals(call.getBoolean("touch", false)) && s.spec().touchPoints > 0;
+        int page = pageWrites.put(deckId, s.queue(), layout, asked == null ? 0 : asked);
+        nativeKeys.putTouch(deckId, touch);
         mainHandler.post(this::scheduleNativeKeys);
         int keys = 0;
         for (Map<Integer, NativeKeyMap.Key> p : layout.pages) keys += p.size();
@@ -1474,6 +1481,24 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         Log.i(TAG, "native page press " + action + ": page " + page);
         emitter.emit("nativeKeys", nativeKeysEvent());
         scheduleNativeKeys();
+    }
+
+    /**
+     * Each neoTouched on its way to the page, on the USB reader: a tap on a
+     * touch point the page handed (setNativeMediaKeys' touch), with the
+     * screen off or the phone locked and the deck kept lit
+     * (NativeMediaRoute.handlesTouch), is marked handledNatively and its
+     * track change run on the player here, as a media key's press is.
+     */
+    private void routeTouch(JSObject ev) {
+        String deckId = ev.getString("deckId");
+        Integer index = ev.getInteger("index");
+        if (deckId == null || index == null) return;
+        if (!NativeMediaRoute.handlesTouch(screenOn, locked, deckSleep, nativeKeys.touchHanded(deckId), index)) return;
+        ev.put("handledNatively", true);
+        if (Boolean.TRUE.equals(ev.getBoolean("pressed", false))) {
+            mainHandler.post(() -> runNativeMedia(NativeMediaRoute.touchAction(index)));
+        }
     }
 
     /** The native player, made at first use. Main looper. */

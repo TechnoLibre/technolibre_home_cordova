@@ -232,4 +232,17 @@ public class PageWriteGateTest {
         assertTrue(gate.offerKey("D1", q, lock));
         assertFalse(lock.dropped);
     }
+
+    @Test
+    public void an_unplugged_deck_has_its_touch_points_taken_back_too() throws Exception {
+        NativeKeyMap keys = new NativeKeyMap();
+        PageWriteGate gate = new PageWriteGate(keys);
+        WriterQueue q = new WriterQueue();
+        gate.put("D1", q, layout(), 0);
+        keys.putTouch("D1", true);
+        keys.putTouch("D2", true);
+        gate.forget("D1");
+        assertFalse("plugged again, its taps are the page's until it hands them", keys.touchHanded("D1"));
+        assertTrue("another deck keeps its own", keys.touchHanded("D2"));
+    }
 }

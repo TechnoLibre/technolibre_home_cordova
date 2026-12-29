@@ -19,8 +19,9 @@ import java.util.List;
  * key and its face per state, the page a key turns to (next and previous
  * wrapping, a go clamped), the keys to write after a page turn or a
  * player change (only those whose image differs from the one written,
- * empty keys black), media keys on any page, and the page a later push
- * keeps while the plugin owns the deck.
+ * empty keys black), media keys on any page, the page a later push
+ * keeps while the plugin owns the deck, and the Neo touch points handed,
+ * whatever page the deck shows.
  */
 public class NativeKeyMapTest {
 
@@ -252,5 +253,34 @@ public class NativeKeyMapTest {
     @Test
     public void a_missing_array_parses_as_no_page() {
         assertEquals(0, NativeKeyMap.parse(null, null, NEO, B64).pageCount());
+    }
+
+    @Test
+    public void the_touch_points_handed_are_kept_per_deck() {
+        NativeKeyMap map = new NativeKeyMap();
+        assertFalse(map.touchHanded("D1"));
+        assertFalse(map.anyTouchHanded());
+        map.putTouch("D1", true);
+        assertTrue(map.touchHanded("D1"));
+        assertFalse(map.touchHanded("D2"));
+        assertTrue(map.anyTouchHanded());
+        map.putTouch("D1", false);
+        assertFalse(map.touchHanded("D1"));
+        assertFalse(map.anyTouchHanded());
+    }
+
+    @Test
+    public void the_touch_points_handed_outlive_page_turns_and_pushes() throws Exception {
+        NativeKeyMap map = new NativeKeyMap();
+        map.put("D1", music(), 0, false);
+        map.putTouch("D1", true);
+        assertEquals(1, map.press("D1", 7));
+        assertTrue(map.touchHanded("D1"));
+        assertEquals(2, map.setPage("D1", 2));
+        assertTrue(map.touchHanded("D1"));
+        assertEquals(2, map.put("D1", music(), 0, true));
+        assertTrue(map.touchHanded("D1"));
+        assertEquals(-1, map.put("D1", layout(), 0, true));
+        assertTrue("only putTouch hands them back", map.touchHanded("D1"));
     }
 }

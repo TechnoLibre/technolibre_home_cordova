@@ -98,6 +98,8 @@ export interface NeoTouchEvent {
     pressed: boolean;
     /** When the plugin's reader saw it, Unix ms. */
     atMs?: number;
+    /** Already run by the plugin itself: the page never runs it again. */
+    handledNatively?: boolean;
 }
 
 export interface DeckLifecycleEvent {
@@ -393,8 +395,10 @@ interface StreamDeckPluginApi {
      * Replaces the deck's layout; an empty pages forgets it.
      * strings.trackOf, « Track {index} of {count} » in the app's language,
      * is what the plugin's own drawing of the Neo's strip shows with the
-     * screen off. Resolves with the keys and pages kept and the page the
-     * deck shows (-1 once forgotten).
+     * screen off. touch true hands the Neo's touch points too (previous
+     * and next track), run and marked the same way; a deck without touch
+     * points ignores it. Resolves with the keys and pages kept and the page
+     * the deck shows (-1 once forgotten).
      */
     setNativeMediaKeys(opts: {
         deckId: string;
@@ -402,6 +406,7 @@ interface StreamDeckPluginApi {
         page: number;
         blank?: string;
         strings?: { trackOf: string };
+        touch?: boolean;
     }): Promise<{ keys: number; pages: number; page: number }>;
 
     /** The page the deck shows, as the page turned it while it runs; the

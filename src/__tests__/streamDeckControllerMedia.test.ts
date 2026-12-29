@@ -38,6 +38,7 @@ interface NativePush {
     page: number;
     blank?: string;
     strings?: { trackOf: string };
+    touch?: boolean;
 }
 
 const { mockPlugin, listeners } = vi.hoisted(() => {
@@ -291,7 +292,13 @@ function make(opts: { boot?: DeckInfo[]; player?: PlayerSnapshot; albums?: Media
     const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
     /** What the deck does while the phone sleeps. */
     const sleepMode = (mode: "off" | "lit" | "media") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
-    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake, sleepMode };
+    /** A tap on touch point index of a Neo, a second after the last press. */
+    const touch = (deckId: string, index: number, pressed = true) => {
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["neoTouched"]({ deckId, index, pressed });
+    };
+    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake, sleepMode, touch, emit };
 }
 
 /** The music profile of model with albums in its slots, stored for model. */
@@ -302,7 +309,7 @@ function storeMusic(c: ReturnType<typeof make>, model: DeckModel, albums: MediaA
 }
 
 const MK2 = deckInfo("mk2", "MK01");
-const NEO = deckInfo("neo", "NE01");
+const NEO: DeckInfo = { ...deckInfo("neo", "NE01"), touchPoints: 2, capabilities: ["keys", "infobars", "touchpoints"] };
 
 /** A two-page Neo layout: play/pause, a note key and page_next on page
  *  0; a go to page 0, shuffle and page_previous on page 1. */
@@ -497,7 +504,7 @@ describe("StreamDeckController media keys", () => {
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
         c.sleepMode("off");
         await settle();
-        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "NE01", pages: [], page: 0, strings: { trackOf: expect.any(String) } });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "NE01", pages: [], page: 0, strings: { trackOf: expect.any(String) }, touch: false });
         await c.ctrl.stop();
     });
 
@@ -916,3 +923,234 @@ describe("StreamDeckController media keys", () => {
         expect(c.media.library.listAlbums).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("StreamDeckController Neo touch points", () => {
+    beforeEach(() => {
+        for (const m of Object.values(mockPlugin)) m.mockReset();
+        mockPlugin.setBrightness.mockResolvedValue(undefined);
+        mockPlugin.setKeyImage.mockResolvedValue(undefined);
+        mockPlugin.restartSessions.mockResolvedValue(undefined);
+        mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
+        mockPlugin.keyListenerReady.mockResolvedValue({ delivered: 0, dropped: 0 });
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        mockPlugin.watchLock.mockResolvedValue(undefined);
+        mockPlugin.setNativeMediaKeys.mockResolvedValue({ keys: 0, pages: 0, page: 0 });
+        mockPlugin.setNativePage.mockImplementation(async (o) => ({ page: o.page }));
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: false, pages: {} });
+        mockPlugin.addListener.mockImplementation(async (name, fn) => {
+            listeners[name] = fn;
+            return { remove: async () => {} };
+        });
+        for (const k of Object.keys(listeners)) delete listeners[k];
+        visibility = "visible";
+        visibilityCb = undefined;
+        images.loads = [];
+        images.failing.clear();
+        images.hold = false;
+        images.pending = [];
+        vi.useFakeTimers({ toFake: ["Date"] });
+        clock = 100_000;
+        vi.setSystemTime(clock);
+        stubDocument();
+        vi.stubGlobal("Image", FakeImage);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it("the left touch point plays the previous track, the right one the next", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        c.touch("NE01", 0);
+        expect(c.media.player.previous).toHaveBeenCalledTimes(1);
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        c.touch("NE01", 1);
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("a release, an unknown touch point and a second tap within the debounce run nothing", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        c.touch("NE01", 1, false);
+        c.touch("NE01", 2);
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        c.touch("NE01", 1);
+        listeners["neoTouched"]({ deckId: "NE01", index: 1, pressed: true });
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("nothing playing, a touch point calls no player command", async () => {
+        const c = make({ boot: [NEO], player: snap({ phase: "empty", count: 0 }) });
+        await c.ctrl.start();
+        await settle();
+        c.touch("NE01", 0);
+        c.touch("NE01", 1);
+        for (const name of COMMANDS) expect(c.media.player[name]).not.toHaveBeenCalled();
+        await c.ctrl.stop();
+    });
+
+    it("the touch points work on every page, and change neither page nor faces", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        c.touch("NE01", 1);
+        await settle();
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        expect(c.ctrl.currentPage("NE01")).toBe(0);
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+        await c.ctrl.stop();
+    });
+
+    it("on the second page, the touch points still change the track and leave the page", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        neoPages(c);
+        await c.ctrl.start();
+        await settle();
+        c.press("NE01", 2);
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        c.touch("NE01", 0);
+        c.touch("NE01", 1);
+        await settle();
+        expect(c.media.player.previous).toHaveBeenCalledTimes(1);
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        await c.ctrl.stop();
+    });
+
+    it("kept lit, a page turned by the page or the plugin leaves the touch points handed", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        neoPages(c);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].touch).toBe(true);
+        // Turned here: the page goes alone, the touch points stay handed.
+        c.press("NE01", 2);
+        await settle();
+        expect(mockPlugin.setNativePage).toHaveBeenLastCalledWith({ deckId: "NE01", page: 1 });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        // Turned by the plugin while it runs the keys: adopted, nothing pushed.
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 1 } });
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        // A tap the plugin ran on that page is not run again here.
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["neoTouched"]({ deckId: "NE01", index: 1, pressed: true, atMs: clock, handledNatively: true });
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        await c.ctrl.stop();
+    });
+
+    it("while the gallery remote owns the deck, or the camera streams, a touch point runs nothing", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        await c.ctrl.setGalleryActive(true, [{ url: "https://invented.example/a.jpg", index: 0 }]);
+        c.touch("NE01", 1);
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        await c.ctrl.setGalleryActive(false);
+        c.ctrl.setCameraStreaming(true);
+        c.touch("NE01", 1);
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        c.ctrl.setCameraStreaming(false);
+        c.touch("NE01", 1);
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("a touch point on a dimmed deck lights it and runs nothing", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        expect(c.ctrl.isLit()).toBe(false);
+        c.touch("NE01", 1);
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        expect(c.ctrl.isLit()).toBe(true);
+        c.touch("NE01", 1);
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("lit for the music only, screen off, the touch points still play", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        await c.setVisibility("hidden");
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        c.touch("NE01", 0);
+        c.touch("NE01", 1);
+        expect(c.media.player.previous).toHaveBeenCalledTimes(1);
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("kept lit, a Neo hands its touch points to the plugin, not while the camera streams", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).not.toHaveBeenCalled();
+        c.sleepMode("media");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].touch).toBe(true);
+        c.ctrl.setCameraStreaming(true);
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].touch).toBe(false);
+        c.ctrl.setCameraStreaming(false);
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].touch).toBe(true);
+        c.sleepMode("off");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0]).toMatchObject({ pages: [], touch: false });
+        await c.ctrl.stop();
+    });
+
+    it("a tap the plugin ran itself is not run again, one delivered late is dropped, logged", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["neoTouched"]({ deckId: "NE01", index: 1, pressed: true, atMs: clock - 30_000, handledNatively: true });
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        expect(c.log).not.toHaveBeenCalledWith(expect.stringContaining("stale"));
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["neoTouched"]({ deckId: "NE01", index: 0, pressed: true, atMs: clock - 2_500 });
+        expect(c.media.player.previous).not.toHaveBeenCalled();
+        expect(c.log).toHaveBeenCalledWith("streamdeck touch 0: stale touch dropped, 2.5 s late");
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["neoTouched"]({ deckId: "NE01", index: 0, pressed: true, atMs: clock - 100 });
+        expect(c.media.player.previous).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("a failed command is logged under the touch point's index after the keys", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        c.media.player.next.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "not_ready" }));
+        await c.ctrl.start();
+        await settle();
+        c.touch("NE01", 1);
+        await settle();
+        expect(c.log).toHaveBeenCalledWith(expect.stringMatching(/^streamdeck key 9 media_next: /));
+        await c.ctrl.stop();
+    });
+});
+

@@ -15,7 +15,11 @@ import java.util.Set;
  * natively, on the player, and its page keys turn its pages natively
  * (NativeKeyMap), for as long as the screen is off or the phone locked;
  * every other key, and every key with the phone unlocked or a deck that
- * goes dark ("off"), stays with the page. The rule reads the screen and
+ * goes dark ("off"), stays with the page. The Neo's touch points follow
+ * the same rule, the left one as the previous track, the right one as
+ * the next, once the page has handed them (setNativeMediaKeys' touch):
+ * it keeps them while the gallery remote or the camera stream owns the
+ * deck. The rule reads the screen and
  * the lock as the plugin last read them, never a guess at whether the
  * page is suspended, so a press is run exactly once. Free of Android
  * types.
@@ -51,6 +55,20 @@ final class NativeMediaRoute {
      *  phone locked, and the deck kept lit. */
     static boolean active(boolean screenOn, boolean locked, String mode) {
         return (!screenOn || locked) && keptLit(mode);
+    }
+
+    /** The action of Neo touch point index: the previous track for the
+     *  left one (0), the next for the right one (1), null for another. */
+    static String touchAction(int index) {
+        if (index == 0) return "media_previous";
+        if (index == 1) return "media_next";
+        return null;
+    }
+
+    /** Whether a tap on touch point index runs natively, handed telling
+     *  whether the page handed its deck's touch points. */
+    static boolean handlesTouch(boolean screenOn, boolean locked, String mode, boolean handed, int index) {
+        return handed && touchAction(index) != null && active(screenOn, locked, mode);
     }
 
     /** Whether action is a page key. */

@@ -982,6 +982,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   elle lance désormais aussitôt son album, comme application cachée,
   depuis le côté Android de l'application ; un album que la bibliothèque
   ne contient plus ne fait toujours rien
+- **Les points tactiles du Stream Deck Neo changent de piste** — le point
+  tactile gauche du Neo joue la piste précédente, le droit la suivante,
+  sur chaque page du deck et dans chaque choix de veille où les touches
+  de musique marchent. La télécommande de galerie et la caméra gardent le
+  deck pour elles, et toucher un deck éteint l'allume, comme un appui sur
+  une touche. Deck gardé allumé, ils continuent de marcher écran éteint et
+  sur l'écran de verrouillage, exécutés par le côté Android de
+  l'application comme les touches de musique, et un toucher fait
+  entre-temps ne se rejoue jamais au déverrouillage
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
