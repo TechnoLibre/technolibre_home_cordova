@@ -56,34 +56,41 @@ Plus, Neo.
       unplug and replug: the deck comes back on the same page.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
-- [ ] « Keep the Stream Deck lit during sleep » off: switch to another app
+- [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while
+      the phone sleeps » group holds « Keep the Stream Deck lit while the
+      phone sleeps », « Keep the phone awake while a deck is connected »
+      and « A deck key press turns the phone's screen on », each hint
+      saying what it does and its battery cost; Options › Stream Deck only
+      points there. Checking the first checks the second, with a line
+      saying so; unchecking the second unchecks the first.
+- [ ] « Keep the Stream Deck lit while the phone sleeps » off: switch to another app
       (home button, or the recent apps): the deck stays lit, its keys work
       and their faces follow the player. Turn the screen off: the deck goes
       dark. Turn it on, at the lock screen or in the other app: the deck
       lights again with its current keys.
-- [ ] « Keep the Stream Deck lit during sleep » off, « Keep the phone
+- [ ] « Keep the Stream Deck lit while the phone sleeps » off, « Keep the phone
       awake while a deck is connected » on: turn the screen off, the deck
       goes dark. Press Note: the deck lights with its keys and no note
       opens (the log reads « deck lit, key not run »); press a page key:
-      the page turns. Leave it 30 s: dark again. With « Let the deck turn
-      the screen on… » on too, the press on the dark deck also turns the
-      screen on and shows the app over the lock screen.
+      the page turns. Leave it 30 s: dark again. With « A deck key press
+      turns the phone's screen on » on too, the press on the dark deck also
+      turns the screen on and shows the app over the lock screen.
 - [ ] Applications › Gallery with more photos than thumb keys, then switch
       to another app, screen on: « Suiv. » and « Préc. » turn the deck's
       pages there too; back in ERPLibre, a thumb opens the photo it shows.
 - [ ] Phone with a PIN, Applications › Gallery open, « Keep the Stream
-      Deck lit during sleep » on: lock the phone. The deck shows 🔒 and
+      Deck lit while the phone sleeps » on: lock the phone. The deck shows 🔒 and
       « Retour » only, no thumbnail; « Suiv. » and the thumb keys do
       nothing. Turn the screen on at the lock screen: still no thumbnail.
       Unlock: the thumbnails come back on the page left. Music keys play
       and pause throughout; in an open note, the audio and video keys
       record nothing while locked.
-- [ ] « Keep the Stream Deck lit during sleep » off, ERPLibre behind
+- [ ] « Keep the Stream Deck lit while the phone sleeps » off, ERPLibre behind
       another app: lock the phone for 30 minutes, then unlock into the
       other app without opening ERPLibre. The deck lights again and its
       keys answer (a deck that went quiet over the sleep restarts once, its
       keys black for a moment, then repainted).
-- [ ] Phone locked, « Keep the Stream Deck lit during sleep » on, Music
+- [ ] Phone locked, « Keep the Stream Deck lit while the phone sleeps » on, Music
       applied with two pages: the page key shows the next page on the
       deck; play/pause, shuffle, repeat and the playing frame follow the
       queue as it moves on.
@@ -128,7 +135,7 @@ Plus, Neo.
 - [ ] Split screen, the app in one pane: replug, then tap the app's pane
       while the dialog shows in the other: no journal line before 30 s;
       accept the dialog: the deck lights.
-- [ ] Two decks, "Keep the Stream Deck lit during sleep" and "Let the deck
-      turn the screen on…" on: one open, lock the phone, plug the other,
+- [ ] Two decks, "Keep the Stream Deck lit while the phone sleeps" and "A deck key press
+      turns the phone's screen on" on: one open, lock the phone, plug the other,
       press a key on the first: the app shows over the lock screen; no
       journal line for the second before 30 s.

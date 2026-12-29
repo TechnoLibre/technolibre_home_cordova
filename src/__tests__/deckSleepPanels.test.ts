@@ -16,7 +16,7 @@ import {
     WAKE_ON_KEY_PRESS_KEY,
 } from "../services/deckSleepCoupling";
 import { OptionsKeepAwakeComponent } from "../components/options/keep_awake/options_keep_awake_component";
-import { OptionsStreamDeckComponent } from "../components/options/streamdeck/options_streamdeck_component";
+import { FEATURE_TREE, type FeatureNode } from "../data/featureCatalog";
 
 /** localStorage does not exist in the node environment; i18n reads it. */
 function stubStorage(initial: Record<string, string> = {}): Map<string, string> {
@@ -47,12 +47,6 @@ function mockPlugin(keepAwake: boolean) {
 
 function sleepPanel(bus?: EventBus): any {
     const c = new (OptionsKeepAwakeComponent as any)();
-    if (bus) c.env = { eventBus: bus };
-    return c;
-}
-
-function deckPanel(bus?: EventBus): any {
-    const c = new (OptionsStreamDeckComponent as any)();
     if (bus) c.env = { eventBus: bus };
     return c;
 }
@@ -142,7 +136,7 @@ describe("Options › Sleep › keep the deck lit", () => {
         expect(c.state.error).toBe(t(ERROR_KEEP_AWAKE_NOT_STORED));
     });
 
-    it("follows a change made from the Stream Deck section", () => {
+    it("follows a change of the deck kept lit made elsewhere", () => {
         stubStorage();
         const bus = new EventBus();
         const c = sleepPanel(bus);
@@ -155,15 +149,15 @@ describe("Options › Sleep › keep the deck lit", () => {
     });
 });
 
-describe("Options › Stream Deck › keepAwake", () => {
+describe("Options › Sleep › keep the phone awake", () => {
     beforeEach(() => {
         __clearPluginMocks();
     });
 
-    it("turns the Sleep section's deck-lit option off with it, and says so", async () => {
+    it("turns the deck kept lit off with it, and says so", async () => {
         const store = stubStorage({ [WAKE_ON_KEY_PRESS_KEY]: "true" });
         const { setPowerOptions, setWakeOnKeyPress } = mockPlugin(true);
-        const c = deckPanel();
+        const c = sleepPanel();
         c.state.power = { showOverLockScreen: false, keepAwake: true };
         const box = { checked: false };
 
@@ -174,25 +168,26 @@ describe("Options › Stream Deck › keepAwake", () => {
         expect(store.get(WAKE_ON_KEY_PRESS_KEY)).toBe("false");
         expect(c.state.power.keepAwake).toBe(false);
         expect(box.checked).toBe(false);
-        expect(c.state.powerNotice).toBe(t(NOTICE_WAKE_TURNED_OFF));
+        expect(c.state.notice).toBe(t(NOTICE_WAKE_TURNED_OFF));
+        expect(c.state.deckEnabled).toBe(false);
     });
 
     it("turns off alone when the deck-lit option is already off", async () => {
         stubStorage();
         const { setWakeOnKeyPress } = mockPlugin(true);
-        const c = deckPanel();
+        const c = sleepPanel();
         c.state.power = { showOverLockScreen: false, keepAwake: true };
 
         await c.togglePowerOption("keepAwake", false);
 
         expect(setWakeOnKeyPress).not.toHaveBeenCalled();
-        expect(c.state.powerNotice).toBe("");
+        expect(c.state.notice).toBe("");
     });
 
     it("turns on without touching the deck-lit option", async () => {
         const store = stubStorage();
         const { setWakeOnKeyPress } = mockPlugin(false);
-        const c = deckPanel();
+        const c = sleepPanel();
 
         await c.togglePowerOption("keepAwake", true);
 
@@ -201,10 +196,10 @@ describe("Options › Stream Deck › keepAwake", () => {
         expect(store.has(WAKE_ON_KEY_PRESS_KEY)).toBe(false);
     });
 
-    it("follows a change made from the Sleep section", () => {
+    it("follows a change of the power options made elsewhere", () => {
         stubStorage();
         const bus = new EventBus();
-        const c = deckPanel(bus);
+        const c = sleepPanel(bus);
         c.setup();
 
         bus.trigger(Events.STREAMDECK_POWER_OPTIONS, {
@@ -247,5 +242,22 @@ describe("i18n — screen wake by a deck key press", () => {
 
     it.each([["en", en], ["fr", fr]])("%s lock-screen hint names the option a press with the screen off needs", (_, dict) => {
         expect(dict["streamdeck.power_show_over_lock_screen_hint"]).toContain(dict["streamdeck.power_keep_awake"]);
+    });
+});
+
+describe("featureCatalog — the power options under their labels", () => {
+    const find = (nodes: FeatureNode[], id: string): FeatureNode | undefined => {
+        for (const n of nodes) {
+            if (n.id === id) return n;
+            const hit = find(n.children ?? [], id);
+            if (hit) return hit;
+        }
+        return undefined;
+    };
+
+    it.each([["en", en], ["fr", fr]] as const)("%s description names both options as Options › Sleep shows them", (lang, dict) => {
+        const text = find(FEATURE_TREE, "streamdeck.power-options")?.description?.[lang] ?? "";
+        expect(text).toContain(dict["streamdeck.power_show_over_lock_screen"]);
+        expect(text.toLowerCase()).toContain(dict["streamdeck.power_keep_awake"].toLowerCase());
     });
 });

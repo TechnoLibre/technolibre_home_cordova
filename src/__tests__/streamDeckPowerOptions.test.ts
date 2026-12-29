@@ -8,10 +8,10 @@ import {
     loadDeckPowerOptions,
     setDeckPowerOption,
 } from "../services/streamDeckPowerOptions";
-import { OptionsStreamDeckComponent } from "../components/options/streamdeck/options_streamdeck_component";
+import { OptionsKeepAwakeComponent } from "../components/options/keep_awake/options_keep_awake_component";
 
 function component(): any {
-    return new (OptionsStreamDeckComponent as any)();
+    return new (OptionsKeepAwakeComponent as any)();
 }
 
 describe("Stream Deck power options", () => {

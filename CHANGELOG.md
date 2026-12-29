@@ -810,7 +810,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the screen, not with the app: switching to another app leaves it lit,
   its keys working and their faces live, the gallery remote's pages
   included; it goes dark with the screen off, unless « Keep the Stream
-  Deck lit during sleep » is on, and lights again with the screen. After a
+  Deck lit while the phone sleeps » is on, and lights again with the screen. After a
   long stretch off, a deck that sent nothing since is restarted as soon as
   the screen comes back on, the app in front or not. While the phone is
   locked, the screen on included, the gallery remote shows no thumbnail
@@ -824,10 +824,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A key press lights the dark Stream Deck** — with the screen off and
   the deck dark, a key press lights the deck with its keys without running
   the key; the next presses run, and the deck goes dark again after 30 s
-  without a press. With « Let the deck turn the screen on… », that press
+  without a press. With « A deck key press turns the phone's screen on », that press
   also turns the screen on and shows the app over the lock screen. Presses
   reach the app with the screen off only with « Keep the phone awake while
   a deck is connected »
+- **Stream Deck sleep settings together** — Options › Sleep now holds,
+  under « Prevent sleep », every Stream Deck setting for the phone's
+  sleep: the deck kept lit, the phone kept awake while a deck is
+  connected, and « A deck key press turns the phone's screen on » (until
+  now « Let the deck turn the screen on and show the app over the lock
+  screen », in Options › Stream Deck). Each says plainly what it does and
+  what it costs in battery
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

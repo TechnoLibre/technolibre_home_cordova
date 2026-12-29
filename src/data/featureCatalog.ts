@@ -1563,14 +1563,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "streamdeck.power-options",
                 label: { en: "Power options", fr: "Options d'énergie" },
                 description: {
-                    en: "Let the deck wake the screen and show over the lock screen; keep the phone awake. Both off by default.",
-                    fr: "Laisser le deck allumer l'écran et afficher sur l'écran verrouillé ; garder le téléphone éveillé. Désactivées par défaut.",
+                    en: "A deck key press turns the phone's screen on, over the lock screen; keep the phone awake while a deck is connected. Both off by default.",
+                    fr: "Un appui sur le deck allume l'écran du téléphone, par-dessus l'écran verrouillé ; garder le téléphone éveillé tant qu'un deck est branché. Désactivées par défaut.",
                 },
                 status: "stable",
                 howItWorks: {
                     en: "DeckPowerOptions stores two booleans in SharedPreferences, "
-                        + "both false until the user checks them in Options › Stream "
-                        + "Deck; the plugin's getPowerOptions / setPowerOptions read "
+                        + "both false until the user checks them in Options › "
+                        + "Sleep; the plugin's getPowerOptions / setPowerOptions read "
                         + "and write them. showOverLockScreen: MainActivity calls "
                         + "setShowWhenLocked / setTurnScreenOn only for a launch "
                         + "by the deck — USB_DEVICE_ATTACHED, or the wake-on-key-"
@@ -1584,15 +1584,15 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "deck waits to be reopened. Off, the phone may suspend the USB bus "
                         + "with the screen off: the deck may flicker or go dark "
                         + "and its keys may not reach the app, nor wake the phone. "
-                        + "deckSleepCoupling ties keepAwake to the Sleep "
-                        + "section's deck-lit option, which needs it: turning "
+                        + "deckSleepCoupling ties keepAwake to the deck kept "
+                        + "lit beside it, which needs it: turning "
                         + "that option on turns keepAwake on first, and leaves "
                         + "the option off when keepAwake stays off; turning "
-                        + "keepAwake off turns that option off, and the section "
-                        + "that moved the other one shows a line saying so.",
+                        + "keepAwake off turns that option off, and a line "
+                        + "under the group says so.",
                     fr: "DeckPowerOptions range deux booléens dans les "
                         + "SharedPreferences, faux tant que l'utilisateur ne les "
-                        + "coche pas dans Options › Stream Deck ; getPowerOptions / "
+                        + "coche pas dans Options › Mise en veille ; getPowerOptions / "
                         + "setPowerOptions du plugin les lisent et les écrivent. "
                         + "showOverLockScreen : MainActivity n'appelle "
                         + "setShowWhenLocked / setTurnScreenOn que pour un lancement "
@@ -1610,21 +1610,22 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "deck peut clignoter ou s'éteindre et ses touches ne plus "
                         + "atteindre l'application, ni réveiller le téléphone. "
                         + "deckSleepCoupling lie keepAwake à l'option « deck "
-                        + "allumé en veille » de la section Mise en veille, qui "
+                        + "allumé pendant la veille » à côté, qui "
                         + "en a besoin : cocher celle-ci coche d'abord keepAwake, "
                         + "et la laisse décochée si keepAwake reste désactivé ; "
-                        + "décocher keepAwake la décoche, et la section qui a "
-                        + "changé l'autre affiche une ligne qui le dit.",
+                        + "décocher keepAwake la décoche, et une ligne sous le "
+                        + "groupe le dit.",
                 },
                 dependsOn: ["streamdeck.plugin-native"],
-                demo: { kind: "options", sectionId: "streamdeck" },
+                demo: { kind: "options", sectionId: "keep-awake" },
                 files: [
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/DeckPowerOptions.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
                     "android/app/src/main/java/ca/erplibre/home/MainActivity.java",
                     "src/services/streamDeckPowerOptions.ts",
                     "src/services/deckSleepCoupling.ts",
-                    "src/components/options/streamdeck/options_streamdeck_component.ts",
+                    "src/components/options/keep_awake/options_keep_awake_component.ts",
+                    "src/components/options/keep_awake/options_keep_awake_component.scss",
                 ],
                 tests: [
                     "src/__tests__/streamDeckPowerOptions.test.ts",
@@ -5499,8 +5500,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "system.keep-awake",
                 label: { en: "Keep awake", fr: "Empêcher la veille" },
                 description: {
-                    en: "FLAG_KEEP_SCREEN_ON + deck-lit-during-sleep + wake-on-deck-press.",
-                    fr: "FLAG_KEEP_SCREEN_ON + deck-allumé-en-veille + réveil-sur-touche.",
+                    en: "Screen kept on, then every Stream Deck setting for the phone's sleep, in one group.",
+                    fr: "Écran gardé allumé, puis tous les réglages du Stream Deck pour la veille, en un groupe.",
                 },
                 status: "stable",
                 issues: [
@@ -5509,7 +5510,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
                 howItWorks: {
                     en: "Two toggles, each persisted in "
-                        + "localStorage and re-applied on boot. "
+                        + "localStorage and re-applied on boot, followed in "
+                        + "the same group by the two Stream Deck power "
+                        + "options (streamdeck.power-options): every deck "
+                        + "setting for the sleep sits there. "
                         + "(1) Empêcher la mise en veille — KeepAwakePlugin "
                         + "sets FLAG_KEEP_SCREEN_ON on the activity window, "
                         + "Android leaves the screen on, USB stays at full "
@@ -5551,7 +5555,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "gives the system value back for null "
                         + "(BRIGHTNESS_OVERRIDE_NONE).",
                     fr: "Deux toggles, persistés en "
-                        + "localStorage et réappliqués au boot. "
+                        + "localStorage et réappliqués au boot, suivis dans "
+                        + "le même groupe des deux options d'énergie du "
+                        + "Stream Deck (streamdeck.power-options) : tous les "
+                        + "réglages du deck pour la veille s'y trouvent. "
                         + "(1) Empêcher la mise en veille — KeepAwakePlugin "
                         + "pose FLAG_KEEP_SCREEN_ON sur la window de "
                         + "l'activity, Android garde l'écran on, l'USB "

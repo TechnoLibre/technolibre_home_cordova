@@ -911,7 +911,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   deck s'éteint maintenant avec l'écran, non avec l'application : passer à
   une autre application le laisse allumé, ses touches actives et leurs
   faces à jour, les pages de la télécommande de galerie comprises ; il
-  s'éteint avec l'écran, sauf si « Garder le Stream Deck allumé en veille »
+  s'éteint avec l'écran, sauf si « Garder le Stream Deck allumé pendant la veille »
   est cochée, et se rallume avec l'écran. Après une longue période écran
   éteint, un deck qui n'a rien envoyé depuis redémarre dès que l'écran se
   rallume, l'application devant ou non. Tant que le téléphone est
@@ -929,10 +929,18 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Un appui rallume le Stream Deck éteint** — écran éteint et deck noir,
   un appui sur une touche rallume le deck avec ses touches sans lancer la
   touche ; les appuis suivants agissent, et le deck s'éteint de nouveau
-  après 30 s sans appui. Avec « Laisser le deck allumer l'écran… », cet
+  après 30 s sans appui. Avec « Un appui sur le deck allume l'écran du téléphone », cet
   appui allume aussi l'écran et affiche l'application par-dessus l'écran
   verrouillé. Les appuis n'arrivent écran éteint qu'avec « Garder le
   téléphone éveillé tant qu'un deck est branché »
+- **Les réglages de veille du Stream Deck réunis** — Options › Mise en
+  veille réunit désormais, sous « Empêcher la mise en veille », tous les
+  réglages du Stream Deck pour la veille du téléphone : le deck gardé
+  allumé, le téléphone gardé éveillé tant qu'un deck est branché, et « Un
+  appui sur le deck allume l'écran du téléphone » (jusqu'ici « Laisser le
+  deck allumer l'écran et afficher l'application par-dessus l'écran
+  verrouillé », dans Options › Stream Deck). Chacun dit simplement ce
+  qu'il fait et ce qu'il coûte en batterie
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
