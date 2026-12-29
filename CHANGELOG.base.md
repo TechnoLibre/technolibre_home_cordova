@@ -883,6 +883,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kept lit, they keep working with the screen off and at the lock screen,
   run by Android's side of the app as the music keys are, and a tap made
   meanwhile never replays at the unlock
+- **Stream Deck Neo touch point lights** — Options › Stream Deck › « Neo
+  touch point lights » (⚙): by default a touch point glows softly in the
+  music keys' colour when its track change is possible (left: a previous
+  track, right: a next one), and flashes pure white at full brightness
+  when a tap or the « Prev. »/« Next » key changes the track. At rest the
+  lights can also stay dark or always glow, in white too, with a maximum
+  brightness for the glow; they can be turned off, the touch points still
+  changing the track. They go dark with the deck, and when the app closes
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3489,6 +3497,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sur l'écran de verrouillage, exécutés par le côté Android de
   l'application comme les touches de musique, et un toucher fait
   entre-temps ne se rejoue jamais au déverrouillage
+- **Points lumineux du Stream Deck Neo** — Options › Stream Deck › « Points
+  lumineux du Neo » (⚙) : par défaut, un point tactile luit doucement dans
+  la couleur des touches de musique quand son changement de piste est
+  possible (à gauche, une piste précédente, à droite, une suivante), et
+  clignote en blanc pur à pleine luminosité quand un toucher ou la touche
+  « Préc. »/« Suiv. » change de piste. Au repos, les lumières peuvent
+  aussi rester éteintes ou toujours allumées, en blanc aussi, avec une
+  luminosité maximale pour la veilleuse ; elles se désactivent, les points
+  tactiles changeant quand même de piste. Elles s'éteignent avec le deck,
+  et quand l'appli se ferme
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -991,6 +991,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sur l'écran de verrouillage, exécutés par le côté Android de
   l'application comme les touches de musique, et un toucher fait
   entre-temps ne se rejoue jamais au déverrouillage
+- **Points lumineux du Stream Deck Neo** — Options › Stream Deck › « Points
+  lumineux du Neo » (⚙) : par défaut, un point tactile luit doucement dans
+  la couleur des touches de musique quand son changement de piste est
+  possible (à gauche, une piste précédente, à droite, une suivante), et
+  clignote en blanc pur à pleine luminosité quand un toucher ou la touche
+  « Préc. »/« Suiv. » change de piste. Au repos, les lumières peuvent
+  aussi rester éteintes ou toujours allumées, en blanc aussi, avec une
+  luminosité maximale pour la veilleuse ; elles se désactivent, les points
+  tactiles changeant quand même de piste. Elles s'éteignent avec le deck,
+  et quand l'appli se ferme
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

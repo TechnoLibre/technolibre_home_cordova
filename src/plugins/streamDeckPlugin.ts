@@ -102,6 +102,23 @@ export interface NeoTouchEvent {
     handledNatively?: boolean;
 }
 
+/** What the Neo touch point LEDs show (setNeoLeds). Index 0 of each pair
+ *  is the left touch point, 1 the right one; colours are 0xRRGGBB at full
+ *  strength. */
+export interface NeoLedsConfig {
+    /** false keeps both LEDs black. */
+    shown: boolean;
+    /** The colour of each LED at rest, 0 for off. */
+    idle: [number, number];
+    /** The colour of each LED during its flash (flashNeoLed), written at
+     *  full strength: brightness does not cap it. */
+    flash: [number, number];
+    flashMs: number;
+    /** 0 to 100: the share of each channel that reaches the LEDs, a
+     *  flash aside. */
+    brightness: number;
+}
+
 export interface DeckLifecycleEvent {
     deckId: string;
     info?: DeckInfo;
@@ -291,6 +308,14 @@ interface StreamDeckPluginApi {
      *  don't keep the firmware busy and miss the next button press. */
     clearPendingWrites(opts: { deckId: string }): Promise<{ dropped: number }>;
     setBrightness(opts: { deckId: string; percent: number }): Promise<void>;
+
+    /** What the touch point LEDs of every Neo show, those connected later
+     *  included; the plugin writes only what changed, at most once every
+     *  50 ms per Neo. Resolves at once. */
+    setNeoLeds(opts: NeoLedsConfig): Promise<void>;
+    /** Flashes the LED of touch point index (0 left, 1 right) for the
+     *  last config's flashMs. Resolves at once. */
+    flashNeoLed(opts: { index: number }): Promise<void>;
 
     /**
      * When enabled, a key press while the host activity is paused brings

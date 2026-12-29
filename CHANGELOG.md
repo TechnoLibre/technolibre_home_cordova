@@ -877,6 +877,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   kept lit, they keep working with the screen off and at the lock screen,
   run by Android's side of the app as the music keys are, and a tap made
   meanwhile never replays at the unlock
+- **Stream Deck Neo touch point lights** — Options › Stream Deck › « Neo
+  touch point lights » (⚙): by default a touch point glows softly in the
+  music keys' colour when its track change is possible (left: a previous
+  track, right: a next one), and flashes pure white at full brightness
+  when a tap or the « Prev. »/« Next » key changes the track. At rest the
+  lights can also stay dark or always glow, in white too, with a maximum
+  brightness for the glow; they can be turned off, the touch points still
+  changing the track. They go dark with the deck, and when the app closes
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

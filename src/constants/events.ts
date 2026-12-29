@@ -62,6 +62,9 @@ export const Events: Record<string, string> = {
 	 *  the deck does while the phone sleeps (DeckSleepMode): dark, lit
 	 *  with every key, or lit for the music only. */
 	STREAMDECK_KEEP_AWAKE: "streamdeck_keep_awake",
+	/** storeNeoLedSettings → controller and the LED settings page:
+	 *  { settings }, the Neo touch point LED settings as now stored. */
+	STREAMDECK_NEO_LEDS: "streamdeck_neo_leds",
 	/** deckSleepCoupling → Options › Sleep: both power options as the
 	 *  plugin now stores them, after a write. */
 	STREAMDECK_POWER_OPTIONS: "streamdeck_power_options",

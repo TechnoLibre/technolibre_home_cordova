@@ -18,6 +18,7 @@ import { DECK_GRIDS, DECK_MODELS, isDeckModel } from "./streamdeck/deckModels";
 import { nativeKeyEntries } from "./streamdeck/deckNativeKeys";
 import { staleBy } from "./streamdeck/deckPressAge";
 import { notesPages } from "./streamdeck/deckProfiles";
+import { neoLedUsable, neoLedsConfig, storedNeoLedSettings, type NeoLedSettings } from "./streamdeck/neoLeds";
 import { loadImage, renderCoverTile, renderFaceTile, renderTextTile, tileFormat } from "./streamdeck/deckTileRenderer";
 
 export { galleryKeyFor } from "./streamdeck/deckProfiles";
@@ -218,6 +219,16 @@ interface GalleryImageRef {
  * page is suspended: such a tap arrives marked handledNatively and runs
  * nothing here, and a tap delivered late is dropped, as a key press is.
  *
+ * Neo LEDs. Each touch point has a LED, driven by the plugin from the
+ * config the controller sends (neoLedsConfig): the LED settings
+ * (STREAMDECK_NEO_LEDS, read from storage at boot), which side's action
+ * is usable now (neoLedUsable; neither while the camera streamer or the
+ * gallery remote owns the deck) and whether they show: while the decks
+ * are lit, except asleep. The config goes only to a plugin with a Neo
+ * connected, and only when it changed, or when a Neo connects. A
+ * previous or next track that a touch point or a media key started
+ * flashes the LED of its side (flashNeoLed), with the flash setting on.
+ *
  * Media keys. The player's snapshot and the library feed the faces; the
  * controller calls no player method other than snapshot and subscribe
  * except from the press of a media key, so no paint, page switch or
@@ -262,6 +273,11 @@ export class StreamDeckController {
     /** Per-touch-point timestamp of the last accepted tap, debounced as
      *  the keys are (NOTE_DEBOUNCE_MS). */
     private lastTouchAt = new Map<number, number>();
+    /** The Neo LED settings, from storage at boot, then STREAMDECK_NEO_LEDS. */
+    private neoLeds: NeoLedSettings = storedNeoLedSettings();
+    private neoLedsListener?: (e: Event) => void;
+    /** The last Neo LED config sent, as JSON; null before the first. */
+    private neoLedsSent: string | null = null;
     /** True while a NoteComponent is mounted. Drives the faces of the
      *  note-page keys (video/audio/location) and whether their presses
      *  fire the STREAMDECK_ADD_* events. */
@@ -446,11 +462,19 @@ export class StreamDeckController {
                 if (this._deckLit() !== wasLit) this._applyLit(this._deckLit());
                 else if (this._asleep() !== wasAsleep) this._asleepChanged();
                 this._syncNativeAll();
+                this._pushNeoLeds();
             };
             this.eventBus.addEventListener(
                 Events.STREAMDECK_KEEP_AWAKE,
                 this.keepAwakeListener,
             );
+            this.neoLedsListener = (e: Event) => {
+                const settings = (e as CustomEvent<{ settings?: NeoLedSettings } | undefined>).detail?.settings;
+                if (!settings) return;
+                this.neoLeds = settings;
+                this._pushNeoLeds();
+            };
+            this.eventBus.addEventListener(Events.STREAMDECK_NEO_LEDS, this.neoLedsListener);
         }
         this.layoutUnsubscribe = this.layouts.subscribe((model) => this._layoutChanged(model));
         // The stored deckSleep, read now rather than awaited from the
@@ -463,6 +487,7 @@ export class StreamDeckController {
     setCameraStreaming(active: boolean): void {
         this.cameraStreaming = active;
         this._syncNativeAll();
+        this._pushNeoLeds();
     }
 
     /** Mount or unmount the note page: the note-page keys show or
@@ -499,6 +524,7 @@ export class StreamDeckController {
         this.galleryPage = 0;
         this._watchLock(active);
         this._syncNativeAll();
+        this._pushNeoLeds();
         // The thumbnails' first paint follows the lock read now; a
         // gallery left meanwhile leaves the surface to that call.
         if (active) {
@@ -601,6 +627,7 @@ export class StreamDeckController {
                 }));
                 this.decks.set(info.deckId, info);
                 this._replayHeld(info.deckId);
+                if (info.touchPoints > 0) this._pushNeoLeds(true);
                 await this._attach(info);
             }),
         );
@@ -756,6 +783,7 @@ export class StreamDeckController {
         } catch (e) {
             console.warn("[streamdeck] nativeKeysState:", e);
         }
+        this._pushNeoLeds();
 
         // The page hidden: the decks dim here only when the screen's
         // state is unknown (no screenState), the page standing for the
@@ -1104,6 +1132,7 @@ export class StreamDeckController {
      *  on the home surface the keys that need the screen change face, a
      *  state refresh. */
     private _asleepChanged(): void {
+        this._pushNeoLeds();
         if (this.cameraStreaming) return;
         for (const info of this.decks.values()) {
             if (!this.galleryActive) {
@@ -1122,6 +1151,7 @@ export class StreamDeckController {
      *  current page owns, the faces it missed included, or dims it to 0. */
     private _applyLit(lit: boolean): void {
         if (!lit) this.dimmed = true;
+        this._pushNeoLeds();
         for (const info of this.decks.values()) {
             if (lit) {
                 this._restoreOnVisible(info);
@@ -1180,6 +1210,7 @@ export class StreamDeckController {
         if (on) this._endPressLit();
         if (locked !== undefined) this.deviceLocked = locked;
         this._nativeCheck();
+        this._pushNeoLeds();
         if (on && this.lastOffAt > 0 && shouldCheckHealth(offFor)) {
             this._resumeAfterLongHide(offFor, this._takeQuietSpan()).catch((e) =>
                 console.warn("[streamdeck] resume after the screen off:", e),
@@ -1228,6 +1259,10 @@ export class StreamDeckController {
                 this.galleryActiveListener,
             );
             this.galleryActiveListener = undefined;
+        }
+        if (this.neoLedsListener && this.eventBus.removeEventListener) {
+            this.eventBus.removeEventListener(Events.STREAMDECK_NEO_LEDS, this.neoLedsListener);
+            this.neoLedsListener = undefined;
         }
         if (this.keepAwakeListener && this.eventBus.removeEventListener) {
             this.eventBus.removeEventListener(
@@ -1341,6 +1376,8 @@ export class StreamDeckController {
         if (result.kind === "page") this._setPage(deckId, result.page);
         else if (result.kind === "started") {
             result.done.catch((e) => console.warn(`[streamdeck] key ${keyIndex}:`, e));
+            const side = key ? NEO_TOUCH_ACTIONS.indexOf(key.action as typeof NEO_TOUCH_ACTIONS[number]) : -1;
+            if (side >= 0) this._flashNeoLed(side);
         }
     }
 
@@ -1378,6 +1415,7 @@ export class StreamDeckController {
         );
         if (result.kind === "started") {
             result.done.catch((e) => console.warn(`[streamdeck] touch ${index}:`, e));
+            this._flashNeoLed(index);
         }
         return result;
     }
@@ -1628,12 +1666,44 @@ export class StreamDeckController {
 
     /** A new player snapshot: the faces refresh when a field they read changed. */
     private _playerChanged(snap: PlayerSnapshot): void {
+        this._pushNeoLeds();
         const next = playerFaceState(snap);
         const prev = this.playerFace;
         if (prev && prev.phase === next.phase && prev.playing === next.playing && prev.shuffle === next.shuffle
             && prev.repeat === next.repeat && prev.albumId === next.albumId) return;
         this.playerFace = next;
         this._refreshAll();
+    }
+
+    /** Whether a Neo, or any deck with touch points, is connected. */
+    private _hasNeo(): boolean {
+        for (const d of this.decks.values()) if (d.touchPoints > 0) return true;
+        return false;
+    }
+
+    /** Whether the Neo LEDs show: the decks lit, not asleep. */
+    private _neoLedsShown(): boolean {
+        return this._deckLit() && !this._asleep();
+    }
+
+    /** Sends the Neo LED config when a Neo is connected and the config
+     *  changed since the last one sent, or always with force. */
+    private _pushNeoLeds(force = false): void {
+        if (!this._hasNeo()) return;
+        const takenOver = this.cameraStreaming || this._galleryShown();
+        const usable = takenOver ? [false, false] as const : neoLedUsable(this.media?.player.snapshot() ?? null);
+        const cfg = neoLedsConfig(this.neoLeds, usable, this._neoLedsShown());
+        const sent = JSON.stringify(cfg);
+        if (!force && sent === this.neoLedsSent) return;
+        this.neoLedsSent = sent;
+        StreamDeckPlugin.setNeoLeds(cfg).catch((e) => console.warn("[streamdeck] setNeoLeds:", e));
+    }
+
+    /** Flashes the Neo LED of side (0 previous, 1 next), with the flash
+     *  setting on and the LEDs shown. */
+    private _flashNeoLed(side: number): void {
+        if (!this._hasNeo() || !this.neoLeds.enabled || !this.neoLeds.flash || !this._neoLedsShown()) return;
+        StreamDeckPlugin.flashNeoLed({ index: side }).catch((e) => console.warn("[streamdeck] flashNeoLed:", e));
     }
 
     /** A state refresh of every deck; each skips itself while dimmed or taken over. */

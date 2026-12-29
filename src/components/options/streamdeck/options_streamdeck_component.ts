@@ -23,9 +23,11 @@ type EventLogEntry = StreamDeckEventLogEntry;
 
 /**
  * Options panel that surfaces every connected Stream Deck the
- * StreamDeckPlugin has discovered, then a › row to the rolling journal of
- * plugin lifecycle events, which reads on its own page
- * (OptionsStreamDeckLogComponent); the row counts its entries live. Use it
+ * StreamDeckPlugin has discovered, then › rows to the key editor, to the
+ * settings of the Neo's touch point LEDs (OptionsStreamDeckLedsComponent)
+ * and to the rolling journal of plugin lifecycle events, which reads on
+ * its own page (OptionsStreamDeckLogComponent); the journal's row counts
+ * its entries live. Use it
  * to confirm the USB OTG handshake works and the right vendor/product ID is
  * matched.
  */
@@ -285,6 +287,14 @@ export class OptionsStreamDeckComponent extends EnhancedComponent {
                 <span class="options-link-row__text">
                   <span class="options-link-row__title" t-esc="t('streamdeck.keys.row_title')"/>
                   <span class="options-link-row__sub" t-esc="t('streamdeck.keys.row_hint')"/>
+                </span>
+                <span class="options-link-row__go" aria-hidden="true"><OptionsIconComponent name="'next'"/></span>
+              </button>
+              <button type="button" class="options-link-row" t-on-click="() => this.openLeds()">
+                <span class="options-link-row__icon"><OptionsIconComponent name="'gear'"/></span>
+                <span class="options-link-row__text">
+                  <span class="options-link-row__title" t-esc="t('streamdeck.leds.row_title')"/>
+                  <span class="options-link-row__sub" t-esc="t('streamdeck.leds.row_hint')"/>
                 </span>
                 <span class="options-link-row__go" aria-hidden="true"><OptionsIconComponent name="'next'"/></span>
               </button>
@@ -759,6 +769,16 @@ export class OptionsStreamDeckComponent extends EnhancedComponent {
     openKeys(): void {
         returnToOptionsAt("streamdeck");
         this.navigate("/options/streamdeck/keys");
+    }
+
+    /**
+     * Opens the settings of the Neo's touch point LEDs. As for the
+     * journal, the current entry becomes /options#streamdeck first, so
+     * Back lands on this row open.
+     */
+    openLeds(): void {
+        returnToOptionsAt("streamdeck");
+        this.navigate("/options/streamdeck/leds");
     }
 
     private _log(text: string): void {

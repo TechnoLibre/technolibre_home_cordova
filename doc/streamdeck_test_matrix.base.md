@@ -227,6 +227,21 @@ Plus, Neo.
       screen still off: the touch points change the track the same way
       and the deck stays on page 2. Unlock: no track change runs again,
       the deck still on page 2.
+- [ ] (Neo only) Options › Stream Deck › « Neo touch point lights », the
+      defaults: an album playing from its first track, only the right
+      point glows, in the music keys' pink; on the last track only the
+      left one. A tap on a point, or « Prev. »/« Next » on the deck,
+      flashes its side pure white at full brightness for about a third of
+      a second. Each choice of the page shows at once on the deck:
+      « Dark », « Always glowing », « White », the flash off, the
+      brightness at 10 % (the glow dimmer, the flash still pure white at
+      full brightness). Unchecked, both points stay dark and still change
+      the track.
+- [ ] (Neo only) « Goes dark », screen off: both points go dark with the
+      deck and come back with it. « Stays lit, every key working », screen
+      off: they keep glowing. Unplug the Neo and plug it back in: both
+      points glow again as before. Close the app from the recent apps:
+      both points go dark.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.
@@ -506,6 +521,23 @@ Plus, Neo.
       tactiles changent de piste de la même façon et le deck reste sur la
       page 2. Déverrouiller : aucun changement de piste ne se rejoue, le
       deck toujours sur la page 2.
+- [ ] (Neo seulement) Options › Stream Deck › « Points lumineux du Neo »,
+      par défaut : un album lancé à sa première piste, seul le point de
+      droite luit, dans le rose des touches de musique ; à la dernière
+      piste, seul celui de gauche. Toucher un point, ou « Préc. »/« Suiv. »
+      sur le deck, fait clignoter son côté en blanc pur à pleine luminosité
+      environ un tiers de seconde. Chaque choix de la page se voit aussitôt
+      sur le deck : « Éteints », « Toujours allumés en veilleuse »,
+      « Blanc », le clignotement décoché, la luminosité à 10 % (la
+      veilleuse plus faible, l'éclair toujours en blanc pur à pleine
+      luminosité). Décochée, les deux points restent éteints et changent
+      quand même de piste.
+- [ ] (Neo seulement) « S'éteint », écran éteint : les deux points
+      s'éteignent avec le deck et reviennent avec lui. « Reste allumé,
+      toutes ses touches actives », écran éteint : ils restent allumés.
+      Débrancher puis rebrancher le Neo : les deux points se rallument
+      comme avant. Fermer l'appli depuis les applis récentes : les deux
+      points s'éteignent.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

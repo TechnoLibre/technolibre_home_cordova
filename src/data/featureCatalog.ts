@@ -1861,6 +1861,63 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "streamdeck.neo-leds",
+                label: { en: "Neo touch point lights", fr: "Points lumineux du Neo" },
+                description: {
+                    en: "The Neo's two touch point LEDs glow when their track change is possible and flash pure white on a press.",
+                    fr: "Les deux lumières des points tactiles du Neo luisent quand leur changement de piste est possible et clignotent en blanc pur à l'appui.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "On the Neo the touch points are keys keyCount and keyCount + 1, whose "
+                        + "LEDs take a feature report 03 06 key r g b (FeatureReports.keyColor, "
+                        + "as python-elgato-streamdeck's set_key_color). StreamDeckController "
+                        + "sends neoLedsConfig (the settings stored by the page "
+                        + "/options/streamdeck/leds under streamdeck.neoLeds, the sides usable "
+                        + "from the player's queue, shown while the deck is lit and not asleep) "
+                        + "through setNeoLeds, only when it changes or a Neo connects, and "
+                        + "flashNeoLed when a touch point or a « Prev. »/« Next » key started a "
+                        + "track change. Natively NeoLedDriver, on its own thread, mixes the "
+                        + "glow, the 300 ms flashes, pure white at full strength, and the brightness that caps the rest (NeoLedMix) and writes "
+                        + "only the LEDs that changed, at most once every 50 ms per Neo; the "
+                        + "LEDs go dark when the app is destroyed.",
+                    fr: "Sur le Neo, les points tactiles sont les touches keyCount et keyCount + 1, "
+                        + "dont les lumières prennent un rapport de fonction 03 06 touche r v b "
+                        + "(FeatureReports.keyColor, comme set_key_color de "
+                        + "python-elgato-streamdeck). StreamDeckController envoie neoLedsConfig "
+                        + "(les réglages rangés par la page /options/streamdeck/leds sous "
+                        + "streamdeck.neoLeds, les côtés possibles d'après la file du lecteur, "
+                        + "affichés tant que le deck est allumé et pas en veille) par setNeoLeds, "
+                        + "seulement quand il change ou qu'un Neo se branche, et flashNeoLed quand "
+                        + "un point tactile ou une touche « Préc. »/« Suiv. » a lancé un changement "
+                        + "de piste. En natif, NeoLedDriver, sur son propre fil, mêle la veilleuse, "
+                        + "les éclairs de 300 ms, en blanc pur à pleine intensité, et la luminosité qui borne le reste (NeoLedMix) et n'écrit que les "
+                        + "lumières qui changent, au plus une fois toutes les 50 ms par Neo ; les "
+                        + "lumières s'éteignent quand l'appli est détruite.",
+                },
+                dependsOn: ["streamdeck.neo-touch", "streamdeck.plugin-native"],
+                demo: { kind: "route", url: "/options/streamdeck/leds" },
+                files: [
+                    "src/services/streamdeck/neoLeds.ts",
+                    "src/services/streamDeckController.ts",
+                    "src/components/options/streamdeck/options_streamdeck_leds_component.ts",
+                    "src/components/options/streamdeck/options_streamdeck_leds_component.scss",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedConfig.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedMix.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedDriver.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoLedThread.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/FeatureReports.java",
+                ],
+                tests: [
+                    "src/__tests__/neoLeds.test.ts",
+                    "src/__tests__/optionsStreamDeckLeds.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedMixTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedDriverTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/FeatureReportsTest.java",
+                ],
+            },
+            {
                 id: "streamdeck.power-options",
                 label: { en: "Power options", fr: "Options d'énergie" },
                 description: {

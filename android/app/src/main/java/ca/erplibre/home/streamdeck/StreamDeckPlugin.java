@@ -42,6 +42,7 @@ import ca.erplibre.home.BatteryExemption;
 import ca.erplibre.home.media.DeckPlayerBridge;
 import ca.erplibre.home.streamdeck.encoder.ImageEncoder;
 import ca.erplibre.home.streamdeck.events.EventEmitter;
+import ca.erplibre.home.streamdeck.leds.NeoLedConfig;
 import ca.erplibre.home.streamdeck.usb.AttachedDevice;
 import ca.erplibre.home.streamdeck.usb.DeviceDetachedException;
 import ca.erplibre.home.streamdeck.usb.UsbHotplugReceiver;
@@ -89,6 +90,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
                     nativeMediaChanged();
                     scheduleNativeKeys();
                 });
+                NeoLedThread leds = neoLeds;
+                // A replugged Neo starts dark: written again in full.
+                if (leds != null && s.spec().touchPoints > 0) leds.driver.connected(s.serial());
             }
             @Override public void disconnected(DeckSession s, String reason) {
                 JSObject ev = new JSObject();
@@ -159,6 +163,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     private final ReattachPolicy reattach = new ReattachPolicy(SystemClock::elapsedRealtime);
     /** Decks a restartSessions reopens once their close outlasts its wait. */
     private final RestartReopen restartReopen = new RestartReopen();
+    /** The Neo touch point LEDs; created in load(), stopped by handleOnDestroy. */
+    private volatile NeoLedThread neoLeds;
+
     /** Runs the retries; created in load(), shut down by stopReattach(). */
     private volatile ScheduledExecutorService reattachTimer;
     /** The retry waiting on reattachTimer, by USB device name. */
@@ -343,6 +350,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             t.setDaemon(true);
             return t;
         });
+        neoLeds = new NeoLedThread(registry);
         hotplug = new UsbHotplugReceiver(this);
         hotplug.attach(ctx);
         screenWatch.attach(ctx);
@@ -517,6 +525,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         mainHandler.removeCallbacks(pageProbe);
         if (nativePlayer != null) nativePlayer.release();
         if (permissions != null) permissions.close();
+        NeoLedThread leds = neoLeds;
+        neoLeds = null;
+        if (leds != null) leds.stop();
         resetAllSessions();
         closeSessions(registry.sessions(), "app_destroyed", DeckSession.CLOSE_WAIT_MS);
         StreamDeckLifecycleService.setTaskRemovedHandler(null);
@@ -540,6 +551,13 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             try { s.reset(); }
             catch (Throwable t) {
                 Log.w(TAG, "reset failed for " + s.serial() + ": " + t.getMessage());
+            }
+            // reset() blanks the keys only: the touch point LEDs go dark here.
+            for (int i = 0; i < s.spec().touchPoints; i++) {
+                try { s.setTouchPointColor(i, 0); }
+                catch (Throwable t) {
+                    Log.w(TAG, "touch point " + i + " off failed for " + s.serial() + ": " + t.getMessage());
+                }
             }
         }
     }
@@ -1323,6 +1341,46 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         int pct = call.getInt("percent", 50);
         try { s.setBrightness(pct); call.resolve(); }
         catch (DeckSession.DeckIoException e) { call.reject(e.getMessage()); }
+    }
+
+    /**
+     * What the Neo touch point LEDs show, applied to every open Neo and to
+     * each one connected later (NeoLedDriver): shown (false keeps both
+     * black), idle and flash ([left, right] as 0xRRGGBB, the colour at
+     * rest and during a flash), flashMs and brightness (0 to 100, scaling
+     * every colour). An absent field reads as off. Resolves at once; the
+     * writes follow on the LED thread, at most one per Neo every 50 ms.
+     */
+    @PluginMethod
+    public void setNeoLeds(PluginCall call) {
+        NeoLedConfig cfg = new NeoLedConfig(
+            Boolean.TRUE.equals(call.getBoolean("shown")),
+            colours(call.getArray("idle")),
+            colours(call.getArray("flash")),
+            call.getInt("flashMs", 0),
+            call.getInt("brightness", 0));
+        NeoLedThread leds = neoLeds;
+        if (leds != null) leds.driver.setConfig(cfg);
+        call.resolve();
+    }
+
+    /** Flashes the LED of touch point index (0 left, 1 right) for the
+     *  flashMs of the last setNeoLeds. Resolves at once. */
+    @PluginMethod
+    public void flashNeoLed(PluginCall call) {
+        NeoLedThread leds = neoLeds;
+        if (leds != null) leds.driver.flash(call.getInt("index", -1));
+        call.resolve();
+    }
+
+    /** The first two entries of a as colours, 0 for a missing or non-numeric one. */
+    private static int[] colours(JSArray a) {
+        int[] out = new int[2];
+        if (a == null) return out;
+        for (int i = 0; i < out.length && i < a.length(); i++) {
+            out[i] = a.optInt(i, 0);
+        }
+        return out;
     }
 
     /**

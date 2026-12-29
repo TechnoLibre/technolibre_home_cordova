@@ -13,10 +13,11 @@ package ca.erplibre.home.streamdeck;
  * short timeout per interval. Any request that goes through, a heartbeat
  * included, puts the pipe up again.
  *
- * Brightness and reset count their failures. The heartbeat does not: it
- * runs every HEARTBEAT_MS whether or not anything needs the pipe, a stall
- * behind a busy bus fails a few of them in a row, and the next one
- * answers. Its answers still count, as proof the pipe works. Every method
+ * Brightness and reset count their failures. The heartbeat and the touch
+ * point LED writes do not: they run often (every HEARTBEAT_MS, up to 40
+ * LED writes a second), a stall behind a busy bus fails a few of them in
+ * a row, and the next one answers. Their answers still count, as proof
+ * the pipe works. Every method
  * holds the instance monitor: the heartbeat and the plugin calls run on
  * different threads.
  */
@@ -57,7 +58,8 @@ final class ControlPipe {
         return wasDown;
     }
 
-    /** A class request failed; {@code counted} is false for a heartbeat. */
+    /** A class request failed; {@code counted} is false for a heartbeat
+     *  or a touch point LED write. */
     synchronized void failed(boolean counted) {
         if (counted) failuresInARow++;
     }

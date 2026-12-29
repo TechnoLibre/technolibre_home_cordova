@@ -222,6 +222,21 @@ Plus, Neo.
       screen still off: the touch points change the track the same way
       and the deck stays on page 2. Unlock: no track change runs again,
       the deck still on page 2.
+- [ ] (Neo only) Options › Stream Deck › « Neo touch point lights », the
+      defaults: an album playing from its first track, only the right
+      point glows, in the music keys' pink; on the last track only the
+      left one. A tap on a point, or « Prev. »/« Next » on the deck,
+      flashes its side pure white at full brightness for about a third of
+      a second. Each choice of the page shows at once on the deck:
+      « Dark », « Always glowing », « White », the flash off, the
+      brightness at 10 % (the glow dimmer, the flash still pure white at
+      full brightness). Unchecked, both points stay dark and still change
+      the track.
+- [ ] (Neo only) « Goes dark », screen off: both points go dark with the
+      deck and come back with it. « Stays lit, every key working », screen
+      off: they keep glowing. Unplug the Neo and plug it back in: both
+      points glow again as before. Close the app from the recent apps:
+      both points go dark.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.

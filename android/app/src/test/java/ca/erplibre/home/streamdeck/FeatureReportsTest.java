@@ -63,4 +63,12 @@ public class FeatureReportsTest {
         assertStarts(new byte[] {0x0B, 0x63}, r.bytes);
         assertEquals(0x030B, r.wValue);
     }
+
+    @Test
+    public void a_touch_point_colour_is_03_06_key_r_g_b() {
+        FeatureReports.Report r = FeatureReports.keyColor(9, 0xBE185D);
+        assertEquals(32, r.bytes.length);
+        assertStarts(new byte[] {0x03, 0x06, 9, (byte) 0xBE, 0x18, 0x5D}, r.bytes);
+        assertEquals(0x0303, r.wValue);
+    }
 }

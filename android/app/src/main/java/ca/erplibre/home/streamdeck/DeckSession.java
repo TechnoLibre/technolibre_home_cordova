@@ -221,7 +221,8 @@ public final class DeckSession implements KeyWriteTarget {
         return at == 0 ? 0 : SystemClock.elapsedRealtime() - at;
     }
     /** EP0 transfers failed in a row: brightness and reset; a heartbeat
-     *  that answers resets the count, one that fails is not counted. */
+     *  or a touch point LED write that answers resets the count, one that
+     *  fails is not counted. */
     public int controlFailuresInARow() { return control.failuresInARow(); }
 
     private static boolean isAlive(Thread t) { return t != null && t.isAlive(); }
@@ -464,6 +465,21 @@ public final class DeckSession implements KeyWriteTarget {
         if (sent < 0) throw new DeckIoException("set_brightness_failed:" + sent);
     }
 
+    /** Colours the LED of touch point {@code index} (0xRRGGBB) via feature
+     *  report (see FeatureReports.keyColor); a deck without that touch
+     *  point refuses it. A failure is not counted in
+     *  controlFailuresInARow: the LED writes come up to 40 a second while
+     *  the music plays, and a few failing behind a busy bus, or a firmware
+     *  that refuses them, do not make the session sick. */
+    public void setTouchPointColor(int index, int rgb) throws DeckIoException {
+        if (index < 0 || index >= spec.touchPoints) {
+            throw new DeckIoException("touch_point_out_of_range:" + index);
+        }
+        int timeoutMs = controlTimeout();
+        int sent = sendFeature(FeatureReports.keyColor(spec.keyCount + index, rgb), timeoutMs, false);
+        if (sent < 0) throw new DeckIoException("set_touch_point_color_failed:" + sent);
+    }
+
     /** Reset (clear all key images) via feature report (see FeatureReports). */
     public void reset() throws DeckIoException {
         int timeoutMs = controlTimeout();
@@ -472,8 +488,13 @@ public final class DeckSession implements KeyWriteTarget {
     }
 
     private int sendFeature(FeatureReports.Report r, int timeoutMs) throws DeckIoException {
+        return sendFeature(r, timeoutMs, true);
+    }
+
+    private int sendFeature(FeatureReports.Report r, int timeoutMs, boolean counted)
+            throws DeckIoException {
         return gatedControlTransfer(FeatureReports.REQUEST_TYPE, FeatureReports.REQUEST,
-            r.wValue, r.bytes, timeoutMs);
+            r.wValue, r.bytes, timeoutMs, counted);
     }
 
     /** The timeout of a brightness or reset request: CONTROL_TIMEOUT_MS,
@@ -486,14 +507,10 @@ public final class DeckSession implements KeyWriteTarget {
 
     /** controlTransfer on EP0 with index 0 for a thread close() does not
      *  join; see UsbCallGate. A closing session refuses it. A failure
-     *  counts toward controlFailuresInARow unless {@code heartbeat}. */
+     *  counts toward controlFailuresInARow when {@code counted}: not for
+     *  the heartbeat nor the touch point LEDs. */
     private int gatedControlTransfer(int reqType, int req, int value, byte[] buf,
-                                     int timeoutMs) throws DeckIoException {
-        return gatedControlTransfer(reqType, req, value, buf, timeoutMs, false);
-    }
-
-    private int gatedControlTransfer(int reqType, int req, int value, byte[] buf,
-                                     int timeoutMs, boolean heartbeat)
+                                     int timeoutMs, boolean counted)
             throws DeckIoException {
         if (!calls.enter()) throw new DeckIoException("session_closed");
         boolean ok = false;
@@ -504,7 +521,7 @@ public final class DeckSession implements KeyWriteTarget {
         } finally {
             calls.leave();
             if (!ok) {
-                control.failed(!heartbeat);
+                control.failed(counted);
             } else if (control.answered()) {
                 Log.i(TAG, "control pipe of " + device.getDeviceName() + " answers again");
             }
@@ -560,7 +577,7 @@ public final class DeckSession implements KeyWriteTarget {
             }
             if (!running) return;
             try {
-                gatedControlTransfer(0xa1, 0x01, (0x03 << 8) | reportId, buf, 500, true);
+                gatedControlTransfer(0xa1, 0x01, (0x03 << 8) | reportId, buf, 500, false);
             } catch (DeckIoException closing) {
                 return;
             } catch (Throwable t) {
