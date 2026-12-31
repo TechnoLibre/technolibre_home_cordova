@@ -1360,11 +1360,12 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /**
      * Every page of the layout deckId shows, pushed by the page whenever a
      * face changes: {deckId, pages: [{keys: [{key, action, faces: {state:
-     * base64}, page?, now?}]}], page, blank?, strings?: {trackOf}}, the
-     * faces in the format setKeyImage takes, one per state a media key
+     * base64}, page?, now?, tag?}]}], page, blank?, strings?: {trackOf}},
+     * the faces in the format setKeyImage takes, one per state a media key
      * can show (NativeMediaKeys.faceState), "default" for the others;
      * page, a page_go key's page; now, the state the page drew a shuffle
-     * or repeat key in; blank, an empty key's image; page, the page the
+     * or repeat key in; tag, an album key's media tag text, absent for an
+     * album the library does not hold; blank, an empty key's image; page, the page the
      * page shows. trackOf, the page's « Track {index} of {count} », is
      * what the Neo strip drawn natively shows. Replaces the deck's layout
      * (NativeKeyMap.parse, put): while the keys run natively the deck
@@ -1434,11 +1435,12 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     }
 
     /**
-     * Each keyChanged on its way to the page, on the USB reader: a media
-     * or page key of the page the deck shows, with the screen off or the
-     * phone locked, and the deck kept lit (NativeMediaRoute), is marked
+     * Each keyChanged on its way to the page, on the USB reader: a media,
+     * album or page key of the page the deck shows, with the screen off or
+     * the phone locked, and the deck kept lit (NativeMediaRoute), is marked
      * handledNatively, so the page never runs it. A media key's press is
-     * run on the player (runNativeMedia); a page key's turns the page here,
+     * run on the player (runNativeMedia), an album key's starts its album
+     * (runNativeAlbum); a page key's turns the page here,
      * on the reader, so the next press reads the new page, and its keys
      * are written once on the main looper (nativePageTurned). The page,
      * suspended about a minute after the screen goes off, would only run
@@ -1448,10 +1450,16 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         String deckId = ev.getString("deckId");
         Integer key = ev.getInteger("key");
         if (deckId == null || key == null) return;
-        String action = nativeKeys.actionOf(deckId, key);
+        NativeKeyMap.Key bound = nativeKeys.keyAt(deckId, key);
+        String action = bound == null ? null : bound.action;
         if (!NativeMediaRoute.handles(screenOn, locked, deckSleep, action)) return;
         ev.put("handledNatively", true);
         if (!Boolean.TRUE.equals(ev.getBoolean("pressed", false))) return;
+        if (NativeMediaRoute.isAlbumKey(action)) {
+            String tag = bound.tag;
+            mainHandler.post(() -> runNativeAlbum(tag));
+            return;
+        }
         if (NativeMediaRoute.isPageKey(action)) {
             int page = nativeKeys.press(deckId, key);
             mainHandler.post(() -> nativePageTurned(deckId, action, page));
@@ -1484,6 +1492,15 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         DeckPlayerBridge p = nativePlayer();
         p.join();
         p.whenReady(() -> Log.i(TAG, "native media press " + action + ": " + NativeMediaKeys.run(action, p)));
+    }
+
+    /** Starts the album of an album key's tag on the native player once
+     *  its state is known, one log line per press (NativeMediaKeys.runAlbum),
+     *  a running service joined first. Main looper. */
+    private void runNativeAlbum(String tag) {
+        DeckPlayerBridge p = nativePlayer();
+        p.join();
+        p.whenReady(() -> Log.i(TAG, "native album press: " + NativeMediaKeys.runAlbum(tag, p)));
     }
 
     /**

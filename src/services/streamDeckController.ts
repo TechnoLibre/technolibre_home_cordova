@@ -11,7 +11,8 @@ import type { PlayerSnapshot } from "./media/mediaPlayerService";
 import { resolveDeckAlbum } from "./streamdeck/deckAlbum";
 import { runDeckAction, startsRecording, type DeckActionDeps, type DeckAlbumState, type DeckMediaDeps, type RecordingKind } from "./streamdeck/deckActions";
 import { faceKey, keyFace, playerFaceState, type KeyFace, type PlayerFaceState } from "./streamdeck/deckKeyFaces";
-import { MAX_PAGES, type DeckAlbumRef, type DeckKey, type DeckPage } from "./streamdeck/deckLayout";
+import { albumTagOf, MAX_PAGES, type DeckAlbumRef, type DeckKey, type DeckPage } from "./streamdeck/deckLayout";
+import { encodeMediaTag } from "./media/mediaTag";
 import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
 import { DECK_GRIDS, DECK_MODELS, isDeckModel } from "./streamdeck/deckModels";
 import { nativeKeyEntries } from "./streamdeck/deckNativeKeys";
@@ -173,8 +174,8 @@ interface GalleryImageRef {
  * the music and page keys work and their faces follow the player, and
  * the gallery remote gives the deck back to the home surface until the
  * screen is on again. About a minute after the screen goes off the
- * WebView suspends this page; kept lit, the deck's media and page keys
- * are run by the plugin itself then (_syncNative hands it every page of
+ * WebView suspends this page; kept lit, the deck's media, album and
+ * page keys are run by the plugin itself then (_syncNative hands it every page of
  * the layout with its faces), whose presses arrive marked
  * handledNatively and are never run here. While the plugin runs them
  * (its nativeKeys event, and the screen off or the phone locked as read
@@ -1683,7 +1684,8 @@ export class StreamDeckController {
     /**
      * Hands the plugin every page of deck's layout (setNativeMediaKeys),
      * MAX_PAGES at most, each key with its faces (deckNativeKeys: a media
-     * key one per state), drawn for the screen off (asleep in « media »,
+     * key one per state, an album key with its media tag, _albumTag),
+     * drawn for the screen off (asleep in « media »,
      * the keys that need the screen then showing 🌙), with the black of an
      * empty key, the page shown and the « Track n of N » its Neo strip
      * shows, when a face differs from those last handed; else, the page
@@ -1708,9 +1710,10 @@ export class StreamDeckController {
         const asleep = this.deckSleep === "media";
         const drawn = (p: number) => (key: DeckKey, player: PlayerFaceState) =>
             this._faceOn(deck, pages, p, key, player, asleep);
+        const tagOf = (key: DeckKey) => this._albumTag(key);
         const sig = JSON.stringify([
             deck.keyImage, trackOf,
-            pages.map((p, i) => nativeKeyEntries(p.keys, this.playerFace, (k, pl) => faceKey(drawn(i)(k, pl).face))),
+            pages.map((p, i) => nativeKeyEntries(p.keys, this.playerFace, (k, pl) => faceKey(drawn(i)(k, pl).face), tagOf)),
         ]);
         const known = this.nativeSigs.has(id);
         if (this.nativeSigs.get(id) === sig) {
@@ -1724,7 +1727,7 @@ export class StreamDeckController {
             keys: nativeKeyEntries(p.keys, this.playerFace, (k, pl) => {
                 const d = drawn(i)(k, pl);
                 return renderFaceTile(deck.keyImage, d.face, d.cover);
-            }),
+            }, tagOf),
         }));
         const push = rendered.length > 0
             ? { deckId: id, pages: rendered, page, blank: renderTextTile(deck.keyImage, "", "", "#000000"), strings: { trackOf } }
@@ -1742,6 +1745,16 @@ export class StreamDeckController {
                 }
                 console.warn(`[streamdeck] native keys deckId=${id}:`, e);
             });
+    }
+
+    /** The media tag text an album key sends, as runDeckAction sends it;
+     *  null for another key, and for an album the library reports missing
+     *  or ambiguous, which sends nothing. */
+    private _albumTag(key: DeckKey): string | null {
+        if (key.action !== "media_album") return null;
+        const kind = this._albumState(key.album).kind;
+        if (kind === "missing" || kind === "ambiguous") return null;
+        return encodeMediaTag(albumTagOf(key.album));
     }
 
     /** Tells the plugin the page deck shows when it changed since it was

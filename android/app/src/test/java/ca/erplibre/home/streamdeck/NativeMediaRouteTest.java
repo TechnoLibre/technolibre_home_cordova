@@ -5,7 +5,7 @@ import org.junit.Test;
 
 /**
  * The rule that decides who runs a deck press: the plugin itself for a
- * media or page key while the page cannot run, the screen off or the
+ * media, album or page key while the page cannot run, the screen off or the
  * phone locked, and the deck kept lit through the sleep ("lit" or
  * "media"), the page in every other case. Every screen and lock state,
  * sleep mode and action is crossed.
@@ -15,10 +15,10 @@ public class NativeMediaRouteTest {
     private static final String[] MEDIA = {
         "media_toggle", "media_previous", "media_next", "media_volume_up",
         "media_volume_down", "media_shuffle", "media_repeat",
-        "page_next", "page_previous", "page_go",
+        "page_next", "page_previous", "page_go", "media_album",
     };
     private static final String[] OTHERS = {
-        "media_album", "note_new", "note_add_audio", "open_gallery", "open_media", "", null,
+        "note_new", "note_add_audio", "open_gallery", "open_media", "", null,
     };
 
     @Test
@@ -76,6 +76,8 @@ public class NativeMediaRouteTest {
         assertTrue(NativeMediaRoute.isPageKey("page_go"));
         assertFalse(NativeMediaRoute.isPageKey("media_next"));
         assertFalse(NativeMediaRoute.isPageKey(null));
+        assertTrue(NativeMediaRoute.isAlbumKey("media_album"));
+        assertFalse(NativeMediaRoute.isAlbumKey("page_go"));
     }
 
     @Test

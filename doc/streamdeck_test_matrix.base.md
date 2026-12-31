@@ -136,8 +136,12 @@ Plus, Neo.
       shows « native page press page_next: page 1 ». Press it twice
       quickly: the deck ends on the page of the last press, without
       flicker. On a page holding media keys (volume, shuffle, repeat on
-      the first page of the Neo), they act at once and change face.
-      Unlock on the second page: the deck stays on it, the app does not
+      the first page of the Neo), they act at once and change face. On
+      the second page, press an album key other than the one playing:
+      that album starts, the screen staying off; logcat shows « native
+      album press: done ». Pause, then press an album key again: it
+      starts too (through the transparent activity, or bound 1.5 s
+      later; note which in tasks/). Unlock on the second page: the deck stays on it, the app does not
       jump back to the first page, and the faces match the player. Do it
       again with « Stays lit, every key working », then on a Stream Deck
       MK.2 or XL with a layout of several pages (Options › Stream Deck ›
@@ -382,8 +386,13 @@ Plus, Neo.
       page 1 ». L'appuyer deux fois vite : le deck finit sur la page du
       dernier appui, sans clignotement. Sur une page qui porte des touches
       média (volume, aléatoire, répéter sur la première page du Neo),
-      elles agissent aussitôt et changent de face. Déverrouiller sur la
-      seconde page : le deck y reste, l'application ne revient pas à la
+      elles agissent aussitôt et changent de face. Sur la seconde page,
+      appuyer sur une touche d'album autre que celle en cours : cet album
+      démarre, l'écran restant éteint ; logcat montre « native album
+      press: done ». Mettre en pause, puis appuyer de nouveau sur une
+      touche d'album : il démarre aussi (par l'activité transparente, ou
+      lié 1,5 s plus tard ; noter lequel dans tasks/). Déverrouiller sur
+      la seconde page : le deck y reste, l'application ne revient pas à la
       première page, et les faces correspondent au lecteur. Recommencer
       avec « Reste allumé, toutes ses touches actives », puis sur un
       Stream Deck MK.2 ou XL avec une disposition de plusieurs pages

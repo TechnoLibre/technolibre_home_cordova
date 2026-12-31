@@ -455,7 +455,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `setLcdImage({deckId, bytes})` | Plus uniquement — JPEG plein 800×100. |
 | `setLcdRegion({deckId, x, y, w, h, bytes})` | Plus uniquement — JPEG région partielle. |
 | `setInfoBar({deckId, index, bytes})` | Neo uniquement — JPEG 248×58 sur l'écran d'info. Le Neo n'a qu'un seul écran ; `index` doit être 0 (forward-compat pour de futurs modèles). L'écran est monté comme les touches : envoyer l'image tournée de 180°. |
-| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Toutes les pages de la disposition que le deck montre, pour l'écran éteint (`NativeKeyMap`, 10 pages au plus) : `pages[i].keys` vaut `[{key, action, faces, page?, now?}]`, touches vides omises ; `faces` porte une image par état que la touche peut montrer (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, sinon `default`) au format de `setKeyImage` ; `page` est la page d'une touche `page_go`, `now` l'état que montre une touche aléatoire ou répéter, utilisé tant que le plugin n'a pas de lecteur. `blank` est l'image d'une touche vide, `page` la page que le deck montre : tant que le plugin exécute les touches, il garde sa propre page. Remplace la disposition du deck ; un `pages` vide l'oublie. `strings.trackOf`, « Piste {index} sur {count} » dans la langue de l'app, est ce que montre la bande du Neo dessinée en natif. Voir « Écran éteint : touches média et de page natives ». Résout `{keys, pages, page}` (`page` -1 une fois oubliée). |
+| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Toutes les pages de la disposition que le deck montre, pour l'écran éteint (`NativeKeyMap`, 10 pages au plus) : `pages[i].keys` vaut `[{key, action, faces, page?, now?, tag?}]`, touches vides omises ; `faces` porte une image par état que la touche peut montrer (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, sinon `default`) au format de `setKeyImage` ; `page` est la page d'une touche `page_go`, `now` l'état que montre une touche aléatoire ou répéter, utilisé tant que le plugin n'a pas de lecteur, `tag` le texte du tag média d'une touche d'album, absent pour un album que la bibliothèque dit manquant ou ambigu. `blank` est l'image d'une touche vide, `page` la page que le deck montre : tant que le plugin exécute les touches, il garde sa propre page. Remplace la disposition du deck ; un `pages` vide l'oublie. `strings.trackOf`, « Piste {index} sur {count} » dans la langue de l'app, est ce que montre la bande du Neo dessinée en natif. Voir « Écran éteint : touches média et de page natives ». Résout `{keys, pages, page}` (`page` -1 une fois oubliée). |
 | `setNativePage({deckId, page})` | La page que le deck montre, telle que l'app la tourne pendant qu'elle tourne ; ignorée tant que le plugin exécute les touches. Résout `{page}`, la page que le deck montre, -1 sans disposition. |
 | `nativeKeysState()` | Résout `{active, pages}` : si le plugin exécute les touches maintenant, et la page que chaque deck montre, par `deckId`, comme les rapporte `nativeKeys`. |
 | `getPowerOptions()` | Résout `{showOverLockScreen, keepAwake}`, tous deux `false` tant que l'utilisateur ne les active pas. |
@@ -477,7 +477,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `deckConnected` | `{deckId, info, reason?}` |
 | `deckDisconnected` | `{deckId, reason}`. `reason` vaut `usb_lost` (débranché), `usb_lost:<détail du transfert>` (les écritures échouaient de suite), `restart_requested`, `app_destroyed`, ou un échec du lecteur (`polled_reset`, `usb_request_…`, `bulk_read_threw:…`, `polled_threw:…`) : comparer le préfixe. Envoyé une fois par deck, quand sa dernière session se ferme. |
 | `permissionDenied` | `{deckId, reason}`. `reason` vaut `permission_missing` (aucun accord n'a atteint un branchement en 30 s), `permission_timeout` (le dialogue du plugin est resté sans réponse), `permission_denied`, ou un échec d'ouverture. Le journal écrit les trois premiers comme la façon d'accorder la permission. |
-| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}` : `handledNatively` marque une touche média ou de page que le plugin a exécutée lui-même (voir « Écran éteint : touches média et de page natives »), que la page n'exécute jamais ; `atMs` est l'heure murale à laquelle le lecteur a vu la transition ; `held` marque un événement retenu jusqu'à `keyListenerReady`. Le contrôleur écarte une pression livrée plus de 2 s après `atMs` (`deckPressAge`), sauf `held` ou `handledNatively` : la WebView suspend la page environ une minute après l'extinction de l'écran, et livre d'un coup les pressions de ce temps à sa reprise. |
+| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}` : `handledNatively` marque une touche média, d'album ou de page que le plugin a exécutée lui-même (voir « Écran éteint : touches média et de page natives »), que la page n'exécute jamais ; `atMs` est l'heure murale à laquelle le lecteur a vu la transition ; `held` marque un événement retenu jusqu'à `keyListenerReady`. Le contrôleur écarte une pression livrée plus de 2 s après `atMs` (`deckPressAge`), sauf `held` ou `handledNatively` : la WebView suspend la page environ une minute après l'extinction de l'écran, et livre d'un coup les pressions de ce temps à sa reprise. |
 | `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` comme celui de `keyChanged` : un cran livré plus de 2 s en retard ne change pas le volume (`deckNowPlaying`, `deckPressAge`), journalisé. |
 | `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
 | `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). Un toucher livré plus de 2 s en retard ne lance ni ne met en pause, journalisé. |
@@ -544,14 +544,29 @@ n'arrive après la page native. Un deck débranché voit sa disposition
 oubliée, comme la page l'oublie : rebranché, ses touches sont à la page
 jusqu'à ce qu'elle lui remette une disposition. Quand l'un ou l'autre y met fin, la page
 relit les pages du plugin (`nativeKeysState`), adopte celle que chaque
-deck montre plutôt que la sienne, et peint le deck en entier. Il dessine aussi lui-même la bande d'info du Neo, comme `renderInfoBar` de la
+deck montre plutôt que la sienne, et peint le deck en entier.
+
+Une touche d'album lance aussi son album en natif, d'après le texte du tag
+média que la page a résolu et poussé avec elle (`tag`), comme le fait
+`runDeckAction` de la page quand elle est cachée (`NativeMediaKeys.runAlbum`) :
+à un lecteur qui joue, le tag part lié, le `TAG` qu'envoie `tagAction`, son
+texte tel quel, que le service analyse, résout dans la bibliothèque selon
+ses règles d'accès et joue avec les règles d'un tag (l'album déjà en cours
+continue, celui interrompu garde sa position) ; sinon par
+`MediaKeyActivity`, comme la lance `startTagActivity`, puisque le démarrage
+au premier plan du lecteur exige une activité visible, et lié quand
+Android ne l'a pas lancée en 1,5 s (`StartWait` l'empêche de jouer deux
+fois) ; envoyé ainsi une fois la voie native terminée, l'album lâche la
+connexion qu'il a ouverte dès que le service répond. Un album que la bibliothèque dit manquant ou ambigu n'a pas de
+`tag` : son appui ne fait rien, comme sur la page. logcat montre `native
+album press: <result>` (`done`, `album_missing`). Il dessine aussi lui-même la bande d'info du Neo, comme `renderInfoBar` de la
 page (`NeoStripView`, `NeoStripRenderer` sur un canevas Android, 248×58
 tournée de 180°, JPEG) : le titre, l'album et « Piste n sur N »
 (`strings.trackOf` de `setNativeMediaKeys`), le temps restant décompté
 chaque seconde pendant la lecture, sans décompte sans Neo ouvert, noire
 une fois la file finie ; la page lui laisse la bande pendant ce temps.
-L'écran du Plus n'est pas dessiné en natif. Les touches d'album, et
-celles de notes, de galerie et de bibliothèque, restent à la page : elles
+L'écran du Plus n'est pas dessiné en natif. Les touches de notes, de
+galerie et de bibliothèque restent à la page : elles
 attendent le déverrouillage, et une pression livrée en retard est écartée
 (`keyChanged`).
 

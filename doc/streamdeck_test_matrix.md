@@ -131,8 +131,12 @@ Plus, Neo.
       shows « native page press page_next: page 1 ». Press it twice
       quickly: the deck ends on the page of the last press, without
       flicker. On a page holding media keys (volume, shuffle, repeat on
-      the first page of the Neo), they act at once and change face.
-      Unlock on the second page: the deck stays on it, the app does not
+      the first page of the Neo), they act at once and change face. On
+      the second page, press an album key other than the one playing:
+      that album starts, the screen staying off; logcat shows « native
+      album press: done ». Pause, then press an album key again: it
+      starts too (through the transparent activity, or bound 1.5 s
+      later; note which in tasks/). Unlock on the second page: the deck stays on it, the app does not
       jump back to the first page, and the faces match the player. Do it
       again with « Stays lit, every key working », then on a Stream Deck
       MK.2 or XL with a layout of several pages (Options › Stream Deck ›

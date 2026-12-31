@@ -17,7 +17,9 @@ import java.util.List;
  * are ignored. disconnected(c) drops the connection of c and keeps
  * following. whenReady(task) runs task once settled(): connected, or no
  * connection under way, so a press made while one is under way reads the
- * player once connected. changed is told of each connection made or lost.
+ * player once connected. dropUnlessFollowing() drops a connection made
+ * after release(), once the command it served settles. changed is told
+ * of each connection made or lost.
  * Main looper only.
  */
 public final class PlayerLink<C> {
@@ -96,6 +98,17 @@ public final class PlayerLink<C> {
 
     private void serviceStarted() {
         if (following) join();
+    }
+
+    /** Whether the link follows the service: from follow() until release(). */
+    public boolean following() {
+        return following;
+    }
+
+    /** Drops the connection unless the link follows the service: a
+     *  command run after release() keeps no controller once it settles. */
+    public void dropUnlessFollowing() {
+        if (!following) dropConnection();
     }
 
     /** Whether a controller is connected. */

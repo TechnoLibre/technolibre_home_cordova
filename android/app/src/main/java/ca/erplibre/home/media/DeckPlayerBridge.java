@@ -2,6 +2,7 @@ package ca.erplibre.home.media;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -40,7 +41,12 @@ import ca.erplibre.home.streamdeck.NeoStripView;
  * seekToNext, seekToPrevious, setShuffleModeEnabled and setRepeatMode on
  * the controller, RESUME_LAST for a stored queue (no texts: the service
  * keeps the mirrored ones), and one step of the music stream, Android's
- * volume panel shown, for the volume, which needs no service. state()
+ * volume panel shown, for the volume, which needs no service. An album
+ * key's tag goes as MediaPlayerPlugin's tagAction sends it, a TAG with
+ * the text as it is, which the service parses, resolves against the
+ * library and plays with a tag's rules; or through MediaKeyActivity as
+ * startTagActivity starts it, bound once START_WAIT_MS pass without it.
+ * state()
  * reads the controller as MediaPlayerPlugin.stateOf does; with no
  * controller it is inactive, paused, shuffle off, repeat off. now() reads
  * what the Neo strip shows.
@@ -54,7 +60,9 @@ import ca.erplibre.home.streamdeck.NeoStripView;
  * controller's state is known: at once when connected or when no
  * connection is under way. Each change of the player or of the
  * connection calls the listener. Main looper only; release() drops the
- * controller and the waiting tasks.
+ * controller and the waiting tasks, and a custom command run after it
+ * (the album's bound fallback) drops the connection it made once the
+ * command settles.
  */
 @OptIn(markerClass = UnstableApi.class)
 public final class DeckPlayerBridge implements NativeMediaKeys.Player {
@@ -240,22 +248,72 @@ public final class DeckPlayerBridge implements NativeMediaKeys.Player {
         withController("resume", c -> {
             Bundle args = new Bundle();
             args.putString(PlayerCommands.KEY_JSON, "{}");
-            ListenableFuture<SessionResult> r = c.sendCustomCommand(
-                new SessionCommand(PlayerCommands.RESUME_LAST, Bundle.EMPTY), args);
-            Futures.addCallback(r, new FutureCallback<SessionResult>() {
-                @Override
-                public void onSuccess(SessionResult result) {
-                    if (result.resultCode == SessionResult.RESULT_SUCCESS) return;
-                    String code = result.extras.getString(PlayerCommands.KEY_CODE);
-                    Log.w(TAG, "native player: resume failed: " + (code == null || code.isEmpty() ? "failed" : code));
-                }
-
-                @Override
-                public void onFailure(@NonNull Throwable t) {
-                    Log.w(TAG, "native player: resume failed: " + t.getMessage());
-                }
-            }, ContextCompat.getMainExecutor(context));
+            logFailure("resume", c.sendCustomCommand(
+                new SessionCommand(PlayerCommands.RESUME_LAST, Bundle.EMPTY), args));
         });
+    }
+
+    @Override
+    public void albumBound(String tag) {
+        String json;
+        try {
+            json = new JSONObject().put("text", tag).toString();
+        } catch (JSONException e) {
+            Log.w(TAG, "native player: album dropped: " + e.getMessage());
+            return;
+        }
+        withController("album", c -> {
+            Bundle args = new Bundle();
+            args.putString(PlayerCommands.KEY_JSON, json);
+            logFailure("album", c.sendCustomCommand(new SessionCommand(PlayerCommands.TAG, Bundle.EMPTY), args));
+        });
+    }
+
+    @Override
+    public void albumInActivity(String tag) {
+        StartWait wait = StartWait.shared();
+        long token = wait.begin(null);
+        Intent intent = new Intent(context, MediaKeyActivity.class)
+            .putExtra(MediaKeyActivity.EXTRA_TAG, tag)
+            .putExtra(MediaKeyActivity.EXTRA_TOKEN, token)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        try {
+            context.startActivity(intent);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "native player: album activity refused: " + e.getMessage());
+            if (wait.expire(token)) albumBound(tag);
+            return;
+        }
+        handler.postDelayed(() -> {
+            if (!wait.expire(token)) return;
+            Log.i(TAG, "native player: album activity not started, album sent bound");
+            albumBound(tag);
+        }, MediaPlayerPlugin.START_WAIT_MS);
+    }
+
+    /**
+     * Logs the service's code when the command of r, named what, fails.
+     * Once it settles, a link released meanwhile drops the connection the
+     * command made (PlayerLink.dropUnlessFollowing): an album sent bound
+     * after the native route ended, START_WAIT_MS after its press, keeps
+     * no controller bound to the service.
+     */
+    private void logFailure(String what, ListenableFuture<SessionResult> r) {
+        Futures.addCallback(r, new FutureCallback<SessionResult>() {
+            @Override
+            public void onSuccess(SessionResult result) {
+                link.dropUnlessFollowing();
+                if (result.resultCode == SessionResult.RESULT_SUCCESS) return;
+                String code = result.extras.getString(PlayerCommands.KEY_CODE);
+                Log.w(TAG, "native player: " + what + " failed: " + (code == null || code.isEmpty() ? "failed" : code));
+            }
+
+            @Override
+            public void onFailure(@NonNull Throwable t) {
+                link.dropUnlessFollowing();
+                Log.w(TAG, "native player: " + what + " failed: " + t.getMessage());
+            }
+        }, ContextCompat.getMainExecutor(context));
     }
 
     @Override

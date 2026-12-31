@@ -11,8 +11,8 @@ import java.util.Set;
  * forwarded to it waits, unrun, until the phone is unlocked, since the
  * keyguard keeps the activity stopped and the page hidden with the screen
  * on too. A deck kept lit through the sleep ("lit", every key working, or
- * "media", for the music only) therefore has its media keys run natively,
- * on the player, and its page keys turn its pages natively
+ * "media", for the music only) therefore has its media and album keys run
+ * natively, on the player, and its page keys turn its pages natively
  * (NativeKeyMap), for as long as the screen is off or the phone locked;
  * every other key, and every key with the phone unlocked or a deck that
  * goes dark ("off"), stays with the page. The rule reads the screen and
@@ -31,6 +31,10 @@ final class NativeMediaRoute {
     static final Set<String> MEDIA_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "media_toggle", "media_previous", "media_next", "media_volume_up",
         "media_volume_down", "media_shuffle", "media_repeat")));
+
+    /** The album key, whose album the plugin starts from the tag the page
+     *  resolved (NativeMediaKeys.runAlbum). */
+    static final String ALBUM_ACTION = "media_album";
 
     /** The page keys, which the plugin turns itself (NativeKeyMap.turn). */
     static final Set<String> PAGE_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
@@ -54,11 +58,16 @@ final class NativeMediaRoute {
         return action != null && PAGE_ACTIONS.contains(action);
     }
 
-    /** Whether a press of a key bound to action runs natively: a media
-     *  or page key while active. */
+    /** Whether action is the album key. */
+    static boolean isAlbumKey(String action) {
+        return ALBUM_ACTION.equals(action);
+    }
+
+    /** Whether a press of a key bound to action runs natively: a media,
+     *  album or page key while active. */
     static boolean handles(boolean screenOn, boolean locked, String mode, String action) {
         return active(screenOn, locked, mode) && action != null
-            && (MEDIA_ACTIONS.contains(action) || PAGE_ACTIONS.contains(action));
+            && (MEDIA_ACTIONS.contains(action) || PAGE_ACTIONS.contains(action) || isAlbumKey(action));
     }
 
     /**

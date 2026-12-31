@@ -149,8 +149,13 @@ Plus, Neo.
       page 1 ». L'appuyer deux fois vite : le deck finit sur la page du
       dernier appui, sans clignotement. Sur une page qui porte des touches
       média (volume, aléatoire, répéter sur la première page du Neo),
-      elles agissent aussitôt et changent de face. Déverrouiller sur la
-      seconde page : le deck y reste, l'application ne revient pas à la
+      elles agissent aussitôt et changent de face. Sur la seconde page,
+      appuyer sur une touche d'album autre que celle en cours : cet album
+      démarre, l'écran restant éteint ; logcat montre « native album
+      press: done ». Mettre en pause, puis appuyer de nouveau sur une
+      touche d'album : il démarre aussi (par l'activité transparente, ou
+      lié 1,5 s plus tard ; noter lequel dans tasks/). Déverrouiller sur
+      la seconde page : le deck y reste, l'application ne revient pas à la
       première page, et les faces correspondent au lecteur. Recommencer
       avec « Reste allumé, toutes ses touches actives », puis sur un
       Stream Deck MK.2 ou XL avec une disposition de plusieurs pages

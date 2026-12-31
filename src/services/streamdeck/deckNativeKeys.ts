@@ -9,7 +9,9 @@
  * one, a single default face for the others), any other key its one
  * face. A go key carries its page; a shuffle or repeat key the state the
  * player shows now (nowState), which the plugin shows while no player is
- * connected to it.
+ * connected to it; an album key the media tag text that starts its album,
+ * which the plugin sends as the page's runDeckAction does, absent for an
+ * album the library reports missing or ambiguous.
  */
 import type { PlayerFaceState } from "./deckKeyFaces";
 import type { DeckActionId, DeckKey } from "./deckLayout";
@@ -26,13 +28,15 @@ export const NATIVE_PAGE_ACTIONS: ReadonlySet<DeckActionId> = new Set<DeckAction
 ]);
 
 /** One key as the plugin takes it: its face per state (an image, or
- *  what stands for one), a go key's page, a shuffle or repeat key's state. */
+ *  what stands for one), a go key's page, a shuffle or repeat key's
+ *  state, an album key's media tag. */
 export interface NativeKeyEntry<T = string> {
     key: number;
     action: DeckActionId;
     faces: Record<string, T>;
     page?: number;
     now?: string;
+    tag?: string;
 }
 
 /** The player read by the faces when there is none: stopped. */
@@ -70,11 +74,13 @@ export function nowState(action: DeckActionId, base: PlayerFaceState | null): st
 
 /**
  * The entries of keys (a page's, by index; null is an empty key, left
- * out), each face drawn by render for the player of its state.
+ * out), each face drawn by render for the player of its state, an album
+ * key's tag given by tagOf (null for none).
  */
 export function nativeKeyEntries<T = string>(
     keys: readonly (DeckKey | null)[], base: PlayerFaceState | null,
     render: (key: DeckKey, player: PlayerFaceState) => T,
+    tagOf: (key: DeckKey) => string | null = () => null,
 ): NativeKeyEntry<T>[] {
     const out: NativeKeyEntry<T>[] = [];
     keys.forEach((key, index) => {
@@ -85,6 +91,10 @@ export function nativeKeyEntries<T = string>(
         if (key.action === "page_go") entry.page = key.page;
         const now = nowState(key.action, base);
         if (now !== undefined) entry.now = now;
+        if (key.action === "media_album") {
+            const tag = tagOf(key);
+            if (tag !== null) entry.tag = tag;
+        }
         out.push(entry);
     });
     return out;

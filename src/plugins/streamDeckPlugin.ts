@@ -382,10 +382,11 @@ interface StreamDeckPluginApi {
      * face image per state, in setKeyImage's format (play/pause "playing"
      * and "paused", shuffle "on" and "off", repeat "off", "all" and "one",
      * any other key "default"), a go key's page, a shuffle or repeat key's
-     * state now (shown while the plugin has no player); blank, an empty
+     * state now (shown while the plugin has no player), an album key's
+     * media tag text (absent for an album not held); blank, an empty
      * key's image; page, the page the deck shows. With the screen off or
      * the phone locked and the deck kept lit (setWakeOnKeyPress), the
-     * plugin runs the media keys itself on the player, turns the pages
+     * plugin runs the media and album keys itself on the player, turns the pages
      * itself, marks those presses' keyChanged handledNatively, writes the
      * keys of the page it shows from these faces and tells each page it
      * turns to (nativeKeys); it keeps its page across a push meanwhile.
@@ -485,6 +486,7 @@ export interface NativeKeyPush {
     faces: Record<string, string>;
     page?: number;
     now?: string;
+    tag?: string;
 }
 
 /** Whether the plugin runs the keys now, and the page each deck shows, by deckId. */

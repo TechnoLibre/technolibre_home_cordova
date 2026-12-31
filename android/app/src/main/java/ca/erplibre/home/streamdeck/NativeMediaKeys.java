@@ -9,8 +9,11 @@ package ca.erplibre.home.streamdeck;
  * player stopped too. Each run answers "done", "nothing_playing",
  * "denied" (a volume change Android refuses) or "not_media". faceState
  * names the face a key shows for a player state, among the faces the
- * page renders for it ahead (setNativeMediaKeys). Free of Android types:
- * the player is an interface.
+ * page renders for it ahead (setNativeMediaKeys). runAlbum starts an
+ * album key's album from the media tag the page resolved, as the page's
+ * runDeckAction does with its page hidden: bound to a player that plays,
+ * through MediaKeyActivity otherwise. Free of Android types: the player
+ * is an interface.
  */
 public final class NativeMediaKeys {
 
@@ -56,6 +59,13 @@ public final class NativeMediaKeys {
         void resumeLast();
         /** One step of the music stream up or down; false when refused. */
         boolean volume(boolean up);
+        /** The album of the media tag text, sent to the player's session
+         *  as the page's tagAction sends it. */
+        void albumBound(String tag);
+        /** The album of the media tag text, through the transparent
+         *  activity a tag uses, as the page's tagActionInActivity: sent
+         *  bound when Android does not start it in time. */
+        void albumInActivity(String tag);
     }
 
     static final String DONE = "done";
@@ -107,6 +117,23 @@ public final class NativeMediaKeys {
             default:
                 return "not_media";
         }
+    }
+
+    /**
+     * Starts the album of an album key, tag its media tag text as the page
+     * encodes it (null for an album the library reports missing or
+     * ambiguous): a player that plays holds the foreground, so the tag
+     * goes bound (albumBound); otherwise through the activity
+     * (albumInActivity), since the player's foreground start needs a
+     * visible activity, which the app lacks with its page hidden. Answers
+     * "done", or "album_missing" and sends nothing without a tag.
+     */
+    static String runAlbum(String tag, Player p) {
+        if (tag == null || tag.isEmpty()) return "album_missing";
+        State s = p.state();
+        if (s.active && s.playing) p.albumBound(tag);
+        else p.albumInActivity(tag);
+        return DONE;
     }
 
     /**

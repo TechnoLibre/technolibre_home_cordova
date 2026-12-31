@@ -38,6 +38,8 @@ public class NativeMediaKeysTest {
             calls.add(up ? "volume:up" : "volume:down");
             return !volumeRefused;
         }
+        @Override public void albumBound(String tag) { calls.add("bound:" + tag); }
+        @Override public void albumInActivity(String tag) { calls.add("activity:" + tag); }
     }
 
     private final FakePlayer p = new FakePlayer();
@@ -108,6 +110,25 @@ public class NativeMediaKeysTest {
         p.active = true;
         assertEquals("not_media", NativeMediaKeys.run("media_album", p));
         assertEquals("not_media", NativeMediaKeys.run(null, p));
+        assertTrue(p.calls.isEmpty());
+    }
+
+    @Test
+    public void an_album_is_sent_bound_to_a_playing_player_through_the_activity_otherwise() {
+        p.active = true;
+        p.playing = true;
+        assertEquals("done", NativeMediaKeys.runAlbum("TAG", p));
+        p.playing = false;
+        assertEquals("done", NativeMediaKeys.runAlbum("TAG", p));
+        p.active = false;
+        assertEquals("done", NativeMediaKeys.runAlbum("TAG", p));
+        assertEquals(Arrays.asList("bound:TAG", "activity:TAG", "activity:TAG"), p.calls);
+    }
+
+    @Test
+    public void an_album_the_library_does_not_hold_sends_nothing() {
+        assertEquals("album_missing", NativeMediaKeys.runAlbum(null, p));
+        assertEquals("album_missing", NativeMediaKeys.runAlbum("", p));
         assertTrue(p.calls.isEmpty());
     }
 

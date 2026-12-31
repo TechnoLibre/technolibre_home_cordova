@@ -234,6 +234,22 @@ public class NativeKeyMapTest {
     }
 
     @Test
+    public void an_album_key_keeps_its_tag_within_the_media_tag_bound() throws Exception {
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < NativeKeyMap.MAX_TAG_BYTES; i++) big.append('é');
+        NativeKeyMap map = new NativeKeyMap();
+        map.put("D1", layout(page(
+            key(0, "media_album", "default", "A1").put("tag", "{\"a\":\"album\"}"),
+            key(1, "media_album", "default", "A2").put("tag", big.toString()),
+            key(2, "media_album", "default", "A3"),
+            key(3, "media_next", "default", "n").put("tag", "x"))), 0, false);
+        assertEquals("{\"a\":\"album\"}", map.keyAt("D1", 0).tag);
+        assertNull(map.keyAt("D1", 1).tag);
+        assertNull(map.keyAt("D1", 2).tag);
+        assertNull(map.keyAt("D1", 3).tag);
+    }
+
+    @Test
     public void a_missing_array_parses_as_no_page() {
         assertEquals(0, NativeKeyMap.parse(null, null, NEO, B64).pageCount());
     }

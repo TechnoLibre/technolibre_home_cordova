@@ -4,7 +4,7 @@
  * entry per key of the page, a media key with a face rendered for each
  * state it can show, the player's other fields kept, the others with
  * their one face, a go key with its page, a shuffle or repeat key with
- * the state the player shows now.
+ * the state the player shows now, an album key with its media tag.
  */
 import { describe, expect, it } from "vitest";
 import type { PlayerFaceState } from "../services/streamdeck/deckKeyFaces";
@@ -70,6 +70,16 @@ describe("nativeKeyEntries", () => {
         expect(entries.find((e) => e.key === 3)?.page).toBeUndefined();
         expect(entries.find((e) => e.key === 6)?.now).toBe("on");
         expect(entries.find((e) => e.key === 0)?.now).toBeUndefined();
+    });
+
+    it("gives an album key the tag it resolves, none for an album not held", () => {
+        const tagOf = (k: DeckKey) => (k.action === "media_album" ? "TAG" : "nope");
+        const entries = nativeKeyEntries(keys, BASE, () => "f", tagOf);
+        expect(entries.find((e) => e.key === 2)?.tag).toBe("TAG");
+        expect(entries.find((e) => e.key === 0)?.tag).toBeUndefined();
+        const missing = nativeKeyEntries(keys, BASE, () => "f", () => null);
+        expect(missing.find((e) => e.key === 2)?.tag).toBeUndefined();
+        expect(nativeKeyEntries(keys, BASE, () => "f").find((e) => e.key === 2)?.tag).toBeUndefined();
     });
 
     it("names the seven media actions and the three page keys the plugin runs", () => {

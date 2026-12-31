@@ -450,7 +450,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `setLcdImage({deckId, bytes})` | Plus only — a full 800×100 JPEG. |
 | `setLcdRegion({deckId, x, y, w, h, bytes})` | Plus only — a JPEG for a partial region. |
 | `setInfoBar({deckId, index, bytes})` | Neo only — a 248×58 JPEG on the info screen. The Neo has a single screen; `index` must be 0 (forward compatibility with future models). The screen is mounted like the keys: send the image rotated 180°. |
-| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Every page of the layout the deck shows, for the screen off (`NativeKeyMap`, 10 pages at most): `pages[i].keys` is `[{key, action, faces, page?, now?}]`, empty keys left out; `faces` holds one image per state the key can show (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, else `default`) in `setKeyImage`'s format; `page` is a `page_go` key's page, `now` the state a shuffle or repeat key shows, used while the plugin has no player. `blank` is an empty key's image, `page` the page the deck shows: while the plugin runs the keys, it keeps its own page. Replaces the deck's layout; an empty `pages` forgets it. `strings.trackOf`, « Track {index} of {count} » in the app's language, is what the Neo strip drawn natively shows. See « Screen off: native media and page keys ». Resolves `{keys, pages, page}` (`page` -1 once forgotten). |
+| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Every page of the layout the deck shows, for the screen off (`NativeKeyMap`, 10 pages at most): `pages[i].keys` is `[{key, action, faces, page?, now?, tag?}]`, empty keys left out; `faces` holds one image per state the key can show (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, else `default`) in `setKeyImage`'s format; `page` is a `page_go` key's page, `now` the state a shuffle or repeat key shows, used while the plugin has no player, `tag` an album key's media tag text, absent for an album the library reports missing or ambiguous. `blank` is an empty key's image, `page` the page the deck shows: while the plugin runs the keys, it keeps its own page. Replaces the deck's layout; an empty `pages` forgets it. `strings.trackOf`, « Track {index} of {count} » in the app's language, is what the Neo strip drawn natively shows. See « Screen off: native media and page keys ». Resolves `{keys, pages, page}` (`page` -1 once forgotten). |
 | `setNativePage({deckId, page})` | The page the deck shows, as the app turns it while it runs; ignored while the plugin runs the keys. Resolves `{page}`, the page the deck shows, -1 without a layout. |
 | `nativeKeysState()` | Resolves `{active, pages}`: whether the plugin runs the keys now, and the page each deck shows, by `deckId`, as `nativeKeys` reports them. |
 | `getPowerOptions()` | Resolves `{showOverLockScreen, keepAwake}`, both `false` until the user turns them on. |
@@ -472,7 +472,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `deckConnected` | `{deckId, info, reason?}` |
 | `deckDisconnected` | `{deckId, reason}`. `reason` is `usb_lost` (unplugged), `usb_lost:<transfer detail>` (writes kept failing), `restart_requested`, `app_destroyed`, or a reader failure (`polled_reset`, `usb_request_…`, `bulk_read_threw:…`, `polled_threw:…`): match on the prefix. Sent once per deck, when its last session closes. |
 | `permissionDenied` | `{deckId, reason}`. `reason` is `permission_missing` (no grant reached a hotplug attach within 30 s), `permission_timeout` (the plugin's dialog got no answer), `permission_denied`, or an open failure. The journal writes the first three as how to grant the permission. |
-| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}`: `handledNatively` marks a media or page key the plugin ran itself (see « Screen off: native media and page keys »), which the page never runs; `atMs` is the wall-clock time the reader saw the transition; `held` marks an event held until `keyListenerReady`. The controller drops a press delivered more than 2 s after `atMs` (`deckPressAge`), unless `held` or `handledNatively`: the WebView suspends the page about a minute after the screen goes off, and delivers the presses of that time at once when it resumes. |
+| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}`: `handledNatively` marks a media, album or page key the plugin ran itself (see « Screen off: native media and page keys »), which the page never runs; `atMs` is the wall-clock time the reader saw the transition; `held` marks an event held until `keyListenerReady`. The controller drops a press delivered more than 2 s after `atMs` (`deckPressAge`), unless `held` or `handledNatively`: the WebView suspends the page about a minute after the screen goes off, and delivers the presses of that time at once when it resumes. |
 | `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` as `keyChanged`'s: a turn delivered more than 2 s late does not step the volume (`deckNowPlaying`, `deckPressAge`), logged. |
 | `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
 | `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). A touch delivered more than 2 s late does not play or pause, logged. |
@@ -533,14 +533,30 @@ none lands after the native page. An unplugged deck has its layout
 forgotten, as the page forgets it: plugged again, its keys are the page's
 until the page hands it a layout anew. When either ends it, the page reads the
 plugin's pages (`nativeKeysState`), adopts the one each deck shows rather
-than its own, and paints the deck whole. It also draws the Neo's info strip itself, as the page's
+than its own, and paints the deck whole.
+
+An album key starts its album natively too, from the media tag text the
+page resolved and pushed with it (`tag`), as the page's `runDeckAction`
+does with its page hidden (`NativeMediaKeys.runAlbum`): to a player that
+plays, the tag goes bound, the `TAG` that `tagAction` sends, its text as
+it is, which the service parses, resolves against the library under its
+access rules and plays with a tag's rules (the album already playing goes
+on, the interrupted one keeps its position); otherwise through
+`MediaKeyActivity`, as `startTagActivity` starts it, since the player's
+foreground start needs a visible activity, and bound when Android has not
+started it within 1.5 s (`StartWait` keeps it from playing twice); sent
+so once the native route has ended, the album drops the connection it
+made once the service answers. An
+album the library reports missing or ambiguous has no `tag`: its press
+does nothing, as on the page. logcat shows `native album press: <result>`
+(`done`, `album_missing`). It also draws the Neo's info strip itself, as the page's
 `renderInfoBar` does (`NeoStripView`, `NeoStripRenderer` on an Android
 canvas, 248×58 rotated 180°, JPEG): the title, the album and « Track n of
 N » (`strings.trackOf` of `setNativeMediaKeys`), the time left counted
 down each second while the music plays, no tick without a Neo open,
 black once the queue ends; the page leaves the strip to it meanwhile. The
-Plus's LCD is not drawn natively. Album keys, and the note, gallery and
-library keys, stay with the page: they wait for the unlock, and a press
+Plus's LCD is not drawn natively. The note, gallery and library keys stay
+with the page: they wait for the unlock, and a press
 of theirs delivered late is dropped (`keyChanged`).
 
 Beside it, a try the path does not rely on: entering that state, the

@@ -156,6 +156,34 @@ public class NativeMediaSourceTest {
     }
 
     @Test
+    public void an_album_key_starts_its_album_as_the_page_does() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        String route = body(src, "private void routeKey(JSObject ev)");
+        assertTrue(route.contains("NativeMediaRoute.isAlbumKey(action)"));
+        assertTrue(route.contains("runNativeAlbum(tag)"));
+        String run = body(src, "private void runNativeAlbum(String tag)");
+        assertTrue(run.contains("\"native album press: \""));
+        assertTrue(run.contains("NativeMediaKeys.runAlbum(tag, p)"));
+        assertTrue(run.indexOf("p.join();") >= 0 && run.indexOf("p.join();") < run.indexOf("p.whenReady("));
+        String bridge = read("media/DeckPlayerBridge.java");
+        String bound = body(bridge, "public void albumBound(String tag)");
+        assertTrue("the TAG the page's tagAction sends, its text as it is",
+            bound.contains("new SessionCommand(PlayerCommands.TAG, Bundle.EMPTY)"));
+        assertTrue(bound.contains("new JSONObject().put(\"text\", tag).toString()"));
+        String activity = body(bridge, "public void albumInActivity(String tag)");
+        assertTrue(activity.contains("new Intent(context, MediaKeyActivity.class)"));
+        assertTrue(activity.contains("MediaKeyActivity.EXTRA_TAG, tag"));
+        assertTrue(activity.contains("MediaKeyActivity.EXTRA_TOKEN, token"));
+        assertTrue(activity.contains("StartWait.shared()"));
+        assertTrue("not started in time, the album goes bound, once",
+            activity.contains("if (wait.expire(token)) albumBound(tag)"));
+        assertTrue(activity.contains("MediaPlayerPlugin.START_WAIT_MS"));
+        String settle = body(bridge, "private void logFailure(String what, ListenableFuture<SessionResult> r)");
+        assertEquals("a command run after release drops its connection once it settles, either way",
+            2, settle.split("link\\.dropUnlessFollowing\\(\\);", -1).length - 1);
+    }
+
+    @Test
     public void the_bridge_follows_the_service_it_joins_at_each_start() throws IOException {
         String bridge = read("media/DeckPlayerBridge.java");
         assertTrue(bridge.contains("new PlayerLink<>(MediaPlaybackService.RUNNING, this::connect, listener::changed)"));

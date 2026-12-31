@@ -3,6 +3,7 @@ package ca.erplibre.home.streamdeck;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,12 +40,15 @@ final class NativeKeyMap {
     /** Pages kept at most, as many as a layout may have. */
     static final int MAX_PAGES = 10;
 
+    /** UTF-8 bytes of an album key's tag at most, MediaTag's bound. */
+    static final int MAX_TAG_BYTES = 512;
+
     /** The face states a key may have (NativeMediaKeys.faceState). */
     static final Set<String> FACE_STATES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "default", "playing", "paused", "on", "off", "all", "one")));
 
-    /** One key: its index, action, the page a page_go turns to, and its
-     *  face image per state. */
+    /** One key: its index, action, the page a page_go turns to, an album
+     *  key's media tag, and its face image per state. */
     static final class Key {
         final int index;
         final String action;
@@ -53,13 +57,18 @@ final class NativeKeyMap {
         /** The face state the page drew for a shuffle or repeat key,
          *  shown while no player is connected; null for the others. */
         final String now;
+        /** An album key's media tag text, as the page resolved and encoded
+         *  it; null for any other key and for an album the library does
+         *  not hold. */
+        final String tag;
         private final Map<String, byte[]> faces;
 
-        Key(int index, String action, int target, String now, Map<String, byte[]> faces) {
+        Key(int index, String action, int target, String now, String tag, Map<String, byte[]> faces) {
             this.index = index;
             this.action = action;
             this.target = target;
             this.now = now;
+            this.tag = tag;
             this.faces = faces;
         }
 
@@ -122,9 +131,10 @@ final class NativeKeyMap {
 
     /**
      * The layout of a push's pages array, [{keys: [{key, action, faces:
-     * {state: base64}, page?, now?}]}], and its blank (base64), for a deck
-     * of spec. Pages past MAX_PAGES are left out; so is a key outside the
-     * deck's keys, or without an index; a face of an unknown state, that
+     * {state: base64}, page?, now?, tag?}]}], and its blank (base64), for
+     * a deck of spec. Pages past MAX_PAGES are left out; so is a key outside
+     * the deck's keys, or without an index; the tag of a key other than an
+     * album key, or over MAX_TAG_BYTES; a face of an unknown state, that
      * does not decode, or whose image is larger than a key
      * (KeyImages.checkSize), is left out of its key, and so is a blank in
      * that case. A missing array is no page.
@@ -162,7 +172,9 @@ final class NativeKeyMap {
         }
         int target = "page_go".equals(action) ? o.optInt("page", 0) : -1;
         String now = o.optString("now", "");
-        return new Key(index, action, target, FACE_STATES.contains(now) ? now : null, faces);
+        String tag = NativeMediaRoute.isAlbumKey(action) ? o.optString("tag", "") : "";
+        if (tag.isEmpty() || tag.getBytes(StandardCharsets.UTF_8).length > MAX_TAG_BYTES) tag = null;
+        return new Key(index, action, target, FACE_STATES.contains(now) ? now : null, tag, faces);
     }
 
     /** The image of b64, null when it is missing, does not decode or is larger than a key. */

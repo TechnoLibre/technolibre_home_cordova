@@ -144,6 +144,30 @@ public class PlayerLinkTest {
     }
 
     @Test
+    public void a_connection_made_after_release_is_dropped_once_its_command_settles() {
+        link.follow();
+        link.release();
+        link.connect();
+        connector.last().connected("player");
+        assertFalse(link.following());
+        link.dropUnlessFollowing();
+        assertFalse(link.connected());
+        assertTrue(link.settled());
+        assertEquals(1, connector.drops);
+    }
+
+    @Test
+    public void a_following_link_keeps_its_connection_when_a_command_settles() {
+        link.follow();
+        service.started();
+        connector.last().connected("player");
+        assertTrue(link.following());
+        link.dropUnlessFollowing();
+        assertTrue(link.connected());
+        assertEquals(0, connector.drops);
+    }
+
+    @Test
     public void the_signal_tells_each_watcher_once_per_start() {
         List<String> told = new ArrayList<>();
         Runnable w = () -> told.add("w");

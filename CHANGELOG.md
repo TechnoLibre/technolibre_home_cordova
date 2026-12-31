@@ -856,14 +856,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   previous, next, volume, shuffle
   and repeat are now run by Android's side of the app itself, the screen
   off, and their keys follow the player; the Neo's strip keeps showing
-  what plays, its time counting down. Album keys, the note, gallery and
-  library keys, and the Plus's screen still wait for the screen
+  what plays, its time counting down. The note, gallery and library
+  keys, and the Plus's screen still wait for the screen
 - **Stream Deck page keys turn pages with the screen off** — the page key
   waited for the unlock, so the deck stayed on its first page. With
   either « Stays lit » choice, the screen off or at the lock screen, a
   page key now turns the deck's page at once, Android's side of the app
   drawing the new page's keys in one go, and the music keys of every page
   work there; unlocked, the app stays on the page the deck shows
+- **Stream Deck album keys start their album with the screen off** — an
+  album key waited for the unlock. With either « Stays lit » choice, the
+  screen off or at the lock screen, it now starts its album at once, as
+  it does with the app hidden, from Android's side of the app; an album
+  the library no longer holds still does nothing
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

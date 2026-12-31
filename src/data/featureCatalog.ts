@@ -1600,7 +1600,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "the home surface until the screen is on again. The decks stay lit "
                         + "(isLit), so the Neo and Plus screens keep following the music "
                         + "while the page runs; about a minute after the screen goes off "
-                        + "the WebView suspends it, and the media and page keys run natively "
+                        + "the WebView suspends it, and the media, album and page keys run natively "
                         + "(streamdeck.native-media). "
                         + "setWakeOnKeyPress gets screenOff false: no press turns the screen "
                         + "on (DeckPowerOptions.wakeScreenOnKeyPress), nor does MediaKeyActivity, "
@@ -1628,7 +1628,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "d'accueil jusqu'au retour de l'écran. Les decks restent allumés "
                         + "(isLit), donc les écrans du Neo et du Plus suivent la musique "
                         + "tant que la page tourne ; environ une minute après l'extinction "
-                        + "de l'écran la WebView la suspend, et les touches média et de page "
+                        + "de l'écran la WebView la suspend, et les touches média, d'album et de page "
                         + "s'exécutent en natif (streamdeck.native-media). "
                         + "setWakeOnKeyPress reçoit screenOff faux : aucun appui n'allume "
                         + "l'écran (DeckPowerOptions.wakeScreenOnKeyPress), ni MediaKeyActivity, "
@@ -1673,8 +1673,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "streamdeck.native-media",
                 label: { en: "Media and page keys run natively, screen off", fr: "Touches média et de page en natif, écran éteint" },
                 description: {
-                    en: "With the screen off or the phone locked and the deck kept lit, the plugin runs the media keys itself, turns the deck's pages, writes its keys and draws the Neo's strip.",
-                    fr: "Écran éteint ou téléphone verrouillé et deck gardé allumé, le plugin exécute lui-même les touches média, tourne les pages du deck, écrit ses touches et dessine la bande du Neo.",
+                    en: "With the screen off or the phone locked and the deck kept lit, the plugin runs the media and album keys itself, turns the deck's pages, writes its keys and draws the Neo's strip.",
+                    fr: "Écran éteint ou téléphone verrouillé et deck gardé allumé, le plugin exécute lui-même les touches média et d'album, tourne les pages du deck, écrit ses touches et dessine la bande du Neo.",
                 },
                 status: "experimental",
                 howItWorks: {
@@ -1709,11 +1709,17 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "deck it handed a layout (_nativeOwns), adopts each page turned, "
                         + "and once the plugin's word or its own reading of the screen and "
                         + "the lock ends it, reads nativeKeysState, adopts the page each "
-                        + "deck shows and paints it whole (_takeBackNative). It draws the "
-                        + "Neo's strip too (NeoStripView, NeoStripRenderer on "
+                        + "deck shows and paints it whole (_takeBackNative). An album key "
+                        + "starts its album from the media tag the controller resolved "
+                        + "(_albumTag), as runDeckAction does with the page hidden "
+                        + "(NativeMediaKeys.runAlbum): the TAG tagAction sends, bound, to a "
+                        + "player that plays, else MediaKeyActivity as startTagActivity "
+                        + "starts it, bound after START_WAIT_MS without it; no tag for an "
+                        + "album missing or ambiguous, logged « native album press "
+                        + "<result> ». It draws the Neo's strip too (NeoStripView, NeoStripRenderer on "
                         + "AndroidStripCanvas, as renderInfoBar), each second while the "
                         + "music plays, and DeckNowPlaying leaves it alone meanwhile "
-                        + "(nativeOwnsStrip). Album keys and the Plus's LCD stay with the "
+                        + "(nativeOwnsStrip). The Plus's LCD stays with the "
                         + "page. A try the path does not rely on: the WebView's "
                         + "renderer is asked to stay at RENDERER_PRIORITY_IMPORTANT, and "
                         + "90 s after the screen goes off the plugin logs « page alive » or "
@@ -1753,12 +1759,20 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "disposition (_nativeOwns), adopte chaque page tournée, et quand la "
                         + "parole du plugin ou sa propre lecture de l'écran et du verrou y "
                         + "met fin, lit nativeKeysState, adopte la page que chaque deck "
-                        + "montre et le peint en entier (_takeBackNative). Il dessine aussi "
+                        + "montre et le peint en entier (_takeBackNative). Une touche "
+                        + "d'album lance son album d'après le tag média que le contrôleur a "
+                        + "résolu (_albumTag), comme runDeckAction page cachée "
+                        + "(NativeMediaKeys.runAlbum) : le TAG qu'envoie tagAction, lié, à un "
+                        + "lecteur qui joue, sinon MediaKeyActivity comme la lance "
+                        + "startTagActivity, lié après START_WAIT_MS sans elle ; pas de tag "
+                        + "pour un album manquant ou ambigu, journalisé « native album "
+                        + "press <result> ». Il dessine aussi "
                         + "la bande du Neo "
                         + "(NeoStripView, NeoStripRenderer sur AndroidStripCanvas, comme "
                         + "renderInfoBar), chaque seconde pendant la lecture, et "
                         + "DeckNowPlaying la lui laisse pendant ce temps (nativeOwnsStrip). "
-                        + "Les touches d'album et l'écran du Plus restent à la page. Un essai sur lequel le chemin ne compte pas : le moteur de "
+                        + "L'écran du Plus reste à la page. "
+                        + "Un essai sur lequel le chemin ne compte pas : le moteur de "
                         + "rendu de la WebView est prié de rester en "
                         + "RENDERER_PRIORITY_IMPORTANT, et 90 s après l'extinction de "
                         + "l'écran le plugin journalise « page alive » ou « page "

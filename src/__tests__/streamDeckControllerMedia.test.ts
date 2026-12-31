@@ -30,6 +30,7 @@ interface NativeKey {
     faces: Record<string, string>;
     page?: number;
     now?: string;
+    tag?: string;
 }
 interface NativePush {
     deckId: string;
@@ -497,6 +498,27 @@ describe("StreamDeckController media keys", () => {
         c.sleepMode("off");
         await settle();
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "NE01", pages: [], page: 0, strings: { trackOf: expect.any(String) } });
+        await c.ctrl.stop();
+    });
+
+    it("an album key goes with the tag that starts it, none for an album the library does not hold", async () => {
+        const albums = [album(1)];
+        const c = make({ boot: [NEO], albums, player: snap({ playing: true }) });
+        const empty = (n: number) => new Array<null>(n).fill(null);
+        c.layouts.stored.neo = valid({
+            v: 1, model: "neo", pages: [{ keys: [
+                { action: "media_album", album: { rootId: ROOT, relPath: "Musique/A1", name: "A1" } },
+                { action: "media_album", album: { rootId: ROOT, relPath: "Musique/Ghost", name: "Ghost" } },
+                ...empty(6),
+            ] }],
+        });
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        const keys = new Map(mockPlugin.setNativeMediaKeys.mock.lastCall![0].pages[0].keys.map((k) => [k.key, k]));
+        expect(keys.get(0)?.tag).toContain('"p":"Musique/A1"');
+        expect(keys.get(1)?.action).toBe("media_album");
+        expect(keys.get(1)?.tag).toBeUndefined();
         await c.ctrl.stop();
     });
 
