@@ -1587,12 +1587,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                 },
                 status: "experimental",
                 howItWorks: {
-                    en: "Options › Sleep offers three choices for the deck while the phone "
+                    en: "Options › Sleep offers four choices for the deck while the phone "
                         + "sleeps (deckSleepCoupling.DeckSleepMode, stored under "
                         + "options.keepAwake.deckSleep, the former deck-lit boolean read as "
-                        + "« lit »): dark, lit with every key, lit for the music. Both lit "
-                        + "choices need the keepAwake power option and turn it on. In "
-                        + "« media » with the screen off, StreamDeckController._asleep holds: "
+                        + "« lit »): dark, lit with every key, lit for the music, lit for the "
+                        + "music with the Neo's lights (« neo », whose ⚙ opens their settings; "
+                        + "in « media » the lights go dark with the screen). Every lit "
+                        + "choice needs the keepAwake power option and turns it on. In "
+                        + "« media » or « neo » with the screen off, StreamDeckController._asleep holds: "
                         + "keyFace draws the keys that need the screen (needsScreen: notes, "
                         + "gallery, media library) as 🌙 on dark grey, runDeckAction ignores "
                         + "them (logged « screen off, music only »), the stop of a recording "
@@ -1614,12 +1616,15 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "shows a warning and a button to the system list "
                         + "(requestBatteryExemption, needsBatteryExemption), read again "
                         + "each time the page is visible.",
-                    fr: "Options › Mise en veille offre trois choix pour le deck pendant la "
+                    fr: "Options › Mise en veille offre quatre choix pour le deck pendant la "
                         + "veille (deckSleepCoupling.DeckSleepMode, rangé sous "
                         + "options.keepAwake.deckSleep, l'ancien booléen « deck allumé » lu "
                         + "comme « lit ») : éteint, allumé avec toutes ses touches, allumé "
-                        + "pour la musique. Les deux choix allumés ont besoin de l'option "
-                        + "d'énergie keepAwake et la cochent. En « media » écran éteint, "
+                        + "pour la musique, allumé pour la musique avec les lumières du Neo "
+                        + "(« neo », dont le ⚙ ouvre leurs réglages ; en « media » les "
+                        + "lumières s'éteignent avec l'écran). Chaque choix allumé a besoin de "
+                        + "l'option d'énergie keepAwake et la coche. En « media » ou « neo » "
+                        + "écran éteint, "
                         + "StreamDeckController._asleep tient : keyFace dessine les touches qui "
                         + "ont besoin de l'écran (needsScreen : notes, galerie, bibliothèque) "
                         + "en 🌙 sur gris foncé, runDeckAction les ignore (journal « screen "
@@ -1804,6 +1809,213 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/deckNativeKeys.test.ts",
                     "src/__tests__/deckNowPlaying.test.ts",
                     "src/__tests__/streamDeckControllerMedia.test.ts",
+                ],
+            },
+            {
+                id: "streamdeck.neo-touch",
+                label: { en: "Neo touch points: previous and next track", fr: "Points tactiles du Neo : piste précédente et suivante" },
+                description: {
+                    en: "The Neo's left touch point plays the previous track, the right one the next.",
+                    fr: "Le point tactile gauche du Neo joue la piste précédente, le droit la suivante.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "The Neo reports its two touch points in the key report, one byte each "
+                        + "after its eight keys (InputReportParser, transitions only), as "
+                        + "neoTouched {index, pressed}. StreamDeckController._touch runs "
+                        + "NEO_TOUCH_ACTIONS[index] (media_previous, media_next) through "
+                        + "runDeckAction on the home surface, on every page and in every sleep "
+                        + "mode where the media keys work; the gallery remote and the camera "
+                        + "streamer keep their deck, and a tap on a dimmed deck lights it. A "
+                        + "touch point runs no keyPressHook: it never brings the app forward. "
+                        + "_syncNative hands the touch points to the plugin with the media keys "
+                        + "(setNativeMediaKeys touch), but while the camera streamer or the "
+                        + "gallery remote owns the deck: with the screen off or the phone locked "
+                        + "and the deck kept lit, StreamDeckPlugin.routeTouch runs the tap on "
+                        + "the player itself (NativeMediaRoute.handlesTouch) and forwards it "
+                        + "marked handledNatively, which the controller never runs; a tap "
+                        + "delivered late is dropped (staleBy), logged.",
+                    fr: "Le Neo rapporte ses deux points tactiles dans le rapport des touches, "
+                        + "un octet chacun après ses huit touches (InputReportParser, "
+                        + "transitions seulement), en neoTouched {index, pressed}. "
+                        + "StreamDeckController._touch lance NEO_TOUCH_ACTIONS[index] "
+                        + "(media_previous, media_next) par runDeckAction sur la surface "
+                        + "d'accueil, sur chaque page et dans chaque mode de veille où les "
+                        + "touches média marchent ; la télécommande de galerie et la caméra "
+                        + "gardent leur deck, et toucher un deck éteint l'allume. Un point "
+                        + "tactile ne lance pas keyPressHook : il n'amène jamais l'appli devant. "
+                        + "_syncNative cède les points tactiles au plugin avec les touches média "
+                        + "(touch de setNativeMediaKeys), sauf tant que la caméra ou la "
+                        + "télécommande de galerie occupe le deck : écran éteint ou téléphone "
+                        + "verrouillé et deck gardé allumé, StreamDeckPlugin.routeTouch exécute "
+                        + "le toucher sur le lecteur lui-même (NativeMediaRoute.handlesTouch) et "
+                        + "le transmet marqué handledNatively, que le contrôleur n'exécute "
+                        + "jamais ; un toucher livré en retard est écarté (staleBy), noté.",
+                },
+                dependsOn: ["streamdeck.controller", "streamdeck.reader"],
+                demo: { kind: "none", reason: { en: "Needs a Stream Deck Neo plugged in.", fr: "Demande un Stream Deck Neo branché." } },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/InputReportParser.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeMediaRoute.java",
+                    "src/services/streamDeckController.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/InputReportParserTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaRouteTest.java",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                ],
+            },
+            {
+                id: "streamdeck.neo-leds",
+                label: { en: "Neo touch point lights", fr: "Points lumineux du Neo" },
+                description: {
+                    en: "The Neo's two touch point LEDs glow when their track change is possible and flash pure white on a press.",
+                    fr: "Les deux lumières des points tactiles du Neo luisent quand leur changement de piste est possible et clignotent en blanc pur à l'appui.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "On the Neo the touch points are keys keyCount and keyCount + 1, whose "
+                        + "LEDs take a feature report 03 06 key r g b (FeatureReports.keyColor, "
+                        + "as python-elgato-streamdeck's set_key_color). StreamDeckController "
+                        + "sends neoLedsConfig (the settings stored by the page "
+                        + "/options/streamdeck/leds under streamdeck.neoLeds, the sides usable "
+                        + "from the player's queue, shown while the deck is lit and not asleep) "
+                        + "through setNeoLeds, only when it changes or a Neo connects, and "
+                        + "flashNeoLed when a touch point or a « Prev. »/« Next » key started a "
+                        + "track change. Natively NeoLedDriver, on its own thread, mixes the "
+                        + "glow, the 300 ms flashes, pure white at full strength, and the brightness that caps the rest (NeoLedMix) and writes "
+                        + "only the LEDs that changed, at most once every 50 ms per Neo; the "
+                        + "LEDs go dark when the app is destroyed. While the plugin runs the "
+                        + "media keys and the touch points itself (streamdeck.native-media), the "
+                        + "page suspended, runNativeMedia flashes the side of a track change it "
+                        + "ran, and pushNativeUsable reads the usable sides from the native "
+                        + "player at each change (NeoLedUsable, as neoLedUsable), which the "
+                        + "driver shows with the config's glow when glowWhenUsable (setUsable); "
+                        + "leaving that state gives the page's glow back.",
+                    fr: "Sur le Neo, les points tactiles sont les touches keyCount et keyCount + 1, "
+                        + "dont les lumières prennent un rapport de fonction 03 06 touche r v b "
+                        + "(FeatureReports.keyColor, comme set_key_color de "
+                        + "python-elgato-streamdeck). StreamDeckController envoie neoLedsConfig "
+                        + "(les réglages rangés par la page /options/streamdeck/leds sous "
+                        + "streamdeck.neoLeds, les côtés possibles d'après la file du lecteur, "
+                        + "affichés tant que le deck est allumé et pas en veille) par setNeoLeds, "
+                        + "seulement quand il change ou qu'un Neo se branche, et flashNeoLed quand "
+                        + "un point tactile ou une touche « Préc. »/« Suiv. » a lancé un changement "
+                        + "de piste. En natif, NeoLedDriver, sur son propre fil, mêle la veilleuse, "
+                        + "les éclairs de 300 ms, en blanc pur à pleine intensité, et la luminosité qui borne le reste (NeoLedMix) et n'écrit que les "
+                        + "lumières qui changent, au plus une fois toutes les 50 ms par Neo ; les "
+                        + "lumières s'éteignent quand l'appli est détruite. Tant que le plugin "
+                        + "exécute lui-même les touches média et les points tactiles "
+                        + "(streamdeck.native-media), la page suspendue, runNativeMedia fait "
+                        + "clignoter le côté d'un changement de piste qu'il a exécuté, et "
+                        + "pushNativeUsable lit les côtés possibles dans le lecteur natif à "
+                        + "chaque changement (NeoLedUsable, comme neoLedUsable), que le pilote "
+                        + "montre avec la veilleuse glow de la config quand glowWhenUsable "
+                        + "(setUsable) ; sortir de cet état rend la veilleuse de la page.",
+                },
+                dependsOn: ["streamdeck.neo-touch", "streamdeck.plugin-native"],
+                demo: { kind: "route", url: "/options/streamdeck/leds" },
+                files: [
+                    "src/services/streamdeck/neoLeds.ts",
+                    "src/services/streamDeckController.ts",
+                    "src/components/options/streamdeck/options_streamdeck_leds_component.ts",
+                    "src/components/options/streamdeck/options_streamdeck_leds_component.scss",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedConfig.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedMix.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedDriver.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedUsable.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoLedThread.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/FeatureReports.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
+                ],
+                tests: [
+                    "src/__tests__/neoLeds.test.ts",
+                    "src/__tests__/optionsStreamDeckLeds.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedMixTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedDriverTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedUsableTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/FeatureReportsTest.java",
+                ],
+            },
+            {
+                id: "streamdeck.neo-leds-music",
+                label: { en: "Neo lights with the music", fr: "Lumières du Neo avec la musique" },
+                description: {
+                    en: "The Neo's touch point lights follow the song playing: colours from its frequencies, brightness from its loudness.",
+                    fr: "Les lumières des points tactiles du Neo suivent la chanson : couleurs selon ses fréquences, luminosité selon son intensité.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "MediaPlaybackService builds its audio sink with a TeeAudioProcessor whose "
+                        + "sink, LevelsTee, reads the PCM the player writes: the app's own sound, "
+                        + "never the microphone nor the Visualizer, so no permission. While "
+                        + "PlaybackLevels.SHARED is wanted, AudioAnalyzer mixes it to mono and, "
+                        + "every 50 ms of audio, takes the RMS and the mean power of three bands "
+                        + "(below 250 Hz, to 2 kHz, above) from a 1024-point FFT; each frame is "
+                        + "queued until it is heard: the light/sound offset (« Light / sound "
+                        + "offset » on the page, 0 to 400 ms by 25, 150 by default, carried by "
+                        + "setNeoLeds as offsetMs into PlaybackLevels) after its buffer reaches "
+                        + "the tee, plus its place in the buffer. NeoLedDriver wants frames only while the LEDs show the "
+                        + "music on a connected Neo, ticks every 50 ms while frames are current "
+                        + "and stops once they are not (pause, stop), woken by the next frame. "
+                        + "MusicLeds reads each measure against its own decaying peak (with the "
+                        + "sensitivity), a band as the square root of that power ratio, its peak "
+                        + "floored only at noise (the treble of a song carries a thousandth of the "
+                        + "bass's power per bin or less), and gives « spectrum » (hue from the balance of "
+                        + "the bands' whole powers, each band's mean times its bins: red on the bass, "
+                        + "green when even, blue to violet on the treble), "
+                        + "« split » (bass left, treble right), « pulse » (a flash on bass hits) "
+                        + "or « level » (the lights' colour, as bright as the song is loud), in "
+                        + "coarse steps so a steady song rewrites little.",
+                    fr: "MediaPlaybackService construit son puits audio avec un TeeAudioProcessor "
+                        + "dont le puits, LevelsTee, lit le PCM qu'écrit le lecteur : le son de "
+                        + "l'appli, jamais le microphone ni le Visualizer, donc aucune permission. "
+                        + "Tant que PlaybackLevels.SHARED est voulu, AudioAnalyzer le mêle en mono "
+                        + "et, toutes les 50 ms d'audio, prend la moyenne quadratique et la "
+                        + "puissance moyenne de trois bandes (sous 250 Hz, jusqu'à 2 kHz, au-delà) "
+                        + "d'une FFT de 1024 points ; chaque trame attend d'être entendue : le "
+                        + "décalage lumière / son (« Décalage lumière / son » sur la page, de 0 à "
+                        + "400 ms par 25, 150 par défaut, porté par setNeoLeds en offsetMs jusqu'à "
+                        + "PlaybackLevels) après l'arrivée de son tampon au tee, plus sa place dans "
+                        + "le tampon. NeoLedDriver ne "
+                        + "veut de trames que tant que les lumières montrent la musique sur un Neo "
+                        + "branché, bat toutes les 50 ms tant qu'elles sont fraîches et s'arrête "
+                        + "sinon (pause, arrêt), réveillé par la trame suivante. MusicLeds lit "
+                        + "chaque mesure contre son propre pic décroissant (avec la sensibilité), "
+                        + "une bande comme la racine de ce rapport de puissances, son pic borné "
+                        + "seulement au bruit (les aigus d'une chanson portent un millième de la "
+                        + "puissance par raie des graves ou moins), "
+                        + "et donne « spectre » (teinte selon l'équilibre des puissances entières "
+                        + "des bandes, la moyenne de chacune fois ses raies : rouge sur les graves, "
+                        + "vert à parts égales, bleu à violet sur les aigus), « partagé » "
+                        + "(graves à gauche, aigus à droite), « pulsation » (un éclair sur les "
+                        + "coups de grave) ou « niveau » (la couleur des lumières, aussi vive que "
+                        + "la chanson est forte), par paliers pour qu'une chanson égale réécrive peu.",
+                },
+                dependsOn: ["streamdeck.neo-leds"],
+                demo: { kind: "route", url: "/options/streamdeck/leds" },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/audio/LevelsTee.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/AudioAnalyzer.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/Fft.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/LevelFrame.java",
+                    "android/app/src/main/java/ca/erplibre/home/audio/PlaybackLevels.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/MusicLeds.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedDriver.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaPlaybackService.java",
+                    "src/services/streamdeck/neoLeds.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/audio/AudioAnalyzerTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/audio/PlaybackLevelsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/audio/LevelsTeeTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/MusicLedsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/MusicPcmTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedDriverTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaPlaybackServiceSourceTest.java",
+                    "src/__tests__/optionsStreamDeckLeds.test.ts",
                 ],
             },
             {

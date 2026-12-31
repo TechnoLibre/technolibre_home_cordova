@@ -236,8 +236,100 @@ Plus, Neo.
       true/false.
 - [ ] (Plus seulement) Toucher, appui long et glissement sur le LCD —
       événements `lcdTouched` avec type et coordonnées.
-- [ ] (Neo seulement) Toucher chaque point capacitif — événements `neoTouched`
-      avec le bon index.
+- [ ] (Neo seulement) Toucher une fois chaque point capacitif : le journal
+      montre une ligne `neoTouched` par toucher, `index=0` pour le point de
+      gauche et `index=1` pour celui de droite.
+- [ ] (Neo seulement) Un album lancé à sa deuxième piste : le point tactile
+      gauche joue la piste précédente, le droit la suivante, sur chaque
+      page du deck, avec « Reste allumé pour la musique » écran éteint
+      aussi. Applications › Galerie ouverte, écran allumé, ils ne font
+      rien. Rien en file : ils ne font rien.
+- [ ] (Neo seulement) « Reste allumé pour la musique », un album lancé à
+      sa deuxième piste : éteindre l'écran et attendre plus de 2 minutes.
+      Le point tactile gauche joue la piste précédente, le droit la
+      suivante, aussitôt, écran éteint et sur l'écran de verrouillage ;
+      logcat (étiquette `StreamDeckPlugin`) montre « native media press
+      media_previous » ou « media_next » pour chaque toucher. Passer à la
+      page 2 avec la touche de page, écran toujours éteint : les points
+      tactiles changent de piste de la même façon et le deck reste sur la
+      page 2. Déverrouiller : aucun changement de piste ne se rejoue, le
+      deck toujours sur la page 2.
+- [ ] (Neo seulement) Options › Stream Deck › « Points lumineux du Neo »,
+      par défaut : un album lancé à sa première piste, seul le point de
+      droite luit, dans le rose des touches de musique ; à la dernière
+      piste, seul celui de gauche. Toucher un point, ou « Préc. »/« Suiv. »
+      sur le deck, fait clignoter son côté en blanc pur à pleine luminosité
+      environ un tiers de seconde. Chaque choix de la page se voit aussitôt
+      sur le deck : « Éteints », « Toujours allumés en veilleuse »,
+      « Blanc », le clignotement décoché, la luminosité à 10 % (la
+      veilleuse plus faible, l'éclair toujours en blanc pur à pleine
+      luminosité). Décochée, les deux points restent éteints et changent
+      quand même de piste.
+- [ ] (Neo seulement) « S'éteint », écran éteint : les deux points
+      s'éteignent avec le deck et reviennent avec lui. « Reste allumé,
+      toutes ses touches actives », écran éteint : ils restent allumés.
+      Débrancher puis rebrancher le Neo : les deux points se rallument
+      comme avant. Fermer l'appli depuis les applis récentes : les deux
+      points s'éteignent.
+- [ ] (Neo seulement) « Avec la musique » sur « Couleurs selon les
+      fréquences » (par défaut), une chanson aux graves marqués en cours :
+      les deux points changent de couleur avec la chanson, rouge-orangé sur
+      les graves, plus verts sur les voix, plus bleus sur les cymbales, plus
+      vifs quand elle est forte ; une chanson menée par ses graves et une
+      menée par ses cymbales montrent des couleurs nettement différentes,
+      pas le même vert. Au rythme de ce qu'on entend (ni avance ni retard
+      visibles). Glisser la barre de lecture, ou passer à la suivante depuis
+      la notification : les couleurs suivent de nouveau en moins d'une
+      seconde. Pause : en moins d'une seconde, les points reviennent à
+      leur veilleuse. « Graves à gauche, aigus à droite » : le point gauche
+      s'allume en orange sur les graves et la grosse caisse, le droit en
+      bleu sur les cymbales et les voix, chacun à son rythme, tous deux
+      allumés presque toute la chanson. « Un éclair à
+      chaque battement » et « Intensité seulement » se voient chacun
+      aussitôt ; une sensibilité à 90 % éclaire davantage une chanson douce
+      qu'à 10 %. Un toucher fait quand même clignoter son côté par-dessus
+      la musique. Android ne demande jamais le microphone.
+- [ ] (Neo seulement) « Décalage lumière / son » (150 ms par défaut), une
+      chanson au battement marqué en cours : le baisser par pas de 25 ms
+      tant que la lumière arrive après la grosse caisse, le monter tant
+      qu'elle arrive avant, jusqu'à ce que lumière et son coïncident ; à
+      0 ms la lumière devance ou coïncide, à 400 ms elle traîne nettement.
+      Noter dans tasks/ le téléphone et la valeur retenue.
+- [ ] (Neo seulement) Batterie : « Pas avec la musique », ou les lumières
+      décochées, lire un album 30 minutes écran éteint avec « Reste
+      allumé, toutes ses touches actives » ; puis la même chose avec
+      « Couleurs selon les fréquences ». Noter dans tasks/ la baisse de
+      batterie de chaque essai : la musique ne devrait coûter que quelques
+      pour cent de plus.
+- [ ] (Neo seulement) Options › Mise en veille montre un quatrième choix,
+      « Reste allumé pour la musique, avec les lumières du Neo », dont le ⚙
+      ouvre les réglages des lumières (Retour revient à Options › Mise en
+      veille). Le choisir, un album en cours, verrouiller le téléphone :
+      l'écran reste éteint, les touches se comportent comme avec « Reste
+      allumé pour la musique » (🌙 sur les touches de notes et de galerie),
+      et les deux points tactiles gardent leurs lumières : elles suivent la
+      musique, un toucher change de piste et clignote, et celui de droite
+      s'éteint à la dernière piste de l'album une fois en pause. Rechoisir
+      « Reste allumé pour la musique » : écran éteint, les lumières
+      s'éteignent, les points tactiles changent quand même de piste.
+- [ ] (Neo seulement) « Reste allumé pour la musique, avec les lumières
+      du Neo », Applications › Galerie ouverte, un album en cours :
+      verrouiller le téléphone et attendre plus de 2 minutes. Le deck
+      montre ses touches de musique ; lecture/pause, les touches de piste et
+      les deux points tactiles marchent aussitôt, les lumières suivent et
+      clignotent, et rien ne rejoue au déverrouillage.
+- [ ] (Neo seulement) « Reste allumé pour la musique, avec les lumières du
+      Neo », les lumières par défaut, un album de trois pistes lancé à la
+      première : verrouiller le téléphone et attendre plus de 2 minutes,
+      écran éteint. Toucher deux fois le point droit : chaque toucher
+      change de piste et fait clignoter le côté droit aussitôt ; à la
+      deuxième piste les deux points sont en veilleuse, à la dernière
+      seulement le gauche. Toucher le point gauche : il clignote, et les
+      deux reprennent la veilleuse. Une chanson aux basses marquées : les
+      couleurs la suivent toujours. Passer à la page 2 avec la touche de
+      page, puis revenir : la veilleuse reste la même. Décocher l'éclair
+      dans les réglages des lumières et recommencer : aucun éclair.
+      Déverrouiller : la veilleuse correspond à la file.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

@@ -982,6 +982,52 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   elle lance désormais aussitôt son album, comme application cachée,
   depuis le côté Android de l'application ; un album que la bibliothèque
   ne contient plus ne fait toujours rien
+- **Les points tactiles du Stream Deck Neo changent de piste** — le point
+  tactile gauche du Neo joue la piste précédente, le droit la suivante,
+  sur chaque page du deck et dans chaque choix de veille où les touches
+  de musique marchent. La télécommande de galerie et la caméra gardent le
+  deck pour elles, et toucher un deck éteint l'allume, comme un appui sur
+  une touche. Deck gardé allumé, ils continuent de marcher écran éteint et
+  sur l'écran de verrouillage, exécutés par le côté Android de
+  l'application comme les touches de musique, et un toucher fait
+  entre-temps ne se rejoue jamais au déverrouillage
+- **Points lumineux du Stream Deck Neo** — Options › Stream Deck › « Points
+  lumineux du Neo » (⚙) : par défaut, un point tactile luit doucement dans
+  la couleur des touches de musique quand son changement de piste est
+  possible (à gauche, une piste précédente, à droite, une suivante), et
+  clignote en blanc pur à pleine luminosité quand un toucher ou la touche
+  « Préc. »/« Suiv. » change de piste. Au repos, les lumières peuvent
+  aussi rester éteintes ou toujours allumées, en blanc aussi, avec une
+  luminosité maximale pour la veilleuse ; elles se désactivent, les points
+  tactiles changeant quand même de piste. Elles s'éteignent avec le deck,
+  et quand l'appli se ferme
+- **Les lumières du Stream Deck Neo suivent la musique** — pendant qu'une
+  chanson joue dans le lecteur de l'appli, les lumières des points
+  tactiles du Neo la suivent, au rythme de ce qu'on entend : couleurs
+  selon ses fréquences (rouge pour les graves jusqu'au bleu pour les
+  aigus) et luminosité selon son intensité par défaut, ou graves à gauche
+  et aigus à droite, un éclair à chaque battement, ou l'intensité seule
+  dans la couleur des lumières, avec une sensibilité et un décalage
+  lumière / son pour accorder la lumière au son. Un appui clignote
+  quand même par-dessus la musique, et une pause ramène la veilleuse.
+  C'est le son de l'appli qui est lu, jamais le microphone : aucune
+  permission n'est demandée. L'analyse ne tourne que tant qu'un Neo montre
+  la musique, et s'arrête avec la chanson
+- **Quatrième choix de veille du Stream Deck : la musique avec les
+  lumières du Neo** — Options › Mise en veille ajoute « Reste allumé pour
+  la musique, avec les lumières du Neo » : comme « Reste allumé pour la
+  musique », le téléphone en veille, et les points tactiles du Neo gardent
+  leurs lumières écran éteint, en veilleuse, en éclair et au rythme de la
+  musique comme réglé par le ⚙ à côté du choix. Avec « Reste allumé pour
+  la musique », les lumières s'éteignent avec l'écran, les points tactiles
+  changeant quand même de piste
+- **Les lumières du Neo suivent le deck pendant la veille du téléphone** —
+  deck gardé allumé, écran éteint ou téléphone verrouillé, un changement
+  de piste fait d'un point tactile ou d'une touche fait clignoter son
+  côté, et la veilleuse suit la file (la gauche s'éteint à la première
+  piste, la droite à la dernière), exécutés par le côté Android de
+  l'application sans attendre le déverrouillage. Les couleurs de la
+  musique continuent de suivre la chanson
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
@@ -2019,6 +2065,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   lieu, et l'application écarte celui qu'elle reçoit plus de 2 s en
   retard, noté dans le journal du Stream Deck ; un appui
   retenu exprès jusqu'à ce que l'application écoute s'exécute toujours
+- **Les points tactiles du Stream Deck Neo arrivent à l'application** —
+  le Neo rapporte ses deux points tactiles dans le rapport des touches,
+  après ses huit touches, et ils n'étaient jamais lus : toucher l'un ou
+  l'autre ne faisait rien. Chaque toucher arrive désormais une fois à
+  l'application, noté `neoTouched` au journal
 - **La notification d'enregistrement de trace ouvre la carte** — un
   toucher sur « Trace en cours d'enregistrement » ramène l'application sur
   la carte, sur la trace en cours, sa ligne en direct tracée ; avant, le

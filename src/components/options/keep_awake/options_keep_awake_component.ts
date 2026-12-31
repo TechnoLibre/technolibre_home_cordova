@@ -5,7 +5,7 @@ import { Events } from "../../../constants/events";
 import { KeepAwakePlugin } from "../../../plugins/keepAwakePlugin";
 import type { DeckPowerOptions } from "../../../plugins/streamDeckPlugin";
 import { useFeatureSection } from "../../../utils/featureSection";
-import { useOptionsFold, type OptionsFold } from "../fold/optionsFold";
+import { returnToOptionsAt, useOptionsFold, type OptionsFold } from "../fold/optionsFold";
 import { OptionsIconComponent } from "../optionsIcons";
 import {
     applyDeckSleepChange,
@@ -32,7 +32,8 @@ import {
  * Options › Sleep: the phone's screen kept on, then every setting of the
  * Stream Deck while the phone sleeps, grouped: what the deck does with
  * the screen off (deckSleep: dark, lit with every key, lit for the music
- * only), the phone kept awake while a deck is connected (the keepAwake
+ * only, lit for the music with the Neo's lights, whose ⚙ opens their
+ * settings page), the phone kept awake while a deck is connected (the keepAwake
  * power option), and a deck key press turning the screen on (the
  * showOverLockScreen power option).
  *
@@ -105,6 +106,24 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
                 </label>
                 <p class="options-check__hint"
                    t-esc="t('sleep.deck_media_hint')"/>
+              </div>
+              <div class="options-camera-stream__setting">
+                <div class="options-keep-awake__choice">
+                  <label class="options-check">
+                    <input type="radio" name="deck-sleep" value="neo"
+                           t-att-checked="state.deckSleep === 'neo'"
+                           t-on-change="(ev) => this.onDeckSleep('neo', ev.target)" />
+                    <t t-esc="t('sleep.deck_neo')"/>
+                  </label>
+                  <button type="button" class="options-keep-awake__gear"
+                          t-att-aria-label="t('sleep.deck_neo_leds_settings')"
+                          t-att-title="t('sleep.deck_neo_leds_settings')"
+                          t-on-click="() => this.openNeoLeds()">
+                    <OptionsIconComponent name="'gear'"/>
+                  </button>
+                </div>
+                <p class="options-check__hint"
+                   t-esc="t('sleep.deck_neo_hint')"/>
               </div>
               <div t-if="batteryWarning" class="options-camera-stream__setting options-keep-awake__battery">
                 <p class="options-check__hint" t-esc="t('sleep.deck_battery_warning')"/>
@@ -260,6 +279,15 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
         this.fold.toggle();
     }
 
+    /**
+     * Opens the settings of the Neo's touch point lights. The current entry
+     * becomes /options#keep-awake first, so Back lands on this row open.
+     */
+    openNeoLeds(): void {
+        returnToOptionsAt("keep-awake");
+        this.navigate("/options/streamdeck/leds");
+    }
+
     /** Stores and shows the state the plugin answers once the window flag
      *  is applied. A refused or failed change puts the box back by hand,
      *  as onDeckSleep does: an unchanged state renders nothing. */
@@ -279,7 +307,7 @@ export class OptionsKeepAwakeComponent extends EnhancedComponent {
         box.checked = this.state.enabled;
     }
 
-    /** Choosing a deck kept lit ("lit", "media") first turns on the
+    /** Choosing a deck kept lit ("lit", "media", "neo") first turns on the
      *  keepAwake power option it depends on (deckSleepCoupling), and says
      *  so; when that option stays off, the deck stays as it was and the
      *  error says why. A deck left lit reads the battery exemption again,

@@ -869,6 +869,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   screen off or at the lock screen, it now starts its album at once, as
   it does with the app hidden, from Android's side of the app; an album
   the library no longer holds still does nothing
+- **Stream Deck Neo touch points change the track** — the Neo's left
+  touch point plays the previous track, the right one the next, on every
+  page of the deck and in every sleep choice where the music keys work.
+  The gallery remote and the camera stream keep the deck to themselves,
+  and a tap on a dark deck lights it, as a key press does. With the deck
+  kept lit, they keep working with the screen off and at the lock screen,
+  run by Android's side of the app as the music keys are, and a tap made
+  meanwhile never replays at the unlock
+- **Stream Deck Neo touch point lights** — Options › Stream Deck › « Neo
+  touch point lights » (⚙): by default a touch point glows softly in the
+  music keys' colour when its track change is possible (left: a previous
+  track, right: a next one), and flashes pure white at full brightness
+  when a tap or the « Prev. »/« Next » key changes the track. At rest the
+  lights can also stay dark or always glow, in white too, with a maximum
+  brightness for the glow; they can be turned off, the touch points still
+  changing the track. They go dark with the deck, and when the app closes
+- **Stream Deck Neo lights follow the music** — while a song plays in the
+  app's player, the Neo's touch point lights follow it, in step with
+  what is heard: colours from its frequencies (red for bass to blue for
+  treble) and brightness from its loudness by default, or bass on the
+  left and treble on the right, a flash on each beat, or the intensity
+  alone in the lights' colour, with a sensitivity and a light / sound
+  offset to match the light to the sound. A press still flashes
+  over the music, and a pause brings the glow back. The app's own sound
+  is read, never the microphone: no permission is asked. The analysis
+  runs only while a Neo shows the music, and stops with the song
+- **Fourth sleep choice for the Stream Deck: music with the Neo's lights**
+  — Options › Sleep adds « Stays lit for music, with the Neo's lights »:
+  as « Stays lit for music », the phone asleep, and the Neo's touch
+  points keep their lights with the screen off, glowing, flashing and
+  following the music as set by the ⚙ beside the choice. With « Stays lit
+  for music » the lights go dark with the screen, the touch points still
+  changing the track
+- **Neo lights keep up with the deck while the phone sleeps** — kept lit,
+  the screen off or the phone locked, a track change made from a touch
+  point or a key flashes its side, and the glow follows the queue (the
+  left one goes dark on the first track, the right one on the last), run
+  by Android's side of the app with no wait for the unlock. The colours
+  of the music keep following the song
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -1793,6 +1832,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unlocked. Each press, and each touch and dial turn of the Plus, now
   carries the time it happened, and the app drops one it receives more
   than 2 s late, written in the Stream Deck journal; a press held on purpose until the app listened still runs
+- **Stream Deck Neo touch points reach the app** — the Neo reports its
+  two touch points in the key report, after its eight keys, and they were
+  never read: a tap on either one did nothing. Each tap now reaches the
+  app once, journaled as `neoTouched`
 - **Track recording notification opens the map** — a tap on « Trace en
   cours d'enregistrement » brings the app forward on the map, on the track
   being recorded, its live line drawn; before, the tap did nothing. A map

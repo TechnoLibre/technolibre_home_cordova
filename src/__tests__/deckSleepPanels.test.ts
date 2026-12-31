@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
 
 // vitest.config.ts aliases @capacitor/core to src/__mocks__, whose
 // registerPlugin resolves each method against __setPluginMock.
@@ -60,7 +61,7 @@ describe("Options › Sleep › what the deck does while the phone sleeps", () =
         __clearPluginMocks();
     });
 
-    it.each(["lit", "media"] as const)("choosing %s turns keepAwake on with it, and says so", async (mode) => {
+    it.each(["lit", "media", "neo"] as const)("choosing %s turns keepAwake on with it, and says so", async (mode) => {
         const store = stubStorage();
         const { setPowerOptions, setWakeOnKeyPress } = mockPlugin(false);
         const c = sleepPanel();
@@ -306,6 +307,12 @@ describe("i18n — coupled deck sleep settings", () => {
         expect(quoted).not.toBe("");
         expect(dict["sleep.deck_awake"].startsWith(quoted)).toBe(true);
         expect(dict["sleep.deck_media"].startsWith(quoted)).toBe(true);
+        expect(dict["sleep.deck_neo"].startsWith(quoted)).toBe(true);
+    });
+
+    it.each([["en", en], ["fr", fr]])("%s the Neo choice starts as the music one and its hint names it", (_, dict) => {
+        expect(dict["sleep.deck_neo"].startsWith(dict["sleep.deck_media"])).toBe(true);
+        expect(dict["sleep.deck_neo_hint"]).toContain(dict["sleep.deck_media"]);
     });
 });
 
@@ -361,3 +368,32 @@ describe("featureCatalog — the power options under their labels", () => {
         expect(text.toLowerCase()).toContain(dict["streamdeck.power_keep_awake"].toLowerCase());
     });
 });
+
+describe("Options › Sleep › the Neo choice", () => {
+    beforeEach(() => {
+        __clearPluginMocks();
+    });
+
+    it("lists four choices, the Neo one last with a ⚙ to the lights' settings", () => {
+        const src = readFileSync("src/components/options/keep_awake/options_keep_awake_component.ts", "utf8");
+        const values = [...src.matchAll(/name="deck-sleep" value="([a-z]+)"/g)].map((m) => m[1]);
+        expect(values).toEqual(["off", "lit", "media", "neo"]);
+        const neo = src.split('value="neo"')[1]?.split("</div>")[0] ?? "";
+        expect(neo).toContain("t-on-click=\"() => this.openNeoLeds()\"");
+        expect(neo).toContain("name=\"'gear'\"");
+        expect(neo).toContain("t('sleep.deck_neo_leds_settings')");
+    });
+
+    it("the ⚙ opens the lights' settings and comes back to this row", () => {
+        const calls: string[] = [];
+        vi.stubGlobal("history", {
+            state: null,
+            replaceState: (_s: unknown, _t: string, url: string) => calls.push("replace " + url),
+        });
+        const panel = { navigate: (url: string) => calls.push("navigate " + url) };
+        OptionsKeepAwakeComponent.prototype.openNeoLeds.call(panel);
+        expect(calls).toEqual(["replace /options#keep-awake", "navigate /options/streamdeck/leds"]);
+        vi.unstubAllGlobals();
+    });
+});
+

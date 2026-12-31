@@ -19,8 +19,9 @@ import java.util.Map;
  * page writes are accepted again and the page paints the deck whole.
  * A page turn the page asks for is kept out the same way: while active
  * the deck keeps the page the plugin shows. An unplugged deck has its
- * layout forgotten (forget), as the page forgets it, so a deck plugged
- * again is not the plugin's before the page hands it a layout anew.
+ * layout and its touch points forgotten (forget), as the page forgets
+ * it, so a deck plugged again is not the plugin's before the page hands
+ * it a layout anew.
  * Every method holds the monitor: the check and the enqueue, the check
  * and the page turn, the takeover and its drop, are one step each,
  * whichever thread calls them (the plugin's for page writes, layouts and
@@ -123,9 +124,11 @@ final class PageWriteGate {
         return active ? keys.pageOf(deckId) : keys.setPage(deckId, page);
     }
 
-    /** Forgets the layout of deckId, unplugged: its keys are the page's again. */
+    /** Forgets the layout and the touch points of deckId, unplugged: its
+     *  keys and its taps are the page's again. */
     synchronized void forget(String deckId) {
         keys.put(deckId, new NativeKeyMap.Layout(Collections.emptyList(), null), 0, false);
+        keys.putTouch(deckId, false);
     }
 
     /**

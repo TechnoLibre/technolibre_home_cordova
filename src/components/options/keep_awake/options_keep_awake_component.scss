@@ -6,3 +6,30 @@
     font-weight: 600;
     margin: 0 0 0.25rem;
 }
+
+// The Neo choice: its radio row, then the ⚙ to the lights' settings, a
+// 48 px square beside it.
+.options-keep-awake__choice {
+    align-items: center;
+    display: flex;
+    gap: 0.5rem;
+
+    .options-check {
+        flex: 1 1 auto;
+    }
+}
+
+.options-keep-awake__gear {
+    align-items: center;
+    background: var(--surface-btn);
+    border: 1px solid var(--section-border-color);
+    border-radius: 0.5rem;
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    flex: 0 0 auto;
+    height: 3rem;
+    justify-content: center;
+    padding: 0;
+    width: 3rem;
+}

@@ -516,7 +516,9 @@ describe("StreamDeckController", () => {
             visibilityState = "hidden";
             await ctrl.start();
             await ctrl.stop();
-            expect(remove).toHaveBeenCalledTimes(6);
+            // deckConnected, deckDisconnected, keyChanged, neoTouched,
+            // screenChanged, lockChanged, nativeKeys.
+            expect(remove).toHaveBeenCalledTimes(7);
         });
     });
 

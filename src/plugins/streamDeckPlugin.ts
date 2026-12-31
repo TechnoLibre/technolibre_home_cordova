@@ -98,6 +98,40 @@ export interface NeoTouchEvent {
     pressed: boolean;
     /** When the plugin's reader saw it, Unix ms. */
     atMs?: number;
+    /** Already run by the plugin itself: the page never runs it again. */
+    handledNatively?: boolean;
+}
+
+/** What the Neo touch point LEDs show (setNeoLeds). Index 0 of each pair
+ *  is the left touch point, 1 the right one; colours are 0xRRGGBB at full
+ *  strength. */
+export interface NeoLedsConfig {
+    /** false keeps both LEDs black. */
+    shown: boolean;
+    /** The colour of each LED at rest, 0 for off. */
+    idle: [number, number];
+    /** The colour of each LED during its flash (flashNeoLed), written at
+     *  full strength: brightness does not cap it. */
+    flash: [number, number];
+    flashMs: number;
+    /** 0 to 100: the share of each channel that reaches the LEDs, a
+     *  flash aside. */
+    brightness: number;
+    /** How the music playing in the app's player colours both LEDs in
+     *  place of their glow; "off" leaves them their glow. */
+    music: "off" | "spectrum" | "split" | "pulse" | "level";
+    /** 0 to 100: how much a quiet passage lights the LEDs. */
+    sensitivity: number;
+    /** Each LED's colour at full strength, which "level" scales. */
+    colours: [number, number];
+    /** Each LED's colour while it glows; with glowWhenUsable, the plugin
+     *  shows it only on a usable side of the queue it reads itself while
+     *  the media keys run natively, in place of idle. */
+    glow: [number, number];
+    glowWhenUsable: boolean;
+    /** 0 to 400 ms: how long after the player hands its audio over the
+     *  music's colours show, the light/sound offset. */
+    offsetMs: number;
 }
 
 export interface DeckLifecycleEvent {
@@ -290,6 +324,14 @@ interface StreamDeckPluginApi {
     clearPendingWrites(opts: { deckId: string }): Promise<{ dropped: number }>;
     setBrightness(opts: { deckId: string; percent: number }): Promise<void>;
 
+    /** What the touch point LEDs of every Neo show, those connected later
+     *  included; the plugin writes only what changed, at most once every
+     *  50 ms per Neo. Resolves at once. */
+    setNeoLeds(opts: NeoLedsConfig): Promise<void>;
+    /** Flashes the LED of touch point index (0 left, 1 right) for the
+     *  last config's flashMs. Resolves at once. */
+    flashNeoLed(opts: { index: number }): Promise<void>;
+
     /**
      * When enabled, a key press while the host activity is paused brings
      * MainActivity to the foreground, over a lit screen too. With the
@@ -393,8 +435,10 @@ interface StreamDeckPluginApi {
      * Replaces the deck's layout; an empty pages forgets it.
      * strings.trackOf, « Track {index} of {count} » in the app's language,
      * is what the plugin's own drawing of the Neo's strip shows with the
-     * screen off. Resolves with the keys and pages kept and the page the
-     * deck shows (-1 once forgotten).
+     * screen off. touch true hands the Neo's touch points too (previous
+     * and next track), run and marked the same way; a deck without touch
+     * points ignores it. Resolves with the keys and pages kept and the page
+     * the deck shows (-1 once forgotten).
      */
     setNativeMediaKeys(opts: {
         deckId: string;
@@ -402,6 +446,7 @@ interface StreamDeckPluginApi {
         page: number;
         blank?: string;
         strings?: { trackOf: string };
+        touch?: boolean;
     }): Promise<{ keys: number; pages: number; page: number }>;
 
     /** The page the deck shows, as the page turned it while it runs; the

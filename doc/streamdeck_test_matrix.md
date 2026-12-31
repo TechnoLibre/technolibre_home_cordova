@@ -205,8 +205,88 @@ Plus, Neo.
 - [ ] (Plus only) Press each dial — `dialPressed` true/false events.
 - [ ] (Plus only) Tap, long-press, and drag on LCD — `lcdTouched`
       events with type and coordinates.
-- [ ] (Neo only) Tap each capacitive touch point — `neoTouched` events
-      with correct index.
+- [ ] (Neo only) Tap each capacitive touch point once: the journal shows
+      one `neoTouched` line per tap, `index=0` for the left point and
+      `index=1` for the right one.
+- [ ] (Neo only) An album playing from its second track: the left touch
+      point plays the previous track, the right one the next, on every
+      page of the deck, with « Stays lit for music » screen off too. With
+      Applications › Gallery open, screen on, they do nothing. Nothing
+      queued: they do nothing.
+- [ ] (Neo only) « Stays lit for music », an album playing from its
+      second track: turn the screen off and wait over 2 minutes. The left
+      touch point plays the previous track, the right one the next, at
+      once, the screen off and at the lock screen; logcat (tag
+      `StreamDeckPlugin`) shows « native media press media_previous » or
+      « media_next » for each tap. Turn to page 2 with the page key, the
+      screen still off: the touch points change the track the same way
+      and the deck stays on page 2. Unlock: no track change runs again,
+      the deck still on page 2.
+- [ ] (Neo only) Options › Stream Deck › « Neo touch point lights », the
+      defaults: an album playing from its first track, only the right
+      point glows, in the music keys' pink; on the last track only the
+      left one. A tap on a point, or « Prev. »/« Next » on the deck,
+      flashes its side pure white at full brightness for about a third of
+      a second. Each choice of the page shows at once on the deck:
+      « Dark », « Always glowing », « White », the flash off, the
+      brightness at 10 % (the glow dimmer, the flash still pure white at
+      full brightness). Unchecked, both points stay dark and still change
+      the track.
+- [ ] (Neo only) « Goes dark », screen off: both points go dark with the
+      deck and come back with it. « Stays lit, every key working », screen
+      off: they keep glowing. Unplug the Neo and plug it back in: both
+      points glow again as before. Close the app from the recent apps:
+      both points go dark.
+- [ ] (Neo only) « With the music » on « Colours from the frequencies »
+      (the default), a song with a marked bass line playing: both points
+      change colour with the song, red-orange on the bass, greener on
+      voices, bluer on cymbals, brighter when it is loud; a song led by
+      its bass and one led by its cymbals show plainly different
+      colours, not the same green. In step with what is
+      heard (no visible lead or lag). Drag the seek bar, or skip from the
+      notification: the colours follow again within a second. Pause:
+      within a second the points go back to their glow. « Bass on the
+      left, treble on the right »: the left point lights orange on the
+      bass and the kick, the right one blue on cymbals and voices, each on
+      its own rhythm, both lit through most of a song.
+      « A flash on each beat » and « Intensity only » each show at once;
+      a sensitivity at 90 % lights a quiet song more than at 10 %. A tap
+      still flashes its side over the music. Android never asks for the
+      microphone.
+- [ ] (Neo only) « Light / sound offset » (150 ms by default), a song
+      with a marked beat playing: lower it by 25 ms steps while the light
+      comes after the kick, raise it while it comes before, until light
+      and sound match; at 0 ms the light leads or matches, at 400 ms it
+      plainly lags. Note in tasks/ the phone and the value kept.
+- [ ] (Neo only) Battery: « Not with the music », or the lights off,
+      play an album for 30 minutes screen off with « Stays lit, every key
+      working »; then the same with « Colours from the frequencies ». Note
+      in tasks/ the battery drop of each run: the music should cost only a
+      few percent more.
+- [ ] (Neo only) Options › Sleep shows a fourth choice, « Stays lit for
+      music, with the Neo's lights », its ⚙ opening the lights' settings
+      (Back returns to Options › Sleep). Choose it, an album playing, lock
+      the phone: the screen stays off, the keys behave as with « Stays lit
+      for music » (🌙 on note and gallery keys), and both touch points keep
+      their lights: they follow the music, a tap changes the track and
+      flashes, and the right one goes dark at the album's last track once
+      paused. Choose « Stays lit for music » again: screen off, the lights
+      go dark, the touch points still change the track.
+- [ ] (Neo only) « Stays lit for music, with the Neo's lights »,
+      Applications › Gallery open, an album playing: lock the phone and
+      wait over 2 minutes. The deck shows its music keys; play/pause, the
+      track keys and both touch points still work at once, the lights
+      follow and flash, and nothing replays at the unlock.
+- [ ] (Neo only) « Stays lit for music, with the Neo's lights », the
+      lights' defaults, an album of three tracks playing from its first:
+      lock the phone and wait over 2 minutes, the screen off. Tap the
+      right point twice: each tap changes the track and flashes the right
+      side at once; on the second track both points glow, on the last
+      only the left one. Tap the left point: it flashes, and both glow
+      again. A song with a marked bass line: the colours still follow
+      it. Turn to page 2 with the page key and back: the glow stays as it
+      was. Turn the flash off in the lights' settings and do it again: no
+      flash. Unlock: the glow matches the queue.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.

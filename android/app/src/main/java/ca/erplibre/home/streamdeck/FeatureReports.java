@@ -1,8 +1,9 @@
 package ca.erplibre.home.streamdeck;
 
 /**
- * The feature reports DeckSession writes on EP0 to set the brightness and
- * to blank every key; free of Android types so JUnit covers them.
+ * The feature reports DeckSession writes on EP0 to set the brightness, to
+ * blank every key and to colour a Neo touch point; free of Android types
+ * so JUnit covers them.
  *
  * Each goes out as a HID SET_REPORT (request type REQUEST_TYPE, request
  * REQUEST) whose wValue is (Feature << 8) | report id, the report id
@@ -49,6 +50,16 @@ final class FeatureReports {
             return new Report(payload(V2_LEN, 0x03, 0x02));
         }
         return new Report(payload(V1_LEN, 0x0B, 0x63));
+    }
+
+    /**
+     * The colour of key {@code key} as 0xRRGGBB, a gen 2 report: on the
+     * Neo the two touch points are keys keyCount and keyCount + 1, whose
+     * LEDs take it, as python-elgato-streamdeck's set_key_color.
+     */
+    static Report keyColor(int key, int rgb) {
+        return new Report(payload(V2_LEN, 0x03, 0x06, key,
+            (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF));
     }
 
     /** {@code len} bytes starting with {@code head}, zero after. */

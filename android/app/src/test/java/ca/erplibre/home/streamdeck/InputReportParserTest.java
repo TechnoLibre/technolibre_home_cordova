@@ -165,6 +165,53 @@ public class InputReportParserTest {
     }
 
     @Test
+    public void neo_touch_points_follow_the_keys_in_the_key_report() {
+        // python-elgato-streamdeck reads 8 keys then 2 touch keys from offset 4.
+        boolean[] last = new boolean[10];
+        byte[] b = report(0x01, 0x00, 0x0A, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+        List<Event> ev = parse(neo(), b, last);
+        assertEquals(1, ev.size());
+        assertEquals(Event.Kind.NEO_TOUCH, ev.get(0).kind);
+        assertEquals(1, ev.get(0).index);
+        assertTrue(ev.get(0).pressed);
+    }
+
+    @Test
+    public void neo_touch_points_of_the_key_report_are_transitions_only() {
+        boolean[] last = new boolean[10];
+        byte[] down = report(0x01, 0x00, 0x0A, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+        assertEquals(1, parse(neo(), down, last).size());
+        assertTrue(parse(neo(), down, last).isEmpty());
+        List<Event> up = parse(neo(), report(0x01, 0x00, 0x0A, 0x00), last);
+        assertEquals(1, up.size());
+        assertEquals(Event.Kind.NEO_TOUCH, up.get(0).kind);
+        assertEquals(0, up.get(0).index);
+        assertFalse(up.get(0).pressed);
+    }
+
+    @Test
+    public void a_neo_key_press_is_no_touch_point() {
+        boolean[] last = new boolean[10];
+        List<Event> ev = parse(neo(), report(0x01, 0x00, 0x0A, 0x00, 0, 0, 0, 0, 0, 0, 0, 1), last);
+        assertEquals(1, ev.size());
+        assertEquals(Event.Kind.KEY, ev.get(0).kind);
+        assertEquals(7, ev.get(0).index);
+    }
+
+    @Test
+    public void neo_touch_bitmask_reports_are_transitions_only_too() {
+        boolean[] last = new boolean[10];
+        assertEquals(1, parse(neo(), report(0x01, 0x04, 0, 0, 0, 0b10), last).size());
+        assertTrue(parse(neo(), report(0x01, 0x04, 0, 0, 0, 0b10), last).isEmpty());
+    }
+
+    @Test
+    public void the_last_state_holds_the_keys_then_the_touch_points() {
+        assertEquals(10, InputReportParser.stateSize(neo()));
+        assertEquals(15, InputReportParser.stateSize(mk2()));
+    }
+
+    @Test
     public void dial_reports_need_dials() {
         assertTrue(parse(neo(), report(0x01, 0x03, 0, 0, 0, 1), new boolean[8]).isEmpty());
     }

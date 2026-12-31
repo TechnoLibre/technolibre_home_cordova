@@ -118,7 +118,8 @@ public final class DeckSession implements KeyWriteTarget {
     private boolean heartbeatOn = false;
     static final long HEARTBEAT_MS = 700;
     private volatile boolean running = false;
-    /** Last known pressed-state per key. Used to dedupe keyChanged
+    /** Last known pressed-state per key, then per Neo touch point
+     *  (InputReportParser.stateSize). Used to dedupe keyChanged
      *  emissions in polled mode where the device returns the full
      *  snapshot every tick — without this we'd flood JS with one
      *  keyChanged per key per tick (~32 × 33 Hz ≈ 1056 events/s). */
@@ -220,7 +221,8 @@ public final class DeckSession implements KeyWriteTarget {
         return at == 0 ? 0 : SystemClock.elapsedRealtime() - at;
     }
     /** EP0 transfers failed in a row: brightness and reset; a heartbeat
-     *  that answers resets the count, one that fails is not counted. */
+     *  or a touch point LED write that answers resets the count, one that
+     *  fails is not counted. */
     public int controlFailuresInARow() { return control.failuresInARow(); }
 
     private static boolean isAlive(Thread t) { return t != null && t.isAlive(); }
@@ -326,7 +328,7 @@ public final class DeckSession implements KeyWriteTarget {
 
         lastReportAt = SystemClock.elapsedRealtime();
         running = true;
-        lastKeyPressed = new boolean[spec.keyCount];
+        lastKeyPressed = new boolean[InputReportParser.stateSize(spec)];
         readerThread = new Thread(this::readerLoop, "deck-reader-" + serial);
         writerThread = new Thread(this::writerLoop, "deck-writer-" + serial);
         readerThread.setDaemon(true);
@@ -463,6 +465,21 @@ public final class DeckSession implements KeyWriteTarget {
         if (sent < 0) throw new DeckIoException("set_brightness_failed:" + sent);
     }
 
+    /** Colours the LED of touch point {@code index} (0xRRGGBB) via feature
+     *  report (see FeatureReports.keyColor); a deck without that touch
+     *  point refuses it. A failure is not counted in
+     *  controlFailuresInARow: the LED writes come up to 40 a second while
+     *  the music plays, and a few failing behind a busy bus, or a firmware
+     *  that refuses them, do not make the session sick. */
+    public void setTouchPointColor(int index, int rgb) throws DeckIoException {
+        if (index < 0 || index >= spec.touchPoints) {
+            throw new DeckIoException("touch_point_out_of_range:" + index);
+        }
+        int timeoutMs = controlTimeout();
+        int sent = sendFeature(FeatureReports.keyColor(spec.keyCount + index, rgb), timeoutMs, false);
+        if (sent < 0) throw new DeckIoException("set_touch_point_color_failed:" + sent);
+    }
+
     /** Reset (clear all key images) via feature report (see FeatureReports). */
     public void reset() throws DeckIoException {
         int timeoutMs = controlTimeout();
@@ -471,8 +488,13 @@ public final class DeckSession implements KeyWriteTarget {
     }
 
     private int sendFeature(FeatureReports.Report r, int timeoutMs) throws DeckIoException {
+        return sendFeature(r, timeoutMs, true);
+    }
+
+    private int sendFeature(FeatureReports.Report r, int timeoutMs, boolean counted)
+            throws DeckIoException {
         return gatedControlTransfer(FeatureReports.REQUEST_TYPE, FeatureReports.REQUEST,
-            r.wValue, r.bytes, timeoutMs);
+            r.wValue, r.bytes, timeoutMs, counted);
     }
 
     /** The timeout of a brightness or reset request: CONTROL_TIMEOUT_MS,
@@ -485,14 +507,10 @@ public final class DeckSession implements KeyWriteTarget {
 
     /** controlTransfer on EP0 with index 0 for a thread close() does not
      *  join; see UsbCallGate. A closing session refuses it. A failure
-     *  counts toward controlFailuresInARow unless {@code heartbeat}. */
+     *  counts toward controlFailuresInARow when {@code counted}: not for
+     *  the heartbeat nor the touch point LEDs. */
     private int gatedControlTransfer(int reqType, int req, int value, byte[] buf,
-                                     int timeoutMs) throws DeckIoException {
-        return gatedControlTransfer(reqType, req, value, buf, timeoutMs, false);
-    }
-
-    private int gatedControlTransfer(int reqType, int req, int value, byte[] buf,
-                                     int timeoutMs, boolean heartbeat)
+                                     int timeoutMs, boolean counted)
             throws DeckIoException {
         if (!calls.enter()) throw new DeckIoException("session_closed");
         boolean ok = false;
@@ -503,7 +521,7 @@ public final class DeckSession implements KeyWriteTarget {
         } finally {
             calls.leave();
             if (!ok) {
-                control.failed(!heartbeat);
+                control.failed(counted);
             } else if (control.answered()) {
                 Log.i(TAG, "control pipe of " + device.getDeviceName() + " answers again");
             }
@@ -559,7 +577,7 @@ public final class DeckSession implements KeyWriteTarget {
             }
             if (!running) return;
             try {
-                gatedControlTransfer(0xa1, 0x01, (0x03 << 8) | reportId, buf, 500, true);
+                gatedControlTransfer(0xa1, 0x01, (0x03 << 8) | reportId, buf, 500, false);
             } catch (DeckIoException closing) {
                 return;
             } catch (Throwable t) {
@@ -881,7 +899,9 @@ public final class DeckSession implements KeyWriteTarget {
      * Emits the events of one HID IN report, which InputReportParser reads
      * per model: keyChanged (transitions only, against lastKeyPressed),
      * dialPressed, dialRotated, lcdTouched, neoTouched, each stamped atMs
-     * with the wall-clock time read. A key press also runs keyPressHook.
+     * with the wall-clock time read. A key press also runs keyPressHook; a
+     * touch point press does not, so a touch point never brings the app
+     * forward nor turns the screen on.
      */
     private void parseInputReport(byte[] buf, int len) {
         lastReportAt = SystemClock.elapsedRealtime();

@@ -142,6 +142,12 @@ const BACKGROUNDS: Readonly<Record<DeckActionId, string>> = {
     page_go: "#475569",
 };
 
+/** The background of action's key at rest, "#rrggbb": the deck's own
+ *  colour for that action. */
+export function actionBackground(action: DeckActionId): string {
+    return BACKGROUNDS[action];
+}
+
 /**
  * The short label of an action's tile, or "" for a page key, whose label
  * depends on its parameters. A state-dependent media key answers its

@@ -29,7 +29,9 @@ import java.util.TreeSet;
  * a page turn writes one page at most and presses faster than the writes
  * leave one write list, of the last page. A push replaces the deck's
  * whole layout and keeps the images written; it keeps the page shown
- * while the plugin owns the deck, and takes the pushed one otherwise.
+ * while the plugin owns the deck, and takes the pushed one otherwise. A
+ * push also says whether the page hands the deck's Neo touch points
+ * (putTouch).
  * Bounded: MAX_PAGES pages of the deck's keys, a face per known state, no
  * image larger than a key. Every method holds the monitor: the USB reader
  * reads and turns pages while the plugin and main threads push and write.
@@ -128,6 +130,8 @@ final class NativeKeyMap {
     }
 
     private final Map<String, Deck> decks = new HashMap<>();
+    /** The decks whose touch points the page handed. */
+    private final Set<String> touch = new HashSet<>();
 
     /**
      * The layout of a push's pages array, [{keys: [{key, action, faces:
@@ -314,5 +318,22 @@ final class NativeKeyMap {
     /** The decks that have a layout. */
     synchronized Set<String> deckIds() {
         return new TreeSet<>(decks.keySet());
+    }
+
+    /** Whether the page hands the touch points of deckId (previous and
+     *  next track) to the plugin. */
+    synchronized void putTouch(String deckId, boolean handed) {
+        if (handed) touch.add(deckId);
+        else touch.remove(deckId);
+    }
+
+    /** Whether the page handed the touch points of deckId. */
+    synchronized boolean touchHanded(String deckId) {
+        return touch.contains(deckId);
+    }
+
+    /** Whether the page handed the touch points of any deck. */
+    synchronized boolean anyTouchHanded() {
+        return !touch.isEmpty();
     }
 }

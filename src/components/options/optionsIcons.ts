@@ -62,8 +62,11 @@ export const OPTIONS_ICONS = {
 	sort: "M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3",
 	grip: "M5 8h14M5 12h14M5 16h14",
 	star: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z",
-	// Controls of a row: the chevron of an expandable row (turned up when
-	// open), the › of a row opening a page, the ⓘ of a help, a stepper's − and +
+	// Controls of a row: the ⚙ of a settings button, the chevron of an
+	// expandable row (turned up when open), the › of a row opening a page,
+	// the ⓘ of a help, a stepper's − and +
+	// A cog: its rim, its hub, then its teeth (a settings button)
+	gear: "M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 2v2M12 22v-2M17 20.66l-1-1.73M11 10.27L7 3.34M20.66 17l-1.73-1M3.34 7l1.73 1M14 12h8M2 12h2M20.66 7l-1.73 1M3.34 17l1.73-1M17 3.34l-1 1.73M11 13.73l-4 6.93",
 	chevron: "M6 9l6 6 6-6",
 	next: "M9 6l6 6-6 6",
 	info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
