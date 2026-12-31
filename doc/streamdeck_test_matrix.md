@@ -58,6 +58,12 @@ Plus, Neo.
       without starting over.
 - [ ] With two pages: the page key moves to the next page and back;
       unplug and replug: the deck comes back on the same page.
+- [ ] Keys and pages with two pages: both show one under the other, each
+      key in the editor looking as on the deck (icon, label, cover, page
+      key reading « 1/2 »). Tap the second page's name: it is framed and
+      the deck shows it. On a Neo, the strip between « Prev. » and « Next »
+      shows the song playing (else a sample) and each touch point glows in
+      its light's colour; on a Plus, the screen and four dials show.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while

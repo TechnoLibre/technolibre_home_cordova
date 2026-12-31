@@ -156,6 +156,8 @@ beforeEach(async () => {
         removeItem: () => {},
     });
     vi.spyOn(window.history, "back").mockImplementation(() => {});
+    // jsdom draws no canvas: the faces show as text, as in a WebView without one.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     window.history.replaceState({}, "");
     showPage = vi.fn<(model: DeckModel, page: number) => void>();
     writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
@@ -219,8 +221,8 @@ describe("OptionsStreamDeckKeysComponent — copying and pasting a layout", () =
         expect(showPage).toHaveBeenLastCalledWith("mk2", 0);
         expect(savedText()).toBe(t("streamdeck.keys.pasted"));
         expect(pasteField()).toBeNull();
-        expect(q('.deck-keys__tab[aria-selected="true"]')?.id).toBe("deck-keys-tab-0");
-        expect(qa(".deck-keys__tab")).toHaveLength(2);
+        expect(q('.deck-keys__page-head[aria-current="true"]')?.id).toBe("deck-keys-page-0");
+        expect(qa(".deck-keys__page-head")).toHaveLength(2);
     });
 
     it("a layout of another model with the same grid is adopted", async () => {
@@ -258,7 +260,7 @@ describe("OptionsStreamDeckKeysComponent — copying and pasting a layout", () =
         expect(save).not.toHaveBeenCalled();
         expect(showPage).not.toHaveBeenCalled();
         expect(await storedText(db)).toBe(encodeLayout(stored));
-        expect(qa(".deck-keys__tab")).toHaveLength(1);
+        expect(qa(".deck-keys__page-head")).toHaveLength(1);
 
         await paste("{ not json");
         expect(alertText()).toBe(t("streamdeck.keys.error.json"));

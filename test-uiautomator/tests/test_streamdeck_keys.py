@@ -56,10 +56,14 @@ def key_button(lang: str, i: int, cols: int, action: str) -> str:
     return node(cls="android.widget.Button", desc=key_desc(lang, i + 1, i // cols + 1, i % cols + 1, action))
 
 
-def tab(index: int, label: str, selected: bool) -> str:
-    return node(
-        label, rid=f"deck-keys-tab-{index}", cls="android.view.View", extra=f'selected="{str(selected).lower()}"'
-    )
+def head(index: int, label: str) -> str:
+    """The head of page index (0-based), its accessible name label."""
+    return node(rid=f"deck-keys-page-{index}", cls="android.widget.Button", desc=label)
+
+
+def page_name_field() -> str:
+    """The page name field, which only the focused page has under its head."""
+    return node(rid="deck-keys-page-name", cls="android.widget.EditText")
 
 
 def status(text: str) -> str:
@@ -73,17 +77,25 @@ EMPTY = value("fr", "streamdeck.keys.key_empty")
 
 
 def xl_editor(*lines: str, actions: dict[int, str] | None = None, lang: str = "fr") -> str:
-    """The editor on an XL: the model picker, the status lines, two page tabs, then the 32 keys."""
+    """The editor on an XL: the model picker, the status lines, then two pages of 32 keys, the second focused.
+
+    The second page's keys all read « Page suivante », so a read that
+    strays from the first page shows.
+    """
     actions = actions or {}
     keys = [key_button(lang, i, 8, actions.get(i, EMPTY)) for i in range(32)]
+    second = [key_button(lang, i, 8, value(lang, "streamdeck.keys.action.page_next")) for i in range(32)]
     return dump(
         node("Stream Deck XL", rid="deck-keys-model"),
         *(status(line) for line in lines),
         node(value("fr", "streamdeck.keys.profile.music"), cls="android.widget.Button"),
-        tab(0, "Page 1", False),
-        tab(1, "Page 2", True),
-        node(rid="deck-keys-grid", cls="android.view.View"),
+        head(0, "Page 1"),
+        node(rid="deck-keys-grid-0", cls="android.view.View"),
         *keys,
+        head(1, "Page 2 : Musique"),
+        page_name_field(),
+        node(rid="deck-keys-grid-1", cls="android.view.View"),
+        *second,
         node(
             value("fr", "streamdeck.keys.key_panel_title")
             .replace("{key}", "6")
@@ -125,9 +137,12 @@ class LabelsTest(unittest.TestCase):
             / "keys"
             / "options_streamdeck_keys_component.ts"
         ).read_text(encoding="utf-8")
-        for rid in (streamdeck_keys.PAGE_ID, streamdeck_keys.MODEL_ID, streamdeck_keys.GRID_ID):
+        for rid in (streamdeck_keys.PAGE_ID, streamdeck_keys.MODEL_ID, streamdeck_keys.PAGE_NAME_ID):
             self.assertIn(f'id="{rid}"', page)
-        self.assertIn("'deck-keys-tab-' + tab.index", page)
+        self.assertIn("'deck-keys-grid-' + pv.index", page)
+        self.assertIn("'deck-keys-page-' + pv.index", page)
+        self.assertTrue(streamdeck_keys.GRID_ID.match("deck-keys-grid-3"))
+        self.assertTrue(streamdeck_keys.PAGE_HEAD_ID.match("deck-keys-page-3"))
 
     def test_xl_is_the_model_name(self):
         models = (ROOT.parent / "src" / "services" / "streamdeck" / "deckModels.ts").read_text(encoding="utf-8")
@@ -137,7 +152,8 @@ class LabelsTest(unittest.TestCase):
 class KeyLabelTest(unittest.TestCase):
     def test_key_labels_in_grid_order(self):
         nodes = parse_dump(xl_editor(UNPLUGGED_XL, DEFAULT_FR, actions={1: "Lecture / pause"}))
-        labels = streamdeck_keys.key_labels(nodes)
+        labels = streamdeck_keys.key_labels(nodes, 0)
+        self.assertEqual(len(streamdeck_keys.key_labels(nodes)), 64)
         self.assertEqual(len(labels), 32)
         self.assertEqual(labels[0], "Touche 1, ligne 1, colonne 1 : vide")
         self.assertEqual(labels[1], "Touche 2, ligne 1, colonne 2 : Lecture / pause")
@@ -145,7 +161,10 @@ class KeyLabelTest(unittest.TestCase):
         self.assertEqual([streamdeck_keys.parse_key_label(t)[0] for t in labels], list(range(1, 33)))
         self.assertIsNone(streamdeck_keys.grid_problem(labels, 4, 8))
         self.assertEqual(streamdeck_keys.key_action(nodes, 1), "Lecture / pause")
+        self.assertEqual(streamdeck_keys.key_action(nodes, 1, page=1), "Page suivante")
         self.assertIsNone(streamdeck_keys.key_action(nodes, 40))
+        self.assertIsNone(streamdeck_keys.key_action(nodes, 1, page=2))
+        self.assertEqual(streamdeck_keys.key_labels(nodes, 5), [])
 
     def test_parse_key_label_fr_and_en(self):
         self.assertEqual(
@@ -178,11 +197,13 @@ class KeyLabelTest(unittest.TestCase):
 
 
 class PageTest(unittest.TestCase):
-    def test_selected_tab(self):
+    def test_page_heads_and_the_focused_page(self):
         nodes = parse_dump(xl_editor(UNPLUGGED_XL))
-        self.assertEqual(streamdeck_keys.selected_tab(nodes), "Page 2")
-        self.assertEqual(streamdeck_keys.tab_labels(nodes), ["Page 1", "Page 2"])
-        self.assertIsNone(streamdeck_keys.selected_tab(parse_dump(dump(tab(0, "Page 1", False)))))
+        self.assertEqual(streamdeck_keys.page_heads(nodes), ["Page 1", "Page 2 : Musique"])
+        self.assertEqual(streamdeck_keys.focused_page(nodes), 1)
+        self.assertIsNone(streamdeck_keys.focused_page(parse_dump(dump(head(0, "Page 1")))))
+        first = parse_dump(dump(head(0, "Page 1"), page_name_field(), head(1, "Page 2")))
+        self.assertEqual(streamdeck_keys.focused_page(first), 0)
 
     def test_status_lines(self):
         nodes = parse_dump(xl_editor(UNPLUGGED_XL, DEFAULT_FR))

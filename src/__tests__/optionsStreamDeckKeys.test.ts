@@ -26,6 +26,10 @@ import { DECK_GRIDS, DECK_MODEL_NAMES, keyCountOf } from "../services/streamdeck
 import { buildProfile, defaultLayout } from "../services/streamdeck/deckProfiles";
 import { DeckLayoutStore } from "../services/streamdeck/deckLayoutStore";
 import { declsOf, rules, sheet } from "./themeSheets";
+import { Events } from "../constants/events";
+import { emptySnapshot, type PlayerSnapshot } from "../services/media/mediaPlayerService";
+import type { NowPlaying } from "../plugins/mediaPlayerPlugin";
+import { NEO_LED_DEFAULTS } from "../services/streamdeck/neoLeds";
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -135,14 +139,18 @@ const settle = async () => {
     for (let i = 0; i < 4; i++) await flush();
 };
 
-async function mountPage(store: DeckLayoutStore, waitLoad = true): Promise<void> {
+let bus: EventBus;
+
+async function mountPage(store: DeckLayoutStore, waitLoad = true, extra: Record<string, unknown> = {}): Promise<void> {
     if (waitLoad) await store.load();
     else void store.load();
+    bus = new EventBus();
     const env = {
-        eventBus: new EventBus(),
+        eventBus: bus,
         deckLayouts: store,
         streamDeckController: { showPage },
         mediaLibraryStore: { listRoots: async (): Promise<MediaRoot[]> => [ROOT], listAlbums },
+        ...extra,
     };
     const c = await mount(OptionsStreamDeckKeysComponent, host, { env, props: {} });
     app = { destroy: () => c.__owl__.app.destroy() };
@@ -154,7 +162,10 @@ const qa = <T extends Element = HTMLElement>(sel: string) => [...host.querySelec
 const statusTexts = () => qa(".deck-keys__status [role=\"status\"]").map((p) => p.textContent?.trim() ?? "");
 const alertText = () => q('[role="alert"]')?.textContent?.trim() ?? "";
 const keyButtons = () => qa<HTMLButtonElement>(".deck-keys__key");
-const tabs = () => qa<HTMLButtonElement>('[role="tab"]');
+/** The page heads, one per page in order: each focuses its page. */
+const tabs = () => qa<HTMLButtonElement>(".deck-keys__page-head");
+/** The keys of page p, in the deck's order. */
+const pageKeys = (p: number) => qa<HTMLButtonElement>(`#deck-keys-grid-${p} .deck-keys__key`);
 const modelSelect = () => q<HTMLSelectElement>("select.deck-keys__select")!;
 const buttonText = (label: string) => qa<HTMLButtonElement>("button").find((b) => b.textContent?.includes(label));
 const sheetItem = (id: string) => q<HTMLButtonElement>(`.action-sheet [role="menuitem"][data-id="${id}"]`);
@@ -199,6 +210,8 @@ beforeEach(async () => {
         removeItem: () => {},
     });
     vi.spyOn(window.history, "back").mockImplementation(() => {});
+    // jsdom draws no canvas: the faces show as text, as in a WebView without one.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     window.history.replaceState({}, "");
     showPage = vi.fn<(model: DeckModel, page: number) => void>();
     listAlbums = vi.fn(async (): Promise<MediaAlbum[]> => [...ALBUMS]);
@@ -392,26 +405,41 @@ describe("OptionsStreamDeckKeysComponent — profiles", () => {
 });
 
 describe("OptionsStreamDeckKeysComponent — pages", () => {
-    it("page tabs are a tablist with one selected tab", async () => {
+    it("every page is shown, one under the other, its number and name on its head, the first focused", async () => {
         await insertRow(db, "mini", encodeLayout(buildProfile("music", "mini", ALBUMS)));
         await mountPage(storeOver(db));
-        expect(q('[role="tablist"]')).not.toBeNull();
-        expect(tabs().map((b) => b.textContent?.trim())).toEqual([
+        expect(q('[role="tablist"]')).toBeNull();
+        expect(qa(".deck-keys__page")).toHaveLength(2);
+        expect(tabs().map((b) => b.querySelector(".deck-keys__page-number")?.textContent)).toEqual(["1", "2"]);
+        expect(tabs().map((b) => b.querySelector(".deck-keys__page-name")?.textContent)).toEqual([
             t("streamdeck.keys.page_tab", { page: 1 }),
             t("streamdeck.keys.page_tab", { page: 2 }),
         ]);
-        expect(tabs().map((b) => b.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+        expect(tabs().map((b) => b.getAttribute("aria-current"))).toEqual(["true", "false"]);
+        expect(pageKeys(0)).toHaveLength(6);
+        expect(pageKeys(1)).toHaveLength(6);
+        expect(keyButtons()).toHaveLength(12);
+        // The page keys read as on the deck, their page among the pages.
+        const next = pageKeys(1).find((b) => b.getAttribute("aria-label")?.includes(t("streamdeck.keys.action.page_next")));
+        expect(next?.querySelector(".deck-keys__label")?.textContent).toBe("2/2");
     });
 
-    it("selecting a tab shows that page on the deck", async () => {
+    it("a page head focuses its page and shows it on the deck; a key of another page focuses it too", async () => {
         await insertRow(db, "mini", encodeLayout(buildProfile("music", "mini", ALBUMS)));
         await mountPage(storeOver(db));
         tabs()[1].click();
         await settle();
         expect(showPage).toHaveBeenLastCalledWith("mini", 1);
-        expect(tabs().map((b) => b.getAttribute("aria-selected"))).toEqual(["false", "true"]);
-        expect(keyButtons()[0].getAttribute("aria-label"))
+        expect(tabs().map((b) => b.getAttribute("aria-current"))).toEqual(["false", "true"]);
+        expect(pageKeys(1)[0].getAttribute("aria-label"))
             .toContain(t("streamdeck.keys.action_album_named", { name: "Comptines" }));
+        expect(qa(".deck-keys__page--focused").map((s) => s.getAttribute("data-page"))).toEqual(["1"]);
+        pageKeys(0)[1].click();
+        await settle();
+        expect(showPage).toHaveBeenLastCalledWith("mini", 0);
+        expect(tabs().map((b) => b.getAttribute("aria-current"))).toEqual(["true", "false"]);
+        expect(pageKeys(0)[1].classList.contains("deck-keys__key--selected")).toBe(true);
+        expect(q("#deck-keys-panel-title")?.closest(".deck-keys__page")?.getAttribute("data-page")).toBe("0");
     });
 
     it("add, move, rename and remove pages", async () => {
@@ -419,22 +447,22 @@ describe("OptionsStreamDeckKeysComponent — pages", () => {
         buttonText(t("streamdeck.keys.page_add"))!.click();
         await settle();
         expect(tabs()).toHaveLength(2);
-        expect(tabs()[1].getAttribute("aria-selected")).toBe("true");
+        expect(tabs()[1].getAttribute("aria-current")).toBe("true");
         expect(showPage).toHaveBeenLastCalledWith("mk2", 1);
         const last = keyCountOf("mk2") - 1;
-        expect(keyButtons()[last].getAttribute("aria-label")).toContain(t("streamdeck.keys.action.page_next"));
+        expect(pageKeys(1)[last].getAttribute("aria-label")).toContain(t("streamdeck.keys.action.page_next"));
 
         const name = q<HTMLInputElement>("#deck-keys-page-name")!;
         expect(name.maxLength).toBe(24);
         name.value = "  Musique ";
         name.dispatchEvent(new Event("change"));
         await settle();
-        expect(tabs()[1].textContent?.trim()).toBe("Musique");
+        expect(tabs()[1].querySelector(".deck-keys__page-name")?.textContent).toBe("Musique");
 
         buttonText(t("streamdeck.keys.page_before"))!.click();
         await settle();
-        expect(tabs().map((b) => b.textContent?.trim())).toEqual(["Musique", t("streamdeck.keys.page_tab", { page: 2 })]);
-        expect(tabs()[0].getAttribute("aria-selected")).toBe("true");
+        expect(tabs().map((b) => b.querySelector(".deck-keys__page-name")?.textContent)).toEqual(["Musique", t("streamdeck.keys.page_tab", { page: 2 })]);
+        expect(tabs()[0].getAttribute("aria-current")).toBe("true");
         expect(buttonText(t("streamdeck.keys.page_before"))!.disabled).toBe(true);
 
         buttonText(t("streamdeck.keys.page_remove"))!.click();
@@ -478,6 +506,140 @@ describe("OptionsStreamDeckKeysComponent — pages", () => {
     });
 });
 
+/** A canvas whose image names what was drawn on it: its texts, whether it was rotated. */
+function drawingCanvas(): void {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+        const drawn = { texts: [] as string[], rotated: false };
+        (this as HTMLCanvasElement & { drawn?: typeof drawn }).drawn = drawn;
+        return {
+            font: "", textAlign: "", textBaseline: "", fillStyle: "",
+            translate() {}, rotate() { drawn.rotated = true; }, fillRect() {}, drawImage() {},
+            fillText(text: string) { if (text !== "") drawn.texts.push(text); },
+            measureText: (text: string) => ({ width: text.length * 6 }),
+        } as unknown as CanvasRenderingContext2D;
+    } as unknown as typeof HTMLCanvasElement.prototype.getContext);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(function (this: HTMLCanvasElement, mime?: string) {
+        const drawn = (this as HTMLCanvasElement & { drawn?: unknown }).drawn;
+        return `data:${mime};base64,` + Buffer.from(JSON.stringify(drawn)).toString("base64");
+    });
+}
+
+function drawnOf(src: string | null | undefined): { texts: string[]; rotated: boolean } {
+    const s = src ?? "";
+    return JSON.parse(Buffer.from(s.slice(s.indexOf(",") + 1), "base64").toString());
+}
+
+/** A player as the previews read it: a snapshot, and its subscribers. */
+function fakePlayer(snap: PlayerSnapshot) {
+    const subs = new Set<() => void>();
+    return {
+        current: snap,
+        snapshot() { return this.current; },
+        subscribe(fn: () => void) { subs.add(fn); return () => { subs.delete(fn); }; },
+        emit() { for (const fn of subs) fn(); },
+    };
+}
+
+describe("OptionsStreamDeckKeysComponent — the deck drawn as it is", () => {
+    it("each key is the image the deck's renderer draws, page keys reading their page", async () => {
+        drawingCanvas();
+        await insertRow(db, "mini", encodeLayout(buildProfile("music", "mini", ALBUMS)));
+        await mountPage(storeOver(db));
+        const tiles = pageKeys(1).map((b) => b.querySelector<HTMLImageElement>("img.deck-keys__tile"));
+        expect(tiles.every((img) => img?.getAttribute("src")?.startsWith("data:image/png;base64,"))).toBe(true);
+        expect(tiles.every((img) => img?.getAttribute("alt") === "")).toBe(true);
+        const next = pageKeys(1).find((b) => b.getAttribute("aria-label")?.includes(t("streamdeck.keys.action.page_next")));
+        expect(drawnOf(next?.querySelector("img")?.getAttribute("src")).texts).toContain("2/2");
+        expect(drawnOf(next?.querySelector("img")?.getAttribute("src")).rotated).toBe(false);
+        // Drawn as an image, the face carries no text of its own.
+        expect(next?.querySelector(".deck-keys__label")).toBeNull();
+    });
+
+    it("the Neo shows its strip between its touch points, each glowing in its LED colour", async () => {
+        drawingCanvas();
+        await pickModelAfterMount("neo");
+        const strip = q<HTMLImageElement>(".deck-keys__strip");
+        expect(drawnOf(strip?.getAttribute("src")).rotated).toBe(true);
+        expect(drawnOf(strip?.getAttribute("src")).texts.join(" ")).toContain("-2:31");
+        expect(strip?.getAttribute("alt")).toBe(t("streamdeck.keys.screen_sample"));
+        const touches = qa(".deck-keys__neo .deck-keys__touch");
+        expect(touches.map((el) => el.querySelector(".deck-keys__touch-label")?.textContent))
+            .toEqual([t("streamdeck.keys.touch_previous"), t("streamdeck.keys.touch_next")]);
+        expect(touches[0].getAttribute("role")).toBe("img");
+        expect(touches[0].getAttribute("aria-label")).toBe(t("streamdeck.keys.touch_left", {
+            action: t("streamdeck.keys.touch_previous"), light: t("streamdeck.keys.touch_glow"),
+        }));
+        expect(touches[1].querySelector(".deck-keys__touch-dot")?.getAttribute("style")).toContain("#be185d");
+        // The LED settings turned off: both stay dark.
+        bus.trigger(Events.STREAMDECK_NEO_LEDS, { settings: { ...NEO_LED_DEFAULTS, enabled: false } });
+        await settle();
+        expect(qa(".deck-keys__touch-dot--dark")).toHaveLength(2);
+        expect(q(".deck-keys__plus")).toBeNull();
+    });
+
+    it("draws the screen once for all the pages, and again only when what it shows changes", async () => {
+        drawingCanvas();
+        const strips = () => (HTMLCanvasElement.prototype.toDataURL as unknown as { mock: { contexts: HTMLCanvasElement[] } })
+            .mock.contexts.filter((c) => (c as HTMLCanvasElement & { drawn?: { rotated: boolean } }).drawn?.rotated).length;
+        let l = defaultLayout("neo");
+        const { addPage } = await import("../services/streamdeck/deckLayoutEdit");
+        for (let i = 1; i < 3; i++) {
+            const r = addPage(l);
+            if (!r.ok) throw new Error(r.error);
+            l = r.layout;
+        }
+        await insertRow(db, "neo", encodeLayout(l));
+        const player = fakePlayer(emptySnapshot(Date.now()));
+        await mountPage(storeOver(db), true, { mediaPlayer: player });
+        expect(qa(".deck-keys__strip")).toHaveLength(3);
+        expect(strips()).toBe(1);
+        // The LED settings change: the page draws again, the strip shows the same thing.
+        bus.trigger(Events.STREAMDECK_NEO_LEDS, { settings: { ...NEO_LED_DEFAULTS, colour: "white" } });
+        await settle();
+        expect(strips()).toBe(1);
+        // Paused, so the time the strip shows stays the same from one render to the next.
+        player.current = {
+            ...emptySnapshot(Date.now()), phase: "live", playing: false, index: 0, count: 2, positionMs: 0, at: Date.now(),
+            item: { fileName: "a.mp3", title: "Au clair de la lune", artist: null, kind: "audio", durationMs: 60_000 } as NowPlaying,
+        };
+        player.emit();
+        await settle();
+        expect(strips()).toBe(2);
+        expect(qa(".deck-keys__strip").every((img) => drawnOf(img.getAttribute("src")).texts.join(" ").includes("Au clair"))).toBe(true);
+    });
+
+    it("the Plus shows its LCD and four dials, with the music playing once it plays", async () => {
+        drawingCanvas();
+        const player = fakePlayer(emptySnapshot(Date.now()));
+        await pickModelAfterMount("plus", { mediaPlayer: player });
+        expect(qa(".deck-keys__dial")).toHaveLength(4);
+        expect(q(".deck-keys__dials")?.getAttribute("aria-label")).toBe(t("streamdeck.keys.dials", { count: 4 }));
+        expect(q(".deck-keys__lcd")?.getAttribute("alt")).toBe(t("streamdeck.keys.screen_sample"));
+        expect(drawnOf(q(".deck-keys__lcd")?.getAttribute("src")).texts).toContain(t("streamdeck.keys.sample_title"));
+        player.current = {
+            ...emptySnapshot(Date.now()), phase: "live", playing: true, index: 0, count: 2, positionMs: 0, at: Date.now(),
+            item: { fileName: "a.mp3", title: "Au clair de la lune", artist: null, kind: "audio", durationMs: 60_000 } as NowPlaying,
+        };
+        player.emit();
+        await settle();
+        expect(q(".deck-keys__lcd")?.getAttribute("alt")).toBe(t("streamdeck.keys.screen_live"));
+        expect(drawnOf(q(".deck-keys__lcd")?.getAttribute("src")).texts).toContain("Au clair de la lune");
+        expect(q(".deck-keys__neo")).toBeNull();
+    });
+
+    it("a model without a screen shows its keys only", async () => {
+        await mountPage(storeOver(db));
+        expect(q(".deck-keys__neo")).toBeNull();
+        expect(q(".deck-keys__plus")).toBeNull();
+    });
+});
+
+/** Mounts the page, then picks model in the model picker. */
+async function pickModelAfterMount(model: DeckModel, extra: Record<string, unknown> = {}): Promise<void> {
+    await mountPage(storeOver(db), true, extra);
+    await pickModel(model);
+}
+
 describe("OptionsStreamDeckKeysComponent — grid", () => {
     it("every key has its row, column and action in its label", async () => {
         await mountPage(storeOver(db));
@@ -487,7 +649,8 @@ describe("OptionsStreamDeckKeysComponent — grid", () => {
         expect(labels[1]).toBe(t("streamdeck.keys.key_label", { key: 2, row: 1, col: 2, action: t("streamdeck.keys.action.open_gallery") }));
         expect(labels[4]).toBe(t("streamdeck.keys.key_label", { key: 5, row: 1, col: 5, action: t("streamdeck.keys.action.note_add_location") }));
         expect(labels[5]).toBe(t("streamdeck.keys.key_label", { key: 6, row: 2, col: 1, action: t("streamdeck.keys.key_empty") }));
-        expect(q('[role="tabpanel"]')?.getAttribute("aria-label"))
+        expect(q("#deck-keys-grid-0")?.getAttribute("role")).toBe("group");
+        expect(q("#deck-keys-grid-0")?.getAttribute("aria-label"))
             .toBe(t("streamdeck.keys.grid_label", { page: 1, rows: 3, cols: 5 }));
         // The note-page keys show their face in the editor, outside a note too.
         expect(keyButtons()[2].querySelector(".deck-keys__glyph")?.textContent).toBe("🎥");
@@ -552,16 +715,16 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
     const CSS = sheet("components/options/streamdeck/keys/options_streamdeck_keys_component.scss");
 
     it("controls are at least 48 px", () => {
-        for (const sel of [".deck-keys__key", ".deck-keys__tab", ".deck-keys__action", ".deck-keys__select", ".deck-keys__profile", ".deck-keys__name"]) {
+        for (const sel of [".deck-keys__key", ".deck-keys__page-head", ".deck-keys__action", ".deck-keys__select", ".deck-keys__profile", ".deck-keys__name"]) {
             const d = declsOf(CSS, sel);
             expect(d["min-width"], sel).toBe("3rem");
             expect(d["min-height"], sel).toBe("3rem");
         }
     });
 
-    it("colours come from theme variables except the key faces", () => {
+    it("colours come from theme variables except the deck previews", () => {
         const COLOUR_PROPS = ["color", "background", "background-color", "border", "border-color", "outline", "outline-color"];
-        const faces = /^\.deck-keys__(key|glyph|label|badge|cover)\b/;
+        const faces = /^\.deck-keys__(key|glyph|label|badge|cover|deck|tile|touch|strip|lcd|dial)\b/;
         const fixed: string[] = [];
         for (const r of rules(CSS)) {
             if (faces.test(r.selector) && !r.selector.includes(":focus")) continue;
@@ -572,6 +735,7 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
         }
         expect(fixed).toEqual([]);
         expect(declsOf(CSS, ".deck-keys__key:focus-visible").outline).toContain("var(--accent-color)");
-        expect(declsOf(CSS, ".deck-keys__tab[aria-selected=true]")["border-color"]).toBe("var(--accent-color)");
+        expect(declsOf(CSS, ".deck-keys__page-head[aria-current=true]")["border-color"]).toBe("var(--accent-color)");
+        expect(declsOf(CSS, ".deck-keys__page--focused").border).toContain("var(--accent-color)");
     });
 });

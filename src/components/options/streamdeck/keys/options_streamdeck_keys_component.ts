@@ -10,7 +10,13 @@ import type { MediaAlbum, MediaLibraryStore, MediaRoot } from "../../../../servi
 import type { StreamDeckController } from "../../../../services/streamDeckController";
 import type { DeckAlbumState } from "../../../../services/streamdeck/deckActions";
 import { resolveDeckAlbum } from "../../../../services/streamdeck/deckAlbum";
-import { keyFace, type KeyFace } from "../../../../services/streamdeck/deckKeyFaces";
+import { keyFace, playerFaceState, type KeyFace, type PlayerFaceState } from "../../../../services/streamdeck/deckKeyFaces";
+import { nowPlayingView } from "../../../../services/streamdeck/deckNowPlaying";
+import { DECK_SCREENS, type DeckScreens, neoTouchGlow, sampleNowPlaying, screenImage, TileCache } from "../../../../services/streamdeck/deckPreview";
+import { storedNeoLedSettings, type NeoLedSettings } from "../../../../services/streamdeck/neoLeds";
+import { loadImage } from "../../../../services/streamdeck/deckTileRenderer";
+import { Events } from "../../../../constants/events";
+import type { MediaPlayerService } from "../../../../services/media/mediaPlayerService";
 import {
     DECK_ACTIONS,
     type DeckActionId,
@@ -50,6 +56,8 @@ type EditorLayouts = Pick<DeckLayoutStore, "ready" | "layoutFor" | "stored" | "i
 type EditorDecks = Pick<StreamDeckController, "showPage">;
 /** What the key previews read of the media library. */
 type EditorLibrary = Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
+/** What the previews read of the player: the music the screens and the media keys show. */
+type EditorPlayer = Pick<MediaPlayerService, "snapshot" | "subscribe">;
 
 type SheetId = "profile" | "reset" | "removePage" | "action" | "pageGo" | "paste";
 
@@ -132,12 +140,40 @@ interface KeysState {
     pasting: boolean;
     /** The text of the paste field. */
     pasteText: string;
+    /** Grows when a cover the tiles wait for loads, or the music shown changes: the previews draw again. */
+    drawn: number;
 }
 
 interface KeyView {
     index: number;
     face: KeyFace;
+    /** The face drawn by the deck's renderer, as a data URL; null where no canvas draws (the face shows as text). */
+    tile: string | null;
     aria: string;
+    style: string;
+    selected: boolean;
+}
+
+/** One page of the stacked preview. */
+interface PageView {
+    index: number;
+    /** « 1 », « 2 »…: the page's number, 1-based. */
+    number: string;
+    label: string;
+    /** The head's accessible name: « Page 2 », or « Page 2 : Musique » for a named page. */
+    aria: string;
+    focused: boolean;
+    gridLabel: string;
+    keys: KeyView[];
+}
+
+/** A Neo touch point as the preview draws it. */
+interface TouchView {
+    side: "left" | "right";
+    label: string;
+    aria: string;
+    /** The colour it glows in at rest, null when it stays dark. */
+    glow: string | null;
     style: string;
 }
 
@@ -165,7 +201,7 @@ function noDecks(): Record<DeckModel, number> {
 
 /**
  * The key editor, /options/streamdeck/keys: the layout of one Stream Deck
- * model at a time, as a grid of its keys, page by page.
+ * model at a time, every page of it drawn as the deck draws it.
  *
  * Top to bottom: the model picker (plugged models first, then
  * EDITOR_MODEL_ORDER); the status lines (the deck line says whether a deck
@@ -173,10 +209,22 @@ function noDecks(): Record<DeckModel, number> {
  * stored layout or an unreadable one, and a third line, with a button
  * that asks for it, says a Stream Deck is attached without USB
  * permission); the ready profiles and the way back to the Notes profile,
- * each confirmed in an action sheet; the pages as tabs, with add, move,
- * delete and the page name; the grid of the page, each key drawn with the
- * face keyFace gives it; and the alert line, which says why an edit was
- * refused.
+ * each confirmed in an action sheet; the pages, one under the other, then
+ * « Ajouter une page »; the sharing section; and the alert line, which
+ * says why an edit was refused.
+ *
+ * Each page shows its number and name as a button that makes it the
+ * focused page (aria-current), whose page actions (move, delete, name)
+ * and key panel show under its header and its deck; the plugged decks
+ * show the focused page. A page is drawn as the real deck: every key face
+ * is the image the deck's own renderer draws (deckPreview, the faces of
+ * keyFace with the player's state), so page keys read « 2/3 » or their
+ * page's name as on the deck; where no canvas draws, the face shows as
+ * text. The Neo adds its info strip between its two touch points
+ * (previous on the left, next on the right, each glowing in the colour
+ * the LED settings give it at rest); the Plus its LCD and four dials. Both
+ * screens show the music playing, else a sample song, drawn by the
+ * now-playing renderers, and follow the player's changes.
  *
  * Every change goes through deckLayoutEdit, so it is checked before it is
  * kept, and is saved at once: there is no draft. The page then calls
@@ -197,10 +245,10 @@ function noDecks(): Record<DeckModel, number> {
  * The grid keeps every key at 48 px or more, and scrolls sideways (the
  * XL's 8 columns on a narrow phone) rather than shrinking them.
  *
- * A tap on a key selects it and opens its panel under the grid: its
- * action, « Changer l'action », the icon (the action's default, the
- * album's cover for an album key, or one of ICON_IDS), the label, the
- * swap and the clear. An empty key opens the action sheet at once. Every
+ * A tap on a key focuses its page, selects it and opens its panel under
+ * that page: its action, « Changer l'action », the icon (the action's
+ * default, the album's cover for an album key, or one of ICON_IDS), the
+ * label, the swap and the clear. An empty key opens the action sheet at once. Every
  * choice is closed: the actions of DECK_ACTIONS in the action sheet, a
  * page of the layout in the page sheet, an album of the library's index
  * in DeckAlbumPickerComponent, an icon of ICON_IDS; the label field is
@@ -209,8 +257,9 @@ function noDecks(): Record<DeckModel, number> {
  * that opens a second sheet (an album, a page) runs once the first
  * sheet's popstate has landed, so the two never share a history entry,
  * and the focus comes back to the key. In swap mode, the next key tapped
- * changes places with the selected one; Escape or « Annuler l'échange »
- * leaves it. An album key whose album the library no longer holds is
+ * on the same page changes places with the selected one; a key of another
+ * page focuses that page and leaves the swap, as do Escape and « Annuler
+ * l'échange ». An album key whose album the library no longer holds is
  * said in the panel and kept as it is: it plays again once the album is
  * back.
  *
@@ -266,86 +315,114 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
 
         <section class="deck-keys__section" aria-labelledby="deck-keys-pages">
           <h2 id="deck-keys-pages" class="deck-keys__heading" t-esc="t('streamdeck.keys.pages')"/>
-          <div class="deck-keys__tabs" role="tablist" aria-labelledby="deck-keys-pages">
-            <button t-foreach="pageTabs()" t-as="tab" t-key="tab.index" type="button" role="tab" class="deck-keys__tab"
-                    t-att-id="'deck-keys-tab-' + tab.index" aria-controls="deck-keys-grid"
-                    t-att-aria-selected="tab.index === state.pageIndex ? 'true' : 'false'"
-                    t-att-disabled="state.loading" t-on-click="() => this.selectPage(tab.index)" t-esc="tab.label"/>
+          <p t-if="!state.loading" class="deck-keys__hint" t-esc="t('streamdeck.keys.pages_hint')"/>
+          <div t-if="!state.loading" class="deck-keys__stack">
+            <section t-foreach="pageViews()" t-as="pv" t-key="pv.index" class="deck-keys__page"
+                     t-att-class="{ 'deck-keys__page--focused': pv.focused }" t-att-data-page="pv.index"
+                     t-att-aria-labelledby="'deck-keys-page-' + pv.index">
+              <h3 class="deck-keys__page-title">
+                <button type="button" class="deck-keys__page-head" t-att-id="'deck-keys-page-' + pv.index"
+                        t-att-aria-label="pv.aria" t-att-aria-current="pv.focused ? 'true' : 'false'"
+                        t-on-click="() => this.selectPage(pv.index)">
+                  <span class="deck-keys__page-number" t-esc="pv.number"/>
+                  <span class="deck-keys__page-name" t-esc="pv.label"/>
+                </button>
+              </h3>
+              <t t-if="pv.focused">
+                <div class="deck-keys__page-actions">
+                  <button type="button" class="deck-keys__action" t-att-disabled="pv.index === 0"
+                          t-on-click="() => this.movePage(-1)" t-esc="t('streamdeck.keys.page_before')"/>
+                  <button type="button" class="deck-keys__action" t-att-disabled="pv.index >= pageCount() - 1"
+                          t-on-click="() => this.movePage(1)" t-esc="t('streamdeck.keys.page_after')"/>
+                  <button type="button" class="deck-keys__action deck-keys__action--danger" t-att-disabled="pageCount() === 1"
+                          t-on-click="() => this.askRemovePage()" t-esc="t('streamdeck.keys.page_remove')"/>
+                </div>
+                <label class="deck-keys__field" for="deck-keys-page-name">
+                  <span class="deck-keys__field-label" t-esc="t('streamdeck.keys.page_name')"/>
+                  <input id="deck-keys-page-name" class="deck-keys__name" type="text" t-att-maxlength="maxPageName"
+                         t-att-value="pageName()" t-on-change="(ev) => this.renamePage(ev.target.value)"/>
+                </label>
+              </t>
+              <div class="deck-keys__deck" t-att-class="'deck-keys__deck--' + state.model">
+                <div class="deck-keys__grid-scroll">
+                  <div class="deck-keys__grid" role="group" t-att-id="'deck-keys-grid-' + pv.index"
+                       t-att-aria-label="pv.gridLabel" t-att-style="gridStyle()">
+                    <button t-foreach="pv.keys" t-as="view" t-key="view.index" type="button" class="deck-keys__key"
+                            t-att-class="{ 'deck-keys__key--blank': view.face.blank, 'deck-keys__key--playing': view.face.mark === 'playing', 'deck-keys__key--selected': view.selected, 'deck-keys__key--tile': view.tile }"
+                            t-att-aria-label="view.aria" t-att-style="view.style" t-att-data-page="pv.index" t-att-data-key="view.index"
+                            t-on-click="() => this.tapKey(pv.index, view.index)">
+                      <img t-if="view.tile" class="deck-keys__tile" t-att-src="view.tile" alt=""/>
+                      <t t-else="">
+                        <img t-if="view.face.cover" class="deck-keys__cover" t-att-src="view.face.cover" alt=""/>
+                        <span t-elif="view.face.icon" class="deck-keys__glyph" aria-hidden="true" t-esc="view.face.icon"/>
+                        <span t-if="view.face.label" class="deck-keys__label" aria-hidden="true" t-esc="view.face.label"/>
+                      </t>
+                      <span t-if="view.face.missing" class="deck-keys__badge" aria-hidden="true">?</span>
+                    </button>
+                  </div>
+                </div>
+                <div t-if="screens().infoBar" class="deck-keys__neo">
+                  <span t-foreach="touchViews()" t-as="touch" t-key="touch.side" class="deck-keys__touch"
+                        t-att-class="'deck-keys__touch--' + touch.side" role="img" t-att-aria-label="touch.aria">
+                    <span class="deck-keys__touch-dot" t-att-class="{ 'deck-keys__touch-dot--dark': !touch.glow }"
+                          t-att-style="touch.style" aria-hidden="true"/>
+                    <span class="deck-keys__touch-label" aria-hidden="true" t-esc="touch.label"/>
+                  </span>
+                  <img t-if="screenSrc()" class="deck-keys__strip" t-att-src="screenSrc()" t-att-alt="screenAlt()"/>
+                </div>
+                <div t-if="screens().lcd" class="deck-keys__plus">
+                  <img t-if="screenSrc()" class="deck-keys__lcd" t-att-src="screenSrc()" t-att-alt="screenAlt()"/>
+                  <div class="deck-keys__dials" role="img" t-att-aria-label="t('streamdeck.keys.dials', { count: screens().dials })">
+                    <span t-foreach="dials()" t-as="dial" t-key="dial" class="deck-keys__dial" aria-hidden="true"/>
+                  </div>
+                </div>
+              </div>
+              <t t-if="pv.focused">
+                <p class="deck-keys__swap" role="status">
+                  <t t-if="state.swapFrom !== null" t-esc="t('streamdeck.keys.swap_status', { key: state.swapFrom + 1 })"/>
+                </p>
+                <button t-if="state.swapFrom !== null" type="button" class="deck-keys__action"
+                        t-on-click="() => this.cancelSwap()" t-esc="t('streamdeck.keys.swap_cancel')"/>
+                <section t-if="state.selected !== null" class="deck-keys__section deck-keys__panel"
+                         aria-labelledby="deck-keys-panel-title">
+                  <h2 id="deck-keys-panel-title" class="deck-keys__heading" aria-live="polite" t-esc="panelTitle()"/>
+                  <p class="deck-keys__panel-line" t-esc="t('streamdeck.keys.action_current', { name: actionName(selectedKey()) })"/>
+                  <p t-if="albumText()" class="deck-keys__panel-line deck-keys__panel-line--warn" t-esc="albumText()"/>
+                  <button type="button" class="deck-keys__action" t-on-click="() => this.openActionSheet()"
+                          t-esc="t('streamdeck.keys.change_action')"/>
+                  <t t-if="selectedKey()">
+                    <fieldset class="deck-keys__icons">
+                      <legend class="deck-keys__field-label" t-esc="t('streamdeck.keys.icon')"/>
+                      <label t-foreach="iconChoices()" t-as="choice" t-key="choice.value" class="deck-keys__icon-choice">
+                        <input type="radio" class="deck-keys__icon-input" name="deck-keys-icon" t-att-value="choice.value"
+                               t-att-checked="choice.checked" t-on-change="() => this.chooseIcon(choice.icon)"/>
+                        <span class="deck-keys__icon-box">
+                          <span t-if="choice.glyph" class="deck-keys__icon-glyph" aria-hidden="true" t-esc="choice.glyph"/>
+                          <span t-att-class="choice.glyph ? 'sr-only' : 'deck-keys__icon-name'" t-esc="choice.name"/>
+                        </span>
+                      </label>
+                    </fieldset>
+                    <label class="deck-keys__field" for="deck-keys-label">
+                      <span class="deck-keys__field-label" t-esc="t('streamdeck.keys.label')"/>
+                      <input id="deck-keys-label" class="deck-keys__name" type="text" t-att-maxlength="maxLabel"
+                             t-att-value="labelValue()" t-att-placeholder="labelPlaceholder()" aria-describedby="deck-keys-label-hint"
+                             t-on-change="(ev) => this.setLabel(ev.target.value)"/>
+                      <span id="deck-keys-label-hint" class="deck-keys__hint" t-esc="t('streamdeck.keys.label_hint', { max: maxLabel })"/>
+                    </label>
+                    <div class="deck-keys__page-actions">
+                      <button type="button" class="deck-keys__action" t-att-disabled="state.swapFrom !== null"
+                              t-on-click="() => this.startSwap()" t-esc="t('streamdeck.keys.swap')"/>
+                      <button type="button" class="deck-keys__action deck-keys__action--danger"
+                              t-on-click="() => this.clearKey()" t-esc="t('streamdeck.keys.clear')"/>
+                    </div>
+                  </t>
+                </section>
+              </t>
+            </section>
           </div>
-          <div class="deck-keys__page-actions">
-            <button type="button" class="deck-keys__action" t-att-disabled="state.loading or atMaxPages()"
-                    t-on-click="() => this.addPage()" t-esc="t('streamdeck.keys.page_add')"/>
-            <button type="button" class="deck-keys__action" t-att-disabled="state.loading or state.pageIndex === 0"
-                    t-on-click="() => this.movePage(-1)" t-esc="t('streamdeck.keys.page_before')"/>
-            <button type="button" class="deck-keys__action" t-att-disabled="state.loading or state.pageIndex >= pageCount() - 1"
-                    t-on-click="() => this.movePage(1)" t-esc="t('streamdeck.keys.page_after')"/>
-            <button type="button" class="deck-keys__action deck-keys__action--danger" t-att-disabled="state.loading or pageCount() === 1"
-                    t-on-click="() => this.askRemovePage()" t-esc="t('streamdeck.keys.page_remove')"/>
-          </div>
+          <button type="button" class="deck-keys__action" t-att-disabled="state.loading or atMaxPages()"
+                  t-on-click="() => this.addPage()" t-esc="t('streamdeck.keys.page_add')"/>
           <p t-if="!state.loading and atMaxPages()" class="deck-keys__hint" t-esc="t('streamdeck.keys.page_max', { max: maxPages })"/>
-          <label class="deck-keys__field" for="deck-keys-page-name">
-            <span class="deck-keys__field-label" t-esc="t('streamdeck.keys.page_name')"/>
-            <input id="deck-keys-page-name" class="deck-keys__name" type="text" t-att-maxlength="maxPageName"
-                   t-att-value="pageName()" t-att-disabled="state.loading"
-                   t-on-change="(ev) => this.renamePage(ev.target.value)"/>
-          </label>
-        </section>
-
-        <div class="deck-keys__grid-scroll">
-          <div t-if="!state.loading" id="deck-keys-grid" class="deck-keys__grid" role="tabpanel"
-               t-att-aria-labelledby="'deck-keys-tab-' + state.pageIndex" t-att-aria-label="gridLabel()"
-               t-att-style="gridStyle()">
-            <button t-foreach="keyViews()" t-as="view" t-key="view.index" type="button" class="deck-keys__key"
-                    t-att-class="{ 'deck-keys__key--blank': view.face.blank, 'deck-keys__key--playing': view.face.mark === 'playing', 'deck-keys__key--selected': view.index === state.selected }"
-                    t-att-aria-label="view.aria" t-att-style="view.style" t-att-data-key="view.index"
-                    t-on-click="() => this.tapKey(view.index)">
-              <img t-if="view.face.cover" class="deck-keys__cover" t-att-src="view.face.cover" alt=""/>
-              <span t-elif="view.face.icon" class="deck-keys__glyph" aria-hidden="true" t-esc="view.face.icon"/>
-              <span t-if="view.face.label" class="deck-keys__label" aria-hidden="true" t-esc="view.face.label"/>
-              <span t-if="view.face.missing" class="deck-keys__badge" aria-hidden="true">?</span>
-            </button>
-          </div>
-        </div>
-
-        <p class="deck-keys__swap" role="status">
-          <t t-if="state.swapFrom !== null" t-esc="t('streamdeck.keys.swap_status', { key: state.swapFrom + 1 })"/>
-        </p>
-        <button t-if="state.swapFrom !== null" type="button" class="deck-keys__action"
-                t-on-click="() => this.cancelSwap()" t-esc="t('streamdeck.keys.swap_cancel')"/>
-
-        <section t-if="!state.loading and state.selected !== null" class="deck-keys__section deck-keys__panel"
-                 aria-labelledby="deck-keys-panel-title">
-          <h2 id="deck-keys-panel-title" class="deck-keys__heading" aria-live="polite" t-esc="panelTitle()"/>
-          <p class="deck-keys__panel-line" t-esc="t('streamdeck.keys.action_current', { name: actionName(selectedKey()) })"/>
-          <p t-if="albumText()" class="deck-keys__panel-line deck-keys__panel-line--warn" t-esc="albumText()"/>
-          <button type="button" class="deck-keys__action" t-on-click="() => this.openActionSheet()"
-                  t-esc="t('streamdeck.keys.change_action')"/>
-          <t t-if="selectedKey()">
-            <fieldset class="deck-keys__icons">
-              <legend class="deck-keys__field-label" t-esc="t('streamdeck.keys.icon')"/>
-              <label t-foreach="iconChoices()" t-as="choice" t-key="choice.value" class="deck-keys__icon-choice">
-                <input type="radio" class="deck-keys__icon-input" name="deck-keys-icon" t-att-value="choice.value"
-                       t-att-checked="choice.checked" t-on-change="() => this.chooseIcon(choice.icon)"/>
-                <span class="deck-keys__icon-box">
-                  <span t-if="choice.glyph" class="deck-keys__icon-glyph" aria-hidden="true" t-esc="choice.glyph"/>
-                  <span t-att-class="choice.glyph ? 'sr-only' : 'deck-keys__icon-name'" t-esc="choice.name"/>
-                </span>
-              </label>
-            </fieldset>
-            <label class="deck-keys__field" for="deck-keys-label">
-              <span class="deck-keys__field-label" t-esc="t('streamdeck.keys.label')"/>
-              <input id="deck-keys-label" class="deck-keys__name" type="text" t-att-maxlength="maxLabel"
-                     t-att-value="labelValue()" t-att-placeholder="labelPlaceholder()" aria-describedby="deck-keys-label-hint"
-                     t-on-change="(ev) => this.setLabel(ev.target.value)"/>
-              <span id="deck-keys-label-hint" class="deck-keys__hint" t-esc="t('streamdeck.keys.label_hint', { max: maxLabel })"/>
-            </label>
-            <div class="deck-keys__page-actions">
-              <button type="button" class="deck-keys__action" t-att-disabled="state.swapFrom !== null"
-                      t-on-click="() => this.startSwap()" t-esc="t('streamdeck.keys.swap')"/>
-              <button type="button" class="deck-keys__action deck-keys__action--danger"
-                      t-on-click="() => this.clearKey()" t-esc="t('streamdeck.keys.clear')"/>
-            </div>
-          </t>
         </section>
 
         <section class="deck-keys__section deck-keys__io" aria-labelledby="deck-keys-io">
@@ -394,6 +471,26 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     private pickedAlbum: DeckAlbumRef | null = null;
     /** The pasted layout the paste sheet asks to confirm, adopted for the model shown, and its own model. */
     private pendingPaste: { layout: DeckLayout; from: DeckModel } | null = null;
+    /** The faces drawn by the deck's renderer. */
+    private readonly tiles = new TileCache();
+    /** Album covers for the tiles, by URL: the image once loaded, null when it failed, undefined while it loads. */
+    private readonly covers = new Map<string, HTMLImageElement | null | undefined>();
+    /** The Neo LED settings the touch points glow by, read at mount and on STREAMDECK_NEO_LEDS. */
+    private neoLeds: NeoLedSettings = storedNeoLedSettings();
+    private playerUnsubscribe?: () => void;
+    /**
+     * The screen image last drawn, under the model and the view it shows.
+     * Changed in place, never replaced: a template calls screenSrc on a
+     * loop's scope, which inherits from the component, so a field set
+     * there would stay on that scope.
+     */
+    private readonly screen: { key: string; src: string | null } = { key: "", src: null };
+    private onNeoLeds = (e: Event) => {
+        const settings = (e as CustomEvent<{ settings?: NeoLedSettings } | undefined>).detail?.settings;
+        if (!settings) return;
+        this.neoLeds = settings;
+        this.redraw();
+    };
     private onKey = (ev: KeyboardEvent) => {
         if (ev.key === "Escape" && this.state.swapFrom !== null && !this.state.sheet && !this.state.picker) this.cancelSwap();
     };
@@ -417,15 +514,21 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             library: null,
             pasting: false,
             pasteText: "",
+            drawn: 0,
         });
         onMounted(() => {
             document.addEventListener("keydown", this.onKey);
+            this.env.eventBus?.addEventListener?.(Events.STREAMDECK_NEO_LEDS, this.onNeoLeds);
+            this.playerUnsubscribe = this.player?.subscribe(() => this.redraw());
             void this.wireListeners();
             void this.start();
         });
         onWillUnmount(() => {
             this.unmounted = true;
             document.removeEventListener("keydown", this.onKey);
+            this.env.eventBus?.removeEventListener?.(Events.STREAMDECK_NEO_LEDS, this.onNeoLeds);
+            this.playerUnsubscribe?.();
+            this.playerUnsubscribe = undefined;
             for (const h of this.listeners) void h.remove().catch(() => {});
             this.listeners = [];
         });
@@ -441,6 +544,15 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
 
     private get library(): EditorLibrary | undefined {
         return this.env.mediaLibraryStore;
+    }
+
+    private get player(): EditorPlayer | undefined {
+        return this.env.mediaPlayer;
+    }
+
+    /** The previews draw again: a cover loaded, the music or the LED settings changed. */
+    private redraw(): void {
+        if (!this.unmounted) this.state.drawn++;
     }
 
     get breadcrumbs(): Array<{ label: string; url: string }> {
@@ -803,7 +915,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return this.pageCount() >= MAX_PAGES;
     }
 
-    pageTabs(): Array<{ index: number; label: string }> {
+    /** Each page's index and the name it shows: its own, else « Page n ». */
+    pageEntries(): Array<{ index: number; label: string }> {
         const pages = this.state.layout?.pages ?? [];
         return pages.map((page, index) => ({ index, label: page.name ?? this.t("streamdeck.keys.page_tab", { page: index + 1 }) }));
     }
@@ -812,6 +925,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return this.state.layout?.pages[this.state.pageIndex]?.name ?? "";
     }
 
+    /** Page i becomes the page the page actions and the key panel apply to, and the plugged decks show it. */
     selectPage(i: number): void {
         if (this.state.loading || !this.state.layout || i < 0 || i >= this.state.layout.pages.length) return;
         if (i !== this.state.pageIndex) this.unselect();
@@ -935,8 +1049,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      * selected. Otherwise i is selected and its panel opens; an empty key
      * opens the action sheet at once, since an action is all it can take.
      */
-    tapKey(i: number): void {
+    tapKey(page: number, i: number): void {
         if (this.state.loading || !this.state.layout) return;
+        if (page !== this.state.pageIndex) this.selectPage(page);
+        if (page !== this.state.pageIndex) return;
         const from = this.state.swapFrom;
         if (from !== null) {
             this.state.swapFrom = null;
@@ -1181,15 +1297,15 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     private pageGoSheetView(): SheetView {
         const current = this.selectedKey();
         const target = current?.action === "page_go" ? current.page : null;
-        const actions = this.pageTabs()
+        const actions = this.pageEntries()
             .filter((tab) => tab.index !== this.state.pageIndex)
             .map((tab) => ({ id: PAGE_CHOICE + tab.index, label: tab.label, icon: tab.index === target ? "✓" : ICON_GLYPHS.page }));
         return { title: this.t("streamdeck.keys.page_go_title"), text: "", groups: [{ title: null, actions }] };
     }
 
-    gridLabel(): string {
+    gridLabel(page: number): string {
         const grid = DECK_GRIDS[this.state.model];
-        return this.t("streamdeck.keys.grid_label", { page: this.state.pageIndex + 1, rows: grid.rows, cols: grid.cols });
+        return this.t("streamdeck.keys.grid_label", { page: page + 1, rows: grid.rows, cols: grid.cols });
     }
 
     /** The columns of the model's grid, none narrower than 48 px: the grid scrolls rather than shrink them. */
@@ -1197,8 +1313,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return `grid-template-columns: repeat(${DECK_GRIDS[this.state.model].cols}, minmax(3rem, 1fr))`;
     }
 
-    private keyAt(i: number): DeckKey | null {
-        return this.state.layout?.pages[this.state.pageIndex]?.keys[i] ?? null;
+    private keyAt(i: number, page: number = this.state.pageIndex): DeckKey | null {
+        return this.state.layout?.pages[page]?.keys[i] ?? null;
     }
 
     private albumState(ref: DeckAlbumRef): DeckAlbumState {
@@ -1207,29 +1323,51 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return resolveDeckAlbum(ref, lib.roots, lib.albums, (uri) => Capacitor.convertFileSrc(uri));
     }
 
-    /** The face key i of the page shown has on the deck: see faceFor. */
-    faceOf(i: number): KeyFace {
-        return this.faceFor(this.keyAt(i));
+    /** The face key i of page has on the deck: see faceFor. */
+    faceOf(i: number, page: number = this.state.pageIndex): KeyFace {
+        return this.faceFor(this.keyAt(i, page), page);
+    }
+
+    /** The player's fields the faces read, null without a player. */
+    private playerFace(): PlayerFaceState | null {
+        const player = this.player;
+        return player ? playerFaceState(player.snapshot()) : null;
     }
 
     /**
-     * The face key shows on the deck, on the page shown. The note-page
-     * keys are drawn as inside a note, since the deck shows them there,
-     * and the media keys as with the player at rest.
+     * The face key shows on the deck, on page. The note-page keys are
+     * drawn as inside a note, since the deck shows them there, and the
+     * media keys follow the player, as on the deck.
      */
-    private faceFor(key: DeckKey | null): KeyFace {
+    private faceFor(key: DeckKey | null, page: number = this.state.pageIndex, player: PlayerFaceState | null = this.playerFace()): KeyFace {
         const layout = this.state.layout;
         const grid = DECK_GRIDS[this.state.model];
         return keyFace(key, {
             noteActive: true,
-            page: this.state.pageIndex,
+            page,
             pageCount: layout?.pages.length ?? 1,
             pageNames: layout?.pages.map((p) => p.name) ?? [],
             keyPx: grid.keyPx,
             t: this.t,
-            player: null,
+            player,
             album: (ref) => this.albumState(ref),
         });
+    }
+
+    /** The image of face drawn by the deck's renderer, its cover once loaded; null where no canvas draws. */
+    private tileOf(face: KeyFace): string | null {
+        return this.tiles.tile(face, this.state.model, face.cover ? this.coverFor(face.cover) : null);
+    }
+
+    /** The cover at url once loaded, null until then; its load, started once, draws the previews again. */
+    private coverFor(url: string): HTMLImageElement | null {
+        if (this.covers.has(url)) return this.covers.get(url) ?? null;
+        this.covers.set(url, undefined);
+        loadImage(url).then(
+            (img) => { this.covers.set(url, img); this.redraw(); },
+            () => this.covers.set(url, null),
+        );
+        return null;
     }
 
     /** What key does, as a screen reader says it. */
@@ -1256,20 +1394,97 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         }
     }
 
-    /** The accessible name of key i: its number, row, column (1-based) and action. */
-    keyAria(i: number, face: KeyFace = this.faceOf(i)): string {
+    /** The accessible name of key i of page: its number, row, column (1-based) and action. */
+    keyAria(i: number, face: KeyFace = this.faceOf(i), page: number = this.state.pageIndex): string {
         const cols = DECK_GRIDS[this.state.model].cols;
-        const name = this.actionName(this.keyAt(i));
+        const name = this.actionName(this.keyAt(i, page));
         const action = face.missing ? this.t("streamdeck.keys.key_missing", { action: name }) : name;
         return this.t("streamdeck.keys.key_label", { key: i + 1, row: Math.floor(i / cols) + 1, col: (i % cols) + 1, action });
     }
 
-    keyViews(): KeyView[] {
-        const keys = this.state.layout?.pages[this.state.pageIndex]?.keys ?? [];
-        return keys.map((_, index) => {
-            const face = this.faceOf(index);
-            return { index, face, aria: this.keyAria(index, face), style: `background: ${face.bg}` };
+    /** Every page of the layout, one under the other, each key with its face as the deck draws it. */
+    pageViews(): PageView[] {
+        void this.state.drawn;
+        const layout = this.state.layout;
+        if (!layout) return [];
+        const player = this.playerFace();
+        const entries = this.pageEntries();
+        return layout.pages.map((page, p) => {
+            const focused = p === this.state.pageIndex;
+            const keys = page.keys.map((key, index): KeyView => {
+                const face = this.faceFor(key, p, player);
+                return {
+                    index,
+                    face,
+                    tile: this.tileOf(face),
+                    aria: this.keyAria(index, face, p),
+                    style: `background: ${face.bg}`,
+                    selected: focused && index === this.state.selected,
+                };
+            });
+            const aria = page.name === undefined
+                ? this.t("streamdeck.keys.page_tab", { page: p + 1 })
+                : this.t("streamdeck.keys.page_head_named", { page: p + 1, name: page.name });
+            return { index: p, number: String(p + 1), label: entries[p].label, aria, focused, gridLabel: this.gridLabel(p), keys };
         });
+    }
+
+    // ── The screens beside the keys ─────────────────────────────────────────
+
+    /** The screens of the model shown: the Neo's strip and touch points, the Plus's LCD and dials; none for the others. */
+    screens(): DeckScreens {
+        return DECK_SCREENS[this.state.model] ?? {};
+    }
+
+    dials(): number[] {
+        return Array.from({ length: this.screens().dials ?? 0 }, (_, i) => i);
+    }
+
+    /** Whether the screens show the music playing, rather than the sample. */
+    private playingView(): ReturnType<typeof nowPlayingView> {
+        const player = this.player;
+        return player ? nowPlayingView(player.snapshot(), Date.now(), this.t) : null;
+    }
+
+    /**
+     * The image of the model's screen, as the deck draws it: the music
+     * playing, else a sample song. Every page shows the same image: it is
+     * drawn again only when the model or what the screen shows changes,
+     * however many pages and renders read it.
+     */
+    screenSrc(): string | null {
+        void this.state.drawn;
+        const model = this.state.model;
+        const view = this.playingView() ?? sampleNowPlaying(this.t);
+        const key = `${model}|${JSON.stringify(view)}`;
+        const cache = this.screen;
+        if (cache.key !== key) {
+            cache.src = screenImage(model, view);
+            cache.key = key;
+        }
+        return cache.src;
+    }
+
+    screenAlt(): string {
+        return this.playingView() ? this.t("streamdeck.keys.screen_live") : this.t("streamdeck.keys.screen_sample");
+    }
+
+    /** The two Neo touch points: previous on the left, next on the right, with the colour each glows in at rest. */
+    touchViews(): TouchView[] {
+        void this.state.drawn;
+        const glow = neoTouchGlow(this.neoLeds);
+        const view = (side: "left" | "right", i: 0 | 1): TouchView => {
+            const action = side === "left" ? this.t("streamdeck.keys.touch_previous") : this.t("streamdeck.keys.touch_next");
+            const light = glow[i] === null ? this.t("streamdeck.keys.touch_dark") : this.t("streamdeck.keys.touch_glow");
+            return {
+                side,
+                label: action,
+                aria: this.t(side === "left" ? "streamdeck.keys.touch_left" : "streamdeck.keys.touch_right", { action, light }),
+                glow: glow[i],
+                style: glow[i] === null ? "" : `background: ${glow[i]}; box-shadow: 0 0 0.6rem ${glow[i]}`,
+            };
+        };
+        return [view("left", 0), view("right", 1)];
     }
 
     /** The reason of a refusal, with its page and key (1-based) when it names them. */

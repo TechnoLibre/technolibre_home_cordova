@@ -65,6 +65,14 @@ Plus, Neo.
       d'album pressée deux fois continue sans recommencer.
 - [ ] Avec deux pages : la touche de page passe à la suivante et revient ;
       débrancher et rebrancher : le deck revient sur la même page.
+- [ ] Touches et pages avec deux pages : les deux s'affichent l'une sous
+      l'autre, chaque touche de l'éditeur ressemblant à celle du deck
+      (icône, libellé, pochette, touche de page lisant « 1/2 »). Toucher
+      le nom de la deuxième page : elle s'encadre et le deck l'affiche.
+      Sur un Neo, le bandeau entre « Préc. » et « Suiv. » montre la chanson
+      qui joue (sinon un exemple) et chaque point tactile brille de la
+      couleur de sa lumière ; sur un Plus, l'écran et les quatre molettes
+      s'affichent.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

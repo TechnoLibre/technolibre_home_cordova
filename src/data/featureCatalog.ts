@@ -2558,6 +2558,32 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: ["src/__tests__/deckLayoutMove.test.ts"],
             },
             {
+                id: "streamdeck.keys-preview",
+                label: { en: "Every page drawn as on the deck", fr: "Chaque page dessinée comme sur le deck" },
+                description: {
+                    en: "The key editor shows every page one under the other, each key drawn by the deck's renderer, with the Neo's strip and touch points or the Plus's LCD and dials.",
+                    fr: "L'éditeur montre toutes les pages l'une sous l'autre, chaque touche dessinée par le moteur du deck, avec le bandeau et les points tactiles du Neo ou le LCD et les molettes du Plus.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.keys", "streamdeck.neo-leds"],
+                howItWorks: {
+                    en: "deckPreview draws each face with renderFaceTile at the model's key size and format, "
+                        + "upright, cached by look (TileCache, the image used least recently let go first when "
+                        + "full); the Neo's strip and the Plus's LCD come from renderInfoBar and renderLcd with "
+                        + "the music playing, else a sample song, drawn once for every page until it changes; the touch "
+                        + "points glow in the colour the LED settings give them at rest.",
+                    fr: "deckPreview dessine chaque face avec renderFaceTile à la taille et au format de touche "
+                        + "du modèle, à l'endroit, en cache par apparence (TileCache, l'image utilisée le moins "
+                        + "récemment cédée la première quand il est plein) ; le bandeau du Neo et le LCD du Plus "
+                        + "viennent de renderInfoBar et renderLcd avec la musique qui joue, sinon une chanson "
+                        + "d'exemple, dessinés une fois pour toutes les pages jusqu'à ce qu'ils changent ; les points tactiles brillent de la couleur que leur donnent les "
+                        + "réglages des lumières au repos.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: ["src/services/streamdeck/deckPreview.ts"],
+                tests: ["src/__tests__/deckPreview.test.ts", "src/__tests__/optionsStreamDeckKeys.test.ts"],
+            },
+            {
                 id: "streamdeck.mirror",
                 label: { en: "Record of what each deck shows", fr: "Relevé de ce que montre chaque deck" },
                 description: {

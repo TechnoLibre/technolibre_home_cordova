@@ -63,6 +63,12 @@ Plus, Neo.
       without starting over.
 - [ ] With two pages: the page key moves to the next page and back;
       unplug and replug: the deck comes back on the same page.
+- [ ] Keys and pages with two pages: both show one under the other, each
+      key in the editor looking as on the deck (icon, label, cover, page
+      key reading « 1/2 »). Tap the second page's name: it is framed and
+      the deck shows it. On a Neo, the strip between « Prev. » and « Next »
+      shows the song playing (else a sample) and each touch point glows in
+      its light's colour; on a Plus, the screen and four dials show.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while
@@ -386,6 +392,14 @@ Plus, Neo.
       d'album pressée deux fois continue sans recommencer.
 - [ ] Avec deux pages : la touche de page passe à la suivante et revient ;
       débrancher et rebrancher : le deck revient sur la même page.
+- [ ] Touches et pages avec deux pages : les deux s'affichent l'une sous
+      l'autre, chaque touche de l'éditeur ressemblant à celle du deck
+      (icône, libellé, pochette, touche de page lisant « 1/2 »). Toucher
+      le nom de la deuxième page : elle s'encadre et le deck l'affiche.
+      Sur un Neo, le bandeau entre « Préc. » et « Suiv. » montre la chanson
+      qui joue (sinon un exemple) et chaque point tactile brille de la
+      couleur de sa lumière ; sur un Plus, l'écran et les quatre molettes
+      s'affichent.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

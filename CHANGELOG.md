@@ -935,6 +935,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   left one goes dark on the first track, the right one on the last), run
   by Android's side of the app with no wait for the unlock. The colours
   of the music keep following the song
+- **Every page of the Stream Deck key editor at once, drawn as on the
+  deck** — Options › Stream Deck › Keys and pages shows the pages one
+  under the other, each key the very image the deck shows (page keys
+  read « 2/3 » or their page's name), the Neo with its info strip
+  between its two touch points glowing in their light's colour, the Plus
+  with its screen and four dials, both showing the music playing or a
+  sample song. Tapping a page's name chooses it for the page buttons;
+  the page tabs are gone
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

@@ -1059,6 +1059,15 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   piste, la droite à la dernière), exécutés par le côté Android de
   l'application sans attendre le déverrouillage. Les couleurs de la
   musique continuent de suivre la chanson
+- **Toutes les pages de l'éditeur des touches du Stream Deck à la fois,
+  dessinées comme sur le deck** — Options › Stream Deck › Touches et pages
+  montre les pages l'une sous l'autre, chaque touche étant l'image même
+  qu'affiche le deck (les touches de page lisent « 2/3 » ou le nom de leur
+  page), le Neo avec son bandeau entre ses deux points tactiles qui
+  brillent de la couleur de leur lumière, le Plus avec son écran et ses
+  quatre molettes, tous deux montrant la musique qui joue ou une chanson
+  d'exemple. Toucher le nom d'une page la choisit pour les boutons de
+  page ; les onglets de page disparaissent
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

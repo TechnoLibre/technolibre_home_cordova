@@ -6,16 +6,20 @@ The page is ``src/components/options/streamdeck/keys/options_streamdeck_keys_com
 ``android:id/text1`` rows; the status lines (the deck line, then the
 layout line when the model has no stored layout or an unreadable one);
 the ready profiles, one button each, its name then its hint, and
-« Revenir au profil Notes par défaut »; the page tabs
-(``deck-keys-tab-<index>``, ``selected`` on the page shown) and the page
-buttons; the grid, one button per key, named by its aria-label
-``streamdeck.keys.key_label`` (« Touche 6, ligne 1, colonne 6 : Aléatoire »,
-1-based) in the order the deck numbers its keys. A key touched opens its
-panel below the grid (« Changer l'action », the icon radios, the label
-field), or the action sheet at once when it is empty. Every confirmation
-and the action choice are rows of an ActionSheetComponent, rendered
-after the page: the last button or menu item reading a label is the
-sheet's.
+« Revenir au profil Notes par défaut »; then every page, one under the
+other: its head (``deck-keys-page-<index>``, named « Page 2 » or « Page 2 :
+Musique »), under the focused page's head its page buttons and the page
+name field (``deck-keys-page-name``, which only the focused page has),
+then its grid (``deck-keys-grid-<index>``), one button per key, named by
+its aria-label ``streamdeck.keys.key_label`` (« Touche 6, ligne 1,
+colonne 6 : Aléatoire », 1-based) in the order the deck numbers its keys;
+« Ajouter une page » follows the last page. The keys of page p are the
+key buttons between its grid and the next page's head. A key touched
+opens its panel under its page (« Changer l'action », the icon radios,
+the label field), or the action sheet at once when it is empty. Every
+confirmation and the action choice are rows of an ActionSheetComponent,
+rendered after the page: the last button or menu item reading a label is
+the sheet's.
 
 The XL grid scrolls sideways past the screen's width: the keys the
 checks touch (indexes 1 and 5) are in its first six columns, which fit
@@ -48,8 +52,10 @@ from .nodes import Node, find_all
 
 PAGE_ID = "options-streamdeck-keys-component"
 MODEL_ID = "deck-keys-model"
-GRID_ID = "deck-keys-grid"
-TAB_ID = re.compile(r"^deck-keys-tab-(\d+)$")
+GRID_ID = re.compile(r"^deck-keys-grid-(\d+)$")
+PAGE_HEAD_ID = re.compile(r"^deck-keys-page-(\d+)$")
+#: The page name field, under the focused page's head only.
+PAGE_NAME_ID = "deck-keys-page-name"
 #: The Stream Deck row of Options (optionsRegistry id) and its title, options.streamdeck.
 ROW_STREAMDECK = "streamdeck"
 SECTION_TITLE = "Stream Deck"
@@ -125,14 +131,29 @@ def parse_key_label(text: str) -> tuple[int, int, int, str] | None:
     return None
 
 
-def key_labels(nodes: list[Node]) -> list[str]:
-    """The key buttons' content descriptions, in document order, which is the grid's."""
-    return [n.content_desc for n in nodes if parse_key_label(n.content_desc) is not None]
+def _page_nodes(nodes: list[Node], page: int | None) -> list[Node]:
+    """The nodes of page's grid, from its grid to the next page's head; every node for None, [] without that grid."""
+    if page is None:
+        return nodes
+    start = next((i for i, n in enumerate(nodes) if (m := GRID_ID.match(n.resource_id)) and int(m.group(1)) == page), None)
+    if start is None:
+        return []
+    out = []
+    for n in nodes[start + 1 :]:
+        if GRID_ID.match(n.resource_id) or PAGE_HEAD_ID.match(n.resource_id):
+            break
+        out.append(n)
+    return out
 
 
-def key_action(nodes: list[Node], index: int) -> str | None:
-    """The action the label of key index (0-based) names; None when the dump shows no such key."""
-    for text in key_labels(nodes):
+def key_labels(nodes: list[Node], page: int | None = None) -> list[str]:
+    """The key buttons' content descriptions in document order, which is the grids' order: of page only when given."""
+    return [n.content_desc for n in _page_nodes(nodes, page) if parse_key_label(n.content_desc) is not None]
+
+
+def key_action(nodes: list[Node], index: int, page: int = 0) -> str | None:
+    """The action the label of key index (0-based) of page names; None when the dump shows no such key."""
+    for text in key_labels(nodes, page):
         parsed = parse_key_label(text)
         if parsed is not None and parsed[0] == index + 1:
             return parsed[3]
@@ -154,16 +175,20 @@ def grid_problem(labels: list[str], rows: int, cols: int) -> str | None:
     return None
 
 
-def tab_labels(nodes: list[Node]) -> list[str]:
-    """The page tabs' labels, in order."""
-    return [n.label for n in nodes if TAB_ID.match(n.resource_id)]
+def page_heads(nodes: list[Node]) -> list[str]:
+    """The page heads' labels, in page order."""
+    return [n.label for n in nodes if PAGE_HEAD_ID.match(n.resource_id)]
 
 
-def selected_tab(nodes: list[Node]) -> str | None:
-    """The label of the selected page tab; None when the dump marks none."""
+def focused_page(nodes: list[Node]) -> int | None:
+    """The focused page's index: the last page head before the page name field; None without that field."""
+    page = None
     for n in nodes:
-        if TAB_ID.match(n.resource_id) and n.selected:
-            return n.label
+        m = PAGE_HEAD_ID.match(n.resource_id)
+        if m:
+            page = int(m.group(1))
+        elif n.resource_id == PAGE_NAME_ID:
+            return page
     return None
 
 
@@ -317,10 +342,10 @@ def _tap(d: Device, finder, what: str, nodes: list[Node] | None = None) -> Node:
 
 
 def wait_editor(d: Device) -> list[Node]:
-    """The editor shown with its stored layouts read: the picker, a deck line and a grid of keys."""
+    """The editor shown with its stored layouts read: the picker, a deck line and the first page's keys."""
     return wait_until(
         d,
-        lambda ns: model_picker(ns) is not None and bool(status_lines(ns)) and not loading(ns) and bool(key_labels(ns)),
+        lambda ns: model_picker(ns) is not None and bool(status_lines(ns)) and not loading(ns) and bool(key_labels(ns, 0)),
         ("l'éditeur des touches ne se charge pas", "the key editor does not load"),
     )
 
@@ -357,7 +382,7 @@ def choose_model(d: Device, name: str) -> list[Node]:
 
     def shown(ns: list[Node]) -> bool:
         p = model_picker(ns)
-        return bool(key_labels(ns)) and ((p is not None and model_matches(p.text, name)) or unplugged(ns, name))
+        return bool(key_labels(ns, 0)) and ((p is not None and model_matches(p.text, name)) or unplugged(ns, name))
 
     return wait_until(d, shown, (f"l'éditeur ne montre pas « {name} »", f"the editor does not show « {name} »"))
 
@@ -396,19 +421,24 @@ def apply_profile(d: Device, profile: str) -> list[Node]:
     )
 
 
-def tap_key(d: Device, index: int) -> None:
-    """Touches key index (0-based) of the page shown, brought into view first.
+def key_node(nodes: list[Node], index: int, page: int = 0) -> Node | None:
+    """The button of key index (0-based) of page; None when the dump shows no such key."""
+    for n in _page_nodes(nodes, page):
+        parsed = parse_key_label(n.content_desc)
+        if parsed is not None and parsed[0] == index + 1:
+            return n
+    return None
+
+
+def tap_key(d: Device, index: int, page: int = 0) -> None:
+    """Touches key index (0-based) of page, brought into view first.
 
     UiError naming the key when its centre is outside the screen width
     (key_in_width): the grid scrolls sideways and this does not scroll it.
     """
 
     def finder(nodes: list[Node]) -> Node | None:
-        for n in nodes:
-            parsed = parse_key_label(n.content_desc)
-            if parsed is not None and parsed[0] == index + 1:
-                return n
-        return None
+        return key_node(nodes, index, page)
 
     what = tr(f"touche {index + 1}", f"key {index + 1}")
     node = nfc.bring_into_view(d, finder, what)

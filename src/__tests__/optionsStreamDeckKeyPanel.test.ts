@@ -155,6 +155,8 @@ beforeEach(async () => {
         removeItem: () => {},
     });
     vi.spyOn(window.history, "back").mockImplementation(() => {});
+    // jsdom draws no canvas: the faces show as text, as in a WebView without one.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     window.history.replaceState({}, "");
     showPage = vi.fn<(model: DeckModel, page: number) => void>();
     albums = [...ALBUMS];
