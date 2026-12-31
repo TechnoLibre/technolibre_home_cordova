@@ -1673,8 +1673,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "streamdeck.native-media",
                 label: { en: "Media keys run natively, screen off", fr: "Touches média en natif, écran éteint" },
                 description: {
-                    en: "With the screen off and the deck kept lit, the plugin runs the media keys itself and repaints them.",
-                    fr: "Écran éteint et deck gardé allumé, le plugin exécute lui-même les touches média et les repeint.",
+                    en: "With the screen off or the phone locked and the deck kept lit, the plugin runs the media keys itself, repaints them and draws the Neo's strip.",
+                    fr: "Écran éteint ou téléphone verrouillé et deck gardé allumé, le plugin exécute lui-même les touches média, les repeint et dessine la bande du Neo.",
                 },
                 status: "experimental",
                 howItWorks: {
@@ -1695,8 +1695,12 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "media keys of the page shown with the screen off "
                         + "(setNativeMediaKeys, deckNativeKeys) with a face rendered per "
                         + "state, whenever its page, layout or sleep mode changes; the "
-                        + "plugin repaints those keys at each player change. Album and page "
-                        + "keys stay with the page.",
+                        + "plugin repaints those keys at each player change. It draws the "
+                        + "Neo's strip too (NeoStripView, NeoStripRenderer on "
+                        + "AndroidStripCanvas, as renderInfoBar), each second while the "
+                        + "music plays, and DeckNowPlaying leaves it alone meanwhile "
+                        + "(nativeOwnsStrip). Album and page keys and the Plus's LCD stay "
+                        + "with the page.",
                     fr: "Environ une minute après l'extinction de l'écran, la WebView "
                         + "suspend la page : un appui transmis attend, non exécuté, et les "
                         + "rafraîchissements JS s'arrêtent. Écran éteint ou téléphone "
@@ -1716,8 +1720,12 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "(setNativeMediaKeys, deckNativeKeys) avec une face rendue par "
                         + "état, à chaque changement de sa page, de sa disposition ou du "
                         + "mode de veille ; le plugin repeint ces touches à chaque "
-                        + "changement du lecteur. Les touches d'album et de page restent à "
-                        + "la page.",
+                        + "changement du lecteur. Il dessine aussi la bande du Neo "
+                        + "(NeoStripView, NeoStripRenderer sur AndroidStripCanvas, comme "
+                        + "renderInfoBar), chaque seconde pendant la lecture, et "
+                        + "DeckNowPlaying la lui laisse pendant ce temps (nativeOwnsStrip). "
+                        + "Les touches d'album et de page et l'écran du Plus restent à la "
+                        + "page.",
                 },
                 dependsOn: ["streamdeck.sleep-music"],
                 demo: { kind: "options", sectionId: "keep-awake" },
@@ -1729,6 +1737,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/main/java/ca/erplibre/home/media/PlayerLink.java",
                     "android/app/src/main/java/ca/erplibre/home/media/RunningSignal.java",
                     "android/app/src/main/java/ca/erplibre/home/media/DeckPlayerBridge.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoStripView.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoStripRenderer.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/AndroidStripCanvas.java",
                     "src/services/streamdeck/deckNativeKeys.ts",
                     "src/services/streamDeckController.ts",
                 ],
@@ -1738,7 +1749,9 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaKeysTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeKeyMapTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NeoStripTest.java",
                     "src/__tests__/deckNativeKeys.test.ts",
+                    "src/__tests__/deckNowPlaying.test.ts",
                     "src/__tests__/streamDeckControllerMedia.test.ts",
                 ],
             },
@@ -2085,7 +2098,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "its own text (StreamDeckLcdTextRenderer.hold). On "
                         + "the Plus, a short touch on the LCD plays or pauses "
                         + "a live queue, and a dial steps the volume, one step "
-                        + "per tick, five at most per event.",
+                        + "per tick, five at most per event. With the screen "
+                        + "off and the deck kept lit, the plugin draws the "
+                        + "Neo's strip itself (streamdeck.native-media) and "
+                        + "DeckNowPlaying leaves it alone (nativeStrip).",
                     fr: "DeckNowPlaying suit l'instantané du lecteur : une file "
                         + "en cours, en lecture ou en pause, montre son titre, "
                         + "« Piste n sur N », l'album et le temps restant "
@@ -2102,7 +2118,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "le Plus, un toucher bref de l'écran lit ou met en "
                         + "pause une file en cours, et une molette règle le "
                         + "volume, un pas par cran, cinq au plus par "
-                        + "événement.",
+                        + "événement. Écran éteint et deck gardé allumé, le "
+                        + "plugin dessine lui-même la bande du Neo "
+                        + "(streamdeck.native-media) et DeckNowPlaying la lui "
+                        + "laisse (nativeStrip).",
                 },
                 status: "experimental",
                 dependsOn: [

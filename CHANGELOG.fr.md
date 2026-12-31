@@ -964,9 +964,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sur l'écran de verrouillage aussi, lecture/pause, précédente,
   suivante, volume, aléatoire et répéter sont
   désormais exécutés par le côté Android de l'application lui-même, écran
-  éteint, et leurs touches suivent le lecteur. Les touches d'album et de
-  page, et celles de notes, de galerie et de bibliothèque, attendent
-  toujours l'écran
+  éteint, et leurs touches suivent le lecteur ; la bande du Neo continue
+  de montrer ce qui joue, son temps décompté. Les touches d'album et de
+  page, celles de notes, de galerie et de bibliothèque, et l'écran du
+  Plus attendent toujours l'écran
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -50,8 +50,8 @@ import ca.erplibre.home.streamdeck.usb.UsbPermissionRequester;
  * keyed by USB device name internally and exposed by serial number to JS.
  * With the screen off and the deck kept lit through the sleep, it runs the
  * media keys itself on the player and repaints them (routeKey,
- * NativeMediaRoute): the WebView suspends the page about a minute after
- * the screen goes off.
+ * NativeMediaRoute), and draws the Neo's strip (paintNativeStrip): the
+ * WebView suspends the page about a minute after the screen goes off.
  */
 @CapacitorPlugin(name = "StreamDeckPlugin")
 public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Listener {
@@ -105,6 +105,8 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      *  "buttons work once then stop". */
     private final Map<String, Runnable> pendingCloseJobs = new HashMap<>();
     private static final long DETACH_DEBOUNCE_MS = 250L;
+    /** The Neo strip drawn natively counts the time each second. */
+    private static final long STRIP_TICK_MS = 1_000L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     /** The screen going on and off, sent to JS as screenChanged {on,
@@ -209,6 +211,13 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      *  without an entry is written at the next player change. Main
      *  looper only. */
     private final Map<String, Map<Integer, String>> nativePainted = new HashMap<>();
+    /** The page's « Track {index} of {count} », sent with setNativeMediaKeys. */
+    private volatile String nativeTrackOf;
+    /** deckId → the Neo strip frame last written natively (NeoStripView.frame,
+     *  "" for black). Main looper only. */
+    private final Map<String, String> stripFrames = new HashMap<>();
+    /** The strip's next tick, each second while the music plays natively. */
+    private final Runnable stripTick = this::paintNativeStrip;
     /** True between handleOnPause and handleOnResume — the only window
      *  where the wake-on-press path should actually fire an intent.
      *  Without this gate every press would relaunch MainActivity even
@@ -477,6 +486,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         if (hotplug != null) hotplug.detach(getContext());
         screenWatch.detach(getContext());
         lockPoll.watch(false);
+        mainHandler.removeCallbacks(stripTick);
         if (nativePlayer != null) nativePlayer.release();
         if (permissions != null) permissions.close();
         resetAllSessions();
@@ -1324,8 +1334,10 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /**
      * The media keys of the page deckId shows, pushed by the page whenever
      * its layout, page or faces change: {deckId, keys: [{key, action,
-     * faces: {state: base64}}]}, the faces in the format setKeyImage
-     * takes, one per state the key can show (NativeMediaKeys.faceState).
+     * faces: {state: base64}}], strings?: {trackOf}}, the faces in the
+     * format setKeyImage takes, one per state the key can show
+     * (NativeMediaKeys.faceState); trackOf, the page's « Track {index} of
+     * {count} », is what the Neo strip drawn natively shows.
      * Replaces the deck's map (NativeKeyMap.parse leaves out what is not a
      * media key); an empty keys array forgets it. While the media keys run
      * natively, the keys pushed are written again from the player's state.
@@ -1336,6 +1348,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     public void setNativeMediaKeys(PluginCall call) {
         DeckSession s = requireSession(call); if (s == null) return;
         List<NativeKeyMap.Key> keys = NativeKeyMap.parse(call.getArray("keys"), s.spec(), ANDROID_BASE64);
+        JSObject strings = call.getObject("strings");
+        String trackOf = strings == null ? null : strings.getString("trackOf");
+        if (trackOf != null) nativeTrackOf = trackOf;
         String deckId = s.serial();
         nativeKeys.put(deckId, keys);
         mainHandler.post(() -> {
@@ -1370,7 +1385,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /** The native player, made at first use. Main looper. */
     private DeckPlayerBridge nativePlayer() {
         if (nativePlayer == null) {
-            nativePlayer = new DeckPlayerBridge(getContext(), this::repaintNativeKeys);
+            nativePlayer = new DeckPlayerBridge(getContext(), this::nativePlayerChanged);
         }
         return nativePlayer;
     }
@@ -1399,12 +1414,55 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         if (now == nativeActive) return;
         nativeActive = now;
         nativePainted.clear();
+        stripFrames.clear();
+        mainHandler.removeCallbacks(stripTick);
         if (now) {
             nativePlayer().follow();
-            repaintNativeKeys();
+            nativePlayerChanged();
         } else if (nativePlayer != null) {
             nativePlayer.release();
         }
+    }
+
+    /** The native player changed, or its connection: its keys and the Neo
+     *  strips follow. Main looper. */
+    private void nativePlayerChanged() {
+        repaintNativeKeys();
+        paintNativeStrip();
+    }
+
+    /**
+     * While the media keys run natively, draws the strip of each Neo from
+     * the player (NeoStripView, NeoStripRenderer on an Android canvas) when
+     * its frame differs from the one last written there, then again each
+     * second while the music plays, the time counting down. Nothing
+     * playing any more, a strip that showed music goes black; one that
+     * showed none is left as it is. Nothing while the player's state is
+     * not known yet; no tick without a deck that has a strip. Main looper.
+     */
+    private void paintNativeStrip() {
+        mainHandler.removeCallbacks(stripTick);
+        if (!nativeActive || nativePlayer == null || !nativePlayer.settled()) return;
+        NeoStripView v = NeoStripView.of(nativePlayer.now(), nativeTrackOf);
+        String frame = v == null ? "" : v.frame();
+        boolean strips = false;
+        for (DeckSession s : registry.sessions()) {
+            DeckSpec spec = s.spec();
+            if (spec.infoBarCount <= 0) continue;
+            strips = true;
+            String last = stripFrames.get(s.serial());
+            if (frame.equals(last) || (v == null && last == null)) continue;
+            byte[] jpeg;
+            try {
+                jpeg = NeoStripRenderer.render(spec.infoBarW, spec.infoBarH, v, AndroidStripCanvas.FACTORY);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "native strip: " + e.getMessage());
+                continue;
+            }
+            s.queue().offerCoalesce(new NeoInfoBarWriteJob(s, 0, jpeg, null));
+            stripFrames.put(s.serial(), frame);
+        }
+        if (strips && v != null && nativePlayer.state().playing) mainHandler.postDelayed(stripTick, STRIP_TICK_MS);
     }
 
     /**

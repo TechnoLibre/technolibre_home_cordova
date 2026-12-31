@@ -15,7 +15,10 @@
  * A frame is written only while the deck is lit (deps.lit) and only when
  * it differs from the last one written there; a deck not lit when its
  * frame changed gets it at the next tick once lit. The tick runs each
- * second while a queue is live.
+ * second while a queue is live. While the plugin draws the Neo's strip
+ * itself (deps.nativeStrip: the screen off, the deck kept lit, when the
+ * WebView suspends this page), the strip is neither written nor cleared
+ * here; the Plus's LCD still is, while the page runs.
  */
 import type { PluginListenerHandle } from "@capacitor/core";
 import type { DeckInfo, StreamDeckPlugin } from "../../plugins/streamDeckPlugin";
@@ -48,6 +51,9 @@ export interface NowPlayingDeps {
     coverOf(albumId: string): Promise<HTMLImageElement | null>;
     /** Whether the decks are lit (StreamDeckController.isLit). */
     lit(): boolean;
+    /** Whether the plugin draws the Neo's strip itself now
+     *  (StreamDeckController.nativeOwnsStrip); absent is never. */
+    nativeStrip?: () => boolean;
     /** The Plus's own LCD text: held while the music shows there. */
     lcdText?: { hold(deckId: string, held: boolean): void };
     t: Translate;
@@ -293,10 +299,15 @@ export class DeckNowPlaying {
         return null;
     }
 
+    /** Whether the plugin draws the strip of d itself now. */
+    private nativeOwns(d: DeckInfo): boolean {
+        return screenOf(d) === "infobar" && (this.deps.nativeStrip?.() ?? false);
+    }
+
     private paint(d: DeckInfo, v: NowPlayingView, cover: HTMLImageElement | null): void {
         const screen = screenOf(d);
         if (screen === "lcd") this.deps.lcdText?.hold(d.deckId, true);
-        if (!this.deps.lit()) return;
+        if (!this.deps.lit() || this.nativeOwns(d)) return;
         const frame = JSON.stringify([v.title, v.track, v.album, timeText(v), screen === "lcd" && cover !== null]);
         if (this.written.get(d.deckId) === frame) return;
         this.written.set(d.deckId, frame);
@@ -320,7 +331,7 @@ export class DeckNowPlaying {
             this.deps.lcdText?.hold(d.deckId, false);
             return;
         }
-        if (!d.infoBars) return;
+        if (!d.infoBars || this.nativeOwns(d)) return;
         try {
             const bytes = renderInfoBar(d.infoBars, null);
             this.deps.plugin.setInfoBar({ deckId: d.deckId, index: 0, bytes }).catch((e) => this.failed(d, e));

@@ -456,6 +456,7 @@ async function startApp() {
 				return src ? loadImage(src) : null;
 			},
 			lit: () => streamDeckController.isLit(),
+			nativeStrip: () => streamDeckController.nativeOwnsStrip(),
 			lcdText: streamDeckLcdTextRenderer,
 			t,
 			log: (text) => streamDeckEventLog.add(text),

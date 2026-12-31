@@ -841,6 +841,13 @@ export class StreamDeckController {
         return this._deckLit();
     }
 
+    /** Whether the plugin draws the Neo's strip itself now: the screen
+     *  off or the phone locked (_locked), when the page cannot run, and
+     *  the deck kept lit, as its NativeMediaRoute.active reads. */
+    nativeOwnsStrip(): boolean {
+        return this.deckSleep !== "off" && this._locked();
+    }
+
     private _isHidden(): boolean {
         // Treat both 'hidden' and 'prerender' as "skip paint".
         return typeof document !== "undefined"
@@ -1558,7 +1565,8 @@ export class StreamDeckController {
     /**
      * Hands the plugin the media keys of the page deck shows with the
      * screen off (setNativeMediaKeys), each with a face rendered per state
-     * (deckNativeKeys), when they differ from the last ones handed: the
+     * (deckNativeKeys), and the « Track n of N » its Neo strip shows, when
+     * they differ from the last ones handed: the
      * plugin runs them itself with the screen off and the deck kept lit,
      * since the WebView suspends this page then. None with the deck going
      * dark (« off »), without a player, while the camera streamer owns
@@ -1575,8 +1583,9 @@ export class StreamDeckController {
         const pages = wanted && this.layouts.isReady() ? this._pagesOf(deck) : [];
         const page = pages.length > 0 ? this._pageOf(deck.deckId, pages.length) : 0;
         const keys = pages[page]?.keys ?? [];
+        const trackOf = t("media.player.track_of");
         const sig = JSON.stringify([
-            deck.keyImage, t("streamdeck.keys.tile.media_play"),
+            deck.keyImage, t("streamdeck.keys.tile.media_play"), trackOf,
             keys.map((k) => (k ? [k.action, k.icon ?? null, k.label ?? null] : null)),
         ]);
         const known = this.nativeSigs.has(deck.deckId);
@@ -1595,7 +1604,7 @@ export class StreamDeckController {
             null,
         ));
         Promise.resolve()
-            .then(() => StreamDeckPlugin.setNativeMediaKeys({ deckId: deck.deckId, keys: entries }))
+            .then(() => StreamDeckPlugin.setNativeMediaKeys({ deckId: deck.deckId, keys: entries, strings: { trackOf } }))
             .catch((e) => {
                 if (this.nativeSigs.get(deck.deckId) === sig) this.nativeSigs.delete(deck.deckId);
                 console.warn(`[streamdeck] native media keys deckId=${deck.deckId}:`, e);

@@ -14,7 +14,8 @@ import java.nio.file.Paths;
  * session to run: a keyChanged is routed on its way to the page by
  * NativeMediaRoute, marked handledNatively and run on the player with one
  * log line; the screen and the sleep mode switch the path; each player
- * command is the one MediaPlayerPlugin sends for the page.
+ * command is the one MediaPlayerPlugin sends for the page; the Neo strip
+ * is drawn from the native player and written without a call to settle.
  */
 public class NativeMediaSourceTest {
 
@@ -94,6 +95,23 @@ public class NativeMediaSourceTest {
         String service = read("media/MediaPlaybackService.java");
         assertTrue(body(service, "public void onCreate()").contains("RUNNING.started();"));
         assertTrue(body(service, "public void onDestroy()").contains("RUNNING.stopped();"));
+    }
+
+    @Test
+    public void the_neo_strip_follows_the_native_player_each_second() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        String changed = body(src, "private void nativePlayerChanged()");
+        assertTrue(changed.contains("repaintNativeKeys()"));
+        assertTrue(changed.contains("paintNativeStrip()"));
+        String strip = body(src, "private void paintNativeStrip()");
+        assertTrue(strip.contains("NeoStripView.of(nativePlayer.now(), nativeTrackOf)"));
+        assertTrue(strip.contains("NeoStripRenderer.render(spec.infoBarW, spec.infoBarH, v, AndroidStripCanvas.FACTORY)"));
+        assertTrue(strip.contains("new NeoInfoBarWriteJob(s, 0, jpeg, null)"));
+        assertTrue(strip.contains("if (strips && v != null && nativePlayer.state().playing) mainHandler.postDelayed(stripTick, STRIP_TICK_MS)"));
+        assertTrue("no tick without a strip", strip.contains("strips = true;"));
+        String job = read("streamdeck/NeoInfoBarWriteJob.java");
+        assertTrue(job.contains("if (call == null) return;"));
+        assertFalse(job.replace("if (call != null) call.reject(reason);", "").contains("call.reject("));
     }
 
     @Test

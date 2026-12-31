@@ -123,8 +123,12 @@ Plus, Neo.
       shuffle and repeat on the deck act at once, the screen off, and the
       play/pause, shuffle and repeat keys change face; logcat (tag
       `StreamDeckPlugin`) shows « native media press <action> » for each.
-      Unlock: nothing runs again at once, and the deck's faces match the
-      player. Do it again with « Stays lit, every key working ».
+      (Neo) The strip keeps counting the time down each second, at the
+      lock screen too, and follows a track change made from the deck; at
+      the end of the album
+      it goes black. Unlock: nothing runs again at once, and the deck's
+      faces and strip match the player. Do it again with « Stays lit,
+      every key working ».
 - [ ] « Stays lit, every key working », screen off for over 2 minutes:
       press a note key and a page key a few times, then unlock. Nothing
       runs at once at the unlock: the Stream Deck journal shows « stale
@@ -341,9 +345,12 @@ Plus, Neo.
       agissent aussitôt, écran éteint, et les touches lecture/pause,
       aléatoire et répéter changent de face ; logcat (étiquette
       `StreamDeckPlugin`) montre « native media press <action> » pour
-      chacun. Déverrouiller : rien ne s'exécute de nouveau d'un coup, et
-      les faces du deck correspondent au lecteur. Recommencer avec « Reste
-      allumé, toutes ses touches actives ».
+      chacun. (Neo) La bande continue de décompter le temps chaque seconde,
+      sur l'écran de verrouillage aussi, et suit un changement de piste
+      fait du deck ; à la fin de l'album,
+      elle devient noire. Déverrouiller : rien ne s'exécute de nouveau d'un
+      coup, et les faces et la bande du deck correspondent au lecteur.
+      Recommencer avec « Reste allumé, toutes ses touches actives ».
 - [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
       plus de 2 minutes : appuyer quelques fois sur une touche de note et
       une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup

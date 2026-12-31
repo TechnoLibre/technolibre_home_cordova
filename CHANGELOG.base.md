@@ -861,8 +861,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   either « Stays lit » choice, at the lock screen too, play/pause,
   previous, next, volume, shuffle
   and repeat are now run by Android's side of the app itself, the screen
-  off, and their keys follow the player. Album and page keys, and the
-  note, gallery and library keys, still wait for the screen
+  off, and their keys follow the player; the Neo's strip keeps showing
+  what plays, its time counting down. Album and page keys, the note,
+  gallery and library keys, and the Plus's screen still wait for the
+  screen
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3438,9 +3440,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sur l'écran de verrouillage aussi, lecture/pause, précédente,
   suivante, volume, aléatoire et répéter sont
   désormais exécutés par le côté Android de l'application lui-même, écran
-  éteint, et leurs touches suivent le lecteur. Les touches d'album et de
-  page, et celles de notes, de galerie et de bibliothèque, attendent
-  toujours l'écran
+  éteint, et leurs touches suivent le lecteur ; la bande du Neo continue
+  de montrer ce qui joue, son temps décompté. Les touches d'album et de
+  page, celles de notes, de galerie et de bibliothèque, et l'écran du
+  Plus attendent toujours l'écran
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

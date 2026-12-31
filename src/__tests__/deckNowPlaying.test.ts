@@ -190,6 +190,30 @@ describe("DeckNowPlaying", () => {
         expect(plugin.setInfoBar).not.toHaveBeenCalled();
     });
 
+    it("while the plugin draws the Neo's strip itself, the page writes it not, the Plus's LCD still", async () => {
+        snap = live();
+        let native = true;
+        const { np, plugin } = make([PLUS, NEO], { nativeStrip: () => native });
+        await np.start();
+        await vi.advanceTimersByTimeAsync(0);
+        clock += 1_000;
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(plugin.setInfoBar).not.toHaveBeenCalled();
+        expect(plugin.setLcdImage).toHaveBeenCalled();
+        // The queue ends meanwhile: the plugin clears its strip, the page leaves it.
+        snap = emptySnapshot(clock);
+        notify?.();
+        expect(plugin.setInfoBar).not.toHaveBeenCalled();
+        // The screen back on, the page draws the strip again at its next tick.
+        native = false;
+        snap = live();
+        notify?.();
+        clock += 1_000;
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(plugin.setInfoBar).toHaveBeenCalled();
+        await np.stop();
+    });
+
     it("the Plus draws the album cover once it loads", async () => {
         snap = live();
         const cover = { naturalWidth: 10, naturalHeight: 10 } as HTMLImageElement;

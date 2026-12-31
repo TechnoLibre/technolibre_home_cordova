@@ -384,11 +384,14 @@ interface StreamDeckPluginApi {
      * the deck kept lit (setWakeOnKeyPress), the plugin runs these keys
      * itself on the player, marks their keyChanged handledNatively, and
      * repaints them from the player's state. Replaces the deck's map; an
-     * empty keys forgets it. Resolves with the number of keys kept.
+     * empty keys forgets it. strings.trackOf, « Track {index} of {count} »
+     * in the app's language, is what the plugin's own drawing of the Neo's
+     * strip shows with the screen off. Resolves with the number of keys kept.
      */
     setNativeMediaKeys(opts: {
         deckId: string;
         keys: { key: number; action: string; faces: Record<string, string> }[];
+        strings?: { trackOf: string };
     }): Promise<{ keys: number }>;
 
     addListener(

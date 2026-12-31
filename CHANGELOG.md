@@ -855,8 +855,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   either « Stays lit » choice, at the lock screen too, play/pause,
   previous, next, volume, shuffle
   and repeat are now run by Android's side of the app itself, the screen
-  off, and their keys follow the player. Album and page keys, and the
-  note, gallery and library keys, still wait for the screen
+  off, and their keys follow the player; the Neo's strip keeps showing
+  what plays, its time counting down. Album and page keys, the note,
+  gallery and library keys, and the Plus's screen still wait for the
+  screen
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

@@ -11,6 +11,9 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.core.content.ContextCompat;
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.session.MediaController;
@@ -22,7 +25,12 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
+
 import ca.erplibre.home.streamdeck.NativeMediaKeys;
+import ca.erplibre.home.streamdeck.NeoStripView;
 
 /**
  * The player as the Stream Deck plugin drives it while the page is
@@ -34,7 +42,8 @@ import ca.erplibre.home.streamdeck.NativeMediaKeys;
  * keeps the mirrored ones), and one step of the music stream, Android's
  * volume panel shown, for the volume, which needs no service. state()
  * reads the controller as MediaPlayerPlugin.stateOf does; with no
- * controller it is inactive, paused, shuffle off, repeat off.
+ * controller it is inactive, paused, shuffle off, repeat off. now() reads
+ * what the Neo strip shows.
  *
  * The connection is a PlayerLink: join() connects when the service runs
  * and no controller exists; follow() joins now and at each later start of
@@ -168,6 +177,38 @@ public final class DeckPlayerBridge implements NativeMediaKeys.Player {
             c.isPlaying(),
             c.getShuffleModeEnabled(),
             PlayerModes.repeatName(c.getRepeatMode()));
+    }
+
+    /**
+     * What the Neo strip shows of the player, read as
+     * MediaPlayerPlugin.stateOf reads it: the current file's title and
+     * name, its index and the queue's length, the album's name from the
+     * session extras, the length (-1 while unknown), the position and
+     * whether it plays. Null without a controller.
+     */
+    public NeoStripView.Now now() {
+        MediaController c = link.controller();
+        if (c == null) return null;
+        boolean active = PlayerModes.isActive(c.getMediaItemCount(), c.getPlaybackState());
+        MediaItem item = c.getCurrentMediaItem();
+        if (item == null) return new NeoStripView.Now(active, null, null, 0, 0, null, -1, 0, false);
+        MediaMetadata m = c.getMediaMetadata();
+        long duration = c.getDuration();
+        return new NeoStripView.Now(active,
+            AlbumQueue.title(m.title, m.displayTitle).toString(), item.mediaId,
+            c.getCurrentMediaItemIndex(), c.getMediaItemCount(), albumNameOf(c.getSessionExtras()),
+            duration == C.TIME_UNSET ? -1 : duration, Math.max(0L, c.getCurrentPosition()), c.isPlaying());
+    }
+
+    /** The name of the album the service put in the session extras, null without one. */
+    private static String albumNameOf(Bundle extras) {
+        String json = extras == null ? null : extras.getString(PlayerCommands.KEY_JSON);
+        if (json == null) return null;
+        try {
+            return AlbumRef.parse(new JSONObject(json)).albumName;
+        } catch (JSONException | IllegalArgumentException e) {
+            return null;
+        }
     }
 
     @Override

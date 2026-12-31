@@ -15,7 +15,8 @@ import ca.erplibre.home.streamdeck.lcd.LcdEncoder;
  * python-elgato-streamdeck's SCREEN_FLIP (True, True).
  *
  * Validation of {@code index} happens in StreamDeckPlugin before this job is
- * queued; here we just paginate and write.
+ * queued; here we just paginate and write. A null call is a write of the
+ * plugin's own (the strip drawn natively, screen off): nothing to settle.
  */
 final class NeoInfoBarWriteJob extends WriteJob {
 
@@ -34,9 +35,14 @@ final class NeoInfoBarWriteJob extends WriteJob {
     @Override public String slotKey() { return "infobar:" + index; }
 
     @Override public void resolveDropped() {
+        if (call == null) return;
         JSObject r = new JSObject();
         r.put("dropped", true);
         call.resolve(r);
+    }
+
+    private void reject(String reason) {
+        if (call != null) call.reject(reason);
     }
 
     @Override
@@ -46,21 +52,22 @@ final class NeoInfoBarWriteJob extends WriteJob {
                     || (jpegBytes[0] & 0xFF) != 0xFF
                     || (jpegBytes[1] & 0xFF) != 0xD8
                     || (jpegBytes[2] & 0xFF) != 0xFF) {
-                call.reject("image_decode_failed:infobar_requires_jpeg");
+                reject("image_decode_failed:infobar_requires_jpeg");
                 return;
             }
             List<byte[]> pages = LcdEncoder.paginateNeoScreen(jpegBytes);
             session.writePages(pages);
+            if (call == null) return;
             JSObject r = new JSObject();
             r.put("dropped", false);
             call.resolve(r);
         } catch (IllegalArgumentException e) {
-            call.reject("image_oversized:" + e.getMessage());
+            reject("image_oversized:" + e.getMessage());
         } catch (DeckSession.DeckIoException e) {
-            call.reject(e.getMessage());
+            reject(e.getMessage());
             throw e;    // counted by the writer (see WriterStep)
         } catch (Throwable t) {
-            call.reject("infobar_write_failed:" + t.getMessage());
+            reject("infobar_write_failed:" + t.getMessage());
         }
     }
 }

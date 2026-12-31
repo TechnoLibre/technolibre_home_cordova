@@ -38,7 +38,7 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
             keyListenerReady: vi.fn<() => Promise<{ delivered: number; dropped: number }>>(),
             screenState: vi.fn<() => Promise<{ on?: boolean; locked?: boolean } | undefined>>(),
             watchLock: vi.fn<(o: { on: boolean }) => Promise<void>>(),
-            setNativeMediaKeys: vi.fn<(o: { deckId: string; keys: { key: number; action: string; faces: Record<string, string> }[] }) => Promise<{ keys: number }>>(),
+            setNativeMediaKeys: vi.fn<(o: { deckId: string; keys: { key: number; action: string; faces: Record<string, string> }[]; strings?: { trackOf: string } }) => Promise<{ keys: number }>>(),
             addListener: vi.fn<(name: string, fn: Handler) => Promise<{ remove: () => Promise<void> }>>(),
         },
         listeners: ls,
@@ -430,6 +430,8 @@ describe("StreamDeckController media keys", () => {
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
         const pushed = mockPlugin.setNativeMediaKeys.mock.calls[0][0];
         expect(pushed.deckId).toBe("MK01");
+        // The Neo strip the plugin draws names the track in the app's language.
+        expect(pushed.strings?.trackOf).toMatch(/\{index\}.*\{count\}/);
         const byKey = new Map(pushed.keys.map((k) => [k.key, k]));
         // The 3×5 music page: toggle on 1, shuffle on 5, repeat on 6; album keys stay with the page.
         expect(byKey.get(1)?.action).toBe("media_toggle");
@@ -445,7 +447,7 @@ describe("StreamDeckController media keys", () => {
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
         c.sleepMode("off");
         await settle();
-        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [] });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [], strings: { trackOf: expect.any(String) } });
         await c.ctrl.stop();
     });
 
@@ -457,10 +459,29 @@ describe("StreamDeckController media keys", () => {
         await settle();
         await c.ctrl.setGalleryActive(true, [{ url: "u", index: 0 }]);
         await settle();
-        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [] });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [], strings: { trackOf: expect.any(String) } });
         c.sleepMode("media");
         await settle();
         expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].keys.length).toBeGreaterThan(0);
+        await c.ctrl.stop();
+    });
+
+    it("the plugin owns the Neo strip while the page cannot run and the deck kept lit only", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [MK2] });
+        await c.ctrl.start();
+        await settle();
+        listeners["screenChanged"]({ on: false, locked: true });
+        expect(c.ctrl.nativeOwnsStrip()).toBe(false);
+        c.sleepMode("media");
+        expect(c.ctrl.nativeOwnsStrip()).toBe(true);
+        c.sleepMode("lit");
+        expect(c.ctrl.nativeOwnsStrip()).toBe(true);
+        // The keyguard keeps the page hidden with the screen on too.
+        listeners["screenChanged"]({ on: true, locked: true });
+        expect(c.ctrl.nativeOwnsStrip()).toBe(true);
+        listeners["lockChanged"]({ locked: false });
+        expect(c.ctrl.nativeOwnsStrip()).toBe(false);
         await c.ctrl.stop();
     });
 

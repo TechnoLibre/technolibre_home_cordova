@@ -118,8 +118,12 @@ Plus, Neo.
       shuffle and repeat on the deck act at once, the screen off, and the
       play/pause, shuffle and repeat keys change face; logcat (tag
       `StreamDeckPlugin`) shows « native media press <action> » for each.
-      Unlock: nothing runs again at once, and the deck's faces match the
-      player. Do it again with « Stays lit, every key working ».
+      (Neo) The strip keeps counting the time down each second, at the
+      lock screen too, and follows a track change made from the deck; at
+      the end of the album
+      it goes black. Unlock: nothing runs again at once, and the deck's
+      faces and strip match the player. Do it again with « Stays lit,
+      every key working ».
 - [ ] « Stays lit, every key working », screen off for over 2 minutes:
       press a note key and a page key a few times, then unlock. Nothing
       runs at once at the unlock: the Stream Deck journal shows « stale

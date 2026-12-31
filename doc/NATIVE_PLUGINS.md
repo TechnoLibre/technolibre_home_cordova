@@ -450,7 +450,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `setLcdImage({deckId, bytes})` | Plus only — a full 800×100 JPEG. |
 | `setLcdRegion({deckId, x, y, w, h, bytes})` | Plus only — a JPEG for a partial region. |
 | `setInfoBar({deckId, index, bytes})` | Neo only — a 248×58 JPEG on the info screen. The Neo has a single screen; `index` must be 0 (forward compatibility with future models). The screen is mounted like the keys: send the image rotated 180°. |
-| `setNativeMediaKeys({deckId, keys})` | The media keys of the page the deck shows with the screen off, `[{key, action, faces}]`, `faces` holding one image per state the key can show (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, else `default`) in `setKeyImage`'s format. Replaces the deck's map (`NativeKeyMap`); an empty `keys` forgets it. See « Screen off: native media keys ». Resolves `{keys}`. |
+| `setNativeMediaKeys({deckId, keys, strings?})` | The media keys of the page the deck shows with the screen off, `[{key, action, faces}]`, `faces` holding one image per state the key can show (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, else `default`) in `setKeyImage`'s format. Replaces the deck's map (`NativeKeyMap`); an empty `keys` forgets it. `strings.trackOf`, « Track {index} of {count} » in the app's language, is what the Neo strip drawn natively shows. See « Screen off: native media keys ». Resolves `{keys}`. |
 | `getPowerOptions()` | Resolves `{showOverLockScreen, keepAwake}`, both `false` until the user turns them on. |
 | `setPowerOptions({showOverLockScreen?, keepAwake?})` | Stores the fields given and leaves the others; resolves with both. `keepAwake` — a partial wake lock and a 700 ms USB heartbeat while a deck is open, the lock also while a self-closed deck waits to be reopened — applies at once to the open decks. `showOverLockScreen` lets a launch caused by the deck (a USB attach, or a key press relaunch) show the app over the lock screen, except while `setWakeOnKeyPress`'s `screenOff` is false, and is the only way a deck key press turns the screen on. The app couples `keepAwake` with the deck's choice for the phone's sleep in the Sleep section (dark, lit with every key, lit for music), which arms `setWakeOnKeyPress`: both lit choices need `keepAwake` and turn it on first, and stay as they were when `keepAwake` stays off; turning `keepAwake` off sets the deck back to dark first. App boot arms `setWakeOnKeyPress` as stored, except a lit choice stored with `keepAwake` off: boot sets the deck back to dark, never `keepAwake` on, and writes one Stream Deck journal line saying so (`src/services/deckSleepCoupling.ts`). |
 | `setWakeOnKeyPress({enabled, screenOff?, mode?})` | Arms or disarms the key-press wake; resolves `{enabled, screenOff, mode}`. `mode` is the deck's sleep mode, `off`, `lit` or `media`; absent, the one `enabled` and `screenOff` stand for (`lit` for enabled, `media` for `screenOff` false, else `off`). Kept lit, the media keys run natively with the screen off (« Screen off: native media keys »). The plugin stores `screenOff` alone (`DeckPowerOptions`), which MainActivity reads before the WebView starts: while it is false, a USB attach shows nothing over the lock screen either (`showOverLockScreenFor`). With the app paused, a key press with the screen off turns it on and brings the app forward when `showOverLockScreen` is on, unless `screenOff` is false (absent is true), as while the deck plays music with the phone asleep; `enabled` also brings the app forward over a lit screen (`DeckPowerOptions.bringAppForwardOnKeyPress`, `wakeScreenOnKeyPress`). Otherwise the screen stays as it is and the press arrives as `keyChanged` only. |
@@ -504,10 +504,17 @@ the page never runs it again. Each native press writes one logcat line, tag `Str
 `native media press <action>: <result>`. The plugin repaints those keys
 on each change of the player, from the faces the page rendered ahead for
 each state (`setNativeMediaKeys`, pushed whenever its page, layout or
-faces change). Album and page keys, and the note, gallery and library
-keys, stay with the page: they wait for the screen, and a press of theirs
-delivered late is dropped (`keyChanged`). The screen back on, the page
-takes the keys back and repaints from the player's real state.
+faces change). It also draws the Neo's info strip itself, as the page's
+`renderInfoBar` does (`NeoStripView`, `NeoStripRenderer` on an Android
+canvas, 248×58 rotated 180°, JPEG): the title, the album and « Track n of
+N » (`strings.trackOf` of `setNativeMediaKeys`), the time left counted
+down each second while the music plays, no tick without a Neo open,
+black once the queue ends; the page leaves the strip to it meanwhile. The
+Plus's LCD is not drawn natively. Album and page keys, and the note,
+gallery and library keys, stay with the page: they wait for the unlock,
+and a press of theirs delivered late is dropped (`keyChanged`). The phone
+unlocked, the page takes the keys back and repaints from the player's
+real state.
 
 ### Automatic reopen
 
