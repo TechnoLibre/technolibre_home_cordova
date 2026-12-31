@@ -1272,7 +1272,16 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "keyListenerReady, so a press the plugin held since "
                         + "launch reaches that handler; the decks found at "
                         + "boot are painted only after that call, so their "
-                        + "USB writes do not age the held presses.",
+                        + "USB writes do not age the held presses. Each "
+                        + "keyChanged carries atMs, the wall-clock time the "
+                        + "reader saw it, and held for a press the plugin "
+                        + "held: a press delivered more than 2 s after atMs "
+                        + "runs nothing, logged (deckPressAge), since the "
+                        + "WebView suspends the page about a minute after "
+                        + "the screen goes off and delivers the presses of "
+                        + "that time at once when it resumes; so does a "
+                        + "Plus touch or dial turn, which carries atMs too "
+                        + "(DeckNowPlaying).",
                     fr: "S'abonne à keyChanged sur chaque deck, throttlé à 150 "
                         + "ms pour éviter le crash IME du WebView. La surface "
                         + "d'accueil est la page courante de la disposition du "
@@ -1352,7 +1361,16 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "gestionnaire ; les decks trouvés au démarrage ne "
                         + "sont peints qu'après cet appel, pour que leurs "
                         + "écritures USB ne vieillissent pas les touches "
-                        + "retenues.",
+                        + "retenues. Chaque keyChanged porte atMs, l'heure "
+                        + "murale où le lecteur l'a vu, et held pour une "
+                        + "touche que le plugin a retenue : une touche livrée "
+                        + "plus de 2 s après atMs ne lance rien, journalisée "
+                        + "(deckPressAge), puisque la WebView suspend la page "
+                        + "environ une minute après l'extinction de l'écran "
+                        + "et livre d'un coup les touches de ce temps à sa "
+                        + "reprise ; de même un toucher ou un cran de "
+                        + "molette du Plus, qui porte aussi atMs "
+                        + "(DeckNowPlaying).",
                 },
                 status: "stable",
                 dependsOn: [
@@ -1363,6 +1381,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/services/streamDeckController.ts",
                     "src/services/streamDeckHealth.ts",
+                    "src/services/streamdeck/deckPressAge.ts",
                     "src/services/note/autoRecord.ts",
                     "src/services/phoneLock.ts",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/ScreenWatch.java",

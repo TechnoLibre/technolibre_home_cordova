@@ -474,11 +474,11 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `deckConnected` | `{deckId, info, reason?}` |
 | `deckDisconnected` | `{deckId, reason}`. `reason` vaut `usb_lost` (débranché), `usb_lost:<détail du transfert>` (les écritures échouaient de suite), `restart_requested`, `app_destroyed`, ou un échec du lecteur (`polled_reset`, `usb_request_…`, `bulk_read_threw:…`, `polled_threw:…`) : comparer le préfixe. Envoyé une fois par deck, quand sa dernière session se ferme. |
 | `permissionDenied` | `{deckId, reason}`. `reason` vaut `permission_missing` (aucun accord n'a atteint un branchement en 30 s), `permission_timeout` (le dialogue du plugin est resté sans réponse), `permission_denied`, ou un échec d'ouverture. Le journal écrit les trois premiers comme la façon d'accorder la permission. |
-| `keyChanged` | `{deckId, key, pressed}`. Retenu jusqu'à `keyListenerReady`. |
-| `dialRotated` | `{deckId, dial, delta}` (Plus) |
-| `dialPressed` | `{deckId, dial, pressed}` (Plus) |
-| `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?}` (Plus) |
-| `neoTouched` | `{deckId, index, pressed}` (Neo) |
+| `keyChanged` | `{deckId, key, pressed, atMs, held?}` : `atMs` est l'heure murale à laquelle le lecteur a vu la transition ; `held` marque un événement retenu jusqu'à `keyListenerReady`. Le contrôleur écarte une pression livrée plus de 2 s après `atMs` (`deckPressAge`), sauf `held` : la WebView suspend la page environ une minute après l'extinction de l'écran, et livre d'un coup les pressions de ce temps à sa reprise. |
+| `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` comme celui de `keyChanged` : un cran livré plus de 2 s en retard ne change pas le volume (`deckNowPlaying`, `deckPressAge`), journalisé. |
+| `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
+| `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). Un toucher livré plus de 2 s en retard ne lance ni ne met en pause, journalisé. |
+| `neoTouched` | `{deckId, index, pressed, atMs}` (Neo) |
 | `screenChanged` | `{on, locked}` — l'écran s'est allumé ou éteint, avec le verrouillage lu à ce moment (`ScreenWatch`, un récepteur de `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF` et `ACTION_USER_PRESENT` inscrit de `load` à `handleOnDestroy`). Le verrou peut se fermer après l'extinction de l'écran : l'app compte l'écran éteint pour verrouillé. |
 | `lockChanged` | `{locked}` — l'utilisateur a déverrouillé le téléphone (`ACTION_USER_PRESENT`, envoyé une fois l'écran de verrouillage levé, avec le verrouillage lu à ce moment, après quoi la lecture suivie envoie sa lecture suivante quelle qu'elle soit) ; ou, pendant que `watchLock` lit le verrouillage, la lecture : la première, puis chaque changement et chaque lecture verrouillée. |
 | `writeFailed` | `{deckId, key, reason}` — une entrée de `setKeyImagesBatch` en échec (image refusée, transfert en échec). Envoyé une fois par touche et raison, jusqu'à ce qu'une écriture sur cette touche réussisse. |

@@ -15,6 +15,19 @@ public class KeyEventGateTest {
         new KeyEventGate<>(delivered::add, 4, 10_000L);
 
     @Test
+    public void held_events_go_through_deliverHeld_and_later_ones_through_deliver() {
+        List<String> seen = new ArrayList<>();
+        KeyEventGate<String> marking = new KeyEventGate<>(new KeyEventGate.Sink<String>() {
+            @Override public void deliver(String event) { seen.add("now:" + event); }
+            @Override public void deliverHeld(String event) { seen.add("held:" + event); }
+        }, 4, 10_000L);
+        marking.submit("p0", 0L);
+        marking.open(10L);
+        marking.submit("p1", 20L);
+        assertEquals(Arrays.asList("held:p0", "now:p1"), seen);
+    }
+
+    @Test
     public void a_closed_gate_holds_events() {
         gate.submit("p0", 0L);
         gate.submit("r0", 10L);

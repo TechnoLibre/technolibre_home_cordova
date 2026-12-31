@@ -121,6 +121,16 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Reste allumé pour la musique », un album en cours,
       écran éteint : la bande du Neo et l'écran du Plus continuent de
       décompter le temps et suivent un changement de piste fait du deck.
+- [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
+      plus de 2 minutes : appuyer quelques fois sur une touche de note et
+      une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup
+      au déverrouillage : le journal du Stream Deck montre « stale press
+      dropped » pour chacun de ces appuis.
+- [ ] (Plus) « Reste allumé, toutes ses touches actives », un album en
+      cours, écran éteint depuis plus de 2 minutes : toucher deux fois
+      l'écran et tourner une molette de quelques crans, puis déverrouiller.
+      Ni lecture/pause ni le volume ne sautent au déverrouillage : le
+      journal montre « stale touch dropped » et « stale turn dropped ».
 - [ ] « Reste allumé pour la musique », Applications › Galerie ouverte,
       téléphone protégé par un NIP : éteindre l'écran. Le deck montre ses
       touches de musique, pas la galerie ; allumer l'écran sur l'écran de

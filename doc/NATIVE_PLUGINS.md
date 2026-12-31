@@ -469,11 +469,11 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `deckConnected` | `{deckId, info, reason?}` |
 | `deckDisconnected` | `{deckId, reason}`. `reason` is `usb_lost` (unplugged), `usb_lost:<transfer detail>` (writes kept failing), `restart_requested`, `app_destroyed`, or a reader failure (`polled_reset`, `usb_request_…`, `bulk_read_threw:…`, `polled_threw:…`): match on the prefix. Sent once per deck, when its last session closes. |
 | `permissionDenied` | `{deckId, reason}`. `reason` is `permission_missing` (no grant reached a hotplug attach within 30 s), `permission_timeout` (the plugin's dialog got no answer), `permission_denied`, or an open failure. The journal writes the first three as how to grant the permission. |
-| `keyChanged` | `{deckId, key, pressed}`. Held until `keyListenerReady`. |
-| `dialRotated` | `{deckId, dial, delta}` (Plus) |
-| `dialPressed` | `{deckId, dial, pressed}` (Plus) |
-| `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?}` (Plus) |
-| `neoTouched` | `{deckId, index, pressed}` (Neo) |
+| `keyChanged` | `{deckId, key, pressed, atMs, held?}`: `atMs` is the wall-clock time the reader saw the transition; `held` marks an event held until `keyListenerReady`. The controller drops a press delivered more than 2 s after `atMs` (`deckPressAge`), unless `held`: the WebView suspends the page about a minute after the screen goes off, and delivers the presses of that time at once when it resumes. |
+| `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` as `keyChanged`'s: a turn delivered more than 2 s late does not step the volume (`deckNowPlaying`, `deckPressAge`), logged. |
+| `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
+| `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). A touch delivered more than 2 s late does not play or pause, logged. |
+| `neoTouched` | `{deckId, index, pressed, atMs}` (Neo) |
 | `screenChanged` | `{on, locked}` — the screen went on or off, with the lock read then (`ScreenWatch`, a receiver of `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF` and `ACTION_USER_PRESENT` registered from `load` to `handleOnDestroy`). The keyguard may lock after the screen goes off, so the app counts the screen off as locked. |
 | `lockChanged` | `{locked}` — the user unlocked the phone (`ACTION_USER_PRESENT`, sent once the keyguard is gone, with the lock read then, after which the poll sends its next reading whatever it is); or, while `watchLock` polls, the lock read: the poll's first reading, then each change and each locked reading. |
 | `writeFailed` | `{deckId, key, reason}` — a `setKeyImagesBatch` entry that failed (rejected image, failed transfer). Sent once per key and reason, until a write to that key succeeds. |

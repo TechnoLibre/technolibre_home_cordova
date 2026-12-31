@@ -394,6 +394,28 @@ describe("StreamDeckController media keys", () => {
         await c.ctrl.stop();
     });
 
+    it("a press delivered over 2 s after it happened is dropped, logged, unless held", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        await c.ctrl.start();
+        await settle();
+        clock += 10_000;
+        vi.setSystemTime(clock);
+        // Key 1 is the toggle of the 3×5 music page.
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 2_500 });
+        expect(c.media.player.toggle).not.toHaveBeenCalled();
+        expect(c.log).toHaveBeenCalledWith("streamdeck key 1: stale press dropped, 2.5 s late");
+        clock += 1_000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 2_500, held: true });
+        expect(c.media.player.toggle).toHaveBeenCalledTimes(1);
+        clock += 1_000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 100 });
+        expect(c.media.player.toggle).toHaveBeenCalledTimes(2);
+        await c.ctrl.stop();
+    });
+
     it("a player change repaints only the keys whose face changed", async () => {
         const c = make({ boot: [MK2], player: snap({ playing: false }) });
         storeMusic(c, "mk2", []);

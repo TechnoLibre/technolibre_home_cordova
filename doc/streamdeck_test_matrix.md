@@ -107,6 +107,15 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Stays lit for music », an album playing, screen off:
       the Neo's strip and the Plus's LCD keep counting the time down and
       follow a track change made from the deck.
+- [ ] « Stays lit, every key working », screen off for over 2 minutes:
+      press a note key and a page key a few times, then unlock. Nothing
+      runs at once at the unlock: the Stream Deck journal shows « stale
+      press dropped » for each of these presses.
+- [ ] (Plus) « Stays lit, every key working », an album playing, screen
+      off for over 2 minutes: touch the LCD twice and turn a dial a few
+      notches, then unlock. Neither play/pause nor the volume jumps at
+      the unlock: the journal shows « stale touch dropped » and « stale
+      turn dropped ».
 - [ ] « Stays lit for music », Applications › Gallery open, phone with a
       PIN: turn the screen off. The deck shows its music keys, not the
       gallery; turn the screen on at the lock screen: the gallery comes

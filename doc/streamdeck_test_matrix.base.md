@@ -112,6 +112,15 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Stays lit for music », an album playing, screen off:
       the Neo's strip and the Plus's LCD keep counting the time down and
       follow a track change made from the deck.
+- [ ] « Stays lit, every key working », screen off for over 2 minutes:
+      press a note key and a page key a few times, then unlock. Nothing
+      runs at once at the unlock: the Stream Deck journal shows « stale
+      press dropped » for each of these presses.
+- [ ] (Plus) « Stays lit, every key working », an album playing, screen
+      off for over 2 minutes: touch the LCD twice and turn a dial a few
+      notches, then unlock. Neither play/pause nor the volume jumps at
+      the unlock: the journal shows « stale touch dropped » and « stale
+      turn dropped ».
 - [ ] « Stays lit for music », Applications › Gallery open, phone with a
       PIN: turn the screen off. The deck shows its music keys, not the
       gallery; turn the screen on at the lock screen: the gallery comes
@@ -306,6 +315,16 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Reste allumé pour la musique », un album en cours,
       écran éteint : la bande du Neo et l'écran du Plus continuent de
       décompter le temps et suivent un changement de piste fait du deck.
+- [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
+      plus de 2 minutes : appuyer quelques fois sur une touche de note et
+      une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup
+      au déverrouillage : le journal du Stream Deck montre « stale press
+      dropped » pour chacun de ces appuis.
+- [ ] (Plus) « Reste allumé, toutes ses touches actives », un album en
+      cours, écran éteint depuis plus de 2 minutes : toucher deux fois
+      l'écran et tourner une molette de quelques crans, puis déverrouiller.
+      Ni lecture/pause ni le volume ne sautent au déverrouillage : le
+      journal montre « stale touch dropped » et « stale turn dropped ».
 - [ ] « Reste allumé pour la musique », Applications › Galerie ouverte,
       téléphone protégé par un NIP : éteindre l'écran. Le deck montre ses
       touches de musique, pas la galerie ; allumer l'écran sur l'écran de

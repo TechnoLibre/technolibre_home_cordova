@@ -9,7 +9,8 @@
  * Neo's strip is cleared and the Plus's LCD goes back to its own text
  * (lcdText.hold). On the Plus, a short touch on the LCD plays or pauses
  * a live queue, and a dial turned steps the volume, one step per tick,
- * at most MAX_STEPS per event.
+ * at most MAX_STEPS per event; a touch or a turn delivered late
+ * (deckPressAge), as the page resumes from a suspension, runs nothing.
  *
  * A frame is written only while the deck is lit (deps.lit) and only when
  * it differs from the last one written there; a deck not lit when its
@@ -20,6 +21,7 @@ import type { PluginListenerHandle } from "@capacitor/core";
 import type { DeckInfo, StreamDeckPlugin } from "../../plugins/streamDeckPlugin";
 import { codeOf, positionAt, type MediaPlayerService, type PlayerSnapshot } from "../media/mediaPlayerService";
 import type { Translate } from "./deckKeyFaces";
+import { staleBy } from "./deckPressAge";
 import { encodeCanvas } from "./deckTileRenderer";
 
 /** At most this many volume steps for one dialRotated event. */
@@ -226,9 +228,11 @@ export class DeckNowPlaying {
             this.written.delete(ev.deckId);
         }));
         this.listeners.push(await p.addListener("lcdTouched", (ev) => {
+            if (this.stale(ev, "lcd touch", "touch")) return;
             if (ev.type === "short") this.touch();
         }));
         this.listeners.push(await p.addListener("dialRotated", (ev) => {
+            if (this.stale(ev, `dial ${ev.dial}`, "turn")) return;
             void this.dial(ev.delta);
         }));
         this.unsubscribe = this.deps.player.subscribe(() => this.update());
@@ -243,6 +247,16 @@ export class DeckNowPlaying {
             try { await h.remove(); } catch { /* ignore */ }
         }
         this.listeners = [];
+    }
+
+    /** Whether ev reaches the page too late to run (staleBy): the
+     *  touches and turns of a suspended page's sleep are dropped, logged
+     *  as « streamdeck <what>: stale <kind> dropped, n s late ». */
+    private stale(ev: { atMs?: number }, what: string, kind: string): boolean {
+        const late = staleBy(ev, this.now());
+        if (late === null) return false;
+        this.log(`streamdeck ${what}: stale ${kind} dropped, ${(late / 1000).toFixed(1)} s late`);
+        return true;
     }
 
     private add(d: DeckInfo): void {

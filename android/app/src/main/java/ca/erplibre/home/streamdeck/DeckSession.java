@@ -880,8 +880,8 @@ public final class DeckSession implements KeyWriteTarget {
     /**
      * Emits the events of one HID IN report, which InputReportParser reads
      * per model: keyChanged (transitions only, against lastKeyPressed),
-     * dialPressed, dialRotated, lcdTouched, neoTouched. A key press also
-     * runs keyPressHook.
+     * dialPressed, dialRotated, lcdTouched, neoTouched, each stamped atMs
+     * with the wall-clock time read. A key press also runs keyPressHook.
      */
     private void parseInputReport(byte[] buf, int len) {
         lastReportAt = SystemClock.elapsedRealtime();
@@ -889,6 +889,9 @@ public final class DeckSession implements KeyWriteTarget {
             firstReportLogged = true;
             Log.i(TAG, "reader: first input report for " + serial + ", " + len + " bytes");
         }
+        // Wall clock, as the page's Date.now: it tells an event delivered
+        // late from one delivered now.
+        long atMs = System.currentTimeMillis();
         for (InputReportParser.Event e : InputReportParser.parse(spec, buf, len, lastKeyPressed)) {
             JSObject ev = new JSObject();
             ev.put("deckId", serial);
@@ -896,6 +899,7 @@ public final class DeckSession implements KeyWriteTarget {
                 case KEY:
                     ev.put("key", e.index);
                     ev.put("pressed", e.pressed);
+                    ev.put("atMs", atMs);
                     emitter.emit("keyChanged", ev);
                     Runnable hook = keyPressHook;
                     if (hook != null && e.pressed) {
@@ -906,11 +910,13 @@ public final class DeckSession implements KeyWriteTarget {
                 case DIAL_PRESS:
                     ev.put("dial", e.index);
                     ev.put("pressed", e.pressed);
+                    ev.put("atMs", atMs);
                     emitter.emit("dialPressed", ev);
                     break;
                 case DIAL_ROTATE:
                     ev.put("dial", e.index);
                     ev.put("delta", e.delta);
+                    ev.put("atMs", atMs);
                     emitter.emit("dialRotated", ev);
                     break;
                 case LCD_TOUCH:
@@ -918,11 +924,13 @@ public final class DeckSession implements KeyWriteTarget {
                     ev.put("x", e.x);
                     ev.put("y", e.y);
                     if (e.hasEnd) { ev.put("xEnd", e.xEnd); ev.put("yEnd", e.yEnd); }
+                    ev.put("atMs", atMs);
                     emitter.emit("lcdTouched", ev);
                     break;
                 case NEO_TOUCH:
                     ev.put("index", e.index);
                     ev.put("pressed", e.pressed);
+                    ev.put("atMs", atMs);
                     emitter.emit("neoTouched", ev);
                     break;
             }

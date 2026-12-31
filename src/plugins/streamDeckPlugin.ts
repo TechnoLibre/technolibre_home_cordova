@@ -57,18 +57,28 @@ export interface KeyEvent {
     deckId: string;
     key: number;
     pressed: boolean;
+    /** When the plugin's reader saw the transition, Unix ms. */
+    atMs?: number;
+    /** Held by the plugin until the page listened (keyListenerReady). */
+    held?: boolean;
+    /** Already run by the plugin itself: the page never runs it again. */
+    handledNatively?: boolean;
 }
 
 export interface DialRotateEvent {
     deckId: string;
     dial: number;
     delta: number;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface DialPressEvent {
     deckId: string;
     dial: number;
     pressed: boolean;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface LcdTouchEvent {
@@ -78,12 +88,16 @@ export interface LcdTouchEvent {
     y: number;
     xEnd?: number;
     yEnd?: number;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface NeoTouchEvent {
     deckId: string;
     index: number;
     pressed: boolean;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface DeckLifecycleEvent {

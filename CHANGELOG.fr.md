@@ -1985,6 +1985,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4,5:1 dans les huit thèmes avec chaque accent
 
 ### Corrigé
+- **Les appuis du Stream Deck ne rejouent plus au déverrouillage** —
+  écran éteint depuis environ une minute, la WebView d'Android suspend la
+  page de l'application, et les appuis sur le deck faits entre-temps
+  s'exécutaient tous d'un coup au déverrouillage. Chaque appui, et chaque
+  toucher et cran de molette du Plus, porte désormais l'heure où il a eu
+  lieu, et l'application écarte celui qu'elle reçoit plus de 2 s en
+  retard, noté dans le journal du Stream Deck ; un appui
+  retenu exprès jusqu'à ce que l'application écoute s'exécute toujours
 - **La notification d'enregistrement de trace ouvre la carte** — un
   toucher sur « Trace en cours d'enregistrement » ramène l'application sur
   la carte, sur la trace en cours, sa ligne en direct tracée ; avant, le

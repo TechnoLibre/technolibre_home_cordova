@@ -14,6 +14,7 @@ import { faceKey, keyFace, playerFaceState, type KeyFace, type PlayerFaceState }
 import type { DeckAlbumRef, DeckKey, DeckPage } from "./streamdeck/deckLayout";
 import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
 import { DECK_GRIDS, DECK_MODELS, isDeckModel } from "./streamdeck/deckModels";
+import { staleBy } from "./streamdeck/deckPressAge";
 import { notesPages } from "./streamdeck/deckProfiles";
 import { loadImage, renderCoverTile, renderFaceTile, renderTextTile, tileFormat } from "./streamdeck/deckTileRenderer";
 
@@ -159,7 +160,10 @@ interface GalleryImageRef {
  * deck only gets a state refresh, since a dimmed deck keeps its images.
  * A press on a dimmed deck runs no key: it lights the decks, which
  * then take presses as with keep-awake, until PRESS_LIT_MS pass without
- * a press, the screen still off, or the screen comes back on.
+ * a press, the screen still off, or the screen comes back on. A press
+ * delivered more than STALE_PRESS_MS after it happened runs nothing,
+ * logged (deckPressAge): the WebView suspends the page with the screen
+ * off and delivers the presses of that time at once when it resumes.
  *
  * Keep-awake has two modes (deckSleep): "lit" keeps every key working
  * with the screen off, "media" keeps the deck for the music only. Asleep
@@ -566,6 +570,15 @@ export class StreamDeckController {
         this.listeners.push(
             await StreamDeckPlugin.addListener("keyChanged", (ev) => {
                 if (!ev.pressed) return;
+                // A press the suspended page receives late runs nothing:
+                // the presses of a sleep replayed at once are not wanted.
+                const late = staleBy(ev, Date.now());
+                if (late !== null) {
+                    const s = (late / 1000).toFixed(1);
+                    this.log(`streamdeck key ${ev.key}: stale press dropped, ${s} s late`);
+                    console.info(`[streamdeck] stale press dropped: deck=${ev.deckId} key=${ev.key} ${late} ms late`);
+                    return;
+                }
                 // While the camera streamer owns the deck, the streamer
                 // itself listens to keyChanged to stop. Suppress every
                 // surface key so the press doesn't double-trigger.

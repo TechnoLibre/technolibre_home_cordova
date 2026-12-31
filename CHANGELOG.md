@@ -1766,6 +1766,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4.5:1 in the eight themes with each accent
 
 ### Fixed
+- **Stream Deck presses no longer replay at unlock** — with the screen
+  off for about a minute, Android's WebView suspends the app's page, and
+  the deck presses made meanwhile all ran at once when the phone was
+  unlocked. Each press, and each touch and dial turn of the Plus, now
+  carries the time it happened, and the app drops one it receives more
+  than 2 s late, written in the Stream Deck journal; a press held on purpose until the app listened still runs
 - **Track recording notification opens the map** — a tap on « Trace en
   cours d'enregistrement » brings the app forward on the map, on the track
   being recorded, its live line drawn; before, the tap did nothing. A map

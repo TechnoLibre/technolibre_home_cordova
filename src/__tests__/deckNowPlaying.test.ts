@@ -303,6 +303,24 @@ describe("DeckNowPlaying", () => {
         expect(player.volume).toHaveBeenCalledTimes(3 + 5);
     });
 
+    it("on the Plus a touch or a dial turn delivered late is dropped, logged", async () => {
+        snap = live();
+        const { np, player, log } = make([PLUS]);
+        await np.start();
+        listeners["lcdTouched"]({ deckId: "PL01", type: "short", x: 1, y: 1, atMs: clock - 30_000 });
+        listeners["dialRotated"]({ deckId: "PL01", dial: 0, delta: 3, atMs: clock - 30_000 });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(player.toggle).not.toHaveBeenCalled();
+        expect(player.volume).not.toHaveBeenCalled();
+        expect(log).toHaveBeenCalledWith("streamdeck lcd touch: stale touch dropped, 30.0 s late");
+        expect(log).toHaveBeenCalledWith("streamdeck dial 0: stale turn dropped, 30.0 s late");
+        listeners["lcdTouched"]({ deckId: "PL01", type: "short", x: 1, y: 1, atMs: clock - 1_000 });
+        listeners["dialRotated"]({ deckId: "PL01", dial: 0, delta: 1, atMs: clock });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(player.toggle).toHaveBeenCalledTimes(1);
+        expect(player.volume).toHaveBeenCalledTimes(1);
+    });
+
     it("a touch with nothing playing does nothing; a failed command is logged", async () => {
         const { np, player, log } = make([PLUS]);
         await np.start();

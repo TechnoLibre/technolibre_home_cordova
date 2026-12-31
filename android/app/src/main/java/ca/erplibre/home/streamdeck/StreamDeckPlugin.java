@@ -190,11 +190,19 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     };
 
     /** keyChanged goes through here: held while no JS key handler has
-     *  said it listens (keyListenerReady), delivered once one has. A
-     *  launch by USB attach lets the reader see a press before the page
-     *  subscribes. Closed again by a page load (removeAllListeners). */
+     *  said it listens (keyListenerReady), delivered once one has, marked
+     *  held: true, so the page does not take it for a press it receives
+     *  late (its atMs is older). A launch by USB attach lets the reader
+     *  see a press before the page subscribes. Closed again by a page load
+     *  (removeAllListeners). */
     private final KeyEventGate<JSObject> keyGate = new KeyEventGate<>(
-        ev -> notifyListeners("keyChanged", ev),
+        new KeyEventGate.Sink<JSObject>() {
+            @Override public void deliver(JSObject ev) { notifyListeners("keyChanged", ev); }
+            @Override public void deliverHeld(JSObject ev) {
+                ev.put("held", true);
+                notifyListeners("keyChanged", ev);
+            }
+        },
         KeyEventGate.MAX_HELD, KeyEventGate.MAX_AGE_MS);
 
     private final EventEmitter emitter = (name, data) -> {
