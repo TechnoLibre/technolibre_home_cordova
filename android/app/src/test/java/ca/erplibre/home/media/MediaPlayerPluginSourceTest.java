@@ -85,7 +85,7 @@ public class MediaPlayerPluginSourceTest {
             methods++;
             assertTrue(m.group(1) + " is in the bridge", bridge.contains(m.group(1) + "("));
         }
-        assertEquals("the plugin declares its twenty-two methods", 22, methods);
+        assertEquals("the plugin declares its twenty-three methods", 23, methods);
     }
 
     @Test
@@ -151,6 +151,31 @@ public class MediaPlayerPluginSourceTest {
         assertTrue(tag.substring(session).contains("PlayerCommands.TAG"));
         assertTrue(tag.substring(session).contains("PlayerCommands.KEY_JSON"));
         assertTrue(tag.contains("\"nothing_playing\""));
+    }
+
+    @Test
+    public void startTagActivity_accepts_only_an_album_tag_and_waits_START_WAIT_MS() throws IOException {
+        assertTrue(read(PLUGIN).contains("static final long START_WAIT_MS = 1_500;"));
+        String start = body(PLUGIN, "public void startTagActivity(PluginCall call)");
+        int parse = start.indexOf("MediaTag.parse(text)");
+        int album = start.indexOf("if (tag.action != MediaTag.Action.ALBUM)");
+        int begin = start.indexOf("StartWait.shared()");
+        int launch = start.indexOf("getContext().startActivity(intent)");
+        assertTrue("parsed, then only an album, then the token, then the start",
+            parse >= 0 && album > parse && begin > album && launch > begin);
+        assertTrue("a refusal starts nothing", start.indexOf("call.reject(INVALID, INVALID);", album) < begin);
+        assertTrue(start.contains("new Intent(getContext(), MediaKeyActivity.class)"));
+        assertTrue(start.contains(".putExtra(MediaKeyActivity.EXTRA_TAG, text)"));
+        assertTrue(start.contains(".putExtra(MediaKeyActivity.EXTRA_TOKEN, token)"));
+        assertTrue(start.contains("Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION"));
+        assertTrue("the arrival answers started",
+            start.contains("wait.begin(() -> call.resolve(new JSObject().put(\"started\", true)))"));
+        int wait = start.indexOf("}, START_WAIT_MS);");
+        assertTrue("the wait follows the start", wait > launch);
+        assertEquals("a thrown start and the wait's end both close the token first", 2,
+            count(start, "if (wait.expire(token)) call.resolve(new JSObject().put(\"started\", false));"));
+        assertFalse("binds nothing", start.contains("onMain("));
+        assertFalse(start.contains("PlayerCommands.TAG"));
     }
 
     @Test

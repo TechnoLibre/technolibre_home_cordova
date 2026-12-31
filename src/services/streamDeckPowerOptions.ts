@@ -35,3 +35,21 @@ export async function setDeckPowerOption(
 ): Promise<DeckPowerOptions> {
     return normalise(await StreamDeckPlugin.setPowerOptions({ [name]: enabled }));
 }
+
+/** Whether Android exempts the app from battery optimization; null
+ *  where the plugin cannot tell (web preview, an answer that is not a
+ *  boolean). */
+export async function loadDeckBatteryExempt(): Promise<boolean | null> {
+    try {
+        const r = await StreamDeckPlugin.batteryExempt();
+        return typeof r?.exempt === "boolean" ? r.exempt : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Opens the system list of battery optimization exemptions, unless the
+ *  app already is exempt; rejects when the plugin does (no such list). */
+export async function requestDeckBatteryExemption(): Promise<{ alreadyExempt: boolean; opened?: boolean }> {
+    return StreamDeckPlugin.requestBatteryExemption();
+}

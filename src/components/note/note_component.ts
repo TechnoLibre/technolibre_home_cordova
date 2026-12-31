@@ -40,6 +40,7 @@ import { resolveParam } from "../../services/note/noteConflict";
 import { isEmptyPulled, pulledSummary, PULLED_BANNER_MS, PULLED_GLOW_MS } from "../../services/note/pullChanges";
 import type { PulledChanges } from "../../services/note/pullChanges";
 import { attachFromPicker, probeFileEntries, relinkFromPicker, setAppFilePath, sheetKinds } from "../../services/note/noteFileEntry";
+import { requestAutoRecord } from "../../services/note/autoRecord";
 import type { AttachDeps } from "../../services/note/noteFileEntry";
 import { NoteFile, noteFileAvailable } from "../../plugins/noteFilePlugin";
 import type { FileInfo, PickKind } from "../../plugins/noteFilePlugin";
@@ -2259,7 +2260,17 @@ export class NoteComponent extends EnhancedComponent {
 	}
 
 	addAudio() {
+		this.pushAudioEntry();
+	}
+
+	/** The Stream Deck's audio key: a new audio entry that records as soon as it shows. */
+	recordAudio() {
+		this.pushAudioEntry(true);
+	}
+
+	private pushAudioEntry(record = false) {
 		const newEntry = this.noteService.entry.getNewAudioEntry();
+		if (record) requestAutoRecord(newEntry.id);
 		this.state.note.entries.push(newEntry);
 		this.saveNoteData();
 		this.scrollToLastEntry();
@@ -2676,11 +2687,20 @@ export class NoteComponent extends EnhancedComponent {
 	}
 
 	addVideo() {
+		this.pushVideoEntry(false);
+	}
+
+	/** The Stream Deck's video key: a new video entry, the camera opened recording. */
+	recordVideo() {
+		this.pushVideoEntry(true);
+	}
+
+	private pushVideoEntry(record: boolean) {
 		const newEntry = this.noteService.entry.getNewVideoEntry();
 		this.state.note.entries.push(newEntry);
 		this.saveNoteData();
 		this.scrollToLastEntry();
-		this.eventBus.trigger(Events.OPEN_CAMERA, { entryId: newEntry.id });
+		this.eventBus.trigger(Events.OPEN_CAMERA, { entryId: newEntry.id, record });
 	}
 
 	async deleteEntry(entryId: string) {
@@ -3120,8 +3140,9 @@ export class NoteComponent extends EnhancedComponent {
 		};
 		// A background sync may have sent or left out files, or proposed a date
 		const onNotesReloaded   = () => { void this.loadSyncNotices(); void this.refreshSyncStatusFromDb(); };
-		const onDeckAddVideo    = () => { void this.addVideo(); };
-		const onDeckAddAudio    = () => { void this.addAudio(); };
+		// The deck's video and audio keys start recording at once
+		const onDeckAddVideo    = () => { this.recordVideo(); };
+		const onDeckAddAudio    = () => { this.recordAudio(); };
 		const onDeckAddLocation = () => { void this.addLocation(); };
 		// A file entry's « Link again… », or the edit button of a picked photo or video
 		const onRelink          = (e: any) => {

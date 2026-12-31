@@ -30,7 +30,9 @@ interface LcdCache {
  * a gap between repetitions, and we re-encode every tick.
  *
  * Independent of the camera streamer — both paint different surfaces
- * (keys vs LCD) and can run simultaneously on Plus.
+ * (keys vs LCD) and can run simultaneously on Plus. While the music
+ * playing holds a deck's LCD (hold), its text is not painted there;
+ * released, the text is painted again at the next tick.
  */
 export class StreamDeckLcdTextRenderer {
     private static readonly TICK_MS = 67; // ~15 fps
@@ -47,6 +49,8 @@ export class StreamDeckLcdTextRenderer {
     private timer: ReturnType<typeof setInterval> | null = null;
     private started = false;
     private visibilityHandler: (() => void) | null = null;
+    /** Decks whose LCD another surface holds (the music playing): not painted. */
+    private held = new Set<string>();
 
     /** Wire up plugin listeners and seed the deck cache from the
      *  current snapshot. Idempotent — calling twice is a no-op. */
@@ -137,6 +141,16 @@ export class StreamDeckLcdTextRenderer {
         return c;
     }
 
+    /** Holds the LCD of deckId for another surface, or gives it back, its text repainted. */
+    hold(deckId: string, held: boolean): void {
+        if (held) {
+            this.held.add(deckId);
+            return;
+        }
+        if (!this.held.delete(deckId)) return;
+        this.cfg(deckId).lastDirtyHash = "";
+    }
+
     getText(deckId: string): string { return this.cfg(deckId).text; }
     getFontSize(deckId: string): number { return this.cfg(deckId).fontSize; }
     getColor(deckId: string): string { return this.cfg(deckId).color; }
@@ -192,6 +206,7 @@ export class StreamDeckLcdTextRenderer {
     }
 
     private renderDeck(deck: DeckInfo): void {
+        if (this.held.has(deck.deckId)) return;
         const cfg = this.cfg(deck.deckId);
         const cache = this.getCache(deck);
         if (!cache) return;

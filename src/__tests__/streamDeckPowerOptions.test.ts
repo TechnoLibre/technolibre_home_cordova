@@ -5,13 +5,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { __setPluginMock, __clearPluginMocks } from "../__mocks__/@capacitor/core";
 import {
     DECK_POWER_DEFAULTS,
+    loadDeckBatteryExempt,
     loadDeckPowerOptions,
+    requestDeckBatteryExemption,
     setDeckPowerOption,
 } from "../services/streamDeckPowerOptions";
-import { OptionsStreamDeckComponent } from "../components/options/streamdeck/options_streamdeck_component";
+import { OptionsKeepAwakeComponent } from "../components/options/keep_awake/options_keep_awake_component";
 
 function component(): any {
-    return new (OptionsStreamDeckComponent as any)();
+    return new (OptionsKeepAwakeComponent as any)();
 }
 
 describe("Stream Deck power options", () => {
@@ -133,5 +135,33 @@ describe("Options › Stream Deck › power options", () => {
         expect(c.state.power.keepAwake).toBe(false);
         expect(box.checked).toBe(false);
         expect(c.state.error).toContain("boom");
+    });
+});
+
+describe("Stream Deck battery optimization exemption", () => {
+    beforeEach(() => {
+        __clearPluginMocks();
+    });
+
+    it("reads what the plugin answers", async () => {
+        __setPluginMock("StreamDeckPlugin", { batteryExempt: vi.fn().mockResolvedValue({ exempt: false }) });
+        expect(await loadDeckBatteryExempt()).toBe(false);
+        __setPluginMock("StreamDeckPlugin", { batteryExempt: vi.fn().mockResolvedValue({ exempt: true }) });
+        expect(await loadDeckBatteryExempt()).toBe(true);
+    });
+
+    it("reads as unknown where the plugin is missing or answers otherwise", async () => {
+        expect(await loadDeckBatteryExempt()).toBeNull();
+        __setPluginMock("StreamDeckPlugin", { batteryExempt: vi.fn().mockResolvedValue({ exempt: "yes" }) });
+        expect(await loadDeckBatteryExempt()).toBeNull();
+    });
+
+    it("opens the system list through the plugin, and rejects with it", async () => {
+        const requestBatteryExemption = vi.fn().mockResolvedValue({ alreadyExempt: false, opened: true });
+        __setPluginMock("StreamDeckPlugin", { requestBatteryExemption });
+        expect(await requestDeckBatteryExemption()).toEqual({ alreadyExempt: false, opened: true });
+        expect(requestBatteryExemption).toHaveBeenCalledTimes(1);
+        __setPluginMock("StreamDeckPlugin", { requestBatteryExemption: vi.fn().mockRejectedValue(new Error("no settings")) });
+        await expect(requestDeckBatteryExemption()).rejects.toThrow("no settings");
     });
 });

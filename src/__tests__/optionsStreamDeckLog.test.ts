@@ -143,6 +143,45 @@ describe("OptionsStreamDeckLogComponent", () => {
         expect(src).toMatch(/<button type="button" class="options-link-row" t-on-click="\(\) => this\.openLog\(\)">/);
     });
 
+    it("the keys row comes first in the link card and opens the editor", () => {
+        const calls: string[] = [];
+        vi.stubGlobal("history", {
+            state: null,
+            replaceState: (_s: unknown, _t: string, url: string) => calls.push("replace " + url),
+        });
+        const panel = { navigate: (url: string) => calls.push("navigate " + url) };
+        OptionsStreamDeckComponent.prototype.openKeys.call(panel);
+        expect(calls).toEqual(["replace /options#streamdeck", "navigate /options/streamdeck/keys"]);
+
+        const src = readFileSync("src/components/options/streamdeck/options_streamdeck_component.ts", "utf8");
+        const card = src.split('<div class="options-link-card">')[1] ?? "";
+        const keys = card.indexOf('t-on-click="() => this.openKeys()"');
+        expect(keys).toBeGreaterThan(0);
+        expect(keys).toBeLessThan(card.indexOf('t-on-click="() => this.openLog()"'));
+        const row = card.split('t-on-click="() => this.openKeys()"')[1]?.split("</button>")[0] ?? "";
+        expect(row).toContain("name=\"'deck'\"");
+        expect(row).toContain("t('streamdeck.keys.row_title')");
+        expect(row).toContain("t('streamdeck.keys.row_hint')");
+        expect(row).toContain("name=\"'next'\"");
+    });
+
+    it("the editor is routed before /options and listed by streamdeck.keys", () => {
+        const routes = readFileSync("src/js/routes.ts", "utf8");
+        const log = routes.indexOf('"/options/streamdeck/log"');
+        const keys = routes.indexOf('"/options/streamdeck/keys"');
+        expect(keys).toBeGreaterThan(log);
+        expect(keys).toBeLessThan(routes.indexOf('{ pathname: "/options", '));
+        const walk = (ns: FeatureNode[]): FeatureNode | undefined =>
+            ns.map((n) => (n.id === "streamdeck.keys" ? n : walk(n.children ?? []))).find(Boolean);
+        const node = walk(FEATURE_TREE)!;
+        expect(node.demo).toEqual({ kind: "route", url: "/options/streamdeck/keys" });
+        expect(node.files).toContain("src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts");
+        expect(node.files).toContain("src/components/options/streamdeck/keys/options_streamdeck_keys_component.scss");
+        expect(node.files).toContain("src/services/streamdeck/deckLayoutEdit.ts");
+        const scss = readFileSync("src/css/components.scss", "utf8");
+        expect(scss).toContain('@use "../components/options/streamdeck/keys/options_streamdeck_keys_component.scss";');
+    });
+
     it("is routed before /options and listed by the Stream Deck panel node", () => {
         const routes = readFileSync("src/js/routes.ts", "utf8");
         const log = routes.indexOf('"/options/streamdeck/log"');

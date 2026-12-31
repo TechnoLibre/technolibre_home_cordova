@@ -407,6 +407,24 @@ export class MediaPlayerService {
         return { kind: "playing" };
     }
 
+    /**
+     * Runs an album tag's text through the transparent activity a tag
+     * uses, for a Stream Deck key pressed while the app is hidden: playing
+     * once the activity has started (it says its own failures from there,
+     * as a tag does); tagAction when Android did not start it, so the
+     * press still ends in playback or the player's notice; failed with
+     * the plugin's code when the text is refused.
+     */
+    async tagActionInActivity(text: string): Promise<PlayOutcome> {
+        let started: boolean;
+        try {
+            ({ started } = await this.plugin.startTagActivity({ text }));
+        } catch (e) {
+            return { kind: "failed", code: codeOf(e) };
+        }
+        return started ? { kind: "playing" } : this.tagAction(text);
+    }
+
     /** The player screen is shown: a video plays in its box once showInline gives it. */
     enterPlayerScreen(): void {
         this.onPlayerScreen = true;

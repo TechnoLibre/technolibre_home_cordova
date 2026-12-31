@@ -72,6 +72,92 @@ public class DeckPowerOptionsTest {
     }
 
     @Test
+    public void screen_off_wake_is_armed_until_set_and_read_back_from_the_store() {
+        MapStore store = new MapStore();
+        assertTrue(new DeckPowerOptions(store).screenOffWakeArmed());
+        new DeckPowerOptions(store).setScreenOffWakeArmed(false);
+        assertFalse(new DeckPowerOptions(store).screenOffWakeArmed());
+        new DeckPowerOptions(store).setScreenOffWakeArmed(true);
+        assertTrue(new DeckPowerOptions(store).screenOffWakeArmed());
+    }
+
+    @Test
+    public void screen_off_wake_leaves_the_two_options_as_they_are() {
+        DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+        p.setScreenOffWakeArmed(false);
+        assertFalse(p.showOverLockScreen());
+        assertFalse(p.keepAwake());
+    }
+
+    /**
+     * The deck's three sleep modes as the JS side sends them
+     * (wakeOnKeyPressOf): screenOff true for "off" and "lit", false for
+     * "media", the deck lit for music with the phone asleep.
+     */
+    private static final Object[][] SLEEP_MODES = {
+        { "off",   true  },
+        { "lit",   true  },
+        { "media", false },
+    };
+
+    @Test
+    public void usb_attach_shows_over_the_lock_screen_in_every_sleep_mode_but_music() {
+        for (Object[] mode : SLEEP_MODES) {
+            boolean armed = (Boolean) mode[1];
+            DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+            p.setShowOverLockScreen(true);
+            p.setScreenOffWakeArmed(armed);
+            assertEquals("mode=" + mode[0], armed, p.showOverLockScreenFor(USB_ATTACHED, false));
+        }
+    }
+
+    @Test
+    public void deck_wake_shows_over_the_lock_screen_in_every_sleep_mode_but_music() {
+        for (Object[] mode : SLEEP_MODES) {
+            boolean armed = (Boolean) mode[1];
+            DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+            p.setShowOverLockScreen(true);
+            p.setScreenOffWakeArmed(armed);
+            assertEquals("mode=" + mode[0], armed, p.showOverLockScreenFor(MAIN, true));
+            assertEquals("mode=" + mode[0], armed, p.showOverLockScreenFor(null, true));
+        }
+    }
+
+    @Test
+    public void deck_launch_never_shows_over_the_lock_screen_without_the_option_in_any_sleep_mode() {
+        for (Object[] mode : SLEEP_MODES) {
+            DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+            p.setScreenOffWakeArmed((Boolean) mode[1]);
+            assertFalse("mode=" + mode[0], p.showOverLockScreenFor(USB_ATTACHED, false));
+            assertFalse("mode=" + mode[0], p.showOverLockScreenFor(MAIN, true));
+        }
+    }
+
+    @Test
+    public void ordinary_launch_stays_under_the_lock_screen_in_every_sleep_mode() {
+        for (Object[] mode : SLEEP_MODES) {
+            DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+            p.setShowOverLockScreen(true);
+            p.setScreenOffWakeArmed((Boolean) mode[1]);
+            assertFalse("mode=" + mode[0], p.showOverLockScreenFor(MAIN, false));
+            assertFalse("mode=" + mode[0], p.showOverLockScreenFor(null, false));
+        }
+    }
+
+    @Test
+    public void attach_read_on_a_cold_launch_sees_the_music_mode_stored_earlier() {
+        // setWakeOnKeyPress writes through one instance; MainActivity reads
+        // through a fresh one before the WebView starts.
+        MapStore store = new MapStore();
+        DeckPowerOptions plugin = new DeckPowerOptions(store);
+        plugin.setShowOverLockScreen(true);
+        plugin.setScreenOffWakeArmed(false);
+        assertFalse(new DeckPowerOptions(store).showOverLockScreenFor(USB_ATTACHED, false));
+        plugin.setScreenOffWakeArmed(true);
+        assertTrue(new DeckPowerOptions(store).showOverLockScreenFor(USB_ATTACHED, false));
+    }
+
+    @Test
     public void wake_lock_needs_the_option_and_an_open_deck() {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         assertFalse(p.holdWakeLock(true));
@@ -90,20 +176,23 @@ public class DeckPowerOptionsTest {
     }
 
     @Test
-    public void key_press_wakes_the_screen_only_with_wake_on_key_press_and_lock_screen_option() {
-        // wakeOnKeyPress x showOverLockScreen, with the host activity paused.
+    public void key_press_wakes_the_screen_off_with_the_lock_screen_option() {
+        // wakeOnKeyPress x showOverLockScreen x screen interactive, app paused.
         boolean[][] table = {
-            // wakeOnKeyPress, showOverLockScreen, wakes
-            { false, false, false },
-            { false, true,  false },
-            { true,  false, false },
-            { true,  true,  true  },
+            // wakeOnKeyPress, showOverLockScreen, interactive, wakes
+            { false, false, false, false },
+            { false, true,  false, true  },
+            { false, true,  true,  false },
+            { true,  false, false, false },
+            { true,  true,  false, true  },
+            { true,  true,  true,  true  },
         };
         for (boolean[] row : table) {
             DeckPowerOptions p = new DeckPowerOptions(new MapStore());
             p.setShowOverLockScreen(row[1]);
-            assertEquals("wakeOnKeyPress=" + row[0] + " showOverLockScreen=" + row[1],
-                row[2], p.wakeScreenOnKeyPress(row[0], true));
+            assertEquals("wakeOnKeyPress=" + row[0] + " showOverLockScreen=" + row[1]
+                    + " interactive=" + row[2],
+                row[3], p.wakeScreenOnKeyPress(row[0], true, true, row[2]));
         }
     }
 
@@ -111,17 +200,18 @@ public class DeckPowerOptionsTest {
     public void key_press_never_wakes_the_screen_while_the_app_is_in_front() {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         p.setShowOverLockScreen(true);
-        assertFalse(p.wakeScreenOnKeyPress(true, false));
+        assertFalse(p.wakeScreenOnKeyPress(true, true, false, false));
+        assertFalse(p.wakeScreenOnKeyPress(false, true, false, false));
     }
 
     @Test
     public void key_press_wake_ignores_keep_awake() {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         p.setKeepAwake(true);
-        assertFalse(p.wakeScreenOnKeyPress(true, true));
+        assertFalse(p.wakeScreenOnKeyPress(true, true, true, false));
         p.setShowOverLockScreen(true);
         p.setKeepAwake(false);
-        assertTrue(p.wakeScreenOnKeyPress(true, true));
+        assertTrue(p.wakeScreenOnKeyPress(true, true, true, false));
     }
 
     @Test
@@ -129,8 +219,10 @@ public class DeckPowerOptionsTest {
         // wakeOnKeyPress x showOverLockScreen x screen interactive, app paused.
         boolean[][] table = {
             // wakeOnKeyPress, showOverLockScreen, interactive, brings forward
+            { false, false, false, false },
             { false, false, true,  false },
-            { false, true,  false, false },
+            { false, true,  false, true  },
+            { false, true,  true,  false },
             { true,  false, false, false },
             { true,  false, true,  true  },
             { true,  true,  false, true  },
@@ -141,7 +233,7 @@ public class DeckPowerOptionsTest {
             p.setShowOverLockScreen(row[1]);
             assertEquals("wakeOnKeyPress=" + row[0] + " showOverLockScreen=" + row[1]
                     + " interactive=" + row[2],
-                row[3], p.bringAppForwardOnKeyPress(row[0], true, row[2]));
+                row[3], p.bringAppForwardOnKeyPress(row[0], true, true, row[2]));
         }
     }
 
@@ -149,6 +241,29 @@ public class DeckPowerOptionsTest {
     public void key_press_never_relaunches_the_app_in_front() {
         DeckPowerOptions p = new DeckPowerOptions(new MapStore());
         p.setShowOverLockScreen(true);
-        assertFalse(p.bringAppForwardOnKeyPress(true, false, true));
+        assertFalse(p.bringAppForwardOnKeyPress(true, true, false, true));
+        assertFalse(p.bringAppForwardOnKeyPress(false, true, false, false));
+    }
+
+    @Test
+    public void key_press_with_the_screen_off_neither_wakes_nor_relaunches_when_disarmed() {
+        // The deck lit for the music only: the phone stays asleep.
+        DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+        p.setShowOverLockScreen(true);
+        assertFalse(p.wakeScreenOnKeyPress(false, false, true, false));
+        assertFalse(p.bringAppForwardOnKeyPress(false, false, true, false));
+        assertFalse(p.bringAppForwardOnKeyPress(false, false, true, true));
+    }
+
+    @Test
+    public void album_key_activity_turns_the_screen_on_only_with_the_option_and_the_wake_armed() {
+        DeckPowerOptions p = new DeckPowerOptions(new MapStore());
+        assertFalse(p.albumKeyTurnsScreenOn(true));
+        assertFalse(p.albumKeyTurnsScreenOn(false));
+        p.setShowOverLockScreen(true);
+        assertTrue(p.albumKeyTurnsScreenOn(true));
+        // The deck lit for the music only: the album starts, the phone
+        // stays asleep.
+        assertFalse(p.albumKeyTurnsScreenOn(false));
     }
 }

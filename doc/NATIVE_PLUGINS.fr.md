@@ -455,13 +455,20 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `setLcdImage({deckId, bytes})` | Plus uniquement — JPEG plein 800×100. |
 | `setLcdRegion({deckId, x, y, w, h, bytes})` | Plus uniquement — JPEG région partielle. |
 | `setInfoBar({deckId, index, bytes})` | Neo uniquement — JPEG 248×58 sur l'écran d'info. Le Neo n'a qu'un seul écran ; `index` doit être 0 (forward-compat pour de futurs modèles). L'écran est monté comme les touches : envoyer l'image tournée de 180°. |
+| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Toutes les pages de la disposition que le deck montre, pour l'écran éteint (`NativeKeyMap`, 10 pages au plus) : `pages[i].keys` vaut `[{key, action, faces, page?, now?, tag?}]`, touches vides omises ; `faces` porte une image par état que la touche peut montrer (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, sinon `default`) au format de `setKeyImage` ; `page` est la page d'une touche `page_go`, `now` l'état que montre une touche aléatoire ou répéter, utilisé tant que le plugin n'a pas de lecteur, `tag` le texte du tag média d'une touche d'album, absent pour un album que la bibliothèque dit manquant ou ambigu. `blank` est l'image d'une touche vide, `page` la page que le deck montre : tant que le plugin exécute les touches, il garde sa propre page. Remplace la disposition du deck ; un `pages` vide l'oublie. `strings.trackOf`, « Piste {index} sur {count} » dans la langue de l'app, est ce que montre la bande du Neo dessinée en natif. Voir « Écran éteint : touches média et de page natives ». Résout `{keys, pages, page}` (`page` -1 une fois oubliée). |
+| `setNativePage({deckId, page})` | La page que le deck montre, telle que l'app la tourne pendant qu'elle tourne ; ignorée tant que le plugin exécute les touches. Résout `{page}`, la page que le deck montre, -1 sans disposition. |
+| `nativeKeysState()` | Résout `{active, pages}` : si le plugin exécute les touches maintenant, et la page que chaque deck montre, par `deckId`, comme les rapporte `nativeKeys`. |
 | `getPowerOptions()` | Résout `{showOverLockScreen, keepAwake}`, tous deux `false` tant que l'utilisateur ne les active pas. |
-| `setPowerOptions({showOverLockScreen?, keepAwake?})` | Enregistre les champs donnés, laisse les autres ; résout avec les deux. `keepAwake` — un wake lock partiel et un battement USB de 700 ms tant qu'un deck est ouvert, le wake lock aussi tant qu'un deck fermé de lui-même attend sa réouverture — s'applique tout de suite aux decks ouverts. `showOverLockScreen` permet à un lancement causé par le deck d'afficher l'app par-dessus l'écran de verrouillage, et c'est la seule façon pour une touche du deck d'allumer l'écran. L'app lie `keepAwake` à l'option « garder le deck allumé » de la section Mise en veille, qui arme `setWakeOnKeyPress` et en a besoin : cocher cette option coche d'abord `keepAwake`, et la laisse décochée si `keepAwake` reste désactivé ; décocher `keepAwake` la décoche d'abord. Le démarrage de l'app arme `setWakeOnKeyPress` comme enregistré, sauf cette option enregistrée cochée avec `keepAwake` désactivé : le démarrage la décoche, sans jamais cocher `keepAwake`, et l'écrit sur une ligne du journal du Stream Deck (`src/services/deckSleepCoupling.ts`). |
-| `setWakeOnKeyPress({enabled})` | Arme ou désarme le réveil par touche ; résout `{enabled}`, que le plugin n'enregistre pas. Réveil armé, une touche pressée pendant que l'app est en pause ramène l'app au premier plan si l'écran est déjà allumé, ou si `showOverLockScreen` est activé, seule option qui permet à la touche d'allumer l'écran (`DeckPowerOptions.bringAppForwardOnKeyPress`, `wakeScreenOnKeyPress`). Sinon l'écran reste éteint et la touche n'arrive qu'en `keyChanged`. |
+| `setPowerOptions({showOverLockScreen?, keepAwake?})` | Enregistre les champs donnés, laisse les autres ; résout avec les deux. `keepAwake` — un wake lock partiel et un battement USB de 700 ms tant qu'un deck est ouvert, le wake lock aussi tant qu'un deck fermé de lui-même attend sa réouverture — s'applique tout de suite aux decks ouverts. `showOverLockScreen` permet à un lancement causé par le deck (un branchement USB, ou une relance par une touche) d'afficher l'app par-dessus l'écran de verrouillage, sauf tant que `screenOff` de `setWakeOnKeyPress` est faux, et c'est la seule façon pour une touche du deck d'allumer l'écran. L'app lie `keepAwake` au choix du deck pour la veille du téléphone dans la section Mise en veille (éteint, allumé avec toutes ses touches, allumé pour la musique), qui arme `setWakeOnKeyPress` : les deux choix allumés ont besoin de `keepAwake` et le cochent d'abord, et restent comme avant si `keepAwake` reste désactivé ; décocher `keepAwake` remet d'abord le deck sur éteint. Le démarrage de l'app arme `setWakeOnKeyPress` comme enregistré, sauf un choix allumé enregistré avec `keepAwake` désactivé : le démarrage remet le deck sur éteint, sans jamais cocher `keepAwake`, et l'écrit sur une ligne du journal du Stream Deck (`src/services/deckSleepCoupling.ts`). |
+| `setWakeOnKeyPress({enabled, screenOff?, mode?})` | Arme ou désarme le réveil par touche ; résout `{enabled, screenOff, mode}`. `mode` est le mode de veille du deck, `off`, `lit` ou `media` ; absent, celui que représentent `enabled` et `screenOff` (`lit` pour enabled, `media` pour `screenOff` faux, sinon `off`). Gardé allumé, les touches média s'exécutent en natif écran éteint (« Écran éteint : touches média et de page natives »). Le plugin n'enregistre que `screenOff` (`DeckPowerOptions`), que MainActivity lit avant le démarrage de la WebView : tant qu'il est faux, un branchement USB n'affiche rien non plus par-dessus l'écran de verrouillage (`showOverLockScreenFor`). L'app en pause, une touche pressée écran éteint allume l'écran et ramène l'app au premier plan quand `showOverLockScreen` est activé, sauf si `screenOff` est faux (absent vaut vrai), comme pendant que le deck joue la musique téléphone en veille ; `enabled` ramène aussi l'app par-dessus un écran allumé (`DeckPowerOptions.bringAppForwardOnKeyPress`, `wakeScreenOnKeyPress`). Sinon l'écran reste tel quel et la touche n'arrive qu'en `keyChanged`. |
+| `batteryExempt()` | Résout `{exempt}` : si Android dispense l'app de l'optimisation de la batterie (`true` avant Android 6, `false` quand l'état est illisible). Sans dispense, le Doze profond ignore le verrou de veille de `keepAwake` dès qu'aucun service au premier plan de l'app ne tourne, celui du lecteur compris quelques minutes après une pause : un deck gardé allumé reste allumé, ses touches sans effet jusqu'au retour de l'écran. Options › Mise en veille affiche alors un avertissement sous les deux choix allumés. |
+| `requestBatteryExemption()` | Ouvre la liste du système des dispenses d'optimisation de la batterie, où l'utilisateur choisit l'app, jamais la boîte de demande directe. Résout `{alreadyExempt: true}` sans rien ouvrir quand l'app est déjà dispensée, `{alreadyExempt: false, opened: true}` une fois la liste ouverte ; rejette quand le téléphone n'a pas cette liste. |
 | `restartSessions({deviceNames?})` | Ferme toutes les sessions ouvertes, puis ouvre chaque deck permis qui n'en a pas, y compris celui dont la session s'est fermée d'elle-même alors qu'il restait branché. Annule les réouvertures automatiques en attente et rend à chaque deck ses trois essais. Avec `deviceNames` (chemins USB, tels que `getSessionHealth` les donne), seuls ces appareils sont fermés, rouverts et retrouvent leurs essais ; les autres decks ne sont pas touchés. Résout `{restarted}`, le nombre de decks rattachés ; un deck dont la fermeture dépasse l'attente de 3 s est rouvert dès qu'elle se termine, et y compte. |
 | `getSessionHealth({quietForMs?})` | Pour chaque Stream Deck branché, sans aucun transfert USB : `{deviceName, deckId, hasPermission, open, reopening, readerAlive, writerAlive, writeFailuresInARow, controlFailuresInARow, controlPipeOk, msSinceReport, lastCloseReason, sick, sickReason}`. `sick` est le verdict du plugin (`SessionHealth`) : `no_session` (permis, sans session, aucune réouverture automatique en attente), `reader_ended` / `writer_ended` (ce fil a pris fin alors que la session reste ouverte), `writes_failing` / `control_failing` (deux écritures bulk ou transferts EP0 ratés de suite ; un battement raté ne compte pas, un battement qui répond remet le compte à zéro ; les échecs EP0 ne comptent que sur une session dont `controlPipeOk` est vrai, puisqu'un redémarrage ne rétablit pas un canal tombé dès l'ouverture). Un deck sans permission, en cours d'ouverture ou de fermeture, ou qui attend sa réouverture automatique n'est jamais malade. Un deck inactif n'envoie aucun rapport d'entrée : le silence seul n'est pas une maladie ; avec `quietForMs` au-dessus de 0, une session ouverte qui n'a rien reçu depuis au moins ce temps est `quiet`. L'app passe la durée d'un masquage de plus de 5 s : un canal interrupt-IN devenu muet pendant une veille ressemble à un deck inactif, et seul un redémarrage les distingue, alors qu'un rapport pendant le masquage, comme la touche qui a réveillé le téléphone, prouve le canal. |
 | `keyListenerReady()` | À appeler une fois le gestionnaire `keyChanged` de l'app abonné. Jusque-là, et de nouveau à chaque chargement de page, le plugin retient `keyChanged` (`KeyEventGate`) : un lancement par branchement USB peut lire une touche avant que la page n'écoute. Cet appel livre les événements retenus par `keyChanged` dans leur ordre d'arrivée, 16 au plus et aucun de plus de 10 s, si bien qu'une pression n'est jamais livrée sans son relâchement ; les suivants passent directement. Résout `{delivered, dropped}`. |
 | `retryAttach()` | Ouvre chaque deck permis qui n'a pas de session, sans en fermer aucune. Annule les réouvertures automatiques en attente et rend à chaque deck ses trois essais. Résout `{retried}`. |
+| `screenState()` | Résout `{on, locked}` : si l'écran du téléphone est allumé en ce moment (`PowerManager.isInteractive`), et si le déverrouiller demande le NIP, le schéma ou le mot de passe (`KeyguardManager.isDeviceLocked`, `true` s'il ne peut être lu). `screenChanged` et `lockChanged` rapportent chaque changement suivant. L'app éteint les decks avec l'écran, non avec la page, masquée aussi derrière une autre application, et garde noires les miniatures de la télécommande de galerie tant que le téléphone est verrouillé. |
+| `watchLock({on})` | Démarre ou arrête la lecture du verrouillage (`LockPoll`, `KeyguardManager.isDeviceLocked`) chaque seconde tant que l'écran est allumé, puisqu'aucune diffusion ne signale un verrouillage écran allumé ; chaque lecture suivie envoie sa première lecture, puis chaque changement et chaque lecture verrouillée, en `lockChanged`. L'app suit le verrouillage tant que la télécommande de galerie est affichée. Ne résout rien. |
 
 ### Events
 
@@ -470,13 +477,105 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `deckConnected` | `{deckId, info, reason?}` |
 | `deckDisconnected` | `{deckId, reason}`. `reason` vaut `usb_lost` (débranché), `usb_lost:<détail du transfert>` (les écritures échouaient de suite), `restart_requested`, `app_destroyed`, ou un échec du lecteur (`polled_reset`, `usb_request_…`, `bulk_read_threw:…`, `polled_threw:…`) : comparer le préfixe. Envoyé une fois par deck, quand sa dernière session se ferme. |
 | `permissionDenied` | `{deckId, reason}`. `reason` vaut `permission_missing` (aucun accord n'a atteint un branchement en 30 s), `permission_timeout` (le dialogue du plugin est resté sans réponse), `permission_denied`, ou un échec d'ouverture. Le journal écrit les trois premiers comme la façon d'accorder la permission. |
-| `keyChanged` | `{deckId, key, pressed}`. Retenu jusqu'à `keyListenerReady`. |
-| `dialRotated` | `{deckId, dial, delta}` (Plus) |
-| `dialPressed` | `{deckId, dial, pressed}` (Plus) |
-| `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?}` (Plus) |
-| `neoTouched` | `{deckId, index, pressed}` (Neo) |
+| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}` : `handledNatively` marque une touche média, d'album ou de page que le plugin a exécutée lui-même (voir « Écran éteint : touches média et de page natives »), que la page n'exécute jamais ; `atMs` est l'heure murale à laquelle le lecteur a vu la transition ; `held` marque un événement retenu jusqu'à `keyListenerReady`. Le contrôleur écarte une pression livrée plus de 2 s après `atMs` (`deckPressAge`), sauf `held` ou `handledNatively` : la WebView suspend la page environ une minute après l'extinction de l'écran, et livre d'un coup les pressions de ce temps à sa reprise. |
+| `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` comme celui de `keyChanged` : un cran livré plus de 2 s en retard ne change pas le volume (`deckNowPlaying`, `deckPressAge`), journalisé. |
+| `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
+| `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). Un toucher livré plus de 2 s en retard ne lance ni ne met en pause, journalisé. |
+| `neoTouched` | `{deckId, index, pressed, atMs}` (Neo) |
+| `screenChanged` | `{on, locked}` — l'écran s'est allumé ou éteint, avec le verrouillage lu à ce moment (`ScreenWatch`, un récepteur de `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF` et `ACTION_USER_PRESENT` inscrit de `load` à `handleOnDestroy`). Le verrou peut se fermer après l'extinction de l'écran : l'app compte l'écran éteint pour verrouillé. |
+| `lockChanged` | `{locked}` — l'utilisateur a déverrouillé le téléphone (`ACTION_USER_PRESENT`, envoyé une fois l'écran de verrouillage levé, avec le verrouillage lu à ce moment, après quoi la lecture suivie envoie sa lecture suivante quelle qu'elle soit) ; ou, pendant que `watchLock` lit le verrouillage, la lecture : la première, puis chaque changement et chaque lecture verrouillée. |
+| `nativeKeys` | `{active, pages}` — le plugin commence ou cesse d'exécuter lui-même les touches, ou a tourné la page d'un deck entre-temps ; `pages` est la page que chaque deck montre, par `deckId`. Voir « Écran éteint : touches média et de page natives ». |
 | `writeFailed` | `{deckId, key, reason}` — une entrée de `setKeyImagesBatch` en échec (image refusée, transfert en échec). Envoyé une fois par touche et raison, jusqu'à ce qu'une écriture sur cette touche réussisse. |
 | `reattachGaveUp` | `{deckId, deviceName, attempts, reason}` — la réouverture automatique a échoué trois fois, ou a trouvé la permission USB absente (`permission_missing`, envoyé dès ce constat) ; plus rien ne la retente. `deckId` vaut `""` si aucun numéro de série n'a été lu ; `reason` est le dernier échec de fermeture ou d'attachement. L'app l'écrit en une ligne dans le journal du Stream Deck. |
+
+### Écran éteint : touches média et de page natives
+
+Environ une minute après l'extinction de l'écran, la WebView d'Android
+suspend la page : un événement de touche qui lui est transmis attend, non
+exécuté, jusqu'au déverrouillage, puisque l'écran de verrouillage garde
+l'activité arrêtée et la page cachée écran allumé aussi, et tout
+rafraîchissement mené par le JS s'arrête. Tant que l'écran est éteint ou
+le téléphone verrouillé, un deck ouvert et gardé allumé pendant la veille
+(`setWakeOnKeyPress` « lit » ou « media »), le plugin exécute donc
+lui-même les touches média (`NativeMediaRoute`) : lecture/pause,
+précédente, suivante, volume haut et bas, aléatoire et répéter, comme les
+exécute `runDeckAction` de la page (`NativeMediaKeys`), sur un contrôleur
+Media3 à lui, lié au service du lecteur (`DeckPlayerBridge`) ; le volume
+fait un pas du flux musique avec le panneau d'Android, comme
+`adjustVolume`. Le contrôleur suit le service (`PlayerLink`) : rejoint
+aussitôt s'il tourne, à son démarrage sinon, musique lancée après
+l'extinction de l'écran comprise ; une pression faite pendant la
+connexion l'attend, et lit donc le lecteur, jamais l'état vide d'aucun
+contrôleur. La règle lit l'écran et le verrou tels que le plugin les a lus
+en dernier (`deviceLocked`, le verrou dont la page est informée), jamais
+une supposition sur la suspension de la page : une telle pression est
+transmise avec `handledNatively: true`, et la page ne l'exécute jamais une
+seconde fois. Chaque pression native écrit une ligne logcat, étiquette
+`StreamDeckPlugin`, `native media press <action>: <result>`.
+
+Les touches de page (`page_next`, `page_previous` qui bouclent, `page_go`
+borné) tournent aussi les pages du deck en natif, d'après toutes les pages
+de sa disposition que la page pousse d'avance (`setNativeMediaKeys`, poussé
+à chaque changement d'une face, la page tournée pendant que la page tourne
+envoyée seule par `setNativePage`) : chaque touche avec ses faces, une par
+état pour les touches média, celles qui ont besoin de l'écran avec la face
+🌙 de « media », une touche vide noire. La pression tourne la page sur le
+lecteur USB, si bien que la pression suivante lit la nouvelle page et
+qu'une touche média de n'importe quelle page s'exécute en natif ; logcat
+montre `native page press <action>: page <n>`. Les touches de la page
+montrée sont ensuite écrites une fois sur le fil principal, seulement
+celles dont l'image diffère de la dernière écrite (`NativeKeyMap.writes`),
+par la file d'écriture de la session, qui garde la dernière écriture par
+touche : des pressions plus rapides que les écritures laissent une seule
+liste d'écritures, celle de la dernière page. La face d'une touche média
+suit le lecteur, ou, sans lecteur connecté, l'état que la page a dessiné.
+En entrant dans cet état, le plugin écrit la page montrée en entier tout
+de suite, avec les faces que la page a dessinées pendant que le lecteur se
+connecte, puis celles du lecteur ; pendant ce temps la page n'écrit aucune touche d'un deck dont elle a
+remis la disposition (`nativeKeys`, envoyé à chaque début, fin et page
+tournée, et l'écran éteint ou le téléphone verrouillé tels que la page
+les lit). Le plugin l'impose aussi (`PageWriteGate`) : tant qu'il tient
+les touches d'un deck, une écriture `setKeyImage`, `setKeyImagesBatch` ou
+`clearKey` que la page envoie en retard est écartée (`{dropped: true}`,
+comptée dans une ligne de débogage `page key write dropped`), de même
+qu'une écriture `setInfoBar` ; les écritures de la page déjà en file à la
+prise de relais sont retirées de la file d'écriture, si bien qu'aucune
+n'arrive après la page native. Un deck débranché voit sa disposition
+oubliée, comme la page l'oublie : rebranché, ses touches sont à la page
+jusqu'à ce qu'elle lui remette une disposition. Quand l'un ou l'autre y met fin, la page
+relit les pages du plugin (`nativeKeysState`), adopte celle que chaque
+deck montre plutôt que la sienne, et peint le deck en entier.
+
+Une touche d'album lance aussi son album en natif, d'après le texte du tag
+média que la page a résolu et poussé avec elle (`tag`), comme le fait
+`runDeckAction` de la page quand elle est cachée (`NativeMediaKeys.runAlbum`) :
+à un lecteur qui joue, le tag part lié, le `TAG` qu'envoie `tagAction`, son
+texte tel quel, que le service analyse, résout dans la bibliothèque selon
+ses règles d'accès et joue avec les règles d'un tag (l'album déjà en cours
+continue, celui interrompu garde sa position) ; sinon par
+`MediaKeyActivity`, comme la lance `startTagActivity`, puisque le démarrage
+au premier plan du lecteur exige une activité visible, et lié quand
+Android ne l'a pas lancée en 1,5 s (`StartWait` l'empêche de jouer deux
+fois) ; envoyé ainsi une fois la voie native terminée, l'album lâche la
+connexion qu'il a ouverte dès que le service répond. Un album que la bibliothèque dit manquant ou ambigu n'a pas de
+`tag` : son appui ne fait rien, comme sur la page. logcat montre `native
+album press: <result>` (`done`, `album_missing`). Il dessine aussi lui-même la bande d'info du Neo, comme `renderInfoBar` de la
+page (`NeoStripView`, `NeoStripRenderer` sur un canevas Android, 248×58
+tournée de 180°, JPEG) : le titre, l'album et « Piste n sur N »
+(`strings.trackOf` de `setNativeMediaKeys`), le temps restant décompté
+chaque seconde pendant la lecture, sans décompte sans Neo ouvert, noire
+une fois la file finie ; la page lui laisse la bande pendant ce temps.
+L'écran du Plus n'est pas dessiné en natif. Les touches de notes, de
+galerie et de bibliothèque restent à la page : elles
+attendent le déverrouillage, et une pression livrée en retard est écartée
+(`keyChanged`).
+
+À côté, un essai sur lequel le chemin ne compte pas : en entrant dans cet
+état, le plugin demande à la WebView de garder son moteur de rendu en
+`RENDERER_PRIORITY_IMPORTANT`, cachée aussi (API 26+), et journalise la
+politique qu'il avait ; 90 s plus tard, il demande à la page la réponse
+d'un script et journalise une fois `page alive`, ou `page suspended` sans
+réponse en 3 s.
 
 ### Réouverture automatique
 
@@ -1066,12 +1165,13 @@ notification média), par un `MediaController` de Media3.
 | `setVideoMode({ mode, rect })` | Place la vidéo en cours : `none` (le son seul), `inline` (sur `rect`, `{ x, y, width, height }` en px CSS depuis le coin de la vue web), `full` ou `floating`. Rejette `invalid_arguments` pour un autre mode, ou `inline` sans `rect` de taille positive. Sans service en marche ni contrôleur, cache la vidéo et ne lie rien. |
 | `mirrorLibrary({ roots, albums, strings })` | Copie la bibliothèque pour les tags média lus appli fermée, dont l'index vit dans la base SQLCipher qu'ouvre la vue web : `roots` `[{ id, kind, uri, name }]` et `albums` `[{ id, rootId, relPath, name }]` vont dans les SharedPreferences `erplibre_media_library` (privées ; adresses d'arborescence et noms de dossiers, aucun fichier), `strings` dans les textes du lecteur. Au plus 20 000 albums (l'appli envoie les 20 000 premiers dans l'ordre de la liste des albums). Écrit sur un fil d'arrière-plan, une écriture après l'autre ; ne lie rien et ne joue rien. Rejette `invalid_arguments` pour une liste absente ou plus d'albums. L'appli l'envoie au démarrage et après chaque balayage et chaque retrait d'une racine. |
 | `tagAction({ text })` | Exécute l'action du texte d'un tag média, comme le fait un tag touché appli fermée. Volume plus bas ou plus haut fait un pas du flux musique, le panneau de volume d'Android affiché, sans le service, et résout `{ done: "volume", level, max }`. Suivant et précédent sans service en marche rejettent `nothing_playing`. Les autres actions vont à la commande `TAG` du service avec le texte tel quel, lu de nouveau là-bas, et résolvent `{ done: "session" }` : lecture/pause met en pause ce qui joue ou joue ce qui est en pause (un album terminé reprend à son premier fichier) et, sans file, reprend la dernière file comme `resumeLast` ; suivant passe au fichier suivant (rien au dernier) ; précédent revient au début du fichier après ses premières secondes, sinon au fichier précédent ; sans file, ils rejettent `nothing_playing`. Un album est trouvé dans le reflet de la bibliothèque et joue comme le décrit Reprise (rejette `not_found`, `ambiguous`, ou les codes de `playAlbum`). Rejette `invalid_arguments` pour un texte qui n'est pas un tag média, avant toute liaison, sinon avec le code du service (`nothing_playing`, ou ceux de `resumeLast`). |
+| `startTagActivity({ text })` | Lance le texte d'un tag d'album par `MediaKeyActivity`, pour une touche d'album du Stream Deck pressée appli cachée : Android 12 et suivants ne laissent le lecteur passer au premier plan que pendant que l'appli a une activité visible. Résout `{ started: true }` une fois l'activité lancée en 1,5 s ; l'activité joue alors l'album comme `MediaTagActivity` et dit elle-même ses échecs. Résout `{ started: false }` sinon (Android bloque un lancement en arrière-plan sans erreur), et un lancement tardif ne lance alors rien. Rejette `invalid_arguments`, sans rien lancer, pour un texte qui n'est pas un tag d'album. Ne lie rien. |
 | `tagLock()` | Le mode d'un tag média touché sur un téléphone verrouillé, `{ mode: "play" \| "unlock" }` : la chaîne `tag_lock` des SharedPreferences `erplibre_media_player` du lecteur, `"play"` quand aucune n'a été enregistrée ou que la valeur est inconnue. Ne lie rien. |
 | `setTagLock({ mode })` | Enregistre ce mode, que `MediaTagActivity` lit appli fermée. Rejette `invalid_arguments`, sans rien écrire, pour un mode autre que `"play"` ou `"unlock"`. Ne lie rien. |
 | Événement `positionSaved` | Une entrée de `positions()`, chaque fois que le service la garde pendant que l'appli y est connectée ; `positions()` lit celles gardées appli fermée. |
 | Événement `videoMode` | `{ mode, by }` : un mode que la fenêtre vidéo a pris sur un geste de la personne : `full` par `tap` (un toucher sur la fenêtre flottante, ou l'action plein écran de TalkBack), `none` par `close` (son bouton fermer), le mode d'avant le plein écran par `exit_full` (Retour ou le bouton plein écran des commandes). |
 
-Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, `positions`, `lastSession`, `mirrorLibrary`, `tagLock`, `setTagLock` et le volume de `tagAction`) rejettent `unavailable` quand il ne répond pas en 5 s.
+Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, `positions`, `lastSession`, `mirrorLibrary`, `tagLock`, `setTagLock`, `startTagActivity` et le volume de `tagAction`) rejettent `unavailable` quand il ne répond pas en 5 s.
 
 ### Session
 
@@ -1245,6 +1345,27 @@ Les méthodes qui passent par le service (toutes sauf `volume`, `adjustVolume`, 
   l'activité affiche donc elle-même le message, par-dessus l'écran de
   verrouillage, 3,5 s ou jusqu'à un toucher. Aucune permission n'est
   ajoutée : `NFC` et `FOREGROUND_SERVICE_MEDIA_PLAYBACK` sont déjà là.
+
+### MediaKeyActivity
+
+- Une touche d'album du Stream Deck pressée appli cachée (téléphone
+  verrouillé, ou une autre appli devant) et lecteur à l'arrêt passe par
+  `startTagActivity` vers `MediaKeyActivity`, une sous-classe de
+  `MediaTagActivity` qui prend son tag de l'appli plutôt que d'une carte :
+  la même fenêtre transparente par-dessus l'écran de verrouillage, le même
+  mode d'Options › Bibliothèque média pour un téléphone verrouillé, la
+  même route, le même délai et les mêmes avis. Elle n'est pas exportée et
+  n'a pas de filtre d'intention : aucune autre appli ne peut lui remettre
+  un tag. Elle ne lit que ses deux extras, le texte du tag par
+  `MediaTag.parse`, et ne lance qu'un album. Un jeton, vérifié d'abord, la
+  lie à l'appel du plugin : une activité qu'Android lance après l'attente
+  de 1,5 s se ferme aussitôt, puisque l'appli a alors envoyé l'album par
+  `tagAction`. Avec l'option du Stream Deck « Un appui sur le deck allume
+  l'écran du téléphone » cochée, elle allume aussi l'écran, sauf pendant
+  que le deck reste allumé pour la musique (Options › Mise en veille), où
+  le téléphone reste en veille et l'album démarre derrière l'écran
+  verrouillé (`DeckPowerOptions.albumKeyTurnsScreenOn`). Un lecteur qui
+  joue, ou une page visible, garde `tagAction`.
 
 ## MediaImportPlugin
 

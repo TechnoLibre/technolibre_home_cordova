@@ -740,6 +740,135 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   default. A key press wakes the screen only with the lock-screen option.
   A session that closes itself while its deck stays plugged in reopens
   after 2, 4 then 8 s, and stops at once on a missing permission
+- **Stream Deck keys follow a layout per model** — the keys of each Stream
+  Deck model come from a stored layout of one to ten pages; page keys move
+  between them, also with the phone locked when the deck is kept lit during
+  sleep, and a deck keeps its page across a reconnect. Without a stored
+  layout a deck shows the keys it had before: Note, the note keys in an
+  open note, the gallery. Migration 2026122503
+- **Media keys on the Stream Deck** — a key can play/pause, skip, step the
+  volume, shuffle, repeat, or play an album, which starts as a media tag
+  does: it replaces what plays, the interrupted album keeps its place, and
+  the same key again goes on. An album key shows its cover; the play,
+  shuffle and repeat keys show the player's state, and the album playing
+  is framed. An album no longer in the library shows a question mark and
+  plays nothing
+- **Stream Deck key editor** — Options › Stream Deck › Keys and pages
+  shows the grid of each model, the plugged one first, and says when a
+  model is not plugged in, or when a deck is plugged in without USB
+  permission, with a button to ask for it. Notes, Music and Mixed profiles
+  fill it in one tap, after a confirmation; pages are added (ten at most),
+  renamed, moved and deleted, and a page key that led to a deleted page
+  leads to the next one. The page chosen in the editor shows on the deck
+- **Stream Deck keys chosen one by one** — in the key editor, tapping a
+  key chooses its action from a closed list (notes, gallery, media library,
+  playback, an album, pages), then its icon from 24 and an optional label
+  of up to 24 characters; an album key shows its cover by default. Two
+  keys of a page swap places. An album no longer in the library is said on
+  its key, which stays, in case the album comes back
+- **Stream Deck layouts copied and pasted** — the key editor copies a
+  model's layout as text, and pastes one, from this phone or another,
+  after checking it whole: an unknown action, a page that does not exist,
+  a wrong number of keys or a text over 512 KiB is refused with its page
+  and key, and nothing changes. A layout of a model with the same grid is
+  taken as is
+- **Album keys play with the phone locked** — with the phone locked and
+  the player stopped, an album key of the Stream Deck starts its album as
+  a media tag does, through a transparent screen shown over the lock
+  screen, and the media tags' setting for a locked phone applies to it
+  too; with the deck's option to turn the screen on and show the app over
+  the lock screen, the press also lights the screen. Should Android refuse
+  it, the « playback could not resume » notice shows
+- **UIA check of the Stream Deck key editor** — the `streamdeck_keys`
+  scenario opens the editor on an unplugged XL, applies Music, adds and
+  removes a page and sets a key, then erases what it wrote, and is skipped
+  when an XL layout is already saved; the hardware checklist gains the
+  keys, pages and album covers on a real deck, phone locked with the deck
+  kept lit included
+- **Stream Deck gallery key right of Note** — without a stored layout,
+  and in the Notes and Mixed profiles, the gallery key is the second key,
+  right of Note on the first row of every model; Video, Audio and
+  Location follow it
+- **Stream Deck gallery page keys only where a page lies** — in the
+  gallery, « Préc. » and « Suiv. » turn the pages of thumbs; each is blank
+  when no page lies on its side, so a gallery of one page shows only
+  « Retour »
+- **Gallery viewer in full screen** — in Services › Gallery, the ⤢ button
+  of an open image now puts it in full screen, heading and system bars
+  hidden; ⤡ or back leaves it on the same image. An image turned to fit
+  fills the full screen too, and fits again once out of it. Auto-rotation
+  keeps a button of its own, ↻. The `gallery_viewer` UIA scenario checks
+  both ways out
+- **Stream Deck records audio and video in a note, and stops** — in an
+  open note, the deck's audio key adds an audio entry that records at
+  once, and the video key opens the camera recording. From the press on,
+  while the recording starts and while it runs, its key is « Stop » (⏹️
+  on red) and ends it, so a second press never adds a second entry; the
+  other key waits meanwhile. With the app hidden they start nothing, and
+  their stop always works
+- **Stream Deck stays lit behind another app** — the deck now dims with
+  the screen, not with the app: switching to another app leaves it lit,
+  its keys working and their faces live, the gallery remote's pages
+  included; it goes dark with the screen off, unless set to stay lit
+  while the phone sleeps, and lights again with the screen. After a
+  long stretch off, a deck that sent nothing since is restarted as soon as
+  the screen comes back on, the app in front or not. While the phone is
+  locked, the screen on included, the gallery remote shows no thumbnail
+  and only its « Retour » key acts, until the phone is unlocked; the music
+  keys keep working, and the audio and video keys start no recording
+- **Now playing on the Stream Deck Neo and Plus screens** — with music
+  playing, the Neo's info strip and the Plus's LCD show the title, « Track
+  n of N », the album and the time left counting down, with the album
+  cover on the Plus; nothing changes on them while nothing plays. On the
+  Plus, a touch on the screen plays or pauses, and a dial sets the volume
+- **A key press lights the dark Stream Deck** — with the screen off and
+  the deck dark, a key press lights the deck with its keys without running
+  the key; the next presses run, and the deck goes dark again after 30 s
+  without a press. With « A deck key press turns the phone's screen on », that press
+  also turns the screen on and shows the app over the lock screen. Presses
+  reach the app with the screen off only with « Keep the phone awake while
+  a deck is connected »
+- **Stream Deck sleep settings together** — Options › Sleep now holds,
+  under « Prevent sleep », every Stream Deck setting for the phone's
+  sleep: the deck kept lit, the phone kept awake while a deck is
+  connected, and « A deck key press turns the phone's screen on » (until
+  now « Let the deck turn the screen on and show the app over the lock
+  screen », in Options › Stream Deck). Each says plainly what it does and
+  what it costs in battery
+- **Stream Deck lit for music while the phone sleeps** — in Options ›
+  Sleep, the deck now has three choices for when the screen turns off:
+  « Goes dark », « Stays lit, every key working », or « Stays lit for
+  music ». With the last one the phone stays asleep while the deck keeps
+  playing: play/pause, tracks, volume, shuffle and repeat work, albums,
+  pages and the Neo and Plus screens for about a minute after the screen
+  goes off, and the note, gallery
+  and library keys show 🌙 and do nothing until the screen is back on; no
+  press turns the screen on, an album key included. Both « Stays lit »
+  choices turn on « Keep the phone awake while a deck is connected », and
+  cost battery. A phone left still for long with no music playing may
+  still fall into Android's deep sleep, the deck lit but its keys dead:
+  without a battery optimization exemption, Options › Sleep says so and
+  opens the system list
+- **Stream Deck music keys keep working with the screen off** — about a
+  minute after the screen goes off, Android suspends the app's page, and
+  the deck's keys stopped answering until the phone was unlocked. With
+  either « Stays lit » choice, at the lock screen too, play/pause,
+  previous, next, volume, shuffle
+  and repeat are now run by Android's side of the app itself, the screen
+  off, and their keys follow the player; the Neo's strip keeps showing
+  what plays, its time counting down. The note, gallery and library
+  keys, and the Plus's screen still wait for the screen
+- **Stream Deck page keys turn pages with the screen off** — the page key
+  waited for the unlock, so the deck stayed on its first page. With
+  either « Stays lit » choice, the screen off or at the lock screen, a
+  page key now turns the deck's page at once, Android's side of the app
+  drawing the new page's keys in one go, and the music keys of every page
+  work there; unlocked, the app stays on the page the deck shows
+- **Stream Deck album keys start their album with the screen off** — an
+  album key waited for the unlock. With either « Stays lit » choice, the
+  screen off or at the lock screen, it now starts its album at once, as
+  it does with the app hidden, from Android's side of the app; an album
+  the library no longer holds still does nothing
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -1658,6 +1787,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4.5:1 in the eight themes with each accent
 
 ### Fixed
+- **Stream Deck presses no longer replay at unlock** — with the screen
+  off for about a minute, Android's WebView suspends the app's page, and
+  the deck presses made meanwhile all ran at once when the phone was
+  unlocked. Each press, and each touch and dial turn of the Plus, now
+  carries the time it happened, and the app drops one it receives more
+  than 2 s late, written in the Stream Deck journal; a press held on purpose until the app listened still runs
 - **Track recording notification opens the map** — a tap on « Trace en
   cours d'enregistrement » brings the app forward on the map, on the track
   being recorded, its live line drawn; before, the tap did nothing. A map

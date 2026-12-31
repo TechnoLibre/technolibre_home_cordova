@@ -15,6 +15,7 @@ from . import (
     chat_push,
     create_and_sync,
     data_map,
+    gallery_viewer,
     graphic,
     hardware,
     hardware_report,
@@ -38,6 +39,7 @@ from . import (
     screen_test,
     security,
     speaker_test,
+    streamdeck_keys,
     sync_stars,
 )
 
@@ -63,9 +65,11 @@ SCENARIOS = {
         hardware,
         speaker_test,
         screen_test,
+        gallery_viewer,
         charger_test,
         hardware_report,
         keep_awake,
+        streamdeck_keys,
         home_custom,
         media_library,
         media_player,

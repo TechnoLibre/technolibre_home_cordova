@@ -120,7 +120,10 @@ function fakePlayer() {
     const skipListeners: ((s: TrackSkipped) => void)[] = [];
     const savedListeners: ((p: SavedPosition) => void)[] = [];
     const videoListeners: ((e: VideoModeChange) => void)[] = [];
-    const current = { state: state(), playError: null as unknown, tagError: null as unknown };
+    const current = {
+        state: state(), playError: null as unknown, tagError: null as unknown,
+        startError: null as unknown, started: true,
+    };
     const level: VolumeLevel = { level: 7, max: 15 };
     const api = {
         state: vi.fn(async (): Promise<PlayerState> => current.state),
@@ -147,6 +150,10 @@ function fakePlayer() {
         tagAction: vi.fn(async (_o: { text: string }): Promise<TagActionDone> => {
             if (current.tagError !== null) throw current.tagError;
             return { done: "session" };
+        }),
+        startTagActivity: vi.fn(async (_o: { text: string }): Promise<{ started: boolean }> => {
+            if (current.startError !== null) throw current.startError;
+            return { started: current.started };
         }),
         tagLock: vi.fn(async (): Promise<{ mode: TagLockMode }> => ({ mode: "play" })),
         setTagLock: vi.fn(async (_o: { mode: TagLockMode }): Promise<void> => undefined),
@@ -442,6 +449,38 @@ describe("MediaPlayerService commands", () => {
         expect(await service.tagAction(text)).toEqual({ kind: "failed", code: "failed" });
         expect(fake.api.playAlbum).not.toHaveBeenCalled();
         expect(fake.api.play).not.toHaveBeenCalled();
+    });
+
+    const ALBUM_TAG = '{"t":"erplibre.media","v":1,"a":"album","r":"saf-0123456789abcdef","p":"Enfants","n":"Enfants","m":"continue"}';
+
+    it("tagActionInActivity answers playing once the activity starts", async () => {
+        const { fake, service } = await setup();
+        expect(await service.tagActionInActivity(ALBUM_TAG)).toEqual({ kind: "playing" });
+        expect(fake.api.startTagActivity).toHaveBeenCalledWith({ text: ALBUM_TAG });
+        // The activity sends the album itself: nothing goes the bound way.
+        expect(fake.api.tagAction).not.toHaveBeenCalled();
+        expect(fake.api.playAlbum).not.toHaveBeenCalled();
+    });
+
+    it("tagActionInActivity falls back to tagAction when the activity does not start", async () => {
+        const { fake, service } = await setup();
+        fake.current.started = false;
+        expect(await service.tagActionInActivity(ALBUM_TAG)).toEqual({ kind: "playing" });
+        expect(fake.api.startTagActivity).toHaveBeenCalledTimes(1);
+        expect(fake.api.tagAction).toHaveBeenCalledTimes(1);
+        expect(fake.api.tagAction).toHaveBeenCalledWith({ text: ALBUM_TAG });
+        // The bound call's refusal is the outcome then.
+        fake.current.tagError = { code: "not_found" };
+        expect(await service.tagActionInActivity(ALBUM_TAG)).toEqual({ kind: "failed", code: "not_found" });
+    });
+
+    it("a rejected start is a failed outcome with its code", async () => {
+        const { fake, service } = await setup();
+        fake.current.startError = { code: "invalid_arguments" };
+        expect(await service.tagActionInActivity(ALBUM_TAG)).toEqual({ kind: "failed", code: "invalid_arguments" });
+        fake.current.startError = new Error("x");
+        expect(await service.tagActionInActivity(ALBUM_TAG)).toEqual({ kind: "failed", code: "failed" });
+        expect(fake.api.tagAction).not.toHaveBeenCalled();
     });
 });
 

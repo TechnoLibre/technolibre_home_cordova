@@ -1,0 +1,158 @@
+"""Offline tests of the gallery viewer scenario's readers and checks: no phone, no adb."""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+os.environ["UIA_LANG"] = "fr"
+
+from test_bench_setup import dump, node  # noqa: E402
+
+from scenarios import gallery_viewer  # noqa: E402
+from uia.errors import ScenarioSkipped, UiError  # noqa: E402
+from uia.nodes import parse_dump  # noqa: E402
+
+SRC = Path(__file__).resolve().parents[2] / "src"
+FR = (SRC / "i18n/fr.ts").read_text(encoding="utf-8")
+GALLERY = (SRC / "components/applications/gallery/applications_gallery_component.ts").read_text(encoding="utf-8")
+
+
+def fr_value(key: str) -> str:
+    """The French text of key in src/i18n/fr.ts; fails the test when the key is absent."""
+    m = re.search(rf'^\s*"{re.escape(key)}": "((?:[^"\\]|\\.)*)",?$', FR, re.MULTILINE)
+    if m is None:
+        raise AssertionError(f"{key} absent from fr.ts")
+    return m.group(1)
+
+
+def page(*texts: str, descs: tuple[str, ...] = ()):
+    return parse_dump(dump(*(node(text=t) for t in texts), *(node(desc=d, cls="android.widget.Button") for d in descs)))
+
+
+MOSAIC = (gallery_viewer.HEADING,), ("Ouvrir : Chantier", "Ouvrir : Sans titre")
+VIEWER = (gallery_viewer.HEADING, "Chantier", "1 / 2"), (
+    gallery_viewer.FULLSCREEN_ON,
+    gallery_viewer.CLOSE,
+)
+FULL = ("Chantier", "1 / 2"), (gallery_viewer.FULLSCREEN_OFF, gallery_viewer.CLOSE)
+
+
+class GalleryDevice:
+    """A Device stand-in: serves dumps in order (the last one repeats) and records taps and backs."""
+
+    def __init__(self, *screens):
+        self.screens = [page(*texts, descs=descs) for texts, descs in screens]
+        self.taps: list[str] = []
+        self.backs = 0
+
+    def dump(self):
+        return self.screens.pop(0) if len(self.screens) > 1 else self.screens[0]
+
+    def tap(self, target):
+        self.taps.append(target.content_desc or target.text)
+
+    def wait_for(self, timeout=15, **criteria):
+        return parse_dump(dump(node(desc=criteria.get("desc", ""), cls="android.widget.Button")))[0]
+
+    def back(self):
+        self.backs += 1
+
+
+class Ctx:
+    def __init__(self, device):
+        self.device = device
+        self.lines: list[str] = []
+
+    def log(self, message):
+        self.lines.append(message)
+
+
+class ConstantsTest(unittest.TestCase):
+    def test_constants_follow_the_dictionary_and_the_template(self):
+        self.assertEqual(gallery_viewer.GALLERY_LINK, fr_value("aria.image_gallery"))
+        self.assertEqual(gallery_viewer.HEADING, fr_value("heading.gallery"))
+        self.assertEqual(gallery_viewer.FULLSCREEN_ON, fr_value("aria.gallery_fullscreen_on"))
+        self.assertEqual(gallery_viewer.FULLSCREEN_OFF, fr_value("aria.gallery_fullscreen_off"))
+        self.assertEqual(gallery_viewer.CLOSE, fr_value("aria.back_to_grid"))
+        self.assertTrue(gallery_viewer.TILE_RE.match(fr_value("aria.open_image").replace("{title}", "X")))
+        self.assertIn(gallery_viewer.EMPTY, GALLERY)
+        # The two-arrow glyphs the owner reads on the button.
+        self.assertIn("'⤡' : '⤢'", GALLERY)
+
+
+class StateTest(unittest.TestCase):
+    def test_each_screen_reads_its_state(self):
+        self.assertEqual(gallery_viewer.state(page(*MOSAIC[0], descs=MOSAIC[1])), "mosaic")
+        self.assertEqual(gallery_viewer.state(page(*VIEWER[0], descs=VIEWER[1])), "viewer")
+        self.assertEqual(gallery_viewer.state(page(*FULL[0], descs=FULL[1])), "fullscreen")
+        self.assertEqual(gallery_viewer.state(page(gallery_viewer.HEADING, gallery_viewer.EMPTY)), "empty")
+        self.assertIsNone(gallery_viewer.state(page("Chargement…")))
+
+    def test_heading_is_read_in_text_or_description(self):
+        self.assertTrue(gallery_viewer.heading_shown(page(*VIEWER[0])))
+        self.assertTrue(gallery_viewer.heading_shown(page(descs=(gallery_viewer.HEADING,))))
+        self.assertFalse(gallery_viewer.heading_shown(page(*FULL[0], descs=FULL[1])))
+
+
+class ChecksTest(unittest.TestCase):
+    def setUp(self):
+        from uia import applications
+
+        self.applications = applications
+        self.opened = 0
+        self._open = applications.open_applications
+        applications.open_applications = lambda d: setattr(self, "opened", self.opened + 1)
+
+    def tearDown(self):
+        self.applications.open_applications = self._open
+
+    def test_fullscreen_goes_and_comes_back(self):
+        d = GalleryDevice(MOSAIC, VIEWER, FULL, VIEWER, VIEWER, MOSAIC)
+        ctx = Ctx(d)
+        gallery_viewer.check_fullscreen(ctx)
+        self.assertEqual(
+            d.taps,
+            [
+                gallery_viewer.GALLERY_LINK,
+                "Ouvrir : Chantier",
+                gallery_viewer.FULLSCREEN_ON,
+                gallery_viewer.FULLSCREEN_OFF,
+                gallery_viewer.CLOSE,
+            ],
+        )
+        self.assertEqual(len(ctx.lines), 1)
+
+    def test_a_heading_left_in_full_screen_fails_and_the_viewer_is_closed(self):
+        stuck = ((gallery_viewer.HEADING, "Chantier"), FULL[1])
+        d = GalleryDevice(MOSAIC, VIEWER, stuck, stuck, VIEWER, MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_fullscreen(Ctx(d))
+        self.assertEqual(d.taps[-2:], [gallery_viewer.FULLSCREEN_OFF, gallery_viewer.CLOSE])
+
+    def test_back_in_full_screen_keeps_the_viewer(self):
+        d = GalleryDevice(MOSAIC, VIEWER, FULL, VIEWER, VIEWER, MOSAIC)
+        gallery_viewer.check_back(Ctx(d))
+        self.assertEqual(d.backs, 1)
+        self.assertEqual(d.taps[-1], gallery_viewer.CLOSE)
+
+    def test_back_that_leaves_the_viewer_fails(self):
+        d = GalleryDevice(MOSAIC, VIEWER, FULL, MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_back(Ctx(d))
+
+    def test_an_empty_gallery_skips(self):
+        d = GalleryDevice(((gallery_viewer.HEADING, gallery_viewer.EMPTY), ()))
+        with self.assertRaises(ScenarioSkipped):
+            gallery_viewer.check_fullscreen(Ctx(d))
+        self.assertEqual(d.taps, [gallery_viewer.GALLERY_LINK])
+
+
+if __name__ == "__main__":
+    unittest.main()

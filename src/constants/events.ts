@@ -43,6 +43,13 @@ export const Events: Record<string, string> = {
 	STREAMDECK_ADD_AUDIO: "streamdeck_add_audio",
 	STREAMDECK_ADD_VIDEO: "streamdeck_add_video",
 	STREAMDECK_ADD_LOCATION: "streamdeck_add_location",
+	/** An audio entry or the video camera started or stopped recording:
+	 *  { kind: "audio" | "video", active }. The controller turns the
+	 *  matching deck key into a stop key while it runs. */
+	NOTE_RECORDING: "note_recording",
+	/** Controller → the recording of `kind`: stop it, as its own stop
+	 *  button does: { kind: "audio" | "video", deckId }. */
+	STREAMDECK_STOP_RECORDING: "streamdeck_stop_recording",
 	/** Fired by ApplicationsGalleryComponent on mount/unmount with
 	 *  the current image list so the controller can paint deck thumbs. */
 	STREAMDECK_GALLERY_PAGE_ACTIVE: "streamdeck_gallery_page_active",
@@ -51,11 +58,12 @@ export const Events: Record<string, string> = {
 	STREAMDECK_GALLERY_OPEN: "streamdeck_gallery_open",
 	/** Controller → component: close fullscreen / navigate back. */
 	STREAMDECK_GALLERY_BACK: "streamdeck_gallery_back",
-	/** deckSleepCoupling → controller and Options › Sleep: keep deck lit
-	 *  during phone sleep instead of dimming brightness to 0 on hidden. */
+	/** deckSleepCoupling → controller and Options › Sleep: { mode }, what
+	 *  the deck does while the phone sleeps (DeckSleepMode): dark, lit
+	 *  with every key, or lit for the music only. */
 	STREAMDECK_KEEP_AWAKE: "streamdeck_keep_awake",
-	/** deckSleepCoupling → Options › Stream Deck: both power options as
-	 *  the plugin now stores them, after a write from another section. */
+	/** deckSleepCoupling → Options › Sleep: both power options as the
+	 *  plugin now stores them, after a write. */
 	STREAMDECK_POWER_OPTIONS: "streamdeck_power_options",
 	/** The chat cache changed — the screens reread conversations and counters. */
 	CHAT_CHANGED: "chatchanged",

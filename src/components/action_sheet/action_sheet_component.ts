@@ -8,7 +8,7 @@ import { SheetFocus } from "../chat/chatSheetFocus";
 export interface SheetAction {
     id: string;
     label: string;
-    /** An emoji or a glyph, hidden from screen readers: the label names the action. */
+    /** An emoji or a glyph, hidden from screen readers: the label names the action. "" draws none. */
     icon: string;
     /** A second, smaller line under the label. */
     hint?: string;
@@ -18,6 +18,8 @@ export interface SheetAction {
     disabled?: boolean;
     /** Draws a trailing ›, hidden from screen readers: the row opens a page or a sheet. */
     chevron?: boolean;
+    /** Drawn as a framed button, its label centred: the confirmation the sheet asks for. */
+    primary?: boolean;
 }
 
 /**
@@ -108,11 +110,11 @@ export class ActionSheetComponent extends EnhancedComponent {
               </t>
               <button t-foreach="group.actions" t-as="action" t-key="action.id" type="button" role="menuitem"
                       class="action-sheet__item"
-                      t-att-class="{ 'action-sheet__item--danger': action.danger, 'action-sheet__item--disabled': action.disabled }"
+                      t-att-class="{ 'action-sheet__item--danger': action.danger, 'action-sheet__item--disabled': action.disabled, 'action-sheet__item--primary': action.primary }"
                       t-att-data-id="action.id"
                       t-att-aria-disabled="action.disabled ? 'true' : undefined"
                       t-on-click="() => this.choose(action)">
-                <span class="action-sheet__icon" aria-hidden="true" t-esc="action.icon"/>
+                <span t-if="action.icon" class="action-sheet__icon" aria-hidden="true" t-esc="action.icon"/>
                 <span class="action-sheet__body">
                   <span class="action-sheet__label" t-esc="action.label"/>
                   <span t-if="action.hint" class="action-sheet__hint" t-esc="action.hint"/>

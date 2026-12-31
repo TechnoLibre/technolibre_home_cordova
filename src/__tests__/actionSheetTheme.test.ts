@@ -40,6 +40,17 @@ describe("Action sheet theme", () => {
         expect(declsOf(s, ".action-sheet__cancel")["min-height"]).toBe("3rem");
     });
 
+    it("a primary row is framed in the accent colour, its label centred", () => {
+        const d = declsOf(sheet(SHEET), ".action-sheet__item--primary");
+        expect(d.border).toBe("2px solid var(--accent-color)");
+        expect(d["justify-content"]).toBe("center");
+        for (const theme of THEMES) {
+            const v = themeVars(theme);
+            const bg = resolveVar("var(--background)", v);
+            expect(contrast(resolveVar(d.color, v), bg), theme).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
     it("the sheet's colours come from theme variables only", () => {
         const s = sheet(SHEET);
         expect(s).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);

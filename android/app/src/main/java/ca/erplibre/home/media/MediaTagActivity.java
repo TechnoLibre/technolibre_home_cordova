@@ -112,6 +112,12 @@ import org.json.JSONObject;
  *
  * An activity rebuilt from saved state marks its intent handled and
  * finishes: the tag was already run.
+ *
+ * Hooks: the tag comes from tagFromIntent and a rebuilt activity calls
+ * onRebuilt; here both read the NFC intent. MediaKeyActivity, a
+ * subclass, gives a Stream Deck key's album tag through them instead, and
+ * keeps everything else: the window, the lock gate, the route, the
+ * timeout and the notices.
  */
 @OptIn(markerClass = UnstableApi.class)
 public class MediaTagActivity extends Activity {
@@ -150,29 +156,13 @@ public class MediaTagActivity extends Activity {
         getWindow().setAttributes(lp);
         showOverLockScreen();
         if (savedInstanceState != null) {
-            NfcPlugin.markLaunchHandled(getIntent());
-            finish();
-            return;
-        }
-        if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(getIntent().getAction())) {
-            finish();
-            return;
-        }
-        NdefMessage message = NfcLaunchGuard.take(new MediaTagIntent(getIntent()));
-        NdefRecord record = MediaTagIntent.firstRecord(message);
-        if (record == null) {
+            onRebuilt();
             finish();
             return;
         }
         strings = PlayerStrings.read(PlayerPrefs.of(this));
-        MediaTag tag;
-        try {
-            tag = MediaTag.ofRecord(record.getTnf(), record.getType(), record.getPayload());
-        } catch (IllegalArgumentException e) {
-            if ("not_media".equals(e.getMessage())) finish();
-            else fail(TagNotice.of("invalid_arguments"));
-            return;
-        }
+        MediaTag tag = tagFromIntent();
+        if (tag == null) return;
         name = tag.name;
         TagLock.gate(TagLock.read(PlayerPrefs.of(this)), keyguard(), new TagLock.Outcome() {
             @Override
@@ -190,6 +180,48 @@ public class MediaTagActivity extends Activity {
                 fail(null);
             }
         });
+    }
+
+    /**
+     * The tag this launch carries, read once from onCreate after the
+     * player's texts; null once it has finished the activity, or said a
+     * refusal (refuseTag), itself. Here, an NFC launch: only an
+     * NDEF_DISCOVERED intent that passes NfcLaunchGuard, and of it only
+     * the first record, through MediaTag.ofRecord. A record of another
+     * type finishes without a word; an unreadable media record is refused.
+     */
+    protected MediaTag tagFromIntent() {
+        if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(getIntent().getAction())) {
+            finish();
+            return null;
+        }
+        NdefMessage message = NfcLaunchGuard.take(new MediaTagIntent(getIntent()));
+        NdefRecord record = MediaTagIntent.firstRecord(message);
+        if (record == null) {
+            finish();
+            return null;
+        }
+        try {
+            return MediaTag.ofRecord(record.getTnf(), record.getType(), record.getPayload());
+        } catch (IllegalArgumentException e) {
+            if ("not_media".equals(e.getMessage())) finish();
+            else refuseTag();
+            return null;
+        }
+    }
+
+    /**
+     * Runs for an activity rebuilt from saved state, before it finishes:
+     * its launch was already run. Here, the NFC intent is marked handled,
+     * so the launch guard never takes it again.
+     */
+    protected void onRebuilt() {
+        NfcPlugin.markLaunchHandled(getIntent());
+    }
+
+    /** Says the tag is unreadable (invalid_arguments) and finishes; for tagFromIntent. Main looper. */
+    protected final void refuseTag() {
+        fail(TagNotice.of("invalid_arguments"));
     }
 
     /**

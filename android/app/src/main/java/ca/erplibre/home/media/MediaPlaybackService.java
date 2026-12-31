@@ -152,11 +152,13 @@ import java.util.concurrent.RejectedExecutionException;
  * end of the call never plays on the loudspeaker or over another app.
  *
  * running() is true from onCreate to onDestroy; any thread may read it.
+ * RUNNING tells its watchers of each start (DeckPlayerBridge follows it).
  */
 @OptIn(markerClass = UnstableApi.class)
 public class MediaPlaybackService extends MediaSessionService {
 
-    private static volatile boolean running;
+    /** Whether the service runs, and who is told when it starts. */
+    static final RunningSignal RUNNING = new RunningSignal();
 
     private final ExecutorService loads = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -250,7 +252,7 @@ public class MediaPlaybackService extends MediaSessionService {
 
     /** Whether the service is created and not yet destroyed. */
     static boolean running() {
-        return running;
+        return RUNNING.running();
     }
 
     @Override
@@ -291,7 +293,7 @@ public class MediaPlaybackService extends MediaSessionService {
                 PlayerNotice.resumeFailed(MediaPlaybackService.this, strings);
             }
         });
-        running = true;
+        RUNNING.started();
     }
 
     @Override
@@ -309,7 +311,7 @@ public class MediaPlaybackService extends MediaSessionService {
 
     @Override
     public void onDestroy() {
-        running = false;
+        RUNNING.stopped();
         savePosition();
         main.removeCallbacks(saver);
         main.removeCallbacks(modeWatch);

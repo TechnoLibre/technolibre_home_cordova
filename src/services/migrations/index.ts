@@ -56,6 +56,7 @@ import { addSecurityLogTable } from "./addSecurityLogTable";
 import { addSecurityTlsSeenTable } from "./addSecurityTlsSeenTable";
 import { addMediaLibraryTables } from "./addMediaLibraryTables";
 import { addNfcTransferHistoryTable } from "./addNfcTransferHistoryTable";
+import { addStreamDeckLayoutsTable } from "./addStreamDeckLayoutsTable";
 
 /**
  * The app's database migrations, in version order: runMigrations runs at
@@ -351,5 +352,10 @@ export const APP_MIGRATIONS: Migration[] = [
 		version: 2026122502,
 		description: "Transfert NFC : historique des fichiers reçus et envoyés",
 		run: addNfcTransferHistoryTable,
+	},
+	{
+		version: 2026122503,
+		description: "Table streamdeck_layouts : touches et pages du Stream Deck par modèle",
+		run: addStreamDeckLayoutsTable,
 	},
 ];

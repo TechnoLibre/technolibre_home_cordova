@@ -3,7 +3,9 @@ package ca.erplibre.home.streamdeck;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Bounded-by-coalescing queue of WriteJob. Offering a job whose slotKey matches
@@ -59,5 +61,26 @@ public final class WriterQueue {
         queue.clear();
         latest.clear();
         return n;
+    }
+
+    /** Drops the queued jobs that match, resolved as dropped, and keeps
+     *  the others in their order; returns how many were dropped. A job
+     *  offered later on a dropped slot is queued after the kept ones. */
+    public synchronized int dropPending(Predicate<WriteJob> match) {
+        int n = 0;
+        for (Iterator<WriteJob> it = queue.iterator(); it.hasNext(); ) {
+            WriteJob j = it.next();
+            if (!match.test(j)) continue;
+            it.remove();
+            if (latest.get(j.slotKey()) == j) latest.remove(j.slotKey());
+            j.resolveDropped();
+            n++;
+        }
+        return n;
+    }
+
+    /** The number of jobs queued, not yet taken by the writer. */
+    public synchronized int pendingCount() {
+        return queue.size();
     }
 }

@@ -98,7 +98,7 @@ class RowTest(unittest.TestCase):
             row(
                 HEADER,
                 STAR,
-                box("Garder le Stream Deck allumé en veille", checked=False),
+                box("Garder le Stream Deck allumé pendant la veille", checked=False),
                 box("Empêcher la mise en veille", checked=True),
             )
         )

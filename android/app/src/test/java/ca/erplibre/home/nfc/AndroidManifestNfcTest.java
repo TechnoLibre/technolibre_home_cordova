@@ -27,7 +27,8 @@ import org.w3c.dom.NodeList;
  * The manifest declarations that hand an NFC card to the app: the ERPLibre
  * JSON type and the open-app marker on MainActivity, text, vCard and geo:
  * on the alias that NfcCardAlias drives, enabled by default like the NFC
- * tool setting, and the media type on MediaTagActivity alone.
+ * tool setting, and the media type on MediaTagActivity alone; its
+ * Stream Deck twin, MediaKeyActivity, takes no intent from outside.
  */
 public class AndroidManifestNfcTest {
 
@@ -185,6 +186,21 @@ public class AndroidManifestNfcTest {
         Element alias = named(doc, "activity-alias", NfcCardAlias.CLASS_NAME.substring(NAMESPACE.length()));
         for (Element other : new Element[] {main, alias}) {
             for (String data : ndefData(other)) assertFalse(data, data.contains("erplibre.ca:media"));
+        }
+    }
+
+    @Test
+    public void MediaKeyActivity_is_not_exported_and_has_no_intent_filter() throws Exception {
+        Document doc = manifest();
+        Element key = named(doc, "activity", ".media.MediaKeyActivity");
+        assertNotNull(".media.MediaKeyActivity", key);
+        assertEquals("false", key.getAttribute("android:exported"));
+        assertTrue(children(key, "intent-filter").isEmpty());
+        Element tag = named(doc, "activity", ".media.MediaTagActivity");
+        for (String attribute : new String[] {"android:theme", "android:taskAffinity", "android:noHistory",
+            "android:excludeFromRecents", "android:configChanges"}) {
+            assertTrue(attribute, key.hasAttribute(attribute));
+            assertEquals(attribute, tag.getAttribute(attribute), key.getAttribute(attribute));
         }
     }
 }

@@ -58,6 +58,7 @@ import { addSecurityLogTable } from "../services/migrations/addSecurityLogTable"
 import { addSecurityTlsSeenTable } from "../services/migrations/addSecurityTlsSeenTable";
 import { addMediaLibraryTables } from "../services/migrations/addMediaLibraryTables";
 import { addNfcTransferHistoryTable } from "../services/migrations/addNfcTransferHistoryTable";
+import { addStreamDeckLayoutsTable } from "../services/migrations/addStreamDeckLayoutsTable";
 import { encryptExistingCredentials } from "../services/migrations/encryptExistingCredentials";
 import { runMigrations } from "../services/migrationService";
 
@@ -119,6 +120,7 @@ const cases: Array<{
     { name: "addSecurityTlsSeenTable",    migration: addSecurityTlsSeenTable,    method: "createSecurityTlsSeenTable" },
     { name: "addMediaLibraryTables",      migration: addMediaLibraryTables,      method: "createMediaLibraryTables" },
     { name: "addNfcTransferHistoryTable", migration: addNfcTransferHistoryTable, method: "createNfcTransferHistoryTable" },
+    { name: "addStreamDeckLayoutsTable",  migration: addStreamDeckLayoutsTable,  method: "createStreamDeckLayoutsTable" },
 ];
 
 describe("schema migrations (one-method wrappers)", () => {
@@ -226,6 +228,30 @@ describe("2026122203 media library", () => {
         expect(statements).toHaveLength(6);
         for (const sql of statements) expect(sql).toMatch(/^CREATE (TABLE|INDEX) IF NOT EXISTS /);
         expect((await db.rawQuery("SELECT * FROM media_roots WHERE id = ?", ["phone"])).length).toBe(1);
+    });
+});
+
+describe("2026122503 Stream Deck layouts", () => {
+    it("is the last migration, above every other, and runs twice without loss", async () => {
+        const versions = APP_MIGRATIONS.map((m) => m.version);
+        expect(versions[versions.length - 1]).toBe(2026122503);
+        expect(versions.indexOf(2026122503)).toBeGreaterThan(versions.indexOf(2026122502));
+        expect(new Set(versions).size).toBe(versions.length);
+        expect([...versions].sort((a, b) => a - b)).toEqual(versions);
+        const migration = APP_MIGRATIONS.find((m) => m.version === 2026122503)!;
+        expect(migration.description).toBe("Table streamdeck_layouts : touches et pages du Stream Deck par modèle");
+        expect(migration.run).toBe(addStreamDeckLayoutsTable);
+        SecureStoragePlugin._store.clear();
+        const db = new DatabaseService();
+        await db.initialize();
+        await migration.run(db);
+        await db.rawRun(
+            "INSERT INTO streamdeck_layouts (model, layout, updated_at) VALUES (?, ?, ?)",
+            ["mk2", "{}", "2026-01-01T00:00:00.000Z"]);
+        await migration.run(db);
+        expect(await db.rawQuery("SELECT model, layout FROM streamdeck_layouts")).toEqual([{ model: "mk2", layout: "{}" }]);
+        const cols = (await db.rawQuery("PRAGMA table_info(streamdeck_layouts)")).map((c: { name: string }) => c.name);
+        expect(cols).toEqual(["model", "layout", "updated_at"]);
     });
 });
 

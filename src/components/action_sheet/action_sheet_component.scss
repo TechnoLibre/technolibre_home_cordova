@@ -144,6 +144,15 @@
 	color: var(--status-error-text);
 }
 
+// A confirmation: a framed button, its label centred.
+.action-sheet__item--primary {
+	justify-content: center;
+	border: 2px solid var(--accent-color);
+	color: var(--text);
+	font-weight: 600;
+	text-align: center;
+}
+
 // After the danger rule: a disabled row reads greyed even when it would remove.
 .action-sheet__item--disabled {
 	color: var(--text-greyed-out);

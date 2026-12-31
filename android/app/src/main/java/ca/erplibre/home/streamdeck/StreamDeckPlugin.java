@@ -1,9 +1,11 @@
 package ca.erplibre.home.streamdeck;
 
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -11,6 +13,7 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 import android.view.ViewTreeObserver;
+import android.webkit.WebView;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -35,6 +38,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import ca.erplibre.home.BatteryExemption;
+import ca.erplibre.home.media.DeckPlayerBridge;
 import ca.erplibre.home.streamdeck.encoder.ImageEncoder;
 import ca.erplibre.home.streamdeck.events.EventEmitter;
 import ca.erplibre.home.streamdeck.usb.AttachedDevice;
@@ -45,6 +50,11 @@ import ca.erplibre.home.streamdeck.usb.UsbPermissionRequester;
 /**
  * Capacitor plugin entry. Maintains one DeckSession per connected Stream Deck,
  * keyed by USB device name internally and exposed by serial number to JS.
+ * With the screen off and the deck kept lit through the sleep, it runs the
+ * media keys itself on the player, turns the pages of the deck's layout
+ * and writes its keys (routeKey, NativeMediaRoute, NativeKeyMap), and
+ * draws the Neo's strip (paintNativeStrip): the WebView suspends the page
+ * about a minute after the screen goes off.
  */
 @CapacitorPlugin(name = "StreamDeckPlugin")
 public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Listener {
@@ -71,12 +81,24 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
                 ev.put("deckId", s.serial());
                 ev.put("info", infoOf(s));
                 emitter.emit("deckConnected", ev);
+                // The native media path runs only with a deck to serve; a
+                // deck (re)opened holds none of the keys written before.
+                String deckId = s.serial();
+                mainHandler.post(() -> {
+                    nativeKeys.forgetPainted(deckId);
+                    nativeMediaChanged();
+                    scheduleNativeKeys();
+                });
             }
             @Override public void disconnected(DeckSession s, String reason) {
                 JSObject ev = new JSObject();
                 ev.put("deckId", s.serial());
                 if (reason != null) ev.put("reason", reason);
                 emitter.emit("deckDisconnected", ev);
+                // The page forgets the deck's layout: so does the plugin,
+                // so a deck plugged again is the page's until it hands one.
+                pageWrites.forget(s.serial());
+                mainHandler.post(StreamDeckPlugin.this::nativeMediaChanged);
             }
         });
     /** Last attach error per USB device name — surfaced via listAllUsbDevices
@@ -95,7 +117,42 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      *  "buttons work once then stop". */
     private final Map<String, Runnable> pendingCloseJobs = new HashMap<>();
     private static final long DETACH_DEBOUNCE_MS = 250L;
+    /** The Neo strip drawn natively counts the time each second. */
+    private static final long STRIP_TICK_MS = 1_000L;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    /** The screen going on and off, sent to JS as screenChanged {on,
+     *  locked}: the controller dims the decks with the screen, not with
+     *  the page, and keeps their private surfaces dark while locked. The
+     *  user unlocking is sent as lockChanged {locked}, the lock read then,
+     *  and resyncs the lock poll, whose next reading goes out whatever it
+     *  is. The screen drives the lock poll too. */
+    private final ScreenWatch screenWatch = new ScreenWatch(new ScreenWatch.Listener() {
+        @Override
+        public void screen(boolean on) {
+            boolean locked = deviceLocked();
+            StreamDeckPlugin.this.screenOn = on;
+            StreamDeckPlugin.this.locked = locked;
+            StreamDeckPlugin.this.nativeMediaChanged();
+            StreamDeckPlugin.this.lockPoll.screen(on);
+            JSObject ev = new JSObject();
+            ev.put("on", on);
+            ev.put("locked", locked);
+            // Qualified: the emitter field is declared further down.
+            StreamDeckPlugin.this.emitter.emit("screenChanged", ev);
+        }
+
+        @Override
+        public void userPresent() {
+            boolean locked = deviceLocked();
+            StreamDeckPlugin.this.locked = locked;
+            StreamDeckPlugin.this.nativeMediaChanged();
+            StreamDeckPlugin.this.lockPoll.resync();
+            JSObject ev = new JSObject();
+            ev.put("locked", locked);
+            StreamDeckPlugin.this.emitter.emit("lockChanged", ev);
+        }
+    });
 
     /** Reopens a deck whose session closed itself; see ReattachPolicy. */
     private final ReattachPolicy reattach = new ReattachPolicy(SystemClock::elapsedRealtime);
@@ -123,13 +180,69 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /** Both off by default; see DeckPowerOptions. */
     private DeckPowerOptions power;
 
-    /** "Wake the phone on a deck press while the host activity is
-     *  paused" — armed by the JS-side Mise en veille checkbox via
-     *  setWakeOnKeyPress; it lights the screen only with showOverLockScreen
-     *  on (see DeckPowerOptions.bringAppForwardOnKeyPress and
+    /** "A deck press brings the paused app forward, over a lit screen
+     *  too" — armed by the JS side with the deck kept lit during sleep,
+     *  via setWakeOnKeyPress. A press lights a screen off only with
+     *  showOverLockScreen on, armed or not (see
+     *  DeckPowerOptions.bringAppForwardOnKeyPress and
      *  wakeScreenOnKeyPress). Static so the per-session
      *  keyPressHook can read it without holding a reference to the plugin. */
     private static volatile boolean wakeOnKeyPress = false;
+    /** "A deck press with the screen off may turn it on" (with
+     *  showOverLockScreen) — on unless the JS side keeps the deck lit for
+     *  the music only, where the phone stays asleep; set with
+     *  setWakeOnKeyPress's screenOff, which DeckPowerOptions stores too,
+     *  and read back from it by load(). */
+    private static volatile boolean wakeWhenScreenOff = true;
+
+    /** Whether a deck press with the screen off may turn it on, as last
+     *  set by setWakeOnKeyPress's screenOff; true until set. Read by
+     *  MediaKeyActivity, which a deck press starts too. */
+    public static boolean screenOffWakeArmed() { return wakeWhenScreenOff; }
+
+    /** What the deck does while the phone sleeps ("off", "lit" or
+     *  "media"), from setWakeOnKeyPress; read by the USB reader
+     *  (routeKey). */
+    private volatile String deckSleep = NativeMediaRoute.MODE_OFF;
+    /** Whether the screen is on, from ScreenWatch and load(); read by the
+     *  USB reader (routeKey). */
+    private volatile boolean screenOn = true;
+    /** Whether the phone is locked (deviceLocked), read with each screen
+     *  change, unlock and lock poll reading, the lock the page is told of,
+     *  and by load(); read by the USB reader (routeKey). */
+    private volatile boolean locked;
+    /** Every page of each deck's layout and the page it shows
+     *  (setNativeMediaKeys); the USB reader turns its pages (routeKey). */
+    private final NativeKeyMap nativeKeys = new NativeKeyMap();
+    /** Whether the keys run natively now (NativeMediaRoute.active), as
+     *  last applied by nativeMediaChanged on the main looper, and the
+     *  page's key and strip writes it drops meanwhile; read by the
+     *  plugin's thread with each page write and layout. */
+    private final PageWriteGate pageWrites = new PageWriteGate(nativeKeys);
+    /** The player the media keys drive natively, made at first use. Main
+     *  looper only. */
+    private DeckPlayerBridge nativePlayer;
+    /** Whether writeNativeKeys is posted already; main looper only. */
+    private boolean nativeKeysPosted;
+    /** writeNativeKeys, posted once for any number of changes before it runs. */
+    private final Runnable nativeKeysWrite = () -> {
+        nativeKeysPosted = false;
+        writeNativeKeys();
+    };
+    /** The page's « Track {index} of {count} », sent with setNativeMediaKeys. */
+    private volatile String nativeTrackOf;
+    /** deckId → the Neo strip frame last written natively (NeoStripView.frame,
+     *  "" for black). Main looper only. */
+    private final Map<String, String> stripFrames = new HashMap<>();
+    /** The strip's next tick, each second while the music plays natively. */
+    private final Runnable stripTick = this::paintNativeStrip;
+    /** The check, PAGE_PROBE_MS after the screen went off with the deck
+     *  kept lit, of whether the page still runs (probePage). */
+    private final Runnable pageProbe = this::probePage;
+    /** How long after the screen goes off probePage asks the page. */
+    private static final long PAGE_PROBE_MS = 90_000L;
+    /** How long probePage waits for the page's answer. */
+    private static final long PAGE_ANSWER_MS = 3_000L;
     /** True between handleOnPause and handleOnResume — the only window
      *  where the wake-on-press path should actually fire an intent.
      *  Without this gate every press would relaunch MainActivity even
@@ -150,20 +263,46 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     };
 
     /** keyChanged goes through here: held while no JS key handler has
-     *  said it listens (keyListenerReady), delivered once one has. A
-     *  launch by USB attach lets the reader see a press before the page
-     *  subscribes. Closed again by a page load (removeAllListeners). */
+     *  said it listens (keyListenerReady), delivered once one has, marked
+     *  held: true, so the page does not take it for a press it receives
+     *  late (its atMs is older). A launch by USB attach lets the reader
+     *  see a press before the page subscribes. Closed again by a page load
+     *  (removeAllListeners). */
     private final KeyEventGate<JSObject> keyGate = new KeyEventGate<>(
-        ev -> notifyListeners("keyChanged", ev),
+        new KeyEventGate.Sink<JSObject>() {
+            @Override public void deliver(JSObject ev) { notifyListeners("keyChanged", ev); }
+            @Override public void deliverHeld(JSObject ev) {
+                ev.put("held", true);
+                notifyListeners("keyChanged", ev);
+            }
+        },
         KeyEventGate.MAX_HELD, KeyEventGate.MAX_AGE_MS);
 
     private final EventEmitter emitter = (name, data) -> {
         if ("keyChanged".equals(name)) {
+            routeKey(data);
             keyGate.submit(data, SystemClock.elapsedRealtime());
         } else {
             notifyListeners(name, data);
         }
     };
+
+    /** The lock read each second while JS watches it (watchLock) and the
+     *  screen is on, on the main thread; each reading LockPoll sends (a
+     *  change, or locked) reaches JS as lockChanged {locked}. */
+    private final LockPoll lockPoll = new LockPoll(
+        this::deviceLocked,
+        (task, delayMs) -> {
+            mainHandler.postDelayed(task, delayMs);
+            return () -> mainHandler.removeCallbacks(task);
+        },
+        locked -> {
+            this.locked = locked;
+            nativeMediaChanged();
+            JSObject ev = new JSObject();
+            ev.put("locked", locked);
+            this.emitter.emit("lockChanged", ev);
+        });
 
     /** The bridge calls this on every page load, before the page's
      *  scripts run: key events wait for the new page's keyListenerReady. */
@@ -196,6 +335,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         usb = (UsbManager) ctx.getSystemService(Context.USB_SERVICE);
         permissions = new UsbPermissionRequester(ctx, usb);
         power = DeckPowerOptions.of(ctx);
+        wakeWhenScreenOff = power.screenOffWakeArmed();
         reattachTimer = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "deck-reattach");
             t.setDaemon(true);
@@ -203,6 +343,10 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         });
         hotplug = new UsbHotplugReceiver(this);
         hotplug.attach(ctx);
+        screenWatch.attach(ctx);
+        screenOn = screenOnNow();
+        locked = deviceLocked();
+        lockPoll.screen(screenOn);
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ErpLibre:StreamDeck");
@@ -365,6 +509,11 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         stopReattach();
         DeckSession.setKeyPressHook(null);
         if (hotplug != null) hotplug.detach(getContext());
+        screenWatch.detach(getContext());
+        lockPoll.watch(false);
+        mainHandler.removeCallbacks(stripTick);
+        mainHandler.removeCallbacks(pageProbe);
+        if (nativePlayer != null) nativePlayer.release();
         if (permissions != null) permissions.close();
         resetAllSessions();
         closeSessions(registry.sessions(), "app_destroyed", DeckSession.CLOSE_WAIT_MS);
@@ -1176,19 +1325,342 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
 
     /**
      * Arm or disarm the wake-on-keypress path. When armed, a key press
-     * while the host activity is paused re-launches MainActivity so the
-     * user lands back where the deck press would normally take them. With
-     * the screen off, it does so only with showOverLockScreen on, and then
-     * acquires a screen-bright wake lock first; without that option the
-     * screen stays off and the press reaches the app only as keyChanged.
+     * while the host activity is paused re-launches MainActivity, over a
+     * lit screen too, so the user lands back where the deck press would
+     * normally take them. With the screen off, a press does so, armed or
+     * not, only with showOverLockScreen on, and then acquires a
+     * screen-bright wake lock first; without that option the screen stays
+     * off and the press reaches the app only as keyChanged. screenOff
+     * false (absent is true) disarms that screen-off wake too, so a press
+     * never turns the screen on: the deck then plays music with the phone
+     * asleep. screenOff is stored in DeckPowerOptions, where MainActivity
+     * reads it before the WebView starts: disarmed, a USB attach shows
+     * nothing over the lock screen either. mode ("off", "lit" or "media";
+     * absent, the mode enabled and screenOff stand for, see
+     * NativeMediaRoute.modeOf) is what the deck does while the phone
+     * sleeps: kept lit, its media keys run natively with the screen off
+     * (routeKey). Resolves {enabled, screenOff, mode}.
      */
     @PluginMethod
     public void setWakeOnKeyPress(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled"));
+        boolean screenOff = !Boolean.FALSE.equals(call.getBoolean("screenOff", true));
         wakeOnKeyPress = enabled;
+        wakeWhenScreenOff = screenOff;
+        power.setScreenOffWakeArmed(screenOff);
+        deckSleep = NativeMediaRoute.modeOf(call.getString("mode"), enabled, screenOff);
+        mainHandler.post(this::nativeMediaChanged);
         JSObject r = new JSObject();
         r.put("enabled", enabled);
+        r.put("screenOff", screenOff);
+        r.put("mode", deckSleep);
         call.resolve(r);
+    }
+
+    /**
+     * Every page of the layout deckId shows, pushed by the page whenever a
+     * face changes: {deckId, pages: [{keys: [{key, action, faces: {state:
+     * base64}, page?, now?, tag?}]}], page, blank?, strings?: {trackOf}},
+     * the faces in the format setKeyImage takes, one per state a media key
+     * can show (NativeMediaKeys.faceState), "default" for the others;
+     * page, a page_go key's page; now, the state the page drew a shuffle
+     * or repeat key in; tag, an album key's media tag text, absent for an
+     * album the library does not hold; blank, an empty key's image; page, the page the
+     * page shows. trackOf, the page's « Track {index} of {count} », is
+     * what the Neo strip drawn natively shows. Replaces the deck's layout
+     * (NativeKeyMap.parse, put): while the keys run natively the deck
+     * keeps the page it shows, else it takes page; an empty pages array
+     * forgets it, as unplugging the deck does. While the keys run natively, the keys whose image
+     * changed are written. Resolves {keys, pages, page}, the keys and
+     * pages kept and the page shown (-1 when forgotten); rejects as
+     * setKeyImage does for a deck not open.
+     */
+    @PluginMethod
+    public void setNativeMediaKeys(PluginCall call) {
+        DeckSession s = requireSession(call); if (s == null) return;
+        String blank = call.getString("blank");
+        NativeKeyMap.Layout layout = NativeKeyMap.parse(call.getArray("pages"), blank, s.spec(), ANDROID_BASE64);
+        JSObject strings = call.getObject("strings");
+        String trackOf = strings == null ? null : strings.getString("trackOf");
+        if (trackOf != null) nativeTrackOf = trackOf;
+        Integer asked = call.getInt("page");
+        int page = pageWrites.put(s.serial(), s.queue(), layout, asked == null ? 0 : asked);
+        mainHandler.post(this::scheduleNativeKeys);
+        int keys = 0;
+        for (Map<Integer, NativeKeyMap.Key> p : layout.pages) keys += p.size();
+        JSObject r = new JSObject();
+        r.put("keys", keys);
+        r.put("pages", layout.pageCount());
+        r.put("page", page);
+        call.resolve(r);
+    }
+
+    /**
+     * The page deckId shows, set by the page when it turns it while it
+     * runs: {deckId, page}. While the keys run natively the plugin keeps
+     * its own page, which the page adopts (nativeKeys); the check and the
+     * turn are one step against the takeover (PageWriteGate.setPage), so
+     * the page the takeover reports is the page the deck shows. Resolves {page},
+     * the page the deck shows now, -1 for a deck the page pushed no
+     * layout for; rejects as setKeyImage does for a deck not open.
+     */
+    @PluginMethod
+    public void setNativePage(PluginCall call) {
+        DeckSession s = requireSession(call); if (s == null) return;
+        Integer page = call.getInt("page");
+        String deckId = s.serial();
+        int now = page == null ? nativeKeys.pageOf(deckId) : pageWrites.setPage(deckId, page);
+        call.resolve(new JSObject().put("page", now));
+    }
+
+    /**
+     * Whether the keys run natively now and the page each deck shows:
+     * {active, pages: {deckId: page}}, as the nativeKeys event says it at
+     * each change. The page reads it when it starts and when it takes
+     * the deck back.
+     */
+    @PluginMethod
+    public void nativeKeysState(PluginCall call) {
+        call.resolve(nativeKeysEvent());
+    }
+
+    /** {active, pages} of nativeKeysState and the nativeKeys event. */
+    private JSObject nativeKeysEvent() {
+        JSObject pages = new JSObject();
+        for (Map.Entry<String, Integer> e : nativeKeys.pages().entrySet()) pages.put(e.getKey(), e.getValue());
+        JSObject ev = new JSObject();
+        ev.put("active", pageWrites.active());
+        ev.put("pages", pages);
+        return ev;
+    }
+
+    /**
+     * Each keyChanged on its way to the page, on the USB reader: a media,
+     * album or page key of the page the deck shows, with the screen off or
+     * the phone locked, and the deck kept lit (NativeMediaRoute), is marked
+     * handledNatively, so the page never runs it. A media key's press is
+     * run on the player (runNativeMedia), an album key's starts its album
+     * (runNativeAlbum); a page key's turns the page here,
+     * on the reader, so the next press reads the new page, and its keys
+     * are written once on the main looper (nativePageTurned). The page,
+     * suspended about a minute after the screen goes off, would only run
+     * them at the unlock.
+     */
+    private void routeKey(JSObject ev) {
+        String deckId = ev.getString("deckId");
+        Integer key = ev.getInteger("key");
+        if (deckId == null || key == null) return;
+        NativeKeyMap.Key bound = nativeKeys.keyAt(deckId, key);
+        String action = bound == null ? null : bound.action;
+        if (!NativeMediaRoute.handles(screenOn, locked, deckSleep, action)) return;
+        ev.put("handledNatively", true);
+        if (!Boolean.TRUE.equals(ev.getBoolean("pressed", false))) return;
+        if (NativeMediaRoute.isAlbumKey(action)) {
+            String tag = bound.tag;
+            mainHandler.post(() -> runNativeAlbum(tag));
+            return;
+        }
+        if (NativeMediaRoute.isPageKey(action)) {
+            int page = nativeKeys.press(deckId, key);
+            mainHandler.post(() -> nativePageTurned(deckId, action, page));
+            return;
+        }
+        mainHandler.post(() -> runNativeMedia(action));
+    }
+
+    /** A page key turned deckId to page: logged, the page told
+     *  (nativeKeys), the new page's keys written. Main looper. */
+    private void nativePageTurned(String deckId, String action, int page) {
+        Log.i(TAG, "native page press " + action + ": page " + page);
+        emitter.emit("nativeKeys", nativeKeysEvent());
+        scheduleNativeKeys();
+    }
+
+    /** The native player, made at first use. Main looper. */
+    private DeckPlayerBridge nativePlayer() {
+        if (nativePlayer == null) {
+            nativePlayer = new DeckPlayerBridge(getContext(), this::nativePlayerChanged);
+        }
+        return nativePlayer;
+    }
+
+    /** Runs the press of a media key on the native player once its state
+     *  is known, one log line per press: a running service is joined
+     *  first, so the press reads the player, not the empty state of no
+     *  controller. Main looper. */
+    private void runNativeMedia(String action) {
+        DeckPlayerBridge p = nativePlayer();
+        p.join();
+        p.whenReady(() -> Log.i(TAG, "native media press " + action + ": " + NativeMediaKeys.run(action, p)));
+    }
+
+    /** Starts the album of an album key's tag on the native player once
+     *  its state is known, one log line per press (NativeMediaKeys.runAlbum),
+     *  a running service joined first. Main looper. */
+    private void runNativeAlbum(String tag) {
+        DeckPlayerBridge p = nativePlayer();
+        p.join();
+        p.whenReady(() -> Log.i(TAG, "native album press: " + NativeMediaKeys.runAlbum(tag, p)));
+    }
+
+    /**
+     * The screen, the lock, the sleep mode or the open decks changed:
+     * entering the state where the keys run natively
+     * (NativeMediaRoute.active, with at least one deck open), the native
+     * player follows the service, joined now when it runs and at its next
+     * start otherwise, and the page each deck shows is written whole from
+     * the layout the page pushed; leaving it, the player is released and
+     * the page takes the keys back, on the page the deck shows. Either
+     * way the page is told (nativeKeys {active, pages}). Main looper.
+     */
+    private void nativeMediaChanged() {
+        boolean now = NativeMediaRoute.active(screenOn, locked, deckSleep) && !registry.isEmpty();
+        Map<String, WriterQueue> open = new HashMap<>();
+        for (DeckSession s : registry.sessions()) open.put(s.serial(), s.queue());
+        long before = pageWrites.dropped();
+        if (!pageWrites.setActive(now, open)) return;
+        long purged = pageWrites.dropped() - before;
+        if (purged > 0) Log.d(TAG, "native takeover dropped " + purged + " queued page writes");
+        nativeKeys.forgetPainted();
+        stripFrames.clear();
+        mainHandler.removeCallbacks(stripTick);
+        mainHandler.removeCallbacks(pageProbe);
+        if (now) {
+            nativePlayer().follow();
+            nativePlayerChanged();
+            keepRendererImportant();
+        } else if (nativePlayer != null) {
+            nativePlayer.release();
+        }
+        emitter.emit("nativeKeys", nativeKeysEvent());
+    }
+
+    /**
+     * A try, not relied on: asks the WebView to keep its renderer at
+     * RENDERER_PRIORITY_IMPORTANT, hidden too (API 26+; logged with the
+     * policy it had), then schedules probePage, which logs whether the
+     * page still runs PAGE_PROBE_MS later. The native media path works
+     * whatever the answer. Main looper.
+     */
+    private void keepRendererImportant() {
+        WebView wv = getBridge() == null ? null : getBridge().getWebView();
+        if (wv == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                int was = wv.getRendererRequestedPriority();
+                boolean waived = wv.getRendererPriorityWaivedWhenNotVisible();
+                wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                Log.i(TAG, "renderer priority important for the sleep (was " + was
+                    + (waived ? ", waived when hidden)" : ")"));
+            } catch (RuntimeException e) {
+                Log.w(TAG, "renderer priority: " + e.getMessage());
+            }
+        }
+        mainHandler.postDelayed(pageProbe, PAGE_PROBE_MS);
+    }
+
+    /**
+     * Logs once per stretch off whether the page answers a script within
+     * PAGE_ANSWER_MS: « page alive », or « page suspended », and « page
+     * answered at resume » should its answer come later. Main looper.
+     */
+    private void probePage() {
+        if (!pageWrites.active()) return;
+        WebView wv = getBridge() == null ? null : getBridge().getWebView();
+        if (wv == null) return;
+        final long after = PAGE_PROBE_MS / 1000;
+        final boolean[] timedOut = { false };
+        Runnable silent = () -> {
+            timedOut[0] = true;
+            Log.i(TAG, "page suspended " + after + " s after the screen went off");
+        };
+        mainHandler.postDelayed(silent, PAGE_ANSWER_MS);
+        try {
+            wv.evaluateJavascript("1", v -> {
+                mainHandler.removeCallbacks(silent);
+                Log.i(TAG, timedOut[0] ? "page answered at resume"
+                    : "page alive " + after + " s after the screen went off");
+            });
+        } catch (RuntimeException e) {
+            mainHandler.removeCallbacks(silent);
+            Log.w(TAG, "page probe: " + e.getMessage());
+        }
+    }
+
+    /** The native player changed, or its connection: its keys and the Neo
+     *  strips follow. Main looper. */
+    private void nativePlayerChanged() {
+        scheduleNativeKeys();
+        paintNativeStrip();
+    }
+
+    /**
+     * While the media keys run natively, draws the strip of each Neo from
+     * the player (NeoStripView, NeoStripRenderer on an Android canvas) when
+     * its frame differs from the one last written there, then again each
+     * second while the music plays, the time counting down. Nothing
+     * playing any more, a strip that showed music goes black; one that
+     * showed none is left as it is. Nothing while the player's state is
+     * not known yet; no tick without a deck that has a strip. Main looper.
+     */
+    private void paintNativeStrip() {
+        mainHandler.removeCallbacks(stripTick);
+        if (!pageWrites.active() || nativePlayer == null || !nativePlayer.settled()) return;
+        NeoStripView v = NeoStripView.of(nativePlayer.now(), nativeTrackOf);
+        String frame = v == null ? "" : v.frame();
+        boolean strips = false;
+        for (DeckSession s : registry.sessions()) {
+            DeckSpec spec = s.spec();
+            if (spec.infoBarCount <= 0) continue;
+            strips = true;
+            String last = stripFrames.get(s.serial());
+            if (frame.equals(last) || (v == null && last == null)) continue;
+            byte[] jpeg;
+            try {
+                jpeg = NeoStripRenderer.render(spec.infoBarW, spec.infoBarH, v, AndroidStripCanvas.FACTORY);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "native strip: " + e.getMessage());
+                continue;
+            }
+            s.queue().offerCoalesce(new NeoInfoBarWriteJob(s, 0, jpeg, null));
+            stripFrames.put(s.serial(), frame);
+        }
+        if (strips && v != null && nativePlayer.state().playing) mainHandler.postDelayed(stripTick, STRIP_TICK_MS);
+    }
+
+    /** Posts writeNativeKeys once for the changes made before it runs:
+     *  presses faster than the writes leave one write list. Main looper. */
+    private void scheduleNativeKeys() {
+        if (nativeKeysPosted) return;
+        nativeKeysPosted = true;
+        mainHandler.post(nativeKeysWrite);
+    }
+
+    /**
+     * While the keys run natively, writes on each open deck the keys of
+     * the page it shows whose image differs from the one last written
+     * there (NativeKeyMap.writes), through the session's writer queue,
+     * which keeps the last write per key: a media key's face follows the
+     * player's state, or with no player connected the state the page drew
+     * (a stored queue's shuffle and repeat among them). A connection under
+     * way does not hold the writes back: the page shown is written at once
+     * with the faces the page drew, so nothing the page left on the deck
+     * stays shown meanwhile, and the write is posted again once the
+     * connection ends, for the keys whose face follows the player.
+     * Main looper.
+     */
+    private void writeNativeKeys() {
+        if (!pageWrites.active() || nativePlayer == null) return;
+        boolean settled = nativePlayer.settled();
+        NativeMediaKeys.State state = settled && nativePlayer.connected() ? nativePlayer.state() : null;
+        for (String deckId : nativeKeys.deckIds()) {
+            DeckSession s = registry.bySerial(deckId);
+            if (s == null) continue;
+            for (NativeKeyMap.Write w : nativeKeys.writes(deckId, s.spec().keyCount, state)) {
+                s.queue().offerCoalesce(new ImageWriteJob(s, w.key, w.image, null));
+            }
+        }
+        if (!settled) nativePlayer.whenReady(this::scheduleNativeKeys);
     }
 
     /**
@@ -1219,6 +1691,45 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         call.resolve(powerOptionsJson());
     }
 
+    /**
+     * Whether Android exempts the app from battery optimization, without
+     * which deep Doze ignores keepAwake's wake lock once no foreground
+     * service of the app runs: the deck kept lit stays lit, its keys
+     * dead. Resolves {exempt}.
+     */
+    @PluginMethod
+    public void batteryExempt(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("exempt", BatteryExemption.ignoringBatteryOptimizations(getContext()));
+        call.resolve(r);
+    }
+
+    /**
+     * Opens the system list of battery optimization exemptions, where the
+     * user picks the app (BatteryExemption.openBatterySettings), not the
+     * direct request dialog, which Google Play keeps for a few kinds of
+     * app. Resolves {alreadyExempt: true} without opening anything when
+     * the app already is exempt, {alreadyExempt: false, opened: true}
+     * once the list opens; rejects when the phone has no such list.
+     */
+    @PluginMethod
+    public void requestBatteryExemption(PluginCall call) {
+        JSObject r = new JSObject();
+        if (BatteryExemption.ignoringBatteryOptimizations(getContext())) {
+            r.put("alreadyExempt", true);
+            call.resolve(r);
+            return;
+        }
+        try {
+            BatteryExemption.openBatterySettings(getContext());
+            r.put("alreadyExempt", false);
+            r.put("opened", true);
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("battery settings not found: " + e.getMessage());
+        }
+    }
+
     private JSObject powerOptionsJson() {
         JSObject r = new JSObject();
         r.put("showOverLockScreen", power.showOverLockScreen());
@@ -1230,11 +1741,12 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * keyPressHook from DeckSession, posted to the main thread. Fires on
      * every accepted key down (release events are filtered upstream),
      * after keyChanged has been emitted. Returns at once unless DeckPowerOptions
-     * .bringAppForwardOnKeyPress holds: wakeOnKeyPress armed, the activity
-     * paused, and the screen lit already or showOverLockScreen on. The
-     * activity is never relaunched while the user is in it, and the screen
-     * is turned on only under wakeScreenOnKeyPress, which needs
-     * showOverLockScreen.
+     * .bringAppForwardOnKeyPress holds: the activity paused, and either the
+     * screen off with showOverLockScreen on and wakeWhenScreenOff armed, or
+     * wakeOnKeyPress armed with the screen lit already or
+     * showOverLockScreen on. The activity is
+     * never relaunched while the user is in it, and the screen is turned
+     * on only under wakeScreenOnKeyPress, which needs showOverLockScreen.
      */
     @SuppressWarnings("deprecation")
     private void onDeckKeyPressed() {
@@ -1245,7 +1757,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         try {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             boolean interactive = pm != null && pm.isInteractive();
-            if (!p.bringAppForwardOnKeyPress(wakeOnKeyPress, activityPaused, interactive)) return;
+            if (!p.bringAppForwardOnKeyPress(wakeOnKeyPress, wakeWhenScreenOff, activityPaused, interactive)) return;
             // SCREEN_BRIGHT_WAKE_LOCK + ACQUIRE_CAUSES_WAKEUP +
             // ON_AFTER_RELEASE is the smallest API surface that
             // actually wakes the display from off — modern guidance
@@ -1254,7 +1766,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             // foreground. We need the wake to happen even when the
             // OS is throttling activity launches, so the deprecated
             // wake lock combo is the right tool here.
-            if (pm != null && p.wakeScreenOnKeyPress(wakeOnKeyPress, activityPaused)) {
+            if (pm != null && p.wakeScreenOnKeyPress(wakeOnKeyPress, wakeWhenScreenOff, activityPaused, interactive)) {
                 int flags = PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                           | PowerManager.ACQUIRE_CAUSES_WAKEUP
                           | PowerManager.ON_AFTER_RELEASE;
@@ -1285,6 +1797,53 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         }
     }
 
+    /**
+     * Whether unlocking the phone needs its PIN, pattern or password now
+     * (KeyguardManager.isDeviceLocked). A keyguard that cannot be read
+     * counts as locked, so a private surface stays dark rather than shown.
+     */
+    private boolean deviceLocked() {
+        try {
+            KeyguardManager km = (KeyguardManager) getContext().getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null) return km.isDeviceLocked();
+        } catch (Throwable t) {
+            Log.w(TAG, "deviceLocked: " + t.getMessage());
+        }
+        return true;
+    }
+
+    /** Whether the screen is on now (PowerManager.isInteractive); on
+     *  when it cannot be read. */
+    private boolean screenOnNow() {
+        try {
+            PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null) return pm.isInteractive();
+        } catch (Throwable t) {
+            Log.w(TAG, "screenState: " + t.getMessage());
+        }
+        return true;
+    }
+
+    /** Resolves {on, locked}: whether the screen is on now (screenOnNow)
+     *  and the phone locked (deviceLocked). */
+    @PluginMethod
+    public void screenState(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("on", screenOnNow());
+        ret.put("locked", deviceLocked());
+        call.resolve(ret);
+    }
+
+    /** {on}: starts or stops the lock poll (LockPoll), which runs while
+     *  the screen is on and sends the first reading, then each change
+     *  and each locked reading, as lockChanged {locked}. No broadcast tells a lock with the
+     *  screen on. Resolves with nothing. */
+    @PluginMethod
+    public void watchLock(PluginCall call) {
+        lockPoll.watch(Boolean.TRUE.equals(call.getBoolean("on", false)));
+        call.resolve();
+    }
+
     @PluginMethod
     public void setKeyImage(PluginCall call) {
         DeckSession s = requireSession(call); if (s == null) return;
@@ -1298,7 +1857,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         // Settled once, by the writer or by the queue as dropped. Not kept
         // alive: the Bridge would hold a kept-alive call and its bytes
         // until releaseCall, for every frame.
-        s.queue().offerCoalesce(new ImageWriteJob(s, key, raw, call));
+        if (!pageWrites.offerKey(s.serial(), s.queue(), new ImageWriteJob(s, key, raw, call))) {
+            logPageWriteDropped("key", 1);
+        }
     }
 
     /**
@@ -1307,7 +1868,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * per-key resolve), so the call returns the moment everything is
      * decoded and offered. The queue's coalescing keeps backpressure
      * bounded — only the latest job per key actually hits USB. An entry
-     * with a bad key, bad base64 or an oversized image counts as dropped.
+     * with a bad key, bad base64 or an oversized image counts as dropped,
+     * and so does every entry while the plugin owns the deck's keys
+     * (PageWriteGate).
      */
     @PluginMethod
     public void setKeyImagesBatch(PluginCall call) {
@@ -1327,12 +1890,13 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             }
         }
         KeyImages.BatchPlan plan = KeyImages.planBatch(batch, s.spec());
-        for (KeyImages.BatchEntry e : plan.accepted) {
-            s.queue().offerCoalesce(new ImageWriteJob(s, e.key, e.raw, null));
-        }
+        List<ImageWriteJob> jobs = new ArrayList<>();
+        for (KeyImages.BatchEntry e : plan.accepted) jobs.add(new ImageWriteJob(s, e.key, e.raw, null));
+        int queued = pageWrites.offerKeys(s.serial(), s.queue(), jobs);
+        if (queued < jobs.size()) logPageWriteDropped("key", jobs.size() - queued);
         JSObject r = new JSObject();
-        r.put("queued", plan.accepted.size());
-        r.put("dropped", plan.dropped);
+        r.put("queued", queued);
+        r.put("dropped", plan.dropped + jobs.size() - queued);
         call.resolve(r);
     }
 
@@ -1347,7 +1911,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         byte[] black;
         try { black = s.encoder().blank(s.spec().keyImageW, s.spec().keyImageH); }
         catch (ImageEncoder.ImageEncodeException e) { call.reject(e.getMessage()); return; }
-        s.queue().offerCoalesce(ImageWriteJob.preEncoded(s, key, black, call));
+        if (!pageWrites.offerKey(s.serial(), s.queue(), ImageWriteJob.preEncoded(s, key, black, call))) {
+            logPageWriteDropped("key", 1);
+        }
     }
 
     @PluginMethod
@@ -1392,7 +1958,16 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         byte[] raw = decodeBytes(call); if (raw == null) return;
         err = LcdImageSize.infoBar(s.spec(), raw);
         if (err != null) { call.reject(err); return; }
-        s.queue().offerCoalesce(new NeoInfoBarWriteJob(s, index, raw, call));
+        if (!pageWrites.offerStrip(s.queue(), new NeoInfoBarWriteJob(s, index, raw, call))) {
+            logPageWriteDropped("strip", 1);
+        }
+    }
+
+    /** One debug line for page writes dropped while the plugin owns the
+     *  deck (PageWriteGate), with the count dropped so far. */
+    private void logPageWriteDropped(String what, int n) {
+        Log.d(TAG, "page " + what + " write dropped x" + n + " while the keys run natively ("
+            + pageWrites.dropped() + " dropped so far)");
     }
 
     private static final Base64Arg.Decoder ANDROID_BASE64 = s -> Base64.decode(s, Base64.NO_WRAP);

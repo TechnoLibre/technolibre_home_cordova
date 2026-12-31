@@ -1,0 +1,918 @@
+/**
+ * Media keys on the deck: their faces follow the player's state and the
+ * library's albums, only the keys whose face changed are written, album
+ * covers load once per source without holding a paint, and nothing but a
+ * press on a media key calls a player command. Faces are read back from
+ * the bytes: the canvas stub encodes what was drawn (the background, the
+ * texts and the cover image).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DeckInfo, DeckModel } from "../plugins/streamDeckPlugin";
+import { Events } from "../constants/events";
+import { emptySnapshot, type PlayerSnapshot, type PlayOutcome } from "../services/media/mediaPlayerService";
+import type { MediaAlbum, MediaRoot } from "../services/media/mediaLibraryStore";
+import type { DeckMediaDeps } from "../services/streamdeck/deckActions";
+import { validateLayout, type DeckLayout } from "../services/streamdeck/deckLayout";
+import type { DeckLayoutSource } from "../services/streamdeck/deckLayoutStore";
+import { DECK_GRIDS } from "../services/streamdeck/deckModels";
+import { buildProfile, defaultLayout } from "../services/streamdeck/deckProfiles";
+
+interface KeyWrite {
+    deckId: string;
+    key: number;
+    bytes: string;
+    format: string;
+}
+type Handler = (ev: unknown) => unknown;
+interface NativeKey {
+    key: number;
+    action: string;
+    faces: Record<string, string>;
+    page?: number;
+    now?: string;
+    tag?: string;
+}
+interface NativePush {
+    deckId: string;
+    pages: { keys: NativeKey[] }[];
+    page: number;
+    blank?: string;
+    strings?: { trackOf: string };
+}
+
+const { mockPlugin, listeners } = vi.hoisted(() => {
+    const ls: Record<string, Handler> = {};
+    return {
+        mockPlugin: {
+            listDecks: vi.fn<() => Promise<{ decks: DeckInfo[] }>>(),
+            getDeckInfo: vi.fn<(o: { deckId: string }) => Promise<DeckInfo>>(),
+            setBrightness: vi.fn<(o: { deckId: string; percent: number }) => Promise<void>>(),
+            setKeyImage: vi.fn<(o: KeyWrite) => Promise<{ dropped?: boolean } | undefined>>(),
+            restartSessions: vi.fn<(o: { deviceNames: string[] }) => Promise<void>>(),
+            getSessionHealth: vi.fn<(o: { quietForMs: number }) => Promise<{ decks: never[] }>>(),
+            keyListenerReady: vi.fn<() => Promise<{ delivered: number; dropped: number }>>(),
+            screenState: vi.fn<() => Promise<{ on?: boolean; locked?: boolean } | undefined>>(),
+            watchLock: vi.fn<(o: { on: boolean }) => Promise<void>>(),
+            setNativeMediaKeys: vi.fn<(o: NativePush) => Promise<{ keys: number; pages: number; page: number }>>(),
+            setNativePage: vi.fn<(o: { deckId: string; page: number }) => Promise<{ page: number }>>(),
+            nativeKeysState: vi.fn<() => Promise<{ active: boolean; pages: Record<string, number> }>>(),
+            addListener: vi.fn<(name: string, fn: Handler) => Promise<{ remove: () => Promise<void> }>>(),
+        },
+        listeners: ls,
+    };
+});
+
+vi.mock("../plugins/streamDeckPlugin", () => ({ StreamDeckPlugin: mockPlugin }));
+
+import { StreamDeckController } from "../services/streamDeckController";
+
+let visibility: "visible" | "hidden" = "visible";
+let visibilityCb: (() => void) | undefined;
+
+interface Drawn {
+    bg: string;
+    texts: string[];
+    cover: string | null;
+}
+
+/** A document whose canvases encode what they drew, so a write tells its face. */
+function stubDocument(): void {
+    vi.stubGlobal("document", {
+        get visibilityState() { return visibility; },
+        addEventListener: (evt: string, cb: () => void) => {
+            if (evt === "visibilitychange") visibilityCb = cb;
+        },
+        createElement: () => {
+            const drawn: Drawn = { bg: "", texts: [], cover: null };
+            let style = "";
+            const ctx = {
+                translate() {}, rotate() {},
+                drawImage(img: { src: string }) { drawn.cover = img.src; },
+                fillRect() { if (drawn.bg === "") drawn.bg = style; },
+                fillText(s: string) { if (s !== "") drawn.texts.push(s); },
+                get fillStyle() { return style; },
+                set fillStyle(v: string) { style = v; },
+                font: "", textAlign: "", textBaseline: "",
+            };
+            return {
+                width: 0, height: 0,
+                getContext: () => ctx,
+                toDataURL: (mime: string) =>
+                    `data:${mime};base64,` + Buffer.from(JSON.stringify(drawn)).toString("base64"),
+            };
+        },
+    });
+}
+
+/** The image loads: every src set, the sources that fail, and loads held by the test. */
+const images = {
+    loads: [] as string[],
+    failing: new Set<string>(),
+    hold: false,
+    pending: [] as (() => void)[],
+};
+
+/** An Image that loads (or fails) a turn after its src is set, or when the test releases it. */
+class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    naturalWidth = 100;
+    naturalHeight = 100;
+    private url = "";
+    get src(): string { return this.url; }
+    set src(v: string) {
+        this.url = v;
+        images.loads.push(v);
+        const done = () => (images.failing.has(v) ? this.onerror?.() : this.onload?.());
+        if (images.hold) images.pending.push(done);
+        else setTimeout(done, 0);
+    }
+}
+
+interface Written extends Drawn {
+    deckId: string;
+    key: number;
+}
+
+function writes(deckId?: string): Written[] {
+    return mockPlugin.setKeyImage.mock.calls
+        .map(([o]) => {
+            const drawn: Drawn = JSON.parse(Buffer.from(o.bytes, "base64").toString());
+            return { deckId: o.deckId, key: o.key, ...drawn };
+        })
+        .filter((w) => deckId === undefined || w.deckId === deckId);
+}
+
+function keysWritten(deckId?: string): number[] {
+    return writes(deckId).map((w) => w.key).sort((a, b) => a - b);
+}
+
+function range(n: number): number[] {
+    return Array.from({ length: n }, (_, i) => i);
+}
+
+function deckInfo(model: DeckModel, deckId: string): DeckInfo {
+    const g = DECK_GRIDS[model];
+    return {
+        deckId, model, productId: 0, rows: g.rows, cols: g.cols, keyCount: g.rows * g.cols,
+        keyImage: { w: g.keyPx, h: g.keyPx, format: model === "mini" ? "bmp_bgr_rot270" : "jpeg", rotation: 0 },
+        dialCount: 0, touchPoints: 0, firmwareVersion: "", controlPipeOk: true, capabilities: [],
+    };
+}
+
+function valid(layout: DeckLayout): DeckLayout {
+    const check = validateLayout(layout);
+    if (!check.ok) throw new Error(`invalid test layout: ${check.error} ${check.page} ${check.key}`);
+    return check.layout;
+}
+
+function fakeLayouts() {
+    const stored: Partial<Record<DeckModel, DeckLayout>> = {};
+    const subs = new Set<(m: DeckModel) => void>();
+    const src: DeckLayoutSource = {
+        layoutFor: (m) => stored[m] ?? defaultLayout(m),
+        isReady: () => true,
+        ready: () => Promise.resolve(),
+        subscribe: (fn) => {
+            subs.add(fn);
+            return () => { subs.delete(fn); };
+        },
+    };
+    return {
+        src,
+        stored,
+        save(l: DeckLayout) {
+            stored[l.model] = l;
+            for (const fn of subs) fn(l.model);
+        },
+    };
+}
+
+const ROOT = "saf-0123456789abcdef";
+
+const ROOTS: MediaRoot[] = [{
+    id: ROOT, kind: "saf", uri: "content://invented.example/tree/1", name: "Musique",
+    writable: true, addedAt: "2026-01-01T00:00:00Z", scannedAt: null, scanError: null,
+}];
+
+function album(n: number, coverUri: string | null = null, signature = ""): MediaAlbum {
+    return {
+        id: `alb${n}`, rootId: ROOT, relPath: `Musique/A${n}`, name: `A${n}`,
+        trackCount: 3, audioCount: 3, videoCount: 0, durationMs: 1000, artist: null,
+        coverUri, signature, searchText: "", updatedAt: "2026-01-01T00:00:00Z",
+    };
+}
+
+function snap(over: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
+    return { ...emptySnapshot(1000), phase: "live", count: 3, ...over };
+}
+
+/** A player whose state the test sets and publishes, its commands spies; a library over albums. */
+function fakeMedia(initial: PlayerSnapshot, albums: MediaAlbum[]) {
+    let current = initial;
+    const subs = new Set<(s: PlayerSnapshot) => void>();
+    const player = {
+        snapshot: vi.fn(() => current),
+        subscribe: vi.fn((fn: (s: PlayerSnapshot) => void) => {
+            subs.add(fn);
+            return () => { subs.delete(fn); };
+        }),
+        toggle: vi.fn(async () => {}),
+        next: vi.fn(async () => {}),
+        previous: vi.fn(async () => {}),
+        volume: vi.fn(async (_d: "up" | "down") => ({ level: 5, max: 15 })),
+        setShuffle: vi.fn(async (_on: boolean) => {}),
+        cycleRepeat: vi.fn(async () => {}),
+        tagAction: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
+        tagActionInActivity: vi.fn(async (_text: string): Promise<PlayOutcome> => ({ kind: "playing" })),
+    };
+    const lib = { roots: ROOTS, albums };
+    const library = {
+        listRoots: vi.fn(async () => lib.roots),
+        listAlbums: vi.fn(async () => lib.albums),
+    };
+    const deps: DeckMediaDeps = { player, library };
+    const publish = (s: PlayerSnapshot) => {
+        current = s;
+        for (const fn of subs) fn(s);
+    };
+    return { deps, player, library, lib, publish };
+}
+
+const COMMANDS = [
+    "toggle", "next", "previous", "volume", "setShuffle", "cycleRepeat", "tagAction", "tagActionInActivity",
+] as const;
+
+/** Lets every pending promise and zero-delay timer run; needs a real setTimeout. */
+async function settle(): Promise<void> {
+    for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
+}
+
+let clock = 100_000;
+
+function make(opts: { boot?: DeckInfo[]; player?: PlayerSnapshot; albums?: MediaAlbum[] } = {}) {
+    mockPlugin.listDecks.mockResolvedValue({ decks: opts.boot ?? [] });
+    const layouts = fakeLayouts();
+    const media = fakeMedia(opts.player ?? snap(), opts.albums ?? []);
+    const handlers = new Map<string, Set<(e: { detail: unknown }) => void>>();
+    const bus = {
+        trigger: vi.fn<(name: string, payload: Record<string, unknown>) => void>(),
+        addEventListener(name: string, fn: (e: { detail: unknown }) => void) {
+            const set = handlers.get(name) ?? new Set();
+            set.add(fn);
+            handlers.set(name, set);
+        },
+        removeEventListener(name: string, fn: (e: { detail: unknown }) => void) {
+            handlers.get(name)?.delete(fn);
+        },
+    };
+    const emit = (name: string, detail: unknown) => {
+        for (const fn of handlers.get(name) ?? []) fn({ detail });
+    };
+    const log = vi.fn<(text: string) => void>();
+    const ctrl = new StreamDeckController(bus, { getNewId: () => "n1" }, { layouts: layouts.src, media: media.deps, log });
+    const press = (deckId: string, key: number) => {
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId, key, pressed: true });
+    };
+    const connect = async (info: DeckInfo) => {
+        await listeners["deckConnected"]({ deckId: info.deckId, info });
+        await settle();
+    };
+    const setVisibility = async (v: "visible" | "hidden", advanceMs = 1000) => {
+        visibility = v;
+        clock += advanceMs;
+        vi.setSystemTime(clock);
+        visibilityCb?.();
+        await settle();
+    };
+    /** The deck kept lit with every key during sleep, or not. */
+    const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
+    /** What the deck does while the phone sleeps. */
+    const sleepMode = (mode: "off" | "lit" | "media") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
+    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake, sleepMode };
+}
+
+/** The music profile of model with albums in its slots, stored for model. */
+function storeMusic(c: ReturnType<typeof make>, model: DeckModel, albums: MediaAlbum[]): DeckLayout {
+    const layout = valid(buildProfile("music", model, albums));
+    c.layouts.stored[model] = layout;
+    return layout;
+}
+
+const MK2 = deckInfo("mk2", "MK01");
+const NEO = deckInfo("neo", "NE01");
+
+/** A two-page Neo layout: play/pause, a note key and page_next on page
+ *  0; a go to page 0, shuffle and page_previous on page 1. */
+function neoPages(c: ReturnType<typeof make>): DeckLayout {
+    const empty = (n: number) => new Array<null>(n).fill(null);
+    const layout = valid({
+        v: 1, model: "neo", pages: [
+            { keys: [{ action: "media_toggle" }, { action: "note_new" }, { action: "page_next" }, ...empty(5)] },
+            { keys: [{ action: "page_go", page: 0 }, { action: "media_shuffle" }, { action: "page_previous" }, ...empty(5)] },
+        ],
+    });
+    c.layouts.stored.neo = layout;
+    return layout;
+}
+
+/** The texts a pushed face draws. */
+function faceTexts(b64: string): string[] {
+    return (JSON.parse(Buffer.from(b64, "base64").toString()) as Drawn).texts;
+}
+const MINI = deckInfo("mini", "MI01");
+
+describe("StreamDeckController media keys", () => {
+    beforeEach(() => {
+        for (const m of Object.values(mockPlugin)) m.mockReset();
+        mockPlugin.setBrightness.mockResolvedValue(undefined);
+        mockPlugin.setKeyImage.mockResolvedValue(undefined);
+        mockPlugin.restartSessions.mockResolvedValue(undefined);
+        mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
+        mockPlugin.keyListenerReady.mockResolvedValue({ delivered: 0, dropped: 0 });
+        // The lock read unlocked, the screen's state not told: the page's
+        // visibility stands for the screen.
+        mockPlugin.screenState.mockResolvedValue({ locked: false });
+        mockPlugin.watchLock.mockResolvedValue(undefined);
+        mockPlugin.setNativeMediaKeys.mockResolvedValue({ keys: 0, pages: 0, page: 0 });
+        mockPlugin.setNativePage.mockImplementation(async (o) => ({ page: o.page }));
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: false, pages: {} });
+        mockPlugin.addListener.mockImplementation(async (name, fn) => {
+            listeners[name] = fn;
+            return { remove: async () => {} };
+        });
+        for (const k of Object.keys(listeners)) delete listeners[k];
+        visibility = "visible";
+        visibilityCb = undefined;
+        images.loads = [];
+        images.failing.clear();
+        images.hold = false;
+        images.pending = [];
+        vi.useFakeTimers({ toFake: ["Date"] });
+        clock = 100_000;
+        vi.setSystemTime(clock);
+        stubDocument();
+        vi.stubGlobal("Image", FakeImage);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it("an album key pressed while hidden with the player stopped starts through the activity", async () => {
+        for (const awake of [false, true]) {
+            const albums = [album(1)];
+            const c = make({ boot: [MK2], albums, player: snap({ playing: false }) });
+            storeMusic(c, "mk2", albums);
+            c.keepAwake(awake);
+            // Behind another app, screen on: the deck is lit and takes presses.
+            mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+            await c.ctrl.start();
+            await settle();
+            await c.setVisibility("hidden");
+            // Key 8 holds A1 on the 3×5 music page.
+            c.press("MK01", 8);
+            expect(c.media.player.tagActionInActivity).toHaveBeenCalledTimes(1);
+            expect(c.media.player.tagActionInActivity.mock.calls[0][0]).toContain('"p":"Musique/A1"');
+            expect(c.media.player.tagAction).not.toHaveBeenCalled();
+            await c.ctrl.stop();
+        }
+    });
+
+    it("an album key pressed while visible, or hidden while playing, sends its tag bound", async () => {
+        for (const [hidden, playing] of [[false, false], [false, true], [true, true]] as const) {
+            const albums = [album(1)];
+            const c = make({ boot: [MK2], albums, player: snap({ playing }) });
+            storeMusic(c, "mk2", albums);
+            c.keepAwake(true);
+            await c.ctrl.start();
+            await settle();
+            if (hidden) await c.setVisibility("hidden");
+            c.press("MK01", 8);
+            expect(c.media.player.tagAction).toHaveBeenCalledTimes(1);
+            expect(c.media.player.tagAction.mock.calls[0][0]).toContain('"p":"Musique/A1"');
+            expect(c.media.player.tagActionInActivity).not.toHaveBeenCalled();
+            await c.ctrl.stop();
+        }
+    });
+
+    it("with the phone locked, the music keys are painted and still play", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: true });
+        const albums = [album(1)];
+        const c = make({ boot: [MK2], albums, player: snap({ playing: true }) });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        listeners["screenChanged"]({ on: true, locked: true });
+        await settle();
+        expect(mockPlugin.setKeyImage).toHaveBeenCalled();
+        c.press("MK01", 8);
+        expect(c.media.player.tagAction).toHaveBeenCalledTimes(1);
+        await c.ctrl.stop();
+    });
+
+    it("lit for the music only, screen off, the music keys play and follow the player", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const albums = [album(1)];
+        const c = make({ boot: [MK2], albums, player: snap({ playing: false }) });
+        storeMusic(c, "mk2", albums);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        await c.setVisibility("hidden");
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        expect(c.ctrl.isLit()).toBe(true);
+        expect(mockPlugin.setBrightness).not.toHaveBeenCalledWith({ deckId: "MK01", percent: 0 });
+        c.press("MK01", 8);
+        expect(c.media.player.tagActionInActivity).toHaveBeenCalledTimes(1);
+        mockPlugin.setKeyImage.mockClear();
+        c.media.publish(snap({ playing: true }));
+        await settle();
+        expect(mockPlugin.setKeyImage).toHaveBeenCalled();
+        await c.ctrl.stop();
+    });
+
+    it("a press delivered over 2 s after it happened is dropped, logged, unless held", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        await c.ctrl.start();
+        await settle();
+        clock += 10_000;
+        vi.setSystemTime(clock);
+        // Key 1 is the toggle of the 3×5 music page.
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 2_500 });
+        expect(c.media.player.toggle).not.toHaveBeenCalled();
+        expect(c.log).toHaveBeenCalledWith("streamdeck key 1: stale press dropped, 2.5 s late");
+        clock += 1_000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 2_500, held: true });
+        expect(c.media.player.toggle).toHaveBeenCalledTimes(1);
+        clock += 1_000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 100 });
+        expect(c.media.player.toggle).toHaveBeenCalledTimes(2);
+        await c.ctrl.stop();
+    });
+
+    it("kept lit, every page of the layout goes to the plugin with its faces and the page shown", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, shuffle: false }) });
+        neoPages(c);
+        await c.ctrl.start();
+        await settle();
+        // « Goes dark »: the plugin never runs a key, nothing is pushed.
+        expect(mockPlugin.setNativeMediaKeys).not.toHaveBeenCalled();
+        c.sleepMode("media");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        const pushed = mockPlugin.setNativeMediaKeys.mock.calls[0][0];
+        expect(pushed.deckId).toBe("NE01");
+        expect(pushed.page).toBe(0);
+        expect(typeof pushed.blank).toBe("string");
+        // The Neo strip the plugin draws names the track in the app's language.
+        expect(pushed.strings?.trackOf).toMatch(/\{index\}.*\{count\}/);
+        expect(pushed.pages).toHaveLength(2);
+        const [p0, p1] = pushed.pages.map((p) => new Map(p.keys.map((k) => [k.key, k])));
+        expect([...p0.keys()].sort()).toEqual([0, 1, 2]);
+        expect(Object.keys(p0.get(0)!.faces).sort()).toEqual(["paused", "playing"]);
+        expect(faceTexts(p0.get(0)!.faces.paused)).toContain("▶️");
+        // A key that needs the screen shows the 🌙 of the music mode.
+        expect(p0.get(1)?.action).toBe("note_new");
+        expect(faceTexts(p0.get(1)!.faces.default)[0]).toBe("🌙");
+        expect(p0.get(2)?.action).toBe("page_next");
+        expect(p1.get(0)).toMatchObject({ action: "page_go", page: 0 });
+        expect(p1.get(1)).toMatchObject({ action: "media_shuffle", now: "off" });
+        expect(Object.keys(p1.get(1)!.faces).sort()).toEqual(["off", "on"]);
+        // A play/pause change draws no new face: nothing is pushed.
+        c.media.publish(snap({ playing: false, shuffle: false }));
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        // The page turned while the page runs goes alone, the faces kept.
+        c.press("NE01", 2);
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(mockPlugin.setNativePage).toHaveBeenLastCalledWith({ deckId: "NE01", page: 1 });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        c.sleepMode("off");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "NE01", pages: [], page: 0, strings: { trackOf: expect.any(String) } });
+        await c.ctrl.stop();
+    });
+
+    it("an album key goes with the tag that starts it, none for an album the library does not hold", async () => {
+        const albums = [album(1)];
+        const c = make({ boot: [NEO], albums, player: snap({ playing: true }) });
+        const empty = (n: number) => new Array<null>(n).fill(null);
+        c.layouts.stored.neo = valid({
+            v: 1, model: "neo", pages: [{ keys: [
+                { action: "media_album", album: { rootId: ROOT, relPath: "Musique/A1", name: "A1" } },
+                { action: "media_album", album: { rootId: ROOT, relPath: "Musique/Ghost", name: "Ghost" } },
+                ...empty(6),
+            ] }],
+        });
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        const keys = new Map(mockPlugin.setNativeMediaKeys.mock.lastCall![0].pages[0].keys.map((k) => [k.key, k]));
+        expect(keys.get(0)?.tag).toContain('"p":"Musique/A1"');
+        expect(keys.get(1)?.action).toBe("media_album");
+        expect(keys.get(1)?.tag).toBeUndefined();
+        await c.ctrl.stop();
+    });
+
+    it("while the plugin runs the keys the page writes none, and at the wake it adopts the plugin's page", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        mockPlugin.setKeyImage.mockClear();
+        mockPlugin.setNativePage.mockClear();
+        // The plugin says it runs the keys before it tells the screen off.
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        c.media.publish(snap({ playing: false }));
+        await settle();
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+        // A page turned by the plugin is adopted, not painted here.
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 1 } });
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+        // The wake: the page takes the deck back on the plugin's page.
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: false, pages: { NE01: 1 } });
+        listeners["nativeKeys"]({ active: false, pages: { NE01: 1 } });
+        listeners["screenChanged"]({ on: true, locked: true });
+        listeners["lockChanged"]({ locked: false });
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(keysWritten("NE01")).toEqual(expect.arrayContaining(range(8)));
+        const shuffle = writes("NE01").filter((w) => w.key === 1).at(-1);
+        expect(shuffle?.texts).toContain("🔀");
+        expect(mockPlugin.setNativePage).not.toHaveBeenCalledWith({ deckId: "NE01", page: 0 });
+        await c.ctrl.stop();
+    });
+
+    it("the screen on and unlocked takes the deck back, the plugin's word late or lost", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("lit");
+        await c.ctrl.start();
+        await settle();
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: true, pages: { NE01: 1 } });
+        listeners["screenChanged"]({ on: true, locked: false });
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(keysWritten("NE01")).toEqual(expect.arrayContaining(range(8)));
+        await c.ctrl.stop();
+    });
+
+    it("the gallery shown stays a remote in « lit », the music page goes to the plugin in « media »", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        c.sleepMode("lit");
+        await c.ctrl.start();
+        await settle();
+        await c.ctrl.setGalleryActive(true, [{ url: "u", index: 0 }]);
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", pages: [], page: 0, strings: { trackOf: expect.any(String) } });
+        c.sleepMode("media");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].pages[0].keys.length).toBeGreaterThan(0);
+        await c.ctrl.stop();
+    });
+
+    it("the plugin owns the Neo strip while the page cannot run and the deck kept lit only", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [MK2] });
+        await c.ctrl.start();
+        await settle();
+        listeners["screenChanged"]({ on: false, locked: true });
+        expect(c.ctrl.nativeOwnsStrip()).toBe(false);
+        c.sleepMode("media");
+        expect(c.ctrl.nativeOwnsStrip()).toBe(true);
+        c.sleepMode("lit");
+        expect(c.ctrl.nativeOwnsStrip()).toBe(true);
+        // The keyguard keeps the page hidden with the screen on too.
+        listeners["screenChanged"]({ on: true, locked: true });
+        expect(c.ctrl.nativeOwnsStrip()).toBe(true);
+        listeners["lockChanged"]({ locked: false });
+        expect(c.ctrl.nativeOwnsStrip()).toBe(false);
+        await c.ctrl.stop();
+    });
+
+    it("a press the plugin ran itself is not run again by the page", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 30_000, handledNatively: true });
+        expect(c.media.player.toggle).not.toHaveBeenCalled();
+        expect(c.log).not.toHaveBeenCalledWith(expect.stringContaining("stale"));
+        await c.ctrl.stop();
+    });
+
+    it("a player change repaints only the keys whose face changed", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: false }) });
+        storeMusic(c, "mk2", []);
+        await c.ctrl.start();
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        c.media.publish(snap({ playing: true }));
+        await settle();
+        expect(keysWritten()).toEqual([1]);
+        expect(writes()[0].texts).toContain("⏸️");
+        mockPlugin.setKeyImage.mockClear();
+        c.media.publish(snap({ playing: true, shuffle: true, repeat: "one" }));
+        await settle();
+        expect(keysWritten()).toEqual([5, 6]);
+    });
+
+    it("a player state storm writes nothing when no face changes", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        await c.ctrl.start();
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        for (let i = 1; i <= 10; i++) c.media.publish(snap({ playing: true, positionMs: i * 500, at: 1000 + i * 500 }));
+        await settle();
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+    });
+
+    it("a library change refreshes album faces", async () => {
+        const albums = [album(1), album(2)];
+        const c = make({ boot: [MK2], albums });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        const before = new Map(writes().map((w) => [w.key, w]));
+        expect(before.get(8)?.texts).toEqual(["💿", "A1"]);
+        expect(before.get(9)?.texts).toEqual(["💿", "A2"]);
+        mockPlugin.setKeyImage.mockClear();
+        c.media.lib.albums = [album(1)];
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(keysWritten()).toEqual([9]);
+        expect(writes()[0]).toMatchObject({ bg: "#374151", texts: ["❓", "A2"] });
+        expect(c.media.library.listAlbums).toHaveBeenCalledTimes(2);
+        // The key of a missing album plays nothing.
+        c.press("MK01", 9);
+        expect(c.media.player.tagAction).not.toHaveBeenCalled();
+        c.press("MK01", 8);
+        expect(c.media.player.tagAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("the album playing is framed and a refresh follows it", async () => {
+        const albums = [album(1), album(2)];
+        const c = make({ boot: [MK2], albums, player: snap({ playing: true, album: null }) });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        const ref = { albumId: "alb2", albumName: "A2", rootId: ROOT, rootKind: "saf" as const, rootUri: ROOTS[0].uri, relPath: "Musique/A2" };
+        c.media.publish(snap({ playing: true, album: ref }));
+        await settle();
+        expect(keysWritten()).toEqual([9]);
+    });
+
+    it("with keep-awake, a player change refreshes faces while hidden", async () => {
+        const lit = make({ boot: [MK2], player: snap({ playing: false }) });
+        storeMusic(lit, "mk2", []);
+        lit.keepAwake(true);
+        await lit.ctrl.start();
+        await settle();
+        await lit.setVisibility("hidden");
+        mockPlugin.setKeyImage.mockClear();
+        lit.media.publish(snap({ playing: true }));
+        await settle();
+        expect(keysWritten()).toEqual([1]);
+        await lit.ctrl.stop();
+
+        await lit.setVisibility("visible");
+        mockPlugin.setKeyImage.mockClear();
+        const dim = make({ boot: [MK2], player: snap({ playing: false }) });
+        storeMusic(dim, "mk2", []);
+        dim.keepAwake(false);
+        await dim.ctrl.start();
+        await settle();
+        await dim.setVisibility("hidden");
+        mockPlugin.setKeyImage.mockClear();
+        dim.media.publish(snap({ playing: true }));
+        await settle();
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+        await dim.setVisibility("visible");
+        expect(keysWritten()).toEqual([1]);
+    });
+
+    it("a player change during a full paint is on the deck when the paint ends", async () => {
+        const c = make({ boot: [MINI], player: snap({ playing: false }) });
+        // Mixed on the mini: page 2 is the media page, key 1 its toggle.
+        c.layouts.stored.mini = valid(buildProfile("mixed", "mini", []));
+        await c.ctrl.start();
+        await settle();
+        const pending: (() => void)[] = [];
+        mockPlugin.setKeyImage.mockImplementation(() => new Promise((resolve) => {
+            pending.push(() => resolve(undefined));
+        }));
+        mockPlugin.setKeyImage.mockClear();
+        c.press("MI01", 5);
+        await settle();
+        // Key 0's write, then key 1's.
+        pending.shift()?.();
+        await settle();
+        expect(writes().map((w) => w.key)).toEqual([0, 1]);
+        pending.shift()?.();
+        await settle();
+        c.media.publish(snap({ playing: true }));
+        await settle();
+        while (pending.length > 0) {
+            for (const release of pending.splice(0)) release();
+            await settle();
+        }
+        const last = new Map<number, Written>();
+        for (const w of writes()) last.set(w.key, w);
+        expect(last.get(1)?.texts).toContain("⏸️");
+        expect(writes().filter((w) => w.key === 1)).toHaveLength(2);
+    });
+
+    it("album keys are painted with their name first, then their cover", async () => {
+        images.hold = true;
+        const albums = [album(1, "/covers/alb1.jpg"), album(2)];
+        const c = make({ boot: [MK2], albums });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        // The full paint ran to its end while the cover is still loading.
+        expect(new Set(keysWritten())).toEqual(new Set(range(15)));
+        const first = writes().find((w) => w.key === 8);
+        expect(first).toMatchObject({ cover: null, texts: ["💿", "A1"] });
+        expect(images.loads).toEqual(["/covers/alb1.jpg"]);
+        mockPlugin.setKeyImage.mockClear();
+        for (const release of images.pending.splice(0)) release();
+        await settle();
+        expect(keysWritten()).toEqual([8]);
+        expect(writes()[0]).toMatchObject({ cover: "/covers/alb1.jpg", texts: ["A1"] });
+    });
+
+    it("covers load once per source", async () => {
+        const albums = [album(1, "/covers/alb1.jpg"), album(2, "/covers/alb2.jpg")];
+        const c = make({ boot: [MK2, deckInfo("mk2", "MK02")], albums });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        await c.setVisibility("hidden");
+        await c.setVisibility("visible");
+        await c.ctrl.repaintAll();
+        await settle();
+        expect([...images.loads].sort()).toEqual(["/covers/alb1.jpg", "/covers/alb2.jpg"]);
+        for (const id of ["MK01", "MK02"]) {
+            const last = new Map(writes(id).map((w) => [w.key, w]));
+            expect(last.get(8)?.cover).toBe("/covers/alb1.jpg");
+            expect(last.get(9)?.cover).toBe("/covers/alb2.jpg");
+        }
+        // A library change that leaves the covers as they were loads
+        // nothing and writes no key.
+        mockPlugin.setKeyImage.mockClear();
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(c.media.library.listAlbums).toHaveBeenCalledTimes(2);
+        expect(images.loads).toHaveLength(2);
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+    });
+
+    it("a changed cover loads under a new URL and only its key is written", async () => {
+        const c = make({ boot: [MK2], albums: [album(1, "/covers/alb1.jpg", "s1"), album(2, "/covers/alb2.jpg", "s1")] });
+        storeMusic(c, "mk2", c.media.lib.albums);
+        await c.ctrl.start();
+        await settle();
+        expect([...images.loads].sort()).toEqual(["/covers/alb1.jpg?v=s1", "/covers/alb2.jpg?v=s1"]);
+        mockPlugin.setKeyImage.mockClear();
+        // The cover file is rewritten in place: same URI, new signature.
+        c.media.lib.albums = [album(1, "/covers/alb1.jpg", "s2"), album(2, "/covers/alb2.jpg", "s1")];
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(images.loads.slice(2)).toEqual(["/covers/alb1.jpg?v=s2"]);
+        expect(keysWritten()).toEqual([8, 8]);
+        expect(writes().map((w) => w.cover)).toEqual([null, "/covers/alb1.jpg?v=s2"]);
+    });
+
+    it("the covers of albums no longer in the library are dropped", async () => {
+        const albums = [album(1, "/covers/alb1.jpg")];
+        const c = make({ boot: [MK2], albums });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        expect(images.loads).toEqual(["/covers/alb1.jpg"]);
+        c.media.lib.albums = [];
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(writes().at(-1)).toMatchObject({ key: 8, texts: ["❓", "A1"] });
+        // Back in the library, its cover loads again: the former image was not kept.
+        c.media.lib.albums = albums;
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(images.loads).toEqual(["/covers/alb1.jpg", "/covers/alb1.jpg"]);
+        expect(writes().at(-1)).toMatchObject({ key: 8, cover: "/covers/alb1.jpg" });
+    });
+
+    it("a cover that fails to load gives the album icon", async () => {
+        images.failing.add("/covers/alb1.jpg");
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const albums = [album(1, "/covers/alb1.jpg")];
+        const c = make({ boot: [MK2], albums });
+        storeMusic(c, "mk2", albums);
+        await c.ctrl.start();
+        await settle();
+        const last = new Map(writes().map((w) => [w.key, w]));
+        expect(last.get(8)).toMatchObject({ cover: null, texts: ["💿", "A1"] });
+        await c.ctrl.setNoteActive(true);
+        await c.ctrl.repaintAll();
+        await settle();
+        // Not retried before a library change, then tried once more.
+        expect(images.loads).toEqual(["/covers/alb1.jpg"]);
+        expect(writes().every((w) => w.cover === null)).toBe(true);
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(images.loads).toEqual(["/covers/alb1.jpg", "/covers/alb1.jpg"]);
+        warn.mockRestore();
+    });
+
+    it("a library read that fails leaves albums unknown and logs", async () => {
+        const albums = [album(1)];
+        const c = make({ boot: [MK2], albums });
+        storeMusic(c, "mk2", albums);
+        c.media.library.listAlbums.mockRejectedValueOnce(new Error("db closed"));
+        await c.ctrl.start();
+        await settle();
+        expect(writes().find((w) => w.key === 8)?.texts).toEqual(["💿", "A1"]);
+        expect(c.log.mock.calls.map(([s]) => s).filter((s) => s.includes("library"))).toHaveLength(1);
+        // Read again only after a library change.
+        await c.ctrl.repaintAll();
+        await settle();
+        expect(c.media.library.listAlbums).toHaveBeenCalledTimes(1);
+        c.ctrl.libraryChanged();
+        await settle();
+        expect(c.media.library.listAlbums).toHaveBeenCalledTimes(2);
+    });
+
+    it("paints, page switches and library changes call no player command", async () => {
+        const albums = [album(1, "/covers/alb1.jpg"), album(2)];
+        const c = make({ boot: [MINI], albums, player: snap({ playing: true }) });
+        storeMusic(c, "mini", albums);
+        c.keepAwake(true);
+        await c.ctrl.start();
+        await settle();
+        await c.connect(deckInfo("mini", "MI02"));
+        await c.setVisibility("hidden");
+        await c.setVisibility("visible");
+        for (let i = 0; i < 3; i++) {
+            c.press("MI01", 5);
+            await settle();
+        }
+        c.ctrl.showPage("mini", 1);
+        c.media.publish(snap({ playing: false, shuffle: true }));
+        c.ctrl.libraryChanged();
+        await settle();
+        c.layouts.save(valid(buildProfile("mixed", "mini", albums)));
+        await settle();
+        for (const command of COMMANDS) expect(c.media.player[command]).not.toHaveBeenCalled();
+        expect(mockPlugin.setKeyImage).toHaveBeenCalled();
+    });
+
+    it("the library is read only when a page shows album keys", async () => {
+        const albums = [album(1), album(2)];
+        const c = make({ boot: [MINI], albums });
+        // The mini's music page 1 holds no album, page 2 holds A1 and A2.
+        storeMusic(c, "mini", albums);
+        await c.ctrl.start();
+        await settle();
+        c.ctrl.libraryChanged();
+        c.media.publish(snap({ playing: true }));
+        await settle();
+        expect(c.media.library.listRoots).not.toHaveBeenCalled();
+        expect(c.media.library.listAlbums).not.toHaveBeenCalled();
+        c.press("MI01", 5);
+        await settle();
+        expect(c.media.library.listAlbums).toHaveBeenCalledTimes(1);
+        const last = new Map(writes().map((w) => [w.key, w]));
+        expect(last.get(0)?.texts).toEqual(["💿", "A1"]);
+        c.press("MI01", 5);
+        await settle();
+        c.press("MI01", 5);
+        await settle();
+        expect(c.media.library.listAlbums).toHaveBeenCalledTimes(1);
+    });
+});

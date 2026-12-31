@@ -1207,14 +1207,46 @@ export const FEATURE_TREE: FeatureNode[] = [
                 howItWorks: {
                     en: "Subscribes to keyChanged on every connected deck, "
                         + "throttled at 150 ms to dodge the WebView IME-storm "
-                        + "crash. Key 0 always navigates to a fresh /note/<id>; "
-                        + "keys 1-3 are painted only while a NoteComponent is "
+                        + "crash. The home surface is the current page of the "
+                        + "deck's model layout (streamdeck.keys); without a "
+                        + "stored layout it is the Notes profile: key 0 a new "
+                        + "note, key 1 the gallery, keys 2-4 painted only while a NoteComponent is "
                         + "mounted (notified via the STREAMDECK_NOTE_PAGE_ACTIVE "
-                        + "bus event) and fire STREAMDECK_ADD_VIDEO/AUDIO/"
+                        + "bus event) and firing STREAMDECK_ADD_VIDEO/AUDIO/"
                         + "LOCATION events that the note re-uses to add an "
-                        + "entry. On visibilitychange:hidden each deck dims to "
-                        + "0 %; a brief hide only restores brightness and "
-                        + "repaints. After a hide over 5 s the controller asks "
+                        + "entry; the video and audio entries start recording "
+                        + "at once (OPEN_CAMERA record, requestAutoRecord), "
+                        + "and the entry or the camera announces the "
+                        + "recording from the request on, so its key stops "
+                        + "it while it starts too. "
+                        + "NOTE_RECORDING, fired by the audio entry and the "
+                        + "video camera, turns the key of the recording under "
+                        + "way into a stop key (⏹️ on red) whose press fires "
+                        + "STREAMDECK_STOP_RECORDING; the other key waits "
+                        + "meanwhile. With the page hidden or the phone locked "
+                        + "the audio and video keys start nothing (logged), "
+                        + "and the entry and the camera check it again right "
+                        + "before the recorder starts (deckRecordingMayStart); "
+                        + "their stop always works. Each deck dims to 0 % with the screen "
+                        + "(StreamDeckPlugin.screenState and screenChanged, "
+                        + "from ScreenWatch's SCREEN_ON / SCREEN_OFF "
+                        + "receiver), not with the page: behind another app, "
+                        + "screen on, it stays lit and painted; screen off, "
+                        + "keep-awake keeps it lit, and then it is still "
+                        + "painted. A press on a dimmed deck runs no key: it "
+                        + "lights the decks until 30 s pass without a press, "
+                        + "the screen still off (PRESS_LIT_MS), or the screen "
+                        + "comes back on. Without a screen state the page's "
+                        + "visibility stands for it. The phone locked "
+                        + "(KeyguardManager.isDeviceLocked in screenState and "
+                        + "screenChanged, the screen off counting as locked, "
+                        + "USER_PRESENT sent as lockChanged), the gallery "
+                        + "remote shows neutral faces and only its back key "
+                        + "acts; the unlock paints it whole. The home surface "
+                        + "and the media keys keep working locked. A brief hide restores brightness and "
+                        + "rewrites only the keys whose face changed; only a "
+                        + "deck that missed a full paint while dimmed is "
+                        + "painted whole. After a hide over 5 s the controller asks "
                         + "getSessionHealth and restarts only the decks the "
                         + "plugin reports sick (no session and no automatic "
                         + "reopen pending, reader or writer thread ended, two "
@@ -1223,26 +1255,81 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "only on a deck whose control pipe answered at "
                         + "open) through "
                         + "restartSessions({deviceNames}); a healthy deck is "
-                        + "restored, never closed. The hide's length goes as "
-                        + "quietForMs: an interrupt-IN pipe gone quiet over a "
-                        + "sleep looks like an idle deck, so a deck that sent "
-                        + "no report over the whole hide is sick (quiet), "
-                        + "while one that did, as the press that woke the "
-                        + "phone, keeps its session. Once its "
+                        + "restored, never closed. The time since the screen "
+                        + "last went off goes as quietForMs (the whole hide "
+                        + "without a screen state, 0 for a hide with the "
+                        + "screen on throughout): an interrupt-IN pipe gone "
+                        + "quiet over a sleep looks like an idle deck, so a "
+                        + "deck that sent no report since then is sick "
+                        + "(quiet), while one that did, as the press that "
+                        + "woke the phone, keeps its session. The same check "
+                        + "runs when the screen comes back on after more "
+                        + "than 5 s off, ERPLibre behind another app "
+                        + "included, since a lit deck there takes presses. "
+                        + "The gallery remote is painted on a lit deck too, "
+                        + "behind another app. Once its "
                         + "keyChanged handler is subscribed it calls "
                         + "keyListenerReady, so a press the plugin held since "
                         + "launch reaches that handler; the decks found at "
                         + "boot are painted only after that call, so their "
-                        + "USB writes do not age the held presses.",
+                        + "USB writes do not age the held presses. Each "
+                        + "keyChanged carries atMs, the wall-clock time the "
+                        + "reader saw it, and held for a press the plugin "
+                        + "held: a press delivered more than 2 s after atMs "
+                        + "runs nothing, logged (deckPressAge), since the "
+                        + "WebView suspends the page about a minute after "
+                        + "the screen goes off and delivers the presses of "
+                        + "that time at once when it resumes; so does a "
+                        + "Plus touch or dial turn, which carries atMs too "
+                        + "(DeckNowPlaying).",
                     fr: "S'abonne à keyChanged sur chaque deck, throttlé à 150 "
-                        + "ms pour éviter le crash IME du WebView. La touche 0 "
-                        + "navigue toujours vers /note/<id>; les touches 1-3 ne "
-                        + "sont peintes que si une NoteComponent est montée "
-                        + "(notifiée via l'event bus STREAMDECK_NOTE_PAGE_ACTIVE) "
-                        + "et émettent STREAMDECK_ADD_VIDEO/AUDIO/LOCATION que "
-                        + "la note ré-utilise pour ajouter une entrée. Sur "
-                        + "visibilitychange:hidden chaque deck dimme à 0 %; "
-                        + "un masquage bref restaure la luminosité et repeint. "
+                        + "ms pour éviter le crash IME du WebView. La surface "
+                        + "d'accueil est la page courante de la disposition du "
+                        + "modèle du deck (streamdeck.keys) ; sans disposition "
+                        + "enregistrée, c'est le profil Notes : la touche 0 une "
+                        + "nouvelle note, la touche 1 la galerie, les touches 2-4 peintes seulement si "
+                        + "une NoteComponent est montée (notifiée via l'event "
+                        + "bus STREAMDECK_NOTE_PAGE_ACTIVE) et qui émettent "
+                        + "STREAMDECK_ADD_VIDEO/AUDIO/LOCATION que "
+                        + "la note ré-utilise pour ajouter une entrée ; les "
+                        + "entrées vidéo et audio s'enregistrent aussitôt "
+                        + "(OPEN_CAMERA record, requestAutoRecord), et "
+                        + "l'entrée ou la caméra annonce l'enregistrement "
+                        + "dès la demande : sa touche l'arrête aussi "
+                        + "pendant qu'il démarre. "
+                        + "NOTE_RECORDING, émis par l'entrée audio et la "
+                        + "caméra vidéo, fait de la touche de l'enregistrement "
+                        + "en cours une touche d'arrêt (⏹️ sur rouge) dont "
+                        + "l'appui émet STREAMDECK_STOP_RECORDING ; l'autre "
+                        + "touche attend pendant ce temps. La page masquée ou "
+                        + "le téléphone verrouillé, les touches audio et vidéo "
+                        + "ne démarrent rien (journalisé), et l'entrée comme la "
+                        + "caméra le revérifient juste avant que l'enregistreur "
+                        + "démarre (deckRecordingMayStart) ; leur arrêt marche "
+                        + "toujours. Chaque deck dimme à "
+                        + "0 % avec l'écran (StreamDeckPlugin.screenState et "
+                        + "screenChanged, du récepteur SCREEN_ON / SCREEN_OFF "
+                        + "de ScreenWatch), non avec la page : derrière une "
+                        + "autre application, écran allumé, il reste allumé "
+                        + "et peint ; écran éteint, le maintien éveillé le "
+                        + "garde allumé, et il est alors encore peint. Un "
+                        + "appui sur un deck éteint ne lance aucune touche : "
+                        + "il rallume les decks jusqu'à 30 s sans appui, "
+                        + "l'écran toujours éteint (PRESS_LIT_MS), ou jusqu'au "
+                        + "retour de l'écran. Sans "
+                        + "état de l'écran, la visibilité de la page en "
+                        + "tient lieu. Le téléphone verrouillé "
+                        + "(KeyguardManager.isDeviceLocked dans screenState et "
+                        + "screenChanged, l'écran éteint comptant pour "
+                        + "verrouillé, USER_PRESENT envoyé en lockChanged), la "
+                        + "télécommande de galerie montre des faces neutres et "
+                        + "seule sa touche retour agit ; le déverrouillage la "
+                        + "repeint en entier. La surface d'accueil et les "
+                        + "touches média restent actives verrouillé. Un masquage bref restaure la "
+                        + "luminosité et ne réécrit que les touches dont la face "
+                        + "a changé ; seul un deck qui a manqué une peinture "
+                        + "complète pendant qu'il était dimmé est repeint en "
+                        + "entier. "
                         + "Après plus de 5 s masqué, le contrôleur interroge "
                         + "getSessionHealth et ne redémarre que les decks que "
                         + "le plugin déclare malades (pas de session et aucune "
@@ -1252,20 +1339,38 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "ces derniers seulement sur un deck "
                         + "dont le canal de contrôle a répondu à l'ouverture) "
                         + "via restartSessions({deviceNames}) ; "
-                        + "un deck sain est restauré, jamais fermé. La durée du "
-                        + "masquage passe en quietForMs : un canal interrupt-IN "
-                        + "devenu muet pendant une veille ressemble à un deck "
-                        + "inactif, donc un deck qui n'a envoyé aucun rapport "
-                        + "de tout le masquage est malade (quiet), tandis qu'un "
-                        + "deck qui en a envoyé, comme la touche qui a réveillé "
-                        + "le téléphone, garde sa session. Une fois son "
+                        + "un deck sain est restauré, jamais fermé. Le temps "
+                        + "depuis que l'écran s'est éteint la dernière fois "
+                        + "passe en quietForMs (tout le masquage sans état de "
+                        + "l'écran, 0 pour un masquage écran allumé de bout "
+                        + "en bout) : un canal interrupt-IN devenu muet "
+                        + "pendant une veille ressemble à un deck inactif, "
+                        + "donc un deck qui n'a envoyé aucun rapport depuis "
+                        + "est malade (quiet), tandis qu'un deck qui en a "
+                        + "envoyé, comme la touche qui a réveillé le "
+                        + "téléphone, garde sa session. La même vérification "
+                        + "a lieu quand l'écran se rallume après plus de 5 s "
+                        + "éteint, ERPLibre derrière une autre application "
+                        + "compris, puisqu'un deck allumé y reçoit les "
+                        + "appuis. La télécommande de galerie est peinte elle "
+                        + "aussi sur un deck allumé, derrière une autre "
+                        + "application. Une fois son "
                         + "gestionnaire keyChanged "
                         + "abonné, il appelle keyListenerReady : une touche que "
                         + "le plugin a retenue depuis le lancement atteint ce "
                         + "gestionnaire ; les decks trouvés au démarrage ne "
                         + "sont peints qu'après cet appel, pour que leurs "
                         + "écritures USB ne vieillissent pas les touches "
-                        + "retenues.",
+                        + "retenues. Chaque keyChanged porte atMs, l'heure "
+                        + "murale où le lecteur l'a vu, et held pour une "
+                        + "touche que le plugin a retenue : une touche livrée "
+                        + "plus de 2 s après atMs ne lance rien, journalisée "
+                        + "(deckPressAge), puisque la WebView suspend la page "
+                        + "environ une minute après l'extinction de l'écran "
+                        + "et livre d'un coup les touches de ce temps à sa "
+                        + "reprise ; de même un toucher ou un cran de "
+                        + "molette du Plus, qui porte aussi atMs "
+                        + "(DeckNowPlaying).",
                 },
                 status: "stable",
                 dependsOn: [
@@ -1276,12 +1381,20 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/services/streamDeckController.ts",
                     "src/services/streamDeckHealth.ts",
+                    "src/services/streamdeck/deckPressAge.ts",
+                    "src/services/note/autoRecord.ts",
+                    "src/services/phoneLock.ts",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/ScreenWatch.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/SessionHealth.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/ControlPipe.java",
                 ],
                 tests: [
                     "src/__tests__/streamDeckController.test.ts",
+                    "src/__tests__/streamDeckControllerLayout.test.ts",
                     "src/__tests__/streamDeckHealth.test.ts",
+                    "src/__tests__/noteAutoRecord.test.ts",
+                    "src/__tests__/videoCameraRecord.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/ScreenWatchTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/SessionHealthTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/ControlPipeTest.java",
                 ],
@@ -1466,38 +1579,276 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: ["android/app/src/main/java/ca/erplibre/home/streamdeck/DeckSession.java"],
             },
             {
+                id: "streamdeck.sleep-music",
+                label: { en: "Deck lit for music while the phone sleeps", fr: "Deck allumé pour la musique pendant la veille" },
+                description: {
+                    en: "The deck stays lit with the screen off for the music only: media and page keys work, note and gallery keys show 🌙.",
+                    fr: "Le deck reste allumé écran éteint pour la musique seulement : touches média et de page actives, notes et galerie en 🌙.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "Options › Sleep offers three choices for the deck while the phone "
+                        + "sleeps (deckSleepCoupling.DeckSleepMode, stored under "
+                        + "options.keepAwake.deckSleep, the former deck-lit boolean read as "
+                        + "« lit »): dark, lit with every key, lit for the music. Both lit "
+                        + "choices need the keepAwake power option and turn it on. In "
+                        + "« media » with the screen off, StreamDeckController._asleep holds: "
+                        + "keyFace draws the keys that need the screen (needsScreen: notes, "
+                        + "gallery, media library) as 🌙 on dark grey, runDeckAction ignores "
+                        + "them (logged « screen off, music only »), the stop of a recording "
+                        + "under way still works, and the gallery remote yields the deck to "
+                        + "the home surface until the screen is on again. The decks stay lit "
+                        + "(isLit), so the Neo and Plus screens keep following the music "
+                        + "while the page runs; about a minute after the screen goes off "
+                        + "the WebView suspends it, and the media, album and page keys run natively "
+                        + "(streamdeck.native-media). "
+                        + "setWakeOnKeyPress gets screenOff false: no press turns the screen "
+                        + "on (DeckPowerOptions.wakeScreenOnKeyPress), nor does MediaKeyActivity, "
+                        + "which an album key starts with the app hidden and the player "
+                        + "stopped (albumKeyTurnsScreenOn reads StreamDeckPlugin."
+                        + "screenOffWakeArmed). In deep Doze Android ignores keepAwake's "
+                        + "wake lock once no foreground service of the app runs (the "
+                        + "player's leaves the foreground some minutes after a pause): "
+                        + "with both lit choices and the app not exempt from battery "
+                        + "optimization (StreamDeckPlugin.batteryExempt), Options › Sleep "
+                        + "shows a warning and a button to the system list "
+                        + "(requestBatteryExemption, needsBatteryExemption), read again "
+                        + "each time the page is visible.",
+                    fr: "Options › Mise en veille offre trois choix pour le deck pendant la "
+                        + "veille (deckSleepCoupling.DeckSleepMode, rangé sous "
+                        + "options.keepAwake.deckSleep, l'ancien booléen « deck allumé » lu "
+                        + "comme « lit ») : éteint, allumé avec toutes ses touches, allumé "
+                        + "pour la musique. Les deux choix allumés ont besoin de l'option "
+                        + "d'énergie keepAwake et la cochent. En « media » écran éteint, "
+                        + "StreamDeckController._asleep tient : keyFace dessine les touches qui "
+                        + "ont besoin de l'écran (needsScreen : notes, galerie, bibliothèque) "
+                        + "en 🌙 sur gris foncé, runDeckAction les ignore (journal « screen "
+                        + "off, music only »), l'arrêt d'un enregistrement en cours marche "
+                        + "toujours, et la télécommande de galerie rend le deck à la surface "
+                        + "d'accueil jusqu'au retour de l'écran. Les decks restent allumés "
+                        + "(isLit), donc les écrans du Neo et du Plus suivent la musique "
+                        + "tant que la page tourne ; environ une minute après l'extinction "
+                        + "de l'écran la WebView la suspend, et les touches média, d'album et de page "
+                        + "s'exécutent en natif (streamdeck.native-media). "
+                        + "setWakeOnKeyPress reçoit screenOff faux : aucun appui n'allume "
+                        + "l'écran (DeckPowerOptions.wakeScreenOnKeyPress), ni MediaKeyActivity, "
+                        + "qu'une touche d'album lance appli cachée et lecteur à l'arrêt "
+                        + "(albumKeyTurnsScreenOn lit StreamDeckPlugin.screenOffWakeArmed). "
+                        + "En Doze profond, Android ignore le verrou de veille de keepAwake "
+                        + "dès qu'aucun service au premier plan de l'appli ne tourne (celui "
+                        + "du lecteur quitte le premier plan quelques minutes après une "
+                        + "pause) : avec les deux choix allumés et l'appli sans dispense "
+                        + "d'optimisation de la batterie (StreamDeckPlugin.batteryExempt), "
+                        + "Options › Mise en veille affiche un avertissement et un bouton "
+                        + "vers la liste du système (requestBatteryExemption, "
+                        + "needsBatteryExemption), relue chaque fois que la page redevient "
+                        + "visible.",
+                },
+                dependsOn: ["streamdeck.power-options"],
+                demo: { kind: "options", sectionId: "keep-awake" },
+                files: [
+                    "src/services/deckSleepCoupling.ts",
+                    "src/services/streamDeckController.ts",
+                    "src/services/streamdeck/deckActions.ts",
+                    "src/services/streamdeck/deckKeyFaces.ts",
+                    "src/services/streamDeckPowerOptions.ts",
+                    "src/components/options/keep_awake/options_keep_awake_component.ts",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/DeckPowerOptions.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaKeyActivity.java",
+                ],
+                tests: [
+                    "src/__tests__/deckSleepCoupling.test.ts",
+                    "src/__tests__/deckSleepPanels.test.ts",
+                    "src/__tests__/streamDeckPowerOptions.test.ts",
+                    "src/__tests__/streamDeckControllerLayout.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "src/__tests__/deckActions.test.ts",
+                    "src/__tests__/deckKeyFaces.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/DeckPowerOptionsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaKeyActivitySourceTest.java",
+                ],
+            },
+            {
+                id: "streamdeck.native-media",
+                label: { en: "Media and page keys run natively, screen off", fr: "Touches média et de page en natif, écran éteint" },
+                description: {
+                    en: "With the screen off or the phone locked and the deck kept lit, the plugin runs the media and album keys itself, turns the deck's pages, writes its keys and draws the Neo's strip.",
+                    fr: "Écran éteint ou téléphone verrouillé et deck gardé allumé, le plugin exécute lui-même les touches média et d'album, tourne les pages du deck, écrit ses touches et dessine la bande du Neo.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "About a minute after the screen goes off, the WebView suspends the "
+                        + "page: a forwarded key press waits, unrun, and JS repaints stop. "
+                        + "With the screen off or the phone locked, a deck open and kept "
+                        + "lit (« lit » or « media », "
+                        + "the mode setWakeOnKeyPress carries), StreamDeckPlugin.routeKey "
+                        + "sends each press of a media key (NativeMediaRoute: play/pause, "
+                        + "previous, next, volume, shuffle, repeat) to the player itself "
+                        + "and forwards it marked handledNatively, which the controller "
+                        + "never runs. NativeMediaKeys runs each action as runDeckAction "
+                        + "does, on DeckPlayerBridge, a Media3 controller of its own bound "
+                        + "to MediaPlaybackService that follows the service (PlayerLink: "
+                        + "joined when it runs, at its start otherwise, a press waiting "
+                        + "for the connection under way); one logcat line per press (« native "
+                        + "media press <action>: <result> »). The controller pushes every "
+                        + "page of the deck's layout (setNativeMediaKeys, deckNativeKeys, "
+                        + "10 pages at most): each key with its faces, a media key one per "
+                        + "state, a key that needs the screen the 🌙 of « media », an empty "
+                        + "key black, whenever a face changes, the page it turns while it "
+                        + "runs sent alone (setNativePage). A page key (page_next and "
+                        + "page_previous wrapping, page_go clamped) turns the page on the "
+                        + "USB reader (NativeKeyMap.press), so a media key of any page runs "
+                        + "natively, logged « native page press <action>: page <n> »; the "
+                        + "keys of the page shown whose image differs from the one written "
+                        + "are written once on the main looper (NativeKeyMap.writes), the "
+                        + "writer queue keeping the last write per key, so fast presses "
+                        + "leave one write list; a media key's face follows the player. "
+                        + "The plugin tells each start, stop and page turn (nativeKeys "
+                        + "{active, pages}); meanwhile the controller writes no key of a "
+                        + "deck it handed a layout (_nativeOwns), adopts each page turned, "
+                        + "and once the plugin's word or its own reading of the screen and "
+                        + "the lock ends it, reads nativeKeysState, adopts the page each "
+                        + "deck shows and paints it whole (_takeBackNative). An album key "
+                        + "starts its album from the media tag the controller resolved "
+                        + "(_albumTag), as runDeckAction does with the page hidden "
+                        + "(NativeMediaKeys.runAlbum): the TAG tagAction sends, bound, to a "
+                        + "player that plays, else MediaKeyActivity as startTagActivity "
+                        + "starts it, bound after START_WAIT_MS without it; no tag for an "
+                        + "album missing or ambiguous, logged « native album press "
+                        + "<result> ». It draws the Neo's strip too (NeoStripView, NeoStripRenderer on "
+                        + "AndroidStripCanvas, as renderInfoBar), each second while the "
+                        + "music plays, and DeckNowPlaying leaves it alone meanwhile "
+                        + "(nativeOwnsStrip). The Plus's LCD stays with the "
+                        + "page. A try the path does not rely on: the WebView's "
+                        + "renderer is asked to stay at RENDERER_PRIORITY_IMPORTANT, and "
+                        + "90 s after the screen goes off the plugin logs « page alive » or "
+                        + "« page suspended » (probePage).",
+                    fr: "Environ une minute après l'extinction de l'écran, la WebView "
+                        + "suspend la page : un appui transmis attend, non exécuté, et les "
+                        + "rafraîchissements JS s'arrêtent. Écran éteint ou téléphone "
+                        + "verrouillé, un deck ouvert et gardé allumé (« lit » ou « media », "
+                        + "le mode que porte "
+                        + "setWakeOnKeyPress), StreamDeckPlugin.routeKey envoie chaque "
+                        + "appui d'une touche média (NativeMediaRoute : lecture/pause, "
+                        + "précédente, suivante, volume, aléatoire, répéter) au lecteur "
+                        + "lui-même et le transmet marqué handledNatively, que le "
+                        + "contrôleur n'exécute jamais. NativeMediaKeys exécute chaque "
+                        + "action comme runDeckAction, sur DeckPlayerBridge, un contrôleur "
+                        + "Media3 à lui lié à MediaPlaybackService qui suit le service "
+                        + "(PlayerLink : rejoint s'il tourne, à son démarrage sinon, un "
+                        + "appui attendant la connexion en cours) ; une ligne logcat par "
+                        + "appui (« native media press <action>: <result> »). Le contrôleur "
+                        + "pousse toutes les pages de la disposition du deck "
+                        + "(setNativeMediaKeys, deckNativeKeys, 10 pages au plus) : chaque "
+                        + "touche avec ses faces, une par état pour une touche média, le 🌙 "
+                        + "de « media » pour une touche qui a besoin de l'écran, une touche "
+                        + "vide noire, à chaque changement d'une face, la page qu'il tourne "
+                        + "pendant qu'il tourne envoyée seule (setNativePage). Une touche "
+                        + "de page (page_next et page_previous qui bouclent, page_go borné) "
+                        + "tourne la page sur le lecteur USB (NativeKeyMap.press), si bien "
+                        + "qu'une touche média de n'importe quelle page s'exécute en natif, "
+                        + "journalisé « native page press <action>: page <n> » ; les touches "
+                        + "de la page montrée dont l'image diffère de celle écrite sont "
+                        + "écrites une fois sur le fil principal (NativeKeyMap.writes), la "
+                        + "file d'écriture gardant la dernière écriture par touche, si bien "
+                        + "que des appuis rapides laissent une seule liste ; la face d'une "
+                        + "touche média suit le lecteur. Le plugin annonce chaque début, fin "
+                        + "et page tournée (nativeKeys {active, pages}) ; pendant ce temps "
+                        + "le contrôleur n'écrit aucune touche d'un deck dont il a remis la "
+                        + "disposition (_nativeOwns), adopte chaque page tournée, et quand la "
+                        + "parole du plugin ou sa propre lecture de l'écran et du verrou y "
+                        + "met fin, lit nativeKeysState, adopte la page que chaque deck "
+                        + "montre et le peint en entier (_takeBackNative). Une touche "
+                        + "d'album lance son album d'après le tag média que le contrôleur a "
+                        + "résolu (_albumTag), comme runDeckAction page cachée "
+                        + "(NativeMediaKeys.runAlbum) : le TAG qu'envoie tagAction, lié, à un "
+                        + "lecteur qui joue, sinon MediaKeyActivity comme la lance "
+                        + "startTagActivity, lié après START_WAIT_MS sans elle ; pas de tag "
+                        + "pour un album manquant ou ambigu, journalisé « native album "
+                        + "press <result> ». Il dessine aussi "
+                        + "la bande du Neo "
+                        + "(NeoStripView, NeoStripRenderer sur AndroidStripCanvas, comme "
+                        + "renderInfoBar), chaque seconde pendant la lecture, et "
+                        + "DeckNowPlaying la lui laisse pendant ce temps (nativeOwnsStrip). "
+                        + "L'écran du Plus reste à la page. "
+                        + "Un essai sur lequel le chemin ne compte pas : le moteur de "
+                        + "rendu de la WebView est prié de rester en "
+                        + "RENDERER_PRIORITY_IMPORTANT, et 90 s après l'extinction de "
+                        + "l'écran le plugin journalise « page alive » ou « page "
+                        + "suspended » (probePage).",
+                },
+                dependsOn: ["streamdeck.sleep-music"],
+                demo: { kind: "options", sectionId: "keep-awake" },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeMediaRoute.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeMediaKeys.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeKeyMap.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/PlayerLink.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/RunningSignal.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/DeckPlayerBridge.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoStripView.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoStripRenderer.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/AndroidStripCanvas.java",
+                    "src/services/streamdeck/deckNativeKeys.ts",
+                    "src/services/streamDeckController.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/PlayerLinkTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaRouteTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaKeysTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeKeyMapTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaSourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NeoStripTest.java",
+                    "src/__tests__/deckNativeKeys.test.ts",
+                    "src/__tests__/deckNowPlaying.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                ],
+            },
+            {
                 id: "streamdeck.power-options",
                 label: { en: "Power options", fr: "Options d'énergie" },
                 description: {
-                    en: "Let the deck wake the screen and show over the lock screen; keep the phone awake. Both off by default.",
-                    fr: "Laisser le deck allumer l'écran et afficher sur l'écran verrouillé ; garder le téléphone éveillé. Désactivées par défaut.",
+                    en: "A deck key press turns the phone's screen on, over the lock screen; keep the phone awake while a deck is connected. Both off by default.",
+                    fr: "Un appui sur le deck allume l'écran du téléphone, par-dessus l'écran verrouillé ; garder le téléphone éveillé tant qu'un deck est branché. Désactivées par défaut.",
                 },
                 status: "stable",
                 howItWorks: {
                     en: "DeckPowerOptions stores two booleans in SharedPreferences, "
-                        + "both false until the user checks them in Options › Stream "
-                        + "Deck; the plugin's getPowerOptions / setPowerOptions read "
+                        + "both false until the user checks them in Options › "
+                        + "Sleep; the plugin's getPowerOptions / setPowerOptions read "
                         + "and write them. showOverLockScreen: MainActivity calls "
                         + "setShowWhenLocked / setTurnScreenOn only for a launch "
                         + "by the deck — USB_DEVICE_ATTACHED, or the wake-on-key-"
                         + "press relaunch, marked with EXTRA_DECK_WAKE — and "
                         + "clears them in onStop; any other launch stays behind "
                         + "the lock screen. A deck key press lights the screen "
-                        + "only with this option (wakeScreenOnKeyPress). keepAwake: the partial wake lock is "
+                        + "only with this option (wakeScreenOnKeyPress), and "
+                        + "does so whenever the screen is off, except while the "
+                        + "deck stays lit for music, where the phone stays asleep "
+                        + "and MediaKeyActivity leaves the screen off too "
+                        + "(albumKeyTurnsScreenOn). That screen-off wake, armed "
+                        + "or not, is stored beside the two options, so that "
+                        + "while the deck stays lit for music a USB attach or a "
+                        + "deck relaunch shows nothing over the lock screen, the "
+                        + "WebView not started yet included. keepAwake: the partial wake lock is "
                         + "held and each session sends its 700 ms heartbeat while "
                         + "a deck is open; the lock stays held while a self-closed "
                         + "deck waits to be reopened. Off, the phone may suspend the USB bus "
                         + "with the screen off: the deck may flicker or go dark "
                         + "and its keys may not reach the app, nor wake the phone. "
-                        + "deckSleepCoupling ties keepAwake to the Sleep "
-                        + "section's deck-lit option, which needs it: turning "
-                        + "that option on turns keepAwake on first, and leaves "
-                        + "the option off when keepAwake stays off; turning "
-                        + "keepAwake off turns that option off, and the section "
-                        + "that moved the other one shows a line saying so.",
+                        + "deckSleepCoupling ties keepAwake to the deck's two "
+                        + "lit choices beside it, which need it: choosing one "
+                        + "turns keepAwake on first, and leaves the deck as it "
+                        + "was when keepAwake stays off; turning keepAwake off "
+                        + "sets the deck back to dark, and a line under the "
+                        + "group says so. batteryExempt and "
+                        + "requestBatteryExemption read the battery "
+                        + "optimization exemption and open its system list.",
                     fr: "DeckPowerOptions range deux booléens dans les "
                         + "SharedPreferences, faux tant que l'utilisateur ne les "
-                        + "coche pas dans Options › Stream Deck ; getPowerOptions / "
+                        + "coche pas dans Options › Mise en veille ; getPowerOptions / "
                         + "setPowerOptions du plugin les lisent et les écrivent. "
                         + "showOverLockScreen : MainActivity n'appelle "
                         + "setShowWhenLocked / setTurnScreenOn que pour un lancement "
@@ -1505,7 +1856,16 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "réveil sur touche, marquée par EXTRA_DECK_WAKE — et les "
                         + "retire dans onStop ; tout autre lancement reste derrière "
                         + "l'écran verrouillé. Une touche du deck n'allume l'écran "
-                        + "qu'avec cette option (wakeScreenOnKeyPress). keepAwake : le verrou de veille "
+                        + "qu'avec cette option (wakeScreenOnKeyPress), et "
+                        + "l'allume dès qu'il est éteint, sauf pendant que le deck "
+                        + "reste allumé pour la musique, où le téléphone reste en "
+                        + "veille et MediaKeyActivity laisse aussi l'écran éteint "
+                        + "(albumKeyTurnsScreenOn). Ce réveil écran éteint, armé "
+                        + "ou non, est enregistré à côté des deux options : tant "
+                        + "que le deck reste allumé pour la musique, un "
+                        + "branchement USB ou une relance par le deck n'affiche "
+                        + "rien par-dessus l'écran verrouillé, même avant le "
+                        + "démarrage de la WebView. keepAwake : le verrou de veille "
                         + "partiel est tenu et chaque session envoie son battement "
                         + "de 700 ms tant qu'un deck est ouvert ; le verrou reste "
                         + "tenu tant qu'un deck fermé de lui-même attend sa "
@@ -1513,22 +1873,26 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "téléphone peut suspendre le bus USB écran éteint : le "
                         + "deck peut clignoter ou s'éteindre et ses touches ne plus "
                         + "atteindre l'application, ni réveiller le téléphone. "
-                        + "deckSleepCoupling lie keepAwake à l'option « deck "
-                        + "allumé en veille » de la section Mise en veille, qui "
-                        + "en a besoin : cocher celle-ci coche d'abord keepAwake, "
-                        + "et la laisse décochée si keepAwake reste désactivé ; "
-                        + "décocher keepAwake la décoche, et la section qui a "
-                        + "changé l'autre affiche une ligne qui le dit.",
+                        + "deckSleepCoupling lie keepAwake aux deux choix "
+                        + "allumés du deck à côté, qui en ont besoin : en "
+                        + "choisir un coche d'abord keepAwake, et laisse le deck "
+                        + "comme avant si keepAwake reste désactivé ; décocher "
+                        + "keepAwake remet le deck sur éteint, et une ligne sous "
+                        + "le groupe le dit. batteryExempt et "
+                        + "requestBatteryExemption lisent la dispense "
+                        + "d'optimisation de la batterie et ouvrent sa liste du "
+                        + "système.",
                 },
                 dependsOn: ["streamdeck.plugin-native"],
-                demo: { kind: "options", sectionId: "streamdeck" },
+                demo: { kind: "options", sectionId: "keep-awake" },
                 files: [
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/DeckPowerOptions.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
                     "android/app/src/main/java/ca/erplibre/home/MainActivity.java",
                     "src/services/streamDeckPowerOptions.ts",
                     "src/services/deckSleepCoupling.ts",
-                    "src/components/options/streamdeck/options_streamdeck_component.ts",
+                    "src/components/options/keep_awake/options_keep_awake_component.ts",
+                    "src/components/options/keep_awake/options_keep_awake_component.scss",
                 ],
                 tests: [
                     "src/__tests__/streamDeckPowerOptions.test.ts",
@@ -1764,6 +2128,69 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: ["src/__tests__/streamDeckLcdTextRenderer.test.ts"],
             },
             {
+                id: "streamdeck.now-playing",
+                label: { en: "Now playing on the deck screens (Neo, Plus)", fr: "Lecture en cours sur les écrans du deck (Neo, Plus)" },
+                description: {
+                    en: "The title, track, album and time left of the music playing on the Neo's strip and the Plus's LCD.",
+                    fr: "Le titre, la piste, l'album et le temps restant de la musique en cours sur la bande du Neo et l'écran LCD du Plus.",
+                },
+                howItWorks: {
+                    en: "DeckNowPlaying follows the player's snapshot: a live "
+                        + "queue, playing or paused, shows its title, « Track "
+                        + "n of N », the album and the time left (positionAt, "
+                        + "counted down by a 1 s tick), on the Neo's info strip "
+                        + "(setInfoBar, 248x58, drawn rotated 180° like its "
+                        + "keys) and on the Plus's LCD (setLcdImage, 800x100) "
+                        + "with the album cover. A frame is written only while "
+                        + "the decks are lit (StreamDeckController.isLit) and "
+                        + "only when it changed. With nothing playing no "
+                        + "screen is written; when the queue ends the Neo's "
+                        + "strip is cleared and the Plus's LCD goes back to "
+                        + "its own text (StreamDeckLcdTextRenderer.hold). On "
+                        + "the Plus, a short touch on the LCD plays or pauses "
+                        + "a live queue, and a dial steps the volume, one step "
+                        + "per tick, five at most per event. With the screen "
+                        + "off and the deck kept lit, the plugin draws the "
+                        + "Neo's strip itself (streamdeck.native-media) and "
+                        + "DeckNowPlaying leaves it alone (nativeStrip).",
+                    fr: "DeckNowPlaying suit l'instantané du lecteur : une file "
+                        + "en cours, en lecture ou en pause, montre son titre, "
+                        + "« Piste n sur N », l'album et le temps restant "
+                        + "(positionAt, décompté par un tick d'1 s), sur la "
+                        + "bande d'info du Neo (setInfoBar, 248x58, dessinée "
+                        + "tournée de 180° comme ses touches) et sur l'écran "
+                        + "LCD du Plus (setLcdImage, 800x100) avec la pochette "
+                        + "de l'album. Une image n'est écrite que si les decks "
+                        + "sont allumés (StreamDeckController.isLit) et "
+                        + "seulement si elle a changé. Sans musique, aucun "
+                        + "écran n'est écrit ; à la fin de la file la bande du "
+                        + "Neo est effacée et l'écran du Plus retrouve son "
+                        + "propre texte (StreamDeckLcdTextRenderer.hold). Sur "
+                        + "le Plus, un toucher bref de l'écran lit ou met en "
+                        + "pause une file en cours, et une molette règle le "
+                        + "volume, un pas par cran, cinq au plus par "
+                        + "événement. Écran éteint et deck gardé allumé, le "
+                        + "plugin dessine lui-même la bande du Neo "
+                        + "(streamdeck.native-media) et DeckNowPlaying la lui "
+                        + "laisse (nativeStrip).",
+                },
+                status: "experimental",
+                dependsOn: [
+                    "streamdeck.lcd-text",
+                    "streamdeck.controller",
+                    "media.player",
+                ],
+                demo: { kind: "route", url: "/media" },
+                files: [
+                    "src/services/streamdeck/deckNowPlaying.ts",
+                    "src/services/streamDeckLcdTextRenderer.ts",
+                ],
+                tests: [
+                    "src/__tests__/deckNowPlaying.test.ts",
+                    "src/__tests__/streamDeckLcdTextRenderer.test.ts",
+                ],
+            },
+            {
                 id: "streamdeck.event-log",
                 label: { en: "Event journal", fr: "Journal d'événements" },
                 description: {
@@ -1836,6 +2263,61 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/components/options/streamdeck/options_streamdeck_log_component.scss",
                 ],
                 tests: ["src/__tests__/streamDeckPanelI18n.test.ts", "src/__tests__/optionsStreamDeckLog.test.ts"],
+            },
+            {
+                id: "streamdeck.keys",
+                label: { en: "Configurable keys", fr: "Touches configurables" },
+                description: {
+                    en: "Per-model layouts of pages and keys: an action from a closed list, an icon, a label.",
+                    fr: "Dispositions par modèle en pages et touches : une action d'une liste fermée, une icône, un libellé.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.controller", "media.player", "media.tag-album"],
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: [
+                    "src/services/streamdeck/deckModels.ts",
+                    "src/services/streamdeck/deckLayout.ts",
+                    "src/services/streamdeck/deckProfiles.ts",
+                    "src/services/streamdeck/deckLayoutStore.ts",
+                    "src/services/migrations/addStreamDeckLayoutsTable.ts",
+                    "src/services/streamdeck/deckKeyFaces.ts",
+                    "src/services/streamdeck/deckActions.ts",
+                    "src/services/streamdeck/deckTileRenderer.ts",
+                    "src/services/streamdeck/deckAlbum.ts",
+                    "src/services/streamdeck/deckLayoutEdit.ts",
+                    "src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts",
+                    "src/components/options/streamdeck/keys/options_streamdeck_keys_component.scss",
+                    "src/components/options/streamdeck/keys/deck_album_picker_component.ts",
+                    "src/components/options/streamdeck/keys/deck_album_picker_component.scss",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaKeyActivity.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/StartWait.java",
+                ],
+                tests: [
+                    "src/__tests__/deckModels.test.ts",
+                    "src/__tests__/deckLayout.test.ts",
+                    "src/__tests__/deckProfiles.test.ts",
+                    "src/__tests__/deckLayoutStore.test.ts",
+                    "src/__tests__/migrations.test.ts",
+                    "src/__tests__/deckKeyFaces.test.ts",
+                    "src/__tests__/deckActions.test.ts",
+                    "src/__tests__/streamDeckControllerLayout.test.ts",
+                    "src/__tests__/deckAlbum.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "src/__tests__/deckLayoutEdit.test.ts",
+                    "src/__tests__/optionsStreamDeckKeys.test.ts",
+                    "src/__tests__/optionsStreamDeckLog.test.ts",
+                    "src/__tests__/optionsStreamDeckKeyPanel.test.ts",
+                    "src/__tests__/deckAlbumPicker.test.ts",
+                    "src/__tests__/optionsStreamDeckKeysIo.test.ts",
+                    "src/__tests__/mediaPlayerService.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/media/StartWaitTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaKeyActivitySourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/MediaTagActivitySourceTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/nfc/AndroidManifestNfcTest.java",
+                    "test-uiautomator/tests/test_streamdeck_keys.py",
+                    "test-uiautomator/scenarios/streamdeck_keys.py",
+                    "test-uiautomator/uia/streamdeck_keys.py",
+                ],
             },
         ],
     },
@@ -1965,13 +2447,22 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "one-finger pan once zoomed, double-tap to "
                         + "toggle 1×↔2×, and a single tap on the image "
                         + "to hide/show the close/prev/next chrome. "
-                        + "Auto-rotate (default on, ⤢ button) measures "
+                        + "The ⤢ button puts the viewer over the whole "
+                        + "window, heading and system bars hidden "
+                        + "(HardwarePlugin.setImmersive), behind a "
+                        + "history entry of its own: ⤡ or Android's back "
+                        + "leaves it on the same image, and closing the "
+                        + "viewer or the page gives the bars back. "
+                        + "Auto-rotate (default on, ↻ button) measures "
                         + "the image's natural aspect against the "
                         + "viewer's bounds on load and rotates the "
                         + "image 90° when the orientations don't match, "
                         + "swapping the box dimensions in JS so the "
                         + "rotated bounding box matches the viewer "
-                        + "area without overflowing. CSS sets "
+                        + "area without overflowing; entering or leaving "
+                        + "the full screen and a window resize (system "
+                        + "bars, a turned phone) measure the viewer "
+                        + "again. CSS sets "
                         + "touch-action: none on the viewer so the "
                         + "component owns every gesture; navigation "
                         + "between images resets the zoom. The image "
@@ -1988,15 +2479,25 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "4×, le pan à un doigt une fois zoomée, le "
                         + "double-tap pour basculer 1×↔2×, et un tap "
                         + "simple sur l'image pour cacher/afficher les "
-                        + "boutons close/prev/next. Auto-rotation "
-                        + "(activée par défaut, bouton ⤢) compare "
+                        + "boutons close/prev/next. Le bouton ⤢ met la "
+                        + "visionneuse sur toute la fenêtre, en-tête et "
+                        + "barres système cachés (HardwarePlugin."
+                        + "setImmersive), derrière une entrée "
+                        + "d'historique à elle : ⤡ ou le retour "
+                        + "d'Android en sort sur la même image, et fermer "
+                        + "la visionneuse ou la page rend les barres. "
+                        + "Auto-rotation "
+                        + "(activée par défaut, bouton ↻) compare "
                         + "l'aspect naturel de l'image aux dimensions "
                         + "de la visionneuse au chargement et tourne "
                         + "l'image de 90° quand les orientations ne "
                         + "correspondent pas, avec swap des dimensions "
                         + "du box en JS pour que le bounding box "
                         + "tourné colle à la zone disponible sans "
-                        + "déborder. CSS pose touch-action: none sur "
+                        + "déborder ; entrer en plein écran ou en sortir "
+                        + "et un redimensionnement de la fenêtre (barres "
+                        + "système, téléphone tourné) mesurent à nouveau "
+                        + "la visionneuse. CSS pose touch-action: none sur "
                         + "la visionneuse pour que le composant capte "
                         + "tous les gestes; naviguer entre images "
                         + "réinitialise le zoom. Le path image passe "
@@ -2008,6 +2509,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/components/applications/gallery/applications_gallery_component.ts",
                     "src/components/applications/gallery/applications_gallery_component.scss",
+                    "test-uiautomator/scenarios/gallery_viewer.py",
                 ],
             },
             {
@@ -2029,17 +2531,18 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "0..N-4 paint a thumbnail per slot (JPEG, PNG on "
                         + "the BMP decks; loaded "
                         + "via <img> + canvas cover-crop), and the last "
-                        + "three keys become prev / next / back. Pressing "
+                        + "three keys become prev / next / back; prev and "
+                        + "next turn the pages of thumbs and are blank when "
+                        + "no page lies on their side. Pressing "
                         + "a thumb fires STREAMDECK_GALLERY_OPEN with the "
                         + "absolute index — the mobile opens the viewer. "
                         + "Pressing back closes fullscreen first, then "
                         + "navigates to /applications on a second press. When "
                         + "the page unmounts, the deck repaints its "
                         + "default Note + Galerie surface. Outside the "
-                        + "gallery page, the key directly below the Note "
-                        + "key (5 on a 5x3 deck, 8 on the XL; the last key "
-                        + "on the Mini) is a permanent shortcut to "
-                        + "/applications/gallery.",
+                        + "gallery page, key 1, right of Note on the first "
+                        + "row of every model, the note-page keys after it, "
+                        + "is a permanent shortcut to /applications/gallery.",
                     fr: "Quand la page galerie est montée, le composant "
                         + "Owl émet STREAMDECK_GALLERY_PAGE_ACTIVE avec "
                         + "la liste d'images (URLs + index). Le "
@@ -2048,17 +2551,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "PNG sur les decks BMP) par tuile (chargée via "
                         + "<img> + canvas crop "
                         + "cover), les 3 dernières touches deviennent "
-                        + "préc / suiv / retour. Une miniature pressée "
+                        + "préc / suiv / retour ; préc et suiv tournent les "
+                        + "pages de miniatures et restent noires quand "
+                        + "aucune page n'est de leur côté. Une miniature pressée "
                         + "émet STREAMDECK_GALLERY_OPEN avec l'index "
                         + "absolu — le mobile ouvre la visionneuse. "
                         + "Retour ferme le plein écran d'abord, puis "
                         + "navigue à /applications à la 2e pression. Au "
                         + "démontage, le deck repeint sa surface "
                         + "Note + Galerie par défaut. Hors page "
-                        + "galerie, la touche juste sous Note (5 sur un "
-                        + "deck 5x3, 8 sur le XL ; la dernière sur le "
-                        + "Mini) reste un raccourci permanent vers "
-                        + "/applications/gallery.",
+                        + "galerie, la touche 1, à droite de Note sur la "
+                        + "première rangée de chaque modèle, les touches de "
+                        + "note après elle, reste un raccourci permanent "
+                        + "vers /applications/gallery.",
                 },
                 dependsOn: ["gallery.page", "streamdeck.controller"],
                 demo: { kind: "route", url: "/applications/gallery" },
@@ -5268,8 +5773,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "system.keep-awake",
                 label: { en: "Keep awake", fr: "Empêcher la veille" },
                 description: {
-                    en: "FLAG_KEEP_SCREEN_ON + deck-lit-during-sleep + wake-on-deck-press.",
-                    fr: "FLAG_KEEP_SCREEN_ON + deck-allumé-en-veille + réveil-sur-touche.",
+                    en: "Screen kept on, then every Stream Deck setting for the phone's sleep, in one group.",
+                    fr: "Écran gardé allumé, puis tous les réglages du Stream Deck pour la veille, en un groupe.",
                 },
                 status: "stable",
                 issues: [
@@ -5278,7 +5783,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
                 howItWorks: {
                     en: "Two toggles, each persisted in "
-                        + "localStorage and re-applied on boot. "
+                        + "localStorage and re-applied on boot, followed in "
+                        + "the same group by the two Stream Deck power "
+                        + "options (streamdeck.power-options): every deck "
+                        + "setting for the sleep sits there. "
                         + "(1) Empêcher la mise en veille — KeepAwakePlugin "
                         + "sets FLAG_KEEP_SCREEN_ON on the activity window, "
                         + "Android leaves the screen on, USB stays at full "
@@ -5290,15 +5798,19 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "App start (restoreKeepAwakeAtBoot, "
                         + "keepAwakePreference) sets the flag again when the "
                         + "stored choice is on; the Options row only shows "
-                        + "the stored choice. (2) Garder le Stream Deck allumé en veille "
-                        + "— signals StreamDeckController to skip the "
-                        + "brightness=0 dim on visibilitychange:hidden, AND "
-                        + "calls StreamDeckPlugin.setWakeOnKeyPress(true) "
+                        + "the stored choice. (2) The deck while the phone sleeps, "
+                        + "three choices (DeckSleepMode): « off » dims it "
+                        + "with the screen, a press lighting it 30 s; « lit » "
+                        + "and « media » tell StreamDeckController to skip "
+                        + "the brightness=0 dim, « media » for the music "
+                        + "only (streamdeck.sleep-music). Each choice calls "
+                        + "StreamDeckPlugin.setWakeOnKeyPress (wakeOnKeyPressOf), "
                         + "which arms a native keyPressHook in DeckSession. "
                         + "When a key is pressed while MainActivity is "
                         + "paused, the plugin starts the launch intent with "
-                        + "REORDER_TO_FRONT if the screen is lit already or "
-                        + "the Stream Deck showOverLockScreen power option is "
+                        + "REORDER_TO_FRONT if « lit » and the screen is lit "
+                        + "already, or the screen is off, not in « media », "
+                        + "and the Stream Deck showOverLockScreen power option is "
                         + "on; only that option makes it acquire "
                         + "SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP "
                         + "and show the app over the lock screen. Without "
@@ -5320,7 +5832,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "gives the system value back for null "
                         + "(BRIGHTNESS_OVERRIDE_NONE).",
                     fr: "Deux toggles, persistés en "
-                        + "localStorage et réappliqués au boot. "
+                        + "localStorage et réappliqués au boot, suivis dans "
+                        + "le même groupe des deux options d'énergie du "
+                        + "Stream Deck (streamdeck.power-options) : tous les "
+                        + "réglages du deck pour la veille s'y trouvent. "
                         + "(1) Empêcher la mise en veille — KeepAwakePlugin "
                         + "pose FLAG_KEEP_SCREEN_ON sur la window de "
                         + "l'activity, Android garde l'écran on, l'USB "
@@ -5333,16 +5848,20 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "(restoreKeepAwakeAtBoot, keepAwakePreference) "
                         + "repose le drapeau quand le choix enregistré est "
                         + "activé ; la ligne d'Options ne fait qu'afficher "
-                        + "le choix enregistré. (2) Garder le Stream "
-                        + "Deck allumé en veille — indique à "
+                        + "le choix enregistré. (2) Le deck pendant la "
+                        + "veille, trois choix (DeckSleepMode) : « off » "
+                        + "l'éteint avec l'écran, un appui le rallumant "
+                        + "30 s ; « lit » et « media » indiquent à "
                         + "StreamDeckController de sauter le dim "
-                        + "brightness=0 sur visibilitychange:hidden, ET "
-                        + "appelle StreamDeckPlugin.setWakeOnKeyPress(true) "
+                        + "brightness=0, « media » pour la musique seulement "
+                        + "(streamdeck.sleep-music). Chaque choix appelle "
+                        + "StreamDeckPlugin.setWakeOnKeyPress (wakeOnKeyPressOf), "
                         + "qui arme un keyPressHook natif dans "
                         + "DeckSession. Sur pression touche pendant que "
                         + "MainActivity est en pause, le plugin lance "
-                        + "l'intent avec REORDER_TO_FRONT si l'écran est déjà "
-                        + "allumé ou si l'option showOverLockScreen du Stream "
+                        + "l'intent avec REORDER_TO_FRONT si « lit » et l'écran "
+                        + "est déjà allumé, ou si l'écran est éteint, hors « media », "
+                        + "et l'option showOverLockScreen du Stream "
                         + "Deck est activée ; seule cette option lui fait "
                         + "acquérir SCREEN_BRIGHT_WAKE_LOCK | "
                         + "ACQUIRE_CAUSES_WAKEUP et montrer l'application "
@@ -14650,6 +15169,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                 description: {
                     en: "A tag plays its album from its track and goes on to the end, or that one song alone; it replaces what plays at once, the interrupted album keeps its place, the same tag touched again resumes instead of starting over, and a song played alone leaves the album's own resume untouched.",
                     fr: "Un tag joue son album depuis sa piste jusqu'à la fin, ou cette seule chanson ; il remplace tout de suite ce qui joue, l'album interrompu garde sa place, le même tag touché de nouveau reprend au lieu de recommencer, et une chanson jouée seule ne touche pas à la reprise de l'album.",
+                },
+                howItWorks: {
+                    en: "A Stream Deck album key pressed while the app is hidden, the player not playing, takes the same path through MediaKeyActivity, a non-exported subclass of MediaTagActivity started by MediaPlayer.startTagActivity, since the player's foreground start needs a visible activity.",
+                    fr: "Une touche d'album du Stream Deck pressée appli cachée, lecteur à l'arrêt, prend le même chemin par MediaKeyActivity, une sous-classe non exportée de MediaTagActivity lancée par MediaPlayer.startTagActivity, car le démarrage au premier plan du lecteur demande une activité visible.",
                 },
                 status: "experimental",
                 files: [

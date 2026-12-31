@@ -78,3 +78,46 @@ describe("StreamDeckLcdTextRenderer config", () => {
         });
     });
 });
+
+describe("StreamDeckLcdTextRenderer hold", () => {
+    const PLUS = { deckId: "PL01", lcd: { w: 800, h: 100 } };
+    /** One paint of the renderer's tick for PLUS. */
+    const paint = (r: StreamDeckLcdTextRenderer) =>
+        (r as unknown as { renderDeck(d: typeof PLUS): void }).renderDeck(PLUS);
+
+    function stubCanvas() {
+        vi.stubGlobal("document", {
+            visibilityState: "visible",
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+            createElement: () => ({
+                width: 0, height: 0,
+                getContext: () => ({
+                    fillRect() {}, fillText() {},
+                    measureText: (s: string) => ({ width: s.length * 10 }),
+                    font: "", textAlign: "", textBaseline: "", fillStyle: "",
+                }),
+                toDataURL: () => "data:image/jpeg;base64,AAAA",
+            }),
+        });
+    }
+
+    it("a held deck is not painted; released, its text is painted again", async () => {
+        const { StreamDeckPlugin } = await import("../plugins/streamDeckPlugin");
+        const setLcdImage = vi.mocked(StreamDeckPlugin.setLcdImage);
+        stubCanvas();
+        const r = new StreamDeckLcdTextRenderer();
+        r.setText("PL01", "Bonjour");
+        r.hold("PL01", true);
+        setLcdImage.mockClear();
+        paint(r);
+        expect(setLcdImage).not.toHaveBeenCalled();
+        r.hold("PL01", false);
+        paint(r);
+        expect(setLcdImage).toHaveBeenCalledTimes(1);
+        // Unchanged, the text is not sent again.
+        paint(r);
+        expect(setLcdImage).toHaveBeenCalledTimes(1);
+        vi.unstubAllGlobals();
+    });
+});

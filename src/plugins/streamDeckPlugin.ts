@@ -57,18 +57,28 @@ export interface KeyEvent {
     deckId: string;
     key: number;
     pressed: boolean;
+    /** When the plugin's reader saw the transition, Unix ms. */
+    atMs?: number;
+    /** Held by the plugin until the page listened (keyListenerReady). */
+    held?: boolean;
+    /** Already run by the plugin itself: the page never runs it again. */
+    handledNatively?: boolean;
 }
 
 export interface DialRotateEvent {
     deckId: string;
     dial: number;
     delta: number;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface DialPressEvent {
     deckId: string;
     dial: number;
     pressed: boolean;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface LcdTouchEvent {
@@ -78,12 +88,16 @@ export interface LcdTouchEvent {
     y: number;
     xEnd?: number;
     yEnd?: number;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface NeoTouchEvent {
     deckId: string;
     index: number;
     pressed: boolean;
+    /** When the plugin's reader saw it, Unix ms. */
+    atMs?: number;
 }
 
 export interface DeckLifecycleEvent {
@@ -278,22 +292,49 @@ interface StreamDeckPluginApi {
 
     /**
      * When enabled, a key press while the host activity is paused brings
-     * MainActivity to the foreground. With the screen off it does so only
-     * with the showOverLockScreen power option on, which turns the screen
-     * on and shows the app over the lock screen; without that option the
-     * screen stays off and the press arrives as keyChanged only.
+     * MainActivity to the foreground, over a lit screen too. With the
+     * screen off, a press does so, enabled or not, only with the
+     * showOverLockScreen power option on, which turns the screen on and
+     * shows the app over the lock screen; without that option the screen
+     * stays off and the press arrives as keyChanged only.
      * A press reaches the reader with
      * the screen off reliably only with the keepAwake power option, whose
      * wake lock and heartbeat keep the USB bus up; this method only arms
-     * the wake-on-press path.
+     * the wake-on-press path. screenOff false (absent is true) disarms the
+     * screen-off wake too: no press turns the screen on, as while the deck
+     * plays music with the phone asleep. The plugin stores screenOff, so a
+     * USB attach, read before any JS runs, shows nothing over the lock
+     * screen either while it is false.
      */
-    setWakeOnKeyPress(opts: { enabled: boolean }): Promise<{ enabled: boolean }>;
+    setWakeOnKeyPress(opts: { enabled: boolean; screenOff?: boolean }): Promise<{ enabled: boolean; screenOff?: boolean }>;
+
+    /** Whether the phone's screen is on now (PowerManager.isInteractive)
+     *  and the phone locked (KeyguardManager.isDeviceLocked, true when
+     *  it cannot be read); screenChanged and lockChanged report each
+     *  later change. */
+    screenState(): Promise<{ on: boolean; locked: boolean }>;
+
+    /** Starts or stops polling the lock (KeyguardManager.isDeviceLocked)
+     *  each second while the screen is on, which no broadcast covers
+     *  with the screen on; lockChanged sends the first reading of a poll,
+     *  then each change and each locked reading. */
+    watchLock(opts: { on: boolean }): Promise<void>;
 
     /** Both power options as stored natively. */
     getPowerOptions(): Promise<DeckPowerOptions>;
     /** Store the fields given, leave the others; resolves with both.
      *  keepAwake applies at once to the open decks. */
     setPowerOptions(opts: Partial<DeckPowerOptions>): Promise<DeckPowerOptions>;
+    /** Whether Android exempts the app from battery optimization
+     *  (PowerManager.isIgnoringBatteryOptimizations; true before Android
+     *  6, false when it cannot be read). Exempt, the app keeps keepAwake's
+     *  wake lock in deep Doze. */
+    batteryExempt(): Promise<{ exempt: boolean }>;
+    /** Opens the system list of battery optimization exemptions, where
+     *  the user picks the app; resolves {alreadyExempt: true} without
+     *  opening anything when it already is exempt. Rejects when the
+     *  phone has no such list. */
+    requestBatteryExemption(): Promise<{ alreadyExempt: boolean; opened?: boolean }>;
 
     /** Rejects "missing:key" / "invalid_key:N" for a key the deck lacks,
      *  "image_oversized:WxH>KWxKH" for an image larger than the key, and
@@ -335,6 +376,49 @@ interface StreamDeckPluginApi {
      *  "invalid_index:N". */
     setInfoBar(opts: { deckId: string; index: number; bytes: string }): Promise<ImageWriteResult>;
 
+    /**
+     * Every page of the layout the deck shows, for the screen off: per
+     * page, per key (empty keys left out, drawn blank), its action and its
+     * face image per state, in setKeyImage's format (play/pause "playing"
+     * and "paused", shuffle "on" and "off", repeat "off", "all" and "one",
+     * any other key "default"), a go key's page, a shuffle or repeat key's
+     * state now (shown while the plugin has no player), an album key's
+     * media tag text (absent for an album not held); blank, an empty
+     * key's image; page, the page the deck shows. With the screen off or
+     * the phone locked and the deck kept lit (setWakeOnKeyPress), the
+     * plugin runs the media and album keys itself on the player, turns the pages
+     * itself, marks those presses' keyChanged handledNatively, writes the
+     * keys of the page it shows from these faces and tells each page it
+     * turns to (nativeKeys); it keeps its page across a push meanwhile.
+     * Replaces the deck's layout; an empty pages forgets it.
+     * strings.trackOf, « Track {index} of {count} » in the app's language,
+     * is what the plugin's own drawing of the Neo's strip shows with the
+     * screen off. Resolves with the keys and pages kept and the page the
+     * deck shows (-1 once forgotten).
+     */
+    setNativeMediaKeys(opts: {
+        deckId: string;
+        pages: { keys: NativeKeyPush[] }[];
+        page: number;
+        blank?: string;
+        strings?: { trackOf: string };
+    }): Promise<{ keys: number; pages: number; page: number }>;
+
+    /** The page the deck shows, as the page turned it while it runs; the
+     *  plugin keeps its own while it runs the keys. Resolves with the
+     *  page the deck shows, -1 for a deck pushed no layout. */
+    setNativePage(opts: { deckId: string; page: number }): Promise<{ page: number }>;
+
+    /** Whether the plugin runs the keys now and the page each deck shows,
+     *  as the nativeKeys event tells them. */
+    nativeKeysState(): Promise<NativeKeysEvent>;
+
+    /** The plugin starts or stops running the keys itself, or turned a
+     *  deck's page while it runs them. */
+    addListener(
+        eventName: "nativeKeys",
+        listener: (ev: NativeKeysEvent) => void
+    ): Promise<PluginListenerHandle>;
     addListener(
         eventName: "deckConnected",
         listener: (ev: DeckLifecycleEvent) => void
@@ -375,10 +459,40 @@ interface StreamDeckPluginApi {
         eventName: "reattachGaveUp",
         listener: (ev: ReattachGaveUpEvent) => void
     ): Promise<PluginListenerHandle>;
+    /** The screen went on or off, with the lock read then. The page's
+     *  visibility does not tell it: a page is hidden as well behind
+     *  another app. */
+    addListener(
+        eventName: "screenChanged",
+        listener: (ev: { on: boolean; locked: boolean }) => void
+    ): Promise<PluginListenerHandle>;
+    /** The user unlocked the phone (ACTION_USER_PRESENT), with the lock
+     *  read then; or, while watchLock polls, the lock read: the first
+     *  reading, then each change and each locked reading. */
+    addListener(
+        eventName: "lockChanged",
+        listener: (ev: { locked: boolean }) => void
+    ): Promise<PluginListenerHandle>;
     addListener(
         eventName: "rawInputReport",
         listener: (ev: { deckId: string; len: number; bytes: string }) => void
     ): Promise<PluginListenerHandle>;
+}
+
+/** One key of a page pushed with setNativeMediaKeys. */
+export interface NativeKeyPush {
+    key: number;
+    action: string;
+    faces: Record<string, string>;
+    page?: number;
+    now?: string;
+    tag?: string;
+}
+
+/** Whether the plugin runs the keys now, and the page each deck shows, by deckId. */
+export interface NativeKeysEvent {
+    active: boolean;
+    pages: Record<string, number>;
 }
 
 export const StreamDeckPlugin = registerPlugin<StreamDeckPluginApi>("StreamDeckPlugin");

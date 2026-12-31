@@ -4,7 +4,7 @@ import java.util.ArrayDeque;
 
 /**
  * Holds key events while no JS key handler is subscribed, and delivers
- * them once one is. Closed, {@link #submit} keeps at most {@code maxHeld}
+ * them once one is, through the sink's deliverHeld. Closed, {@link #submit} keeps at most {@code maxHeld}
  * events, dropping the oldest. {@link #open} delivers the held events in
  * arrival order, except those older than {@code maxAgeMs}, then lets every
  * later event straight through; {@link #close} starts holding again. A
@@ -24,8 +24,14 @@ final class KeyEventGate<T> {
     /** Age past which a held event is dropped at open. */
     static final long MAX_AGE_MS = 10_000L;
 
-    /** Receives each delivered event. */
-    interface Sink<T> { void deliver(T event); }
+    /** Receives each delivered event: through deliverHeld the events
+     *  {@link #open} replays, through deliver the others. */
+    interface Sink<T> {
+        void deliver(T event);
+
+        /** An event held while the gate was closed; deliver by default. */
+        default void deliverHeld(T event) { deliver(event); }
+    }
 
     /** What one {@link #open} did with the held events. */
     static final class Release {
@@ -84,7 +90,7 @@ final class KeyEventGate<T> {
                 dropped++;
                 continue;
             }
-            sink.deliver(h.event);
+            sink.deliverHeld(h.event);
             delivered++;
         }
         open = true;

@@ -29,9 +29,12 @@ import { TrackRecorder } from "../plugins/trackRecorderPlugin";
 import { RepoExtractorService } from "../services/repoExtractorService";
 import { RepoEditService } from "../services/repoEditService";
 import { CodeStyleService } from "../services/codeStyleService";
-import { StreamDeckController } from "../services/streamDeckController";
+import { StreamDeckController, coverSrcOf } from "../services/streamDeckController";
+import { DeckLayoutStore } from "../services/streamdeck/deckLayoutStore";
 import { StreamDeckCameraStreamer } from "../services/streamDeckCameraStreamer";
 import { StreamDeckLcdTextRenderer } from "../services/streamDeckLcdTextRenderer";
+import { DeckNowPlaying } from "../services/streamdeck/deckNowPlaying";
+import { loadImage } from "../services/streamdeck/deckTileRenderer";
 import {
 	streamDeckEventLog,
 	reattachGaveUpText,
@@ -410,7 +413,20 @@ async function startApp() {
 	});
 	const codeStyleService = new CodeStyleService(db);
 	await codeStyleService.loadAndApply();
-	const streamDeckController = new StreamDeckController(eventBus, noteService);
+	// The stored key layouts: the controller paints and runs no key of a deck before they are read.
+	const deckLayouts = new DeckLayoutStore(db);
+	void deckLayouts.load();
+	const streamDeckController = new StreamDeckController(eventBus, noteService, {
+		layouts: deckLayouts,
+		media: isNative && mediaPlayerAvailable() ? { player: mediaPlayer, library: mediaLibraryStore } : null,
+	});
+	// Album keys resolve against the index: each run and each removal
+	// refreshes them, before the native copy the player reads.
+	const mirrorIndex = mediaLibrary.onIndexChanged;
+	mediaLibrary.onIndexChanged = async () => {
+		streamDeckController.libraryChanged();
+		await mirrorIndex?.();
+	};
 	streamDeckController.start().catch((e) =>
 		console.warn("[boot] StreamDeckController.start failed:", e),
 	);
@@ -419,8 +435,8 @@ async function startApp() {
 	restoreKeepAwakeAtBoot(KeepAwakePlugin).catch((e) =>
 		console.warn("[boot] restoreKeepAwakeAtBoot failed:", e),
 	);
-	// After the controller exists: it follows the restored deck-lit
-	// option through STREAMDECK_KEEP_AWAKE.
+	// After the controller exists: it follows the restored deck sleep
+	// mode through STREAMDECK_KEEP_AWAKE.
 	restoreDeckSleepAtBoot(eventBus).catch((e) =>
 		console.warn("[boot] restoreDeckSleepAtBoot failed:", e),
 	);
@@ -429,6 +445,26 @@ async function startApp() {
 	streamDeckLcdTextRenderer.start().catch((e) =>
 		console.warn("[boot] StreamDeckLcdTextRenderer.start failed:", e),
 	);
+	// The music playing on the Neo's info strip and the Plus's LCD.
+	if (isNative && mediaPlayerAvailable()) {
+		const deckNowPlaying = new DeckNowPlaying({
+			plugin: StreamDeckPlugin,
+			player: mediaPlayer,
+			coverOf: async (albumId) => {
+				const album = (await mediaLibraryStore.listAlbums()).find((a) => a.id === albumId);
+				const src = album ? coverSrcOf(album) : null;
+				return src ? loadImage(src) : null;
+			},
+			lit: () => streamDeckController.isLit(),
+			nativeStrip: () => streamDeckController.nativeOwnsStrip(),
+			lcdText: streamDeckLcdTextRenderer,
+			t,
+			log: (text) => streamDeckEventLog.add(text),
+		});
+		deckNowPlaying.start().catch((e) =>
+			console.warn("[boot] DeckNowPlaying.start failed:", e),
+		);
+	}
 
 	// Boot-time subscriptions to feed the singleton event log so the
 	// diagnostic Options panel keeps history across navigation.
@@ -534,7 +570,7 @@ async function startApp() {
 		}).catch(() => {});
 	}
 
-	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport };
+	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, deckLayouts, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport };
 
 	if (import.meta.env.MODE === "development") {
 		// ERPLibre's device tests set the app up through it; absent from a production build

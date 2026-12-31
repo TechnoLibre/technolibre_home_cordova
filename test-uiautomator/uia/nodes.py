@@ -46,7 +46,9 @@ class Node:
     """One ``<node>`` of a dump, its attributes typed.
 
     ``depth`` is 0 for the children of ``<hierarchy>``; ``index`` is the
-    position in document order across the whole dump.
+    position in document order across the whole dump. ``selected`` is the
+    dump's ``selected`` flag: the WebView sets it on an ``aria-selected``
+    tab.
     """
 
     index: int
@@ -64,6 +66,7 @@ class Node:
     focused: bool
     scrollable: bool
     bounds: tuple[int, int, int, int]
+    selected: bool = False
 
     @property
     def center(self) -> tuple[int, int]:
@@ -141,6 +144,7 @@ def parse_dump(xml_text: str | bytes) -> list[Node]:
                     focused=_flag(a.get("focused")),
                     scrollable=_flag(a.get("scrollable")),
                     bounds=bounds,
+                    selected=_flag(a.get("selected")),
                 )
             )
             walk(child, depth + 1)

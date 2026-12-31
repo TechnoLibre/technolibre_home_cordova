@@ -192,8 +192,9 @@ public class MainActivity extends BridgeActivity {
     /**
      * Show this window over the keyguard and turn the screen on only for a
      * launch caused by the deck (USB attach, or the plugin's wake-on-key-
-     * press relaunch) and only when the user turned showOverLockScreen on;
-     * see DeckPowerOptions. Any other launch clears both.
+     * press relaunch), only when the user turned showOverLockScreen on, and
+     * never while the deck stays lit for music with the phone asleep; see
+     * DeckPowerOptions. Any other launch clears both.
      */
     private void applyLockScreenPolicy(String action, boolean deckWake) {
         setOverLockScreen(DeckPowerOptions.of(this).showOverLockScreenFor(action, deckWake));

@@ -746,6 +746,135 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   default. A key press wakes the screen only with the lock-screen option.
   A session that closes itself while its deck stays plugged in reopens
   after 2, 4 then 8 s, and stops at once on a missing permission
+- **Stream Deck keys follow a layout per model** — the keys of each Stream
+  Deck model come from a stored layout of one to ten pages; page keys move
+  between them, also with the phone locked when the deck is kept lit during
+  sleep, and a deck keeps its page across a reconnect. Without a stored
+  layout a deck shows the keys it had before: Note, the note keys in an
+  open note, the gallery. Migration 2026122503
+- **Media keys on the Stream Deck** — a key can play/pause, skip, step the
+  volume, shuffle, repeat, or play an album, which starts as a media tag
+  does: it replaces what plays, the interrupted album keeps its place, and
+  the same key again goes on. An album key shows its cover; the play,
+  shuffle and repeat keys show the player's state, and the album playing
+  is framed. An album no longer in the library shows a question mark and
+  plays nothing
+- **Stream Deck key editor** — Options › Stream Deck › Keys and pages
+  shows the grid of each model, the plugged one first, and says when a
+  model is not plugged in, or when a deck is plugged in without USB
+  permission, with a button to ask for it. Notes, Music and Mixed profiles
+  fill it in one tap, after a confirmation; pages are added (ten at most),
+  renamed, moved and deleted, and a page key that led to a deleted page
+  leads to the next one. The page chosen in the editor shows on the deck
+- **Stream Deck keys chosen one by one** — in the key editor, tapping a
+  key chooses its action from a closed list (notes, gallery, media library,
+  playback, an album, pages), then its icon from 24 and an optional label
+  of up to 24 characters; an album key shows its cover by default. Two
+  keys of a page swap places. An album no longer in the library is said on
+  its key, which stays, in case the album comes back
+- **Stream Deck layouts copied and pasted** — the key editor copies a
+  model's layout as text, and pastes one, from this phone or another,
+  after checking it whole: an unknown action, a page that does not exist,
+  a wrong number of keys or a text over 512 KiB is refused with its page
+  and key, and nothing changes. A layout of a model with the same grid is
+  taken as is
+- **Album keys play with the phone locked** — with the phone locked and
+  the player stopped, an album key of the Stream Deck starts its album as
+  a media tag does, through a transparent screen shown over the lock
+  screen, and the media tags' setting for a locked phone applies to it
+  too; with the deck's option to turn the screen on and show the app over
+  the lock screen, the press also lights the screen. Should Android refuse
+  it, the « playback could not resume » notice shows
+- **UIA check of the Stream Deck key editor** — the `streamdeck_keys`
+  scenario opens the editor on an unplugged XL, applies Music, adds and
+  removes a page and sets a key, then erases what it wrote, and is skipped
+  when an XL layout is already saved; the hardware checklist gains the
+  keys, pages and album covers on a real deck, phone locked with the deck
+  kept lit included
+- **Stream Deck gallery key right of Note** — without a stored layout,
+  and in the Notes and Mixed profiles, the gallery key is the second key,
+  right of Note on the first row of every model; Video, Audio and
+  Location follow it
+- **Stream Deck gallery page keys only where a page lies** — in the
+  gallery, « Préc. » and « Suiv. » turn the pages of thumbs; each is blank
+  when no page lies on its side, so a gallery of one page shows only
+  « Retour »
+- **Gallery viewer in full screen** — in Services › Gallery, the ⤢ button
+  of an open image now puts it in full screen, heading and system bars
+  hidden; ⤡ or back leaves it on the same image. An image turned to fit
+  fills the full screen too, and fits again once out of it. Auto-rotation
+  keeps a button of its own, ↻. The `gallery_viewer` UIA scenario checks
+  both ways out
+- **Stream Deck records audio and video in a note, and stops** — in an
+  open note, the deck's audio key adds an audio entry that records at
+  once, and the video key opens the camera recording. From the press on,
+  while the recording starts and while it runs, its key is « Stop » (⏹️
+  on red) and ends it, so a second press never adds a second entry; the
+  other key waits meanwhile. With the app hidden they start nothing, and
+  their stop always works
+- **Stream Deck stays lit behind another app** — the deck now dims with
+  the screen, not with the app: switching to another app leaves it lit,
+  its keys working and their faces live, the gallery remote's pages
+  included; it goes dark with the screen off, unless set to stay lit
+  while the phone sleeps, and lights again with the screen. After a
+  long stretch off, a deck that sent nothing since is restarted as soon as
+  the screen comes back on, the app in front or not. While the phone is
+  locked, the screen on included, the gallery remote shows no thumbnail
+  and only its « Retour » key acts, until the phone is unlocked; the music
+  keys keep working, and the audio and video keys start no recording
+- **Now playing on the Stream Deck Neo and Plus screens** — with music
+  playing, the Neo's info strip and the Plus's LCD show the title, « Track
+  n of N », the album and the time left counting down, with the album
+  cover on the Plus; nothing changes on them while nothing plays. On the
+  Plus, a touch on the screen plays or pauses, and a dial sets the volume
+- **A key press lights the dark Stream Deck** — with the screen off and
+  the deck dark, a key press lights the deck with its keys without running
+  the key; the next presses run, and the deck goes dark again after 30 s
+  without a press. With « A deck key press turns the phone's screen on », that press
+  also turns the screen on and shows the app over the lock screen. Presses
+  reach the app with the screen off only with « Keep the phone awake while
+  a deck is connected »
+- **Stream Deck sleep settings together** — Options › Sleep now holds,
+  under « Prevent sleep », every Stream Deck setting for the phone's
+  sleep: the deck kept lit, the phone kept awake while a deck is
+  connected, and « A deck key press turns the phone's screen on » (until
+  now « Let the deck turn the screen on and show the app over the lock
+  screen », in Options › Stream Deck). Each says plainly what it does and
+  what it costs in battery
+- **Stream Deck lit for music while the phone sleeps** — in Options ›
+  Sleep, the deck now has three choices for when the screen turns off:
+  « Goes dark », « Stays lit, every key working », or « Stays lit for
+  music ». With the last one the phone stays asleep while the deck keeps
+  playing: play/pause, tracks, volume, shuffle and repeat work, albums,
+  pages and the Neo and Plus screens for about a minute after the screen
+  goes off, and the note, gallery
+  and library keys show 🌙 and do nothing until the screen is back on; no
+  press turns the screen on, an album key included. Both « Stays lit »
+  choices turn on « Keep the phone awake while a deck is connected », and
+  cost battery. A phone left still for long with no music playing may
+  still fall into Android's deep sleep, the deck lit but its keys dead:
+  without a battery optimization exemption, Options › Sleep says so and
+  opens the system list
+- **Stream Deck music keys keep working with the screen off** — about a
+  minute after the screen goes off, Android suspends the app's page, and
+  the deck's keys stopped answering until the phone was unlocked. With
+  either « Stays lit » choice, at the lock screen too, play/pause,
+  previous, next, volume, shuffle
+  and repeat are now run by Android's side of the app itself, the screen
+  off, and their keys follow the player; the Neo's strip keeps showing
+  what plays, its time counting down. The note, gallery and library
+  keys, and the Plus's screen still wait for the screen
+- **Stream Deck page keys turn pages with the screen off** — the page key
+  waited for the unlock, so the deck stayed on its first page. With
+  either « Stays lit » choice, the screen off or at the lock screen, a
+  page key now turns the deck's page at once, Android's side of the app
+  drawing the new page's keys in one go, and the music keys of every page
+  work there; unlocked, the app stays on the page the deck shows
+- **Stream Deck album keys start their album with the screen off** — an
+  album key waited for the unlock. With either « Stays lit » choice, the
+  screen off or at the lock screen, it now starts its album at once, as
+  it does with the app hidden, from Android's side of the app; an album
+  the library no longer holds still does nothing
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -1664,6 +1793,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4.5:1 in the eight themes with each accent
 
 ### Fixed
+- **Stream Deck presses no longer replay at unlock** — with the screen
+  off for about a minute, Android's WebView suspends the app's page, and
+  the deck presses made meanwhile all ran at once when the phone was
+  unlocked. Each press, and each touch and dial turn of the Plus, now
+  carries the time it happened, and the app drops one it receives more
+  than 2 s late, written in the Stream Deck journal; a press held on purpose until the app listened still runs
 - **Track recording notification opens the map** — a tap on « Trace en
   cours d'enregistrement » brings the app forward on the map, on the track
   being recorded, its live line drawn; before, the tap did nothing. A map
@@ -3185,6 +3320,154 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   défaut. Une touche ne réveille l'écran qu'avec l'option d'écran
   verrouillé. Une session qui se ferme seule, deck toujours branché, se
   rouvre après 2, 4 puis 8 s, et s'arrête aussitôt sans permission
+- **Touches du Stream Deck selon une disposition par modèle** — les touches
+  de chaque modèle de Stream Deck viennent d'une disposition enregistrée
+  d'une à dix pages ; des touches de page passent de l'une à l'autre, aussi
+  téléphone verrouillé quand le deck reste allumé en veille, et un deck
+  garde sa page après une reconnexion. Sans disposition enregistrée, un
+  deck garde ses touches d'avant : Note, les touches de note dans une note
+  ouverte, la galerie. Migration 2026122503
+- **Touches média sur le Stream Deck** — une touche peut lire ou mettre en
+  pause, passer, régler le volume, mélanger, répéter, ou jouer un album,
+  qui démarre comme un tag média : il remplace ce qui joue, l'album
+  interrompu garde sa place, et la même touche encore continue. Une touche
+  d'album montre sa pochette ; les touches lecture, aléatoire et répéter
+  montrent l'état du lecteur, et l'album qui joue est encadré. Un album qui
+  n'est plus dans la bibliothèque montre un point d'interrogation et ne
+  joue rien
+- **Éditeur des touches du Stream Deck** — Options › Stream Deck › Touches
+  et pages montre la grille de chaque modèle, le modèle branché d'abord, et
+  dit quand un modèle n'est pas branché, ou quand un deck est branché sans
+  permission USB, avec un bouton pour la demander. Les profils Notes,
+  Musique et Mixte la remplissent d'une touche, après confirmation ; les
+  pages s'ajoutent (dix au plus), se renomment, se déplacent et se
+  suppriment, et une touche qui menait à une page supprimée mène à la
+  suivante. La page choisie dans l'éditeur s'affiche sur le deck
+- **Touches du Stream Deck choisies une à une** — dans l'éditeur, toucher
+  une touche choisit son action dans une liste fermée (notes, galerie,
+  bibliothèque média, lecture, un album, pages), puis son icône parmi 24 et
+  un libellé facultatif de 24 caractères au plus ; une touche d'album
+  montre sa pochette par défaut. Deux touches d'une page échangent leur
+  place. Un album qui n'est plus dans la bibliothèque est signalé sur sa
+  touche, qui reste, au cas où l'album revient
+- **Dispositions du Stream Deck copiées et collées** — l'éditeur copie la
+  disposition d'un modèle en texte, et en colle une, de ce téléphone ou
+  d'un autre, après l'avoir vérifiée en entier : une action inconnue, une
+  page inexistante, un nombre de touches faux ou un texte de plus de
+  512 Kio est refusé avec sa page et sa touche, et rien ne change. Une
+  disposition d'un modèle de même grille est prise telle quelle
+- **Touches d'album jouées téléphone verrouillé** — téléphone verrouillé
+  et lecteur arrêté, une touche d'album du Stream Deck lance son album
+  comme un tag média, par un écran transparent affiché par-dessus l'écran
+  de verrouillage, et le réglage des tags média pour un téléphone
+  verrouillé s'y applique aussi ; avec l'option du deck qui allume l'écran
+  et affiche l'application par-dessus l'écran verrouillé, la touche allume
+  aussi l'écran. Si Android le refuse, l'avis « La lecture n'a pas pu
+  reprendre » s'affiche
+- **Contrôle UIA de l'éditeur des touches du Stream Deck** — le scénario
+  `streamdeck_keys` ouvre l'éditeur sur un XL non branché, applique
+  Musique, ajoute et retire une page et règle une touche, puis efface ce
+  qu'il a écrit, et se met de côté quand une disposition XL est déjà
+  enregistrée ; la liste de contrôle matérielle gagne les touches, les
+  pages et les pochettes sur un vrai deck, téléphone verrouillé et deck
+  gardé allumé compris
+- **Touche galerie du Stream Deck à droite de Note** — sans disposition
+  enregistrée, et dans les profils Notes et Mixte, la touche galerie est la
+  deuxième touche, à droite de Note sur la première rangée de chaque
+  modèle ; Vidéo, Audio et Position la suivent
+- **Touches de page de la galerie du Stream Deck seulement là où une page
+  se trouve** — dans la galerie, « Préc. » et « Suiv. » tournent les pages
+  de miniatures ; chacune est noire quand aucune page n'est de son côté :
+  une galerie d'une seule page ne montre que « Retour »
+- **Visionneuse de la galerie en plein écran** — dans Services › Galerie,
+  le bouton ⤢ d'une image ouverte la met maintenant en plein écran, en-tête
+  et barres système cachés ; ⤡ ou retour en sort sur la même image. Une
+  image tournée pour tenir remplit aussi le plein écran, et tient de
+  nouveau en sortant. L'auto-rotation garde son propre bouton, ↻. Le
+  scénario UIA `gallery_viewer` vérifie les deux sorties
+- **Le Stream Deck enregistre l'audio et la vidéo d'une note, et les
+  arrête** — dans une note ouverte, la touche audio du deck ajoute une
+  entrée audio qui s'enregistre aussitôt, et la touche vidéo ouvre la
+  caméra en enregistrant. Dès l'appui, pendant que l'enregistrement
+  démarre puis tourne, sa touche est « Arrêter » (⏹️ sur rouge) et le
+  finit : un second appui n'ajoute jamais une seconde entrée ; l'autre
+  touche attend. L'application masquée, elles ne démarrent rien, et leur
+  arrêt marche toujours
+- **Le Stream Deck reste allumé derrière une autre application** — le
+  deck s'éteint maintenant avec l'écran, non avec l'application : passer à
+  une autre application le laisse allumé, ses touches actives et leurs
+  faces à jour, les pages de la télécommande de galerie comprises ; il
+  s'éteint avec l'écran, sauf s'il est réglé pour rester allumé pendant la
+  veille, et se rallume avec l'écran. Après une longue période écran
+  éteint, un deck qui n'a rien envoyé depuis redémarre dès que l'écran se
+  rallume, l'application devant ou non. Tant que le téléphone est
+  verrouillé, écran allumé compris, la télécommande de galerie ne montre
+  aucune miniature et seule sa touche « Retour » agit, jusqu'au
+  déverrouillage ; les touches
+  de musique restent actives, et les touches audio et vidéo ne démarrent
+  aucun enregistrement
+- **Lecture en cours sur les écrans des Stream Deck Neo et Plus** — une
+  musique en cours, la bande d'info du Neo et l'écran LCD du Plus montrent
+  le titre, « Piste n sur N », l'album et le temps restant décompté, avec
+  la pochette sur le Plus ; rien n'y change quand rien ne joue. Sur le
+  Plus, un toucher de l'écran lit ou met en pause, et une molette règle le
+  volume
+- **Un appui rallume le Stream Deck éteint** — écran éteint et deck noir,
+  un appui sur une touche rallume le deck avec ses touches sans lancer la
+  touche ; les appuis suivants agissent, et le deck s'éteint de nouveau
+  après 30 s sans appui. Avec « Un appui sur le deck allume l'écran du téléphone », cet
+  appui allume aussi l'écran et affiche l'application par-dessus l'écran
+  verrouillé. Les appuis n'arrivent écran éteint qu'avec « Garder le
+  téléphone éveillé tant qu'un deck est branché »
+- **Les réglages de veille du Stream Deck réunis** — Options › Mise en
+  veille réunit désormais, sous « Empêcher la mise en veille », tous les
+  réglages du Stream Deck pour la veille du téléphone : le deck gardé
+  allumé, le téléphone gardé éveillé tant qu'un deck est branché, et « Un
+  appui sur le deck allume l'écran du téléphone » (jusqu'ici « Laisser le
+  deck allumer l'écran et afficher l'application par-dessus l'écran
+  verrouillé », dans Options › Stream Deck). Chacun dit simplement ce
+  qu'il fait et ce qu'il coûte en batterie
+- **Stream Deck allumé pour la musique pendant la veille** — dans Options
+  › Mise en veille, le deck a désormais trois choix pour quand l'écran
+  s'éteint : « S'éteint », « Reste allumé, toutes ses touches actives »
+  ou « Reste allumé pour la musique ». Avec ce dernier, le téléphone reste
+  en veille pendant que le deck continue de jouer : lecture/pause,
+  pistes, volume, aléatoire et répéter marchent, albums, pages et écrans
+  du Neo et du Plus pendant environ une minute après l'extinction de
+  l'écran, et les touches de notes,
+  de galerie et de bibliothèque montrent 🌙 et ne font rien jusqu'au
+  retour de l'écran ; aucun appui n'allume l'écran, touche d'album
+  comprise. Les deux choix « Reste allumé » cochent « Garder le téléphone
+  éveillé tant qu'un deck est branché », et coûtent de la batterie. Un
+  téléphone longtemps immobile sans musique en cours peut quand même
+  tomber dans la veille profonde d'Android, le deck allumé mais ses
+  touches sans effet : sans dispense d'optimisation de la batterie,
+  Options › Mise en veille le dit et ouvre la liste du système
+- **Les touches de musique du Stream Deck marchent écran éteint** —
+  environ une minute après l'extinction de l'écran, Android suspend la
+  page de l'application, et les touches du deck ne répondaient plus
+  jusqu'au déverrouillage. Avec l'un ou l'autre choix « Reste allumé »,
+  sur l'écran de verrouillage aussi, lecture/pause, précédente,
+  suivante, volume, aléatoire et répéter sont
+  désormais exécutés par le côté Android de l'application lui-même, écran
+  éteint, et leurs touches suivent le lecteur ; la bande du Neo continue
+  de montrer ce qui joue, son temps décompté. Les touches de notes, de
+  galerie et de bibliothèque, et l'écran du Plus attendent toujours
+  l'écran
+- **Les touches de page du Stream Deck tournent les pages écran éteint** —
+  la touche de page attendait le déverrouillage, et le deck restait sur
+  sa première page. Avec l'un ou l'autre choix « Reste allumé », écran
+  éteint ou sur l'écran de verrouillage, une touche de page tourne
+  désormais aussitôt la page du deck, le côté Android de l'application
+  dessinant d'un coup les touches de la nouvelle page, et les touches de
+  musique de chaque page y marchent ; déverrouillé, l'application reste
+  sur la page que le deck montre
+- **Les touches d'album du Stream Deck lancent leur album écran éteint** —
+  une touche d'album attendait le déverrouillage. Avec l'un ou l'autre
+  choix « Reste allumé », écran éteint ou sur l'écran de verrouillage,
+  elle lance désormais aussitôt son album, comme application cachée,
+  depuis le côté Android de l'application ; un album que la bibliothèque
+  ne contient plus ne fait toujours rien
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
@@ -4214,6 +4497,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4,5:1 dans les huit thèmes avec chaque accent
 
 ### Corrigé
+- **Les appuis du Stream Deck ne rejouent plus au déverrouillage** —
+  écran éteint depuis environ une minute, la WebView d'Android suspend la
+  page de l'application, et les appuis sur le deck faits entre-temps
+  s'exécutaient tous d'un coup au déverrouillage. Chaque appui, et chaque
+  toucher et cran de molette du Plus, porte désormais l'heure où il a eu
+  lieu, et l'application écarte celui qu'elle reçoit plus de 2 s en
+  retard, noté dans le journal du Stream Deck ; un appui
+  retenu exprès jusqu'à ce que l'application écoute s'exécute toujours
 - **La notification d'enregistrement de trace ouvre la carte** — un
   toucher sur « Trace en cours d'enregistrement » ramène l'application sur
   la carte, sur la trace en cours, sa ligne en direct tracée ; avant, le

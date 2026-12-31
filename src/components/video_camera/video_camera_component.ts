@@ -1,4 +1,4 @@
-import { onWillDestroy, useState, useRef, onMounted, onPatched, xml } from "@odoo/owl";
+import { onWillDestroy, onWillUpdateProps, useState, useRef, onMounted, onPatched, xml } from "@odoo/owl";
 
 import { Capacitor } from "@capacitor/core";
 import { Camera } from "@capacitor/camera";
@@ -13,6 +13,7 @@ import { VideoNotSupportedOnWebError } from "../../js/errors";
 import { OcrPlugin } from "../../plugins/ocrPlugin";
 import { KeepAwakePlugin } from "../../plugins/keepAwakePlugin";
 import { VideoRecordSession } from "../../services/videoRecordSession";
+import { deckRecordingMayStart } from "../../services/note/autoRecord";
 import type { TextBlock } from "../../plugins/ocrPlugin";
 
 import CloseIcon from "../../assets/icon/close.svg";
@@ -67,13 +68,41 @@ export class VideoCameraComponent extends EnhancedComponent {
 	private session = new VideoRecordSession(VideoRecorder, KeepAwakePlugin);
 	/** The orientationchange listener, kept to be removed when the screen closes. */
 	private onOrientationChange = () => this.handleResize();
+	/** STREAMDECK_STOP_RECORDING: a video stop ends the recording, as the record button does. */
+	private onDeckStop = (e: Event) => {
+		const kind = (e as CustomEvent<{ kind?: unknown } | undefined>).detail?.kind;
+		if (kind !== "video") return;
+		if (this.state.isRecording) {
+			void this.onRecordButtonClick();
+		} else if (this.autoPending) {
+			// Stopped before it started: nothing records, the camera stays open
+			this.autoPending = false;
+			this.announce(false);
+		}
+	};
+	/** A recording was announced to the Stream Deck (NOTE_RECORDING) and its end not yet. */
+	private announced = false;
+	/** The Stream Deck asked for a recording that does not run yet (autoRecord). */
+	private autoPending = false;
+	/** The camera finished opening: a recording asked from then on starts at once. */
+	private opened = false;
+	/** The camera closed: nothing asked of it starts any more. */
+	private closed = false;
 
 	// ── Lifecycle ─────────────────────────────────────────────────────────────
 
 	setup() {
 		this.state = useState({ isRecording: false, isAiActive: false });
-		this.initializeVideoRecorder();
+		if (this.props.autoRecord === true) this.askRecording();
+		void this.open();
 		this.listenForEvents();
+
+		// The camera already open, the Stream Deck's video key gives it a new entry to record
+		onWillUpdateProps((next) => {
+			if (next.autoRecord !== true || next.entryId === this.props.entryId) return;
+			this.askRecording();
+			if (this.opened) Promise.resolve().then(() => this.startAsked());
+		});
 
 		onMounted(() => this.setupCanvas());
 		onPatched(() => this.redrawCanvas());
@@ -91,8 +120,10 @@ export class VideoCameraComponent extends EnhancedComponent {
 			// The button turns red at once, and back if the camera is not open yet
 			this.state.isRecording = true;
 			this.state.isRecording = await this.session.start();
+			if (this.state.isRecording) this.announce(true);
 		} else {
 			this.state.isRecording = false;
+			this.announce(false);
 			await this.stopRecording();
 		}
 	}
@@ -106,23 +137,35 @@ export class VideoCameraComponent extends EnhancedComponent {
 	}
 
 	async closeCamera() {
+		this.closed = true;
+		this.autoPending = false;
+		this.announce(false);
 		await this.stopAi();
 		await this.session.destroy();
 		this.eventBus.trigger(Events.CLOSE_CAMERA, { entryId: this.props.entryId });
 	}
 
+	/**
+	 * Opens the camera once its permission is granted. A screen closed
+	 * meanwhile (closed) opens nothing: the session's destroy already ran,
+	 * and nothing would release a camera opened after it. Closed once
+	 * the session's initialize is sent, the destroy that follows releases
+	 * it (VideoRecordSession).
+	 */
 	async initializeVideoRecorder() {
 		if (Capacitor.getPlatform() === "web") {
 			throw new VideoNotSupportedOnWebError();
 		}
 
 		const { camera } = await Camera.requestPermissions({ permissions: ["camera"] });
+		if (this.closed) return;
 		if (camera !== "granted") {
 			await this.closeCamera();
 			return;
 		}
 
 		const previewFrames: Array<VideoRecorderPreviewFrame> = await this.getPreviewFrames();
+		if (this.closed) return;
 
 		await this.session.initialize({
 			camera: VideoRecorderCamera.BACK,
@@ -132,6 +175,59 @@ export class VideoCameraComponent extends EnhancedComponent {
 	}
 
 	// ── Private: recording ────────────────────────────────────────────────────
+
+	/**
+	 * Opens the camera, then starts the recording the Stream Deck asked
+	 * for (askRecording); a camera that did not open (permission refused)
+	 * records nothing.
+	 */
+	private async open() {
+		try {
+			await this.initializeVideoRecorder();
+		} catch (e) {
+			console.warn("[camera] open:", e);
+		}
+		this.opened = true;
+		await this.startAsked();
+	}
+
+	/**
+	 * The Stream Deck's video key asks for a recording (the autoRecord
+	 * prop). The deck's key is a stop key from the request on, while the
+	 * camera opens too, so a second press stops instead of adding an
+	 * entry; a press then cancels the recording before it starts.
+	 */
+	private askRecording() {
+		if (this.state.isRecording) return;
+		this.autoPending = true;
+		this.announce(true);
+	}
+
+	/**
+	 * Starts the recording asked for, once, unless the screen closed or
+	 * deckRecordingMayStart does not hold; one that does not start gives
+	 * the deck's key back.
+	 */
+	private async startAsked() {
+		if (!this.autoPending) return;
+		this.autoPending = false;
+		if (!this.closed && !this.state.isRecording && deckRecordingMayStart()) {
+			try {
+				await this.onRecordButtonClick();
+			} catch (e) {
+				this.state.isRecording = false;
+				console.warn("[camera] deck recording start:", e);
+			}
+		}
+		if (!this.state.isRecording) this.announce(false);
+	}
+
+	/** Tells the Stream Deck a video recording runs or ended, each once (NOTE_RECORDING). */
+	private announce(active: boolean) {
+		if (this.announced === active) return;
+		this.announced = active;
+		this.eventBus.trigger(Events.NOTE_RECORDING, { kind: "video", active });
+	}
 
 	private async stopRecording() {
 		const result = await this.session.stop();
@@ -175,7 +271,11 @@ export class VideoCameraComponent extends EnhancedComponent {
 	}
 
 	private async cleanup() {
+		this.closed = true;
+		this.autoPending = false;
 		window.removeEventListener("orientationchange", this.onOrientationChange);
+		this.eventBus.removeEventListener(Events.STREAMDECK_STOP_RECORDING, this.onDeckStop);
+		this.announce(false);
 		await this.stopAi();
 		await this.session.destroy();
 	}
@@ -256,6 +356,7 @@ export class VideoCameraComponent extends EnhancedComponent {
 
 	private listenForEvents() {
 		window.addEventListener("orientationchange", this.onOrientationChange);
+		this.eventBus.addEventListener(Events.STREAMDECK_STOP_RECORDING, this.onDeckStop);
 	}
 
 	/**
