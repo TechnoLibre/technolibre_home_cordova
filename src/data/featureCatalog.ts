@@ -2531,6 +2531,32 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "test-uiautomator/uia/streamdeck_keys.py",
                 ],
             },
+            {
+                id: "streamdeck.keys-move",
+                label: { en: "Keys moved by insertion", fr: "Touches déplacées par insertion" },
+                description: {
+                    en: "A key takes the slot it is dropped on and the keys in its way shift, page keys staying in place.",
+                    fr: "Une touche prend la case où on la dépose et les touches sur son chemin glissent, les touches de page restant en place.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.keys"],
+                howItWorks: {
+                    en: "moveKey shifts the keys between the old and the new slot toward the slot left on the "
+                        + "same page, forward from the target on another page; an empty slot ends a shift, the "
+                        + "page keys are passed over, and a key pushed off a full page goes to the next free slot "
+                        + "of the pages after it, a page added at the end if needed (refused at ten pages). The "
+                        + "result goes through validateLayout; the layout given is never changed.",
+                    fr: "moveKey fait glisser les touches entre l'ancienne et la nouvelle case vers la case "
+                        + "libérée sur la même page, vers l'avant depuis la cible sur une autre page ; une case "
+                        + "vide arrête le glissement, les touches de page sont sautées, et une touche poussée "
+                        + "hors d'une page pleine va à la case libre suivante des pages d'après, une page "
+                        + "ajoutée au besoin (refusé à dix pages). Le résultat passe par validateLayout ; la "
+                        + "disposition reçue reste intacte.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: ["src/services/streamdeck/deckLayoutMove.ts"],
+                tests: ["src/__tests__/deckLayoutMove.test.ts"],
+            },
         ],
     },
     {
