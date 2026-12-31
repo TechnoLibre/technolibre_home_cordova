@@ -1,5 +1,7 @@
 package ca.erplibre.home.streamdeck.leds;
 
+import ca.erplibre.home.audio.PlaybackLevels;
+
 /**
  * What the Neo's two touch point LEDs show, as the app last asked
  * (StreamDeckPlugin.setNeoLeds); immutable. Index 0 is the left touch
@@ -9,7 +11,9 @@ package ca.erplibre.home.streamdeck.leds;
  * rest is the one the app resolved (idle), unless the plugin reads the
  * queue itself while the page cannot run (idleFor): a glow that follows
  * the usable sides (glowWhenUsable) then shows glow on a usable side and
- * nothing on the other.
+ * nothing on the other. offsetMs is the light/sound offset: how long
+ * after the player hands its audio over the music's colours show
+ * (PlaybackLevels.offsetMs).
  */
 public final class NeoLedConfig {
 
@@ -41,6 +45,8 @@ public final class NeoLedConfig {
     private final int[] glow;
     /** Whether the glow shows only on a usable side. */
     public final boolean glowWhenUsable;
+    /** 0 to PlaybackLevels.MAX_OFFSET_MS: the light/sound offset. */
+    public final int offsetMs;
 
     /** A config whose glow is idle, whatever the queue. */
     public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness,
@@ -48,8 +54,16 @@ public final class NeoLedConfig {
         this(shown, idle, flash, flashMs, brightness, music, sensitivity, colours, idle, false);
     }
 
+    /** A config at the default light/sound offset. */
     public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness,
                         Music music, int sensitivity, int[] colours, int[] glow, boolean glowWhenUsable) {
+        this(shown, idle, flash, flashMs, brightness, music, sensitivity, colours, glow, glowWhenUsable,
+            (int) PlaybackLevels.DEFAULT_OFFSET_MS);
+    }
+
+    public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness,
+                        Music music, int sensitivity, int[] colours, int[] glow, boolean glowWhenUsable,
+                        int offsetMs) {
         this.shown = shown;
         this.idle = new int[] {rgb(idle, 0), rgb(idle, 1)};
         this.flash = new int[] {rgb(flash, 0), rgb(flash, 1)};
@@ -60,6 +74,7 @@ public final class NeoLedConfig {
         this.colours = new int[] {rgb(colours, 0), rgb(colours, 1)};
         this.glow = new int[] {rgb(glow, 0), rgb(glow, 1)};
         this.glowWhenUsable = glowWhenUsable;
+        this.offsetMs = (int) Math.max(0, Math.min(PlaybackLevels.MAX_OFFSET_MS, offsetMs));
     }
 
     /** Both LEDs' colours at full strength, a copy. */

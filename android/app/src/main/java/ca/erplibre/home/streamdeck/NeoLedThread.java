@@ -63,6 +63,7 @@ final class NeoLedThread {
                 @Override public LevelFrame latest(long nowMs) { return PlaybackLevels.SHARED.latest(nowMs); }
                 @Override public long nextDue() { return PlaybackLevels.SHARED.nextDue(); }
                 @Override public void want(boolean on) { PlaybackLevels.SHARED.want(on); }
+                @Override public void offset(long ms) { PlaybackLevels.SHARED.setOffsetMs(ms); }
             });
         PlaybackLevels.SHARED.setListener(driver::refresh);
     }

@@ -25,7 +25,10 @@ import { actionBackground } from "./deckKeyFaces";
  * of bass and treble, as bright as the sound is loud; "split" the bass on
  * the left, the treble on the right; "pulse" a flash on each bass hit;
  * "level" the LEDs' colour, as bright as the sound is loud. sensitivity
- * (0 to 100) makes a quiet passage light more.
+ * (0 to 100) makes a quiet passage light more. offset (0 to
+ * NEO_LED_OFFSET_MAX ms, by NEO_LED_OFFSET_STEP) is how long after the
+ * player hands its audio over the light follows it: lower when the light
+ * comes after the sound, higher when it comes before.
  */
 
 /** When a LED glows at rest: never, always, or while its action is usable. */
@@ -47,6 +50,8 @@ export interface NeoLedSettings {
     music: NeoLedMusic;
     /** 0 to 100: how much a quiet passage lights the LEDs. */
     sensitivity: number;
+    /** 0 to NEO_LED_OFFSET_MAX ms, a multiple of NEO_LED_OFFSET_STEP: the light/sound offset. */
+    offset: number;
 }
 
 export const NEO_LED_DEFAULTS: Readonly<NeoLedSettings> = {
@@ -57,6 +62,7 @@ export const NEO_LED_DEFAULTS: Readonly<NeoLedSettings> = {
     brightness: 100,
     music: "spectrum",
     sensitivity: 50,
+    offset: 150,
 };
 
 /** localStorage key of the settings, as JSON. */
@@ -69,6 +75,10 @@ export const NEO_LED_FLASH_RGB = 0xffffff;
 export const NEO_LED_IDLE_PERCENT = 30;
 /** The lowest brightness the settings keep: a lower one hides the LEDs. */
 export const NEO_LED_BRIGHTNESS_MIN = 10;
+/** The largest light/sound offset, in ms (PlaybackLevels.MAX_OFFSET_MS). */
+export const NEO_LED_OFFSET_MAX = 400;
+/** The step of the light/sound offset, in ms. */
+export const NEO_LED_OFFSET_STEP = 25;
 
 const IDLES: readonly NeoLedIdle[] = ["off", "always", "usable"];
 const COLOURS: readonly NeoLedColour[] = ["action", "white"];
@@ -97,6 +107,13 @@ export function clampNeoLedBrightness(v: unknown): number {
     return Math.max(NEO_LED_BRIGHTNESS_MIN, Math.min(100, Math.round(v)));
 }
 
+/** offset rounded to a multiple of NEO_LED_OFFSET_STEP within 0..NEO_LED_OFFSET_MAX; the default for a non-number. */
+export function clampNeoLedOffset(v: unknown): number {
+    if (typeof v !== "number" || !Number.isFinite(v)) return NEO_LED_DEFAULTS.offset;
+    const stepped = Math.round(v / NEO_LED_OFFSET_STEP) * NEO_LED_OFFSET_STEP;
+    return Math.max(0, Math.min(NEO_LED_OFFSET_MAX, stepped));
+}
+
 /** The settings as stored, each field it does not know read as its
  *  default; the defaults where storage is unavailable. */
 export function storedNeoLedSettings(): NeoLedSettings {
@@ -116,6 +133,7 @@ export function storedNeoLedSettings(): NeoLedSettings {
         brightness: raw.brightness === undefined ? NEO_LED_DEFAULTS.brightness : clampNeoLedBrightness(raw.brightness),
         music: pick(raw.music, isMusic, NEO_LED_DEFAULTS.music),
         sensitivity: raw.sensitivity === undefined ? NEO_LED_DEFAULTS.sensitivity : clampNeoLedSensitivity(raw.sensitivity),
+        offset: clampNeoLedOffset(raw.offset),
     };
 }
 
@@ -187,5 +205,6 @@ export function neoLedsConfig(
         colours: full,
         glow: [dim(full[0], NEO_LED_IDLE_PERCENT), dim(full[1], NEO_LED_IDLE_PERCENT)],
         glowWhenUsable: settings.idle === "usable",
+        offsetMs: settings.offset,
     };
 }

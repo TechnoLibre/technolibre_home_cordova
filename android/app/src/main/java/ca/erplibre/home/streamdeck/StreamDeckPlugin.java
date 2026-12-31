@@ -39,6 +39,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import ca.erplibre.home.BatteryExemption;
+import ca.erplibre.home.audio.PlaybackLevels;
 import ca.erplibre.home.media.DeckPlayerBridge;
 import ca.erplibre.home.streamdeck.encoder.ImageEncoder;
 import ca.erplibre.home.streamdeck.events.EventEmitter;
@@ -1354,7 +1355,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * colours (each LED's full colour, which "level" scales), glow and
      * glowWhenUsable (each LED's colour while it glows, shown only on a
      * usable side, read from the queue while the media keys run natively:
-     * pushNativeUsable). An absent field reads as off. Resolves at once;
+     * pushNativeUsable), offsetMs (0 to 400: how long after the player
+     * hands its audio over the music's colours show, PlaybackLevels'
+     * default when absent). Any other absent field reads as off. Resolves at once;
      * the writes follow on the LED thread, at most one per Neo every 50 ms.
      */
     @PluginMethod
@@ -1369,7 +1372,8 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             call.getInt("sensitivity", 50),
             colours(call.getArray("colours")),
             colours(call.getArray("glow")),
-            Boolean.TRUE.equals(call.getBoolean("glowWhenUsable")));
+            Boolean.TRUE.equals(call.getBoolean("glowWhenUsable")),
+            call.getInt("offsetMs", (int) PlaybackLevels.DEFAULT_OFFSET_MS));
         NeoLedThread leds = neoLeds;
         if (leds != null) leds.driver.setConfig(cfg);
         call.resolve();

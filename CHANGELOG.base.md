@@ -896,7 +896,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   what is heard: colours from its frequencies (red for bass to blue for
   treble) and brightness from its loudness by default, or bass on the
   left and treble on the right, a flash on each beat, or the intensity
-  alone in the lights' colour, with a sensitivity. A press still flashes
+  alone in the lights' colour, with a sensitivity and a light / sound
+  offset to match the light to the sound. A press still flashes
   over the music, and a pause brings the glow back. The app's own sound
   is read, never the microphone: no permission is asked. The analysis
   runs only while a Neo shows the music, and stops with the song
@@ -3535,7 +3536,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   selon ses fréquences (rouge pour les graves jusqu'au bleu pour les
   aigus) et luminosité selon son intensité par défaut, ou graves à gauche
   et aigus à droite, un éclair à chaque battement, ou l'intensité seule
-  dans la couleur des lumières, avec une sensibilité. Un appui clignote
+  dans la couleur des lumières, avec une sensibilité et un décalage
+  lumière / son pour accorder la lumière au son. Un appui clignote
   quand même par-dessus la musique, et une pause ramène la veilleuse.
   C'est le son de l'appli qui est lu, jamais le microphone : aucune
   permission n'est demandée. L'analyse ne tourne que tant qu'un Neo montre

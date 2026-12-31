@@ -258,6 +258,11 @@ Plus, Neo.
       a sensitivity at 90 % lights a quiet song more than at 10 %. A tap
       still flashes its side over the music. Android never asks for the
       microphone.
+- [ ] (Neo only) « Light / sound offset » (150 ms by default), a song
+      with a marked beat playing: lower it by 25 ms steps while the light
+      comes after the kick, raise it while it comes before, until light
+      and sound match; at 0 ms the light leads or matches, at 400 ms it
+      plainly lags. Note in tasks/ the phone and the value kept.
 - [ ] (Neo only) Battery: « Not with the music », or the lights off,
       play an album for 30 minutes screen off with « Stays lit, every key
       working »; then the same with « Colours from the frequencies ». Note
@@ -601,6 +606,12 @@ Plus, Neo.
       aussitôt ; une sensibilité à 90 % éclaire davantage une chanson douce
       qu'à 10 %. Un toucher fait quand même clignoter son côté par-dessus
       la musique. Android ne demande jamais le microphone.
+- [ ] (Neo seulement) « Décalage lumière / son » (150 ms par défaut), une
+      chanson au battement marqué en cours : le baisser par pas de 25 ms
+      tant que la lumière arrive après la grosse caisse, le monter tant
+      qu'elle arrive avant, jusqu'à ce que lumière et son coïncident ; à
+      0 ms la lumière devance ou coïncide, à 400 ms elle traîne nettement.
+      Noter dans tasks/ le téléphone et la valeur retenue.
 - [ ] (Neo seulement) Batterie : « Pas avec la musique », ou les lumières
       décochées, lire un album 30 minutes écran éteint avec « Reste
       allumé, toutes ses touches actives » ; puis la même chose avec

@@ -5,8 +5,11 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { HeadingComponent } from "../../heading/heading_component";
 import {
     clampNeoLedBrightness,
+    clampNeoLedOffset,
     clampNeoLedSensitivity,
     NEO_LED_BRIGHTNESS_MIN,
+    NEO_LED_OFFSET_MAX,
+    NEO_LED_OFFSET_STEP,
     storeNeoLedSettings,
     storedNeoLedSettings,
     type NeoLedSettings,
@@ -15,8 +18,9 @@ import {
 /**
  * The settings page of the Stream Deck Neo's touch point LEDs,
  * /options/streamdeck/leds: the LEDs on or off, when they glow at rest,
- * their colour, the flash on a press, how the music playing colours them
- * and how strongly, and the maximum brightness. Each
+ * their colour, the flash on a press, how the music playing colours them,
+ * how strongly and how long after the sound handed over (the light/sound
+ * offset), and the maximum brightness. Each
  * change is stored at once (storeNeoLedSettings), which the controller
  * hears on the bus and sends to the deck; a change made elsewhere while
  * the page is open shows here too. Turned off, only the switch stays.
@@ -107,6 +111,15 @@ export class OptionsStreamDeckLedsComponent extends EnhancedComponent {
                      t-att-value="state.settings.sensitivity"
                      t-on-input="(ev) => this.set({ sensitivity: clampSensitivity(ev.target.value) })"/>
             </label>
+            <t t-if="state.settings.music !== 'off'">
+              <label class="streamdeck-leds__slider">
+                <span t-esc="t('streamdeck.leds.offset', { ms: state.settings.offset })"/>
+                <input type="range" min="0" t-att-max="offsetMax" t-att-step="offsetStep"
+                       t-att-value="state.settings.offset"
+                       t-on-input="(ev) => this.set({ offset: clampOffset(ev.target.value) })"/>
+              </label>
+              <p class="options-check__hint" t-esc="t('streamdeck.leds.offset_hint')"/>
+            </t>
           </fieldset>
           <label class="streamdeck-leds__slider">
             <span t-esc="t('streamdeck.leds.brightness', { percent: state.settings.brightness })"/>
@@ -122,6 +135,8 @@ export class OptionsStreamDeckLedsComponent extends EnhancedComponent {
     static components = { HeadingComponent };
 
     readonly brightnessMin = NEO_LED_BRIGHTNESS_MIN;
+    readonly offsetMax = NEO_LED_OFFSET_MAX;
+    readonly offsetStep = NEO_LED_OFFSET_STEP;
 
     setup(): void {
         this.state = useState({ settings: storedNeoLedSettings() });
@@ -149,6 +164,11 @@ export class OptionsStreamDeckLedsComponent extends EnhancedComponent {
     /** A slider's value as a stored sensitivity. */
     clampSensitivity(value: string): number {
         return clampNeoLedSensitivity(Number(value));
+    }
+
+    /** A slider's value as a stored light/sound offset. */
+    clampOffset(value: string): number {
+        return clampNeoLedOffset(Number(value));
     }
 
     /** Stores the settings with change applied; the bus carries them to

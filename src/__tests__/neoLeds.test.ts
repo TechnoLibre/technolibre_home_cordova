@@ -8,9 +8,12 @@ import { Events } from "../constants/events";
 import { emptySnapshot, type PlayerSnapshot } from "../services/media/mediaPlayerService";
 import { actionBackground } from "../services/streamdeck/deckKeyFaces";
 import {
+    clampNeoLedOffset,
     NEO_LED_DEFAULTS,
     NEO_LED_FLASH_MS,
     NEO_LED_IDLE_PERCENT,
+    NEO_LED_OFFSET_MAX,
+    NEO_LED_OFFSET_STEP,
     NEO_LEDS_KEY,
     neoLedUsable,
     neoLedsConfig,
@@ -52,7 +55,7 @@ describe("Neo LED settings", () => {
         expect(storedNeoLedSettings()).toEqual(NEO_LED_DEFAULTS);
         expect(NEO_LED_DEFAULTS).toEqual({
             enabled: true, idle: "usable", colour: "action", flash: true, brightness: 100,
-            music: "spectrum", sensitivity: 50,
+            music: "spectrum", sensitivity: 50, offset: 150,
         });
     });
 
@@ -61,6 +64,7 @@ describe("Neo LED settings", () => {
         const bus = { trigger: vi.fn() };
         const next: NeoLedSettings = {
             enabled: false, idle: "always", colour: "white", flash: false, brightness: 40, music: "pulse", sensitivity: 80,
+            offset: 75,
         };
         storeNeoLedSettings(next, bus);
         expect(JSON.parse(store.get(NEO_LEDS_KEY)!)).toEqual(next);
@@ -81,6 +85,21 @@ describe("Neo LED settings", () => {
         expect(storedNeoLedSettings().brightness).toBe(10);
         stubStorage({ [NEO_LEDS_KEY]: "not json" });
         expect(storedNeoLedSettings()).toEqual(NEO_LED_DEFAULTS);
+    });
+
+    it("read the light/sound offset in steps of 25 ms, from 0 to 400 ms", () => {
+        stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ offset: 110 }) });
+        expect(storedNeoLedSettings().offset).toBe(100);
+        stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ offset: 1000 }) });
+        expect(storedNeoLedSettings().offset).toBe(NEO_LED_OFFSET_MAX);
+        stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ offset: -40 }) });
+        expect(storedNeoLedSettings().offset).toBe(0);
+        stubStorage({ [NEO_LEDS_KEY]: JSON.stringify({ offset: "late" }) });
+        expect(storedNeoLedSettings().offset).toBe(150);
+        expect(clampNeoLedOffset(237)).toBe(225);
+        expect(clampNeoLedOffset(238)).toBe(250);
+        expect(NEO_LED_OFFSET_MAX).toBe(400);
+        expect(NEO_LED_OFFSET_STEP).toBe(25);
     });
 
     it("are the defaults where storage is unavailable", () => {
@@ -123,6 +142,7 @@ describe("neoLedsConfig", () => {
             colours: [PINK, PINK],
             glow: [dim(PINK, NEO_LED_IDLE_PERCENT), dim(PINK, NEO_LED_IDLE_PERCENT)],
             glowWhenUsable: true,
+            offsetMs: 150,
         });
     });
 
@@ -165,6 +185,10 @@ describe("neoLedsConfig", () => {
         expect(cfg.brightness).toBe(30);
         expect(cfg.music).toBe("split");
         expect(cfg.sensitivity).toBe(70);
+    });
+
+    it("carries the light/sound offset", () => {
+        expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, offset: 325 }, [true, true], true).offsetMs).toBe(325);
     });
 
     it("the colours LEVEL scales follow the colour setting", () => {

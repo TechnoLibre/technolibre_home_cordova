@@ -34,6 +34,8 @@ public class NeoLedDriverTest {
     private LevelFrame frameNow;
     private long nextDue = -1;
     private Boolean wanted;
+    /** The light/sound offset last given to the analysis, -1 for none. */
+    private long offset;
     private Runnable pending;
     private long pendingDelay = -1;
     private NeoLedDriver driver;
@@ -47,6 +49,7 @@ public class NeoLedDriverTest {
         frameNow = null;
         nextDue = -1;
         wanted = null;
+        offset = -1;
         driver = new NeoLedDriver(
             () -> new ArrayList<>(targets),
             () -> now,
@@ -59,6 +62,7 @@ public class NeoLedDriverTest {
                 @Override public LevelFrame latest(long nowMs) { return frameNow; }
                 @Override public long nextDue() { return nextDue; }
                 @Override public void want(boolean on) { wanted = on; }
+                @Override public void offset(long ms) { offset = ms; }
             });
     }
 
@@ -321,6 +325,7 @@ public class NeoLedDriverTest {
                 @Override public LevelFrame latest(long nowMs) { return levels.latest(nowMs); }
                 @Override public long nextDue() { return levels.nextDue(); }
                 @Override public void want(boolean on) { levels.want(on); }
+                @Override public void offset(long ms) { levels.setOffsetMs(ms); }
             });
         levels.setListener(d::refresh);
         FakeNeo a = new FakeNeo("A");
@@ -337,6 +342,29 @@ public class NeoLedDriverTest {
         levels.publish(new LevelFrame(0.1f, 0.1f, 0.1f, 0.5f, now), now);
         assertEquals("1=ffffff", a.writes.get(a.writes.size() - 1));
         assertEquals(NeoLedDriver.MUSIC_TICK_MS, pendingDelay);
+    }
+
+    /** A music config with the light/sound offset offsetMs. */
+    private static NeoLedConfig offsetBy(int offsetMs) {
+        return new NeoLedConfig(true, new int[] {0, 0}, new int[] {0xFFFFFF, 0xFFFFFF},
+            300, 100, NeoLedConfig.Music.SPECTRUM, 50, new int[] {0xFFFFFF, 0xFFFFFF},
+            new int[] {0, 0}, false, offsetMs);
+    }
+
+    @Test
+    public void a_config_gives_the_analysis_its_light_sound_offset() {
+        driver.setConfig(offsetBy(275));
+        assertEquals(275, offset);
+        driver.setConfig(offsetBy(0));
+        assertEquals(0, offset);
+    }
+
+    @Test
+    public void a_config_reads_the_offset_within_0_and_400_ms_the_default_150() {
+        assertEquals(0, offsetBy(-25).offsetMs);
+        assertEquals(400, offsetBy(1000).offsetMs);
+        assertEquals(150, music(NeoLedConfig.Music.SPECTRUM).offsetMs);
+        assertEquals(150, NeoLedConfig.OFF.offsetMs);
     }
 
     /** A config whose glow follows the queue: the page's own glow, idle, then glow. */

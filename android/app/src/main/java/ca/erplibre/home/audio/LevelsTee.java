@@ -15,17 +15,16 @@ import java.util.function.LongSupplier;
  * the TeeAudioProcessor sink of MediaPlaybackService's audio chain. No
  * microphone and no Visualizer: it reads the app's own playback, so it
  * needs no permission. It analyses only while PlaybackLevels wants frames,
- * and hears no buffer while nothing plays. A frame is due SINK_LATENCY_MS
- * after its buffer arrives, plus its place in that buffer: the sink writes
- * a buffer once the audio track has room for it, the track holding about
- * that long of audio ahead of what is heard.
+ * and hears no buffer while nothing plays. A frame is due the light/sound
+ * offset (PlaybackLevels.offsetMs) after its buffer arrives, plus its
+ * place in that buffer: the sink writes a buffer once the audio track has
+ * room for it, the track holding audio ahead of what is heard, how much
+ * depending on the device's audio track and output path. No API gives
+ * that delay as heard, the LED write after it included, so the user sets
+ * the offset until light and sound match.
  */
 @UnstableApi
 public final class LevelsTee implements TeeAudioProcessor.AudioBufferSink {
-
-    /** The audio track's buffer ahead of the speaker, at the audio sink's
-     *  PCM minimum (DefaultAudioTrackBufferSizeProvider: 250 ms). */
-    static final long SINK_LATENCY_MS = 250;
 
     private final PlaybackLevels levels;
     /** Monotonic milliseconds, on the clock of PlaybackLevels' readers. */
@@ -57,9 +56,10 @@ public final class LevelsTee implements TeeAudioProcessor.AudioBufferSink {
     public void handleBuffer(ByteBuffer buffer) {
         if (!levels.wanted() || sampleRate <= 0) return;
         long now = clock.getAsLong();
+        long offset = levels.offsetMs();
         List<AudioAnalyzer.Frame> frames = analyzer.feed(buffer);
         for (AudioAnalyzer.Frame f : frames) {
-            long due = now + SINK_LATENCY_MS + (long) f.endSample * 1000 / sampleRate;
+            long due = now + offset + (long) f.endSample * 1000 / sampleRate;
             levels.publish(new LevelFrame(f.low, f.mid, f.high, f.rms, due), now);
         }
     }

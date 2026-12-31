@@ -890,7 +890,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   what is heard: colours from its frequencies (red for bass to blue for
   treble) and brightness from its loudness by default, or bass on the
   left and treble on the right, a flash on each beat, or the intensity
-  alone in the lights' colour, with a sensitivity. A press still flashes
+  alone in the lights' colour, with a sensitivity and a light / sound
+  offset to match the light to the sound. A press still flashes
   over the music, and a pause brings the glow back. The app's own sound
   is read, never the microphone: no permission is asked. The analysis
   runs only while a Neo shows the music, and stops with the song

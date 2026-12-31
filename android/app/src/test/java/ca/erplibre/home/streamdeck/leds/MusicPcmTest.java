@@ -59,6 +59,7 @@ public class MusicPcmTest {
                 @Override public LevelFrame latest(long nowMs) { return levels.latest(nowMs); }
                 @Override public long nextDue() { return levels.nextDue(); }
                 @Override public void want(boolean on) { levels.want(on); }
+                @Override public void offset(long ms) { levels.setOffsetMs(ms); }
             });
         tee.flush(RATE, 2, C.ENCODING_PCM_16BIT);
     }

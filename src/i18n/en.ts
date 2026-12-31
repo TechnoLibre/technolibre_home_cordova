@@ -2076,6 +2076,8 @@ export const translations: Record<string, string> = {
   "streamdeck.leds.music_pulse": "A flash on each beat",
   "streamdeck.leds.music_level": "Intensity only, in the lights' colour",
   "streamdeck.leds.sensitivity": "Sensitivity: {percent} %",
+  "streamdeck.leds.offset": "Light / sound offset: {ms} ms",
+  "streamdeck.leds.offset_hint": "Lower it if the light comes after the sound, raise it if it comes before.",
   "streamdeck.keys.title": "Stream Deck keys",
   "streamdeck.keys.model": "Model",
   "streamdeck.keys.model_plugged": "{name} · plugged in",

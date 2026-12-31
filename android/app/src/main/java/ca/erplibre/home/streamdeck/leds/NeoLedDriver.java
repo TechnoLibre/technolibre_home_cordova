@@ -52,6 +52,8 @@ public final class NeoLedDriver {
         long nextDue();
         /** Whether the analysis should run. */
         void want(boolean on);
+        /** The light/sound offset the analysis dates its frames by. */
+        void offset(long ms);
     }
 
     /** A connected Neo. */
@@ -108,10 +110,11 @@ public final class NeoLedDriver {
         this.levels = levels;
     }
 
-    /** Applies cfg to every Neo. */
+    /** Applies cfg to every Neo, and its light/sound offset to the analysis. */
     public void setConfig(NeoLedConfig cfg) {
         executor.execute(() -> {
             config = cfg;
+            levels.offset(cfg.offsetMs);
             update();
         });
     }

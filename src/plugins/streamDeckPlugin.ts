@@ -129,6 +129,9 @@ export interface NeoLedsConfig {
      *  the media keys run natively, in place of idle. */
     glow: [number, number];
     glowWhenUsable: boolean;
+    /** 0 to 400 ms: how long after the player hands its audio over the
+     *  music's colours show, the light/sound offset. */
+    offsetMs: number;
 }
 
 export interface DeckLifecycleEvent {

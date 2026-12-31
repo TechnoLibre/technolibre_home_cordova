@@ -253,6 +253,11 @@ Plus, Neo.
       a sensitivity at 90 % lights a quiet song more than at 10 %. A tap
       still flashes its side over the music. Android never asks for the
       microphone.
+- [ ] (Neo only) « Light / sound offset » (150 ms by default), a song
+      with a marked beat playing: lower it by 25 ms steps while the light
+      comes after the kick, raise it while it comes before, until light
+      and sound match; at 0 ms the light leads or matches, at 400 ms it
+      plainly lags. Note in tasks/ the phone and the value kept.
 - [ ] (Neo only) Battery: « Not with the music », or the lights off,
       play an album for 30 minutes screen off with « Stays lit, every key
       working »; then the same with « Colours from the frequencies ». Note

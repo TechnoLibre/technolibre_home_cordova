@@ -109,7 +109,7 @@ describe("OptionsStreamDeckLedsComponent", () => {
             expect(storedNeoLedSettings().music).toBe(value);
         }
         const sliders = () => [...host.querySelectorAll<HTMLInputElement>('input[type="range"]')];
-        expect(sliders()).toHaveLength(2);
+        expect(sliders()).toHaveLength(3);
         sliders()[0].value = "80";
         sliders()[0].dispatchEvent(new Event("input"));
         await flush();
@@ -118,6 +118,21 @@ describe("OptionsStreamDeckLedsComponent", () => {
         await flush();
         expect(storedNeoLedSettings().music).toBe("off");
         expect(sliders()).toHaveLength(1);
+    });
+
+    it("the light/sound offset is set in ms, from 0 to 400 by 25, with the music on", async () => {
+        await mountPage();
+        expect(host.textContent).toContain(t("streamdeck.leds.offset", { ms: 150 }));
+        expect(host.textContent).toContain(t("streamdeck.leds.offset_hint"));
+        const slider = [...host.querySelectorAll<HTMLInputElement>('input[type="range"]')][1];
+        expect([slider.min, slider.max, slider.step]).toEqual(["0", "400", "25"]);
+        expect(slider.value).toBe("150");
+        slider.value = "75";
+        slider.dispatchEvent(new Event("input"));
+        await flush();
+        expect(storedNeoLedSettings().offset).toBe(75);
+        expect(bus.trigger).toHaveBeenLastCalledWith(Events.STREAMDECK_NEO_LEDS, { settings: storedNeoLedSettings() });
+        expect(host.textContent).toContain(t("streamdeck.leds.offset", { ms: 75 }));
     });
 
     it("turned off, only the switch stays, and the touch points still change the track", async () => {

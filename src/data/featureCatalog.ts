@@ -1954,8 +1954,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "PlaybackLevels.SHARED is wanted, AudioAnalyzer mixes it to mono and, "
                         + "every 50 ms of audio, takes the RMS and the mean power of three bands "
                         + "(below 250 Hz, to 2 kHz, above) from a 1024-point FFT; each frame is "
-                        + "queued until it is heard (250 ms of audio track ahead, plus its place "
-                        + "in the buffer). NeoLedDriver wants frames only while the LEDs show the "
+                        + "queued until it is heard: the light/sound offset (« Light / sound "
+                        + "offset » on the page, 0 to 400 ms by 25, 150 by default, carried by "
+                        + "setNeoLeds as offsetMs into PlaybackLevels) after its buffer reaches "
+                        + "the tee, plus its place in the buffer. NeoLedDriver wants frames only while the LEDs show the "
                         + "music on a connected Neo, ticks every 50 ms while frames are current "
                         + "and stops once they are not (pause, stop), woken by the next frame. "
                         + "MusicLeds reads each measure against its own decaying peak (with the "
@@ -1973,8 +1975,11 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "Tant que PlaybackLevels.SHARED est voulu, AudioAnalyzer le mêle en mono "
                         + "et, toutes les 50 ms d'audio, prend la moyenne quadratique et la "
                         + "puissance moyenne de trois bandes (sous 250 Hz, jusqu'à 2 kHz, au-delà) "
-                        + "d'une FFT de 1024 points ; chaque trame attend d'être entendue (250 ms "
-                        + "de piste audio d'avance, plus sa place dans le tampon). NeoLedDriver ne "
+                        + "d'une FFT de 1024 points ; chaque trame attend d'être entendue : le "
+                        + "décalage lumière / son (« Décalage lumière / son » sur la page, de 0 à "
+                        + "400 ms par 25, 150 par défaut, porté par setNeoLeds en offsetMs jusqu'à "
+                        + "PlaybackLevels) après l'arrivée de son tampon au tee, plus sa place dans "
+                        + "le tampon. NeoLedDriver ne "
                         + "veut de trames que tant que les lumières montrent la musique sur un Neo "
                         + "branché, bat toutes les 50 ms tant qu'elles sont fraîches et s'arrête "
                         + "sinon (pause, arrêt), réveillé par la trame suivante. MusicLeds lit "
@@ -2005,6 +2010,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: [
                     "android/app/src/test/java/ca/erplibre/home/audio/AudioAnalyzerTest.java",
                     "android/app/src/test/java/ca/erplibre/home/audio/PlaybackLevelsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/audio/LevelsTeeTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/MusicLedsTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/MusicPcmTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedDriverTest.java",

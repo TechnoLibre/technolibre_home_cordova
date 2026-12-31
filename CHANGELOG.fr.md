@@ -1007,7 +1007,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   selon ses fréquences (rouge pour les graves jusqu'au bleu pour les
   aigus) et luminosité selon son intensité par défaut, ou graves à gauche
   et aigus à droite, un éclair à chaque battement, ou l'intensité seule
-  dans la couleur des lumières, avec une sensibilité. Un appui clignote
+  dans la couleur des lumières, avec une sensibilité et un décalage
+  lumière / son pour accorder la lumière au son. Un appui clignote
   quand même par-dessus la musique, et une pause ramène la veilleuse.
   C'est le son de l'appli qui est lu, jamais le microphone : aucune
   permission n'est demandée. L'analyse ne tourne que tant qu'un Neo montre
