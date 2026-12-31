@@ -248,6 +248,135 @@
 	position: relative;
 }
 
+// A held key lifts for a drag: no text selection, callout or image drag on
+// it, while a swipe from it still scrolls the page.
+.deck-keys__key {
+	-webkit-touch-callout: none;
+	touch-action: manipulation;
+	user-select: none;
+}
+
+.deck-keys__key img {
+	-webkit-user-drag: none;
+}
+
+// While a key is dragged, the keys in its way slide toward their new slot.
+.deck-keys__stack--dragging .deck-keys__key {
+	transition: transform 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.deck-keys__stack--dragging .deck-keys__key {
+		transition: none;
+	}
+}
+
+// The slot the dragged key came from.
+.deck-keys__key--lifted {
+	opacity: 0.35;
+	outline: 2px dashed var(--accent-color);
+	outline-offset: 2px;
+}
+
+// The insertion marker: a bar on the side of the slot where the key lands.
+.deck-keys__key--drop-before::before,
+.deck-keys__key--drop-after::after {
+	background: var(--accent-color);
+	border-radius: 2px;
+	bottom: 0;
+	content: "";
+	position: absolute;
+	top: 0;
+	width: 4px;
+	z-index: 1;
+}
+
+.deck-keys__key--drop-before::before {
+	left: 0;
+}
+
+.deck-keys__key--drop-after::after {
+	right: 0;
+}
+
+.deck-keys__key--refused {
+	outline: 3px solid var(--status-error-text);
+	outline-offset: 2px;
+}
+
+// A drop on a page itself, for its first free slot.
+.deck-keys__page--drop {
+	outline: 2px dashed var(--accent-color);
+	outline-offset: 2px;
+}
+
+// The image that follows the finger, outside the page's tree.
+.deck-keys__ghost {
+	box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.5);
+	left: 0;
+	opacity: 0.9;
+	pointer-events: none;
+	position: fixed;
+	top: 0;
+	z-index: 1000;
+}
+
+// « Annuler » after a move, kept in view at the bottom of the page.
+.deck-keys__snackbar {
+	align-items: center;
+	background: var(--surface-btn);
+	border: 1px solid var(--accent-color);
+	border-radius: 0.5rem;
+	bottom: 0;
+	display: flex;
+	gap: 0.75rem;
+	justify-content: space-between;
+	padding: 0.5rem 0.75rem;
+	position: sticky;
+	z-index: 2;
+}
+
+.deck-keys__snackbar-text,
+.deck-keys__drag {
+	color: var(--text);
+	margin: 0;
+}
+
+// The pages' hint and, in its place while a key is dragged, the drag's
+// live region. The live region lies over the hint, out of the flow and
+// clipped to three lines, and the box is as tall as the hint and never
+// under three lines: whatever the drag writes, the pages below never
+// move, so the target read under a still finger stays the same. The live
+// region keeps its own height, at most its three clamped lines: stretched
+// to a taller box, Blink paints the lines after the ellipsis below it.
+// It stays rendered while empty, so every screen reader announces it.
+.deck-keys__cue {
+	font-size: 0.85rem;
+	line-height: 1.35;
+	position: relative;
+}
+
+.deck-keys__cue--pages {
+	min-height: 4.05em;
+}
+
+.deck-keys__cue--dragging .deck-keys__hint {
+	visibility: hidden;
+}
+
+.deck-keys__drag {
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	display: -webkit-box;
+	font-weight: 600;
+	left: 0;
+	max-height: 100%;
+	overflow: hidden;
+	position: absolute;
+	right: 0;
+	top: 0;
+}
+
 .deck-keys__key:focus-visible {
 	outline: 3px solid var(--accent-color);
 	outline-offset: 2px;

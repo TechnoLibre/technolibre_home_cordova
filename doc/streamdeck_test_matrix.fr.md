@@ -80,6 +80,26 @@ Plus, Neo.
       bandeau ou LCD). Débrancher le deck : l'aperçu revient et « En
       direct » dit qu'aucun deck n'est branché. Le rebrancher : l'aperçu
       reste jusqu'à ce qu'on choisisse de nouveau « En direct ».
+- [ ] Touches et pages, deck branché : tenir une touche un tiers de
+      seconde, elle se soulève (et le téléphone vibre brièvement) ; la
+      glisser sur une autre touche : une barre marque où elle se pose et
+      les touches sur son chemin glissent ; la déposer : le deck montre le
+      nouvel ordre en moins d'1 s. Glisser une touche sur une page pleine :
+      sa dernière touche passe à la page suivante (une page ajoutée au
+      besoin). Une touche de page ne bouge jamais quand les autres
+      glissent, et un dépôt sur elle est refusé. Près du bord du bas, les
+      pages défilent seules ; un glissement commencé sur une touche fait
+      quand même défiler. « Annuler » remet le deck comme avant.
+      Déplacer une touche, puis renommer sa page avant que « Annuler »
+      disparaisse : « Annuler » disparaît aussitôt, et le nom reste. Sur
+      un XL, téléphone à la verticale, tenir une touche soulevée au bord
+      droit de la grille d'une page : la grille défile jusqu'à ses
+      dernières colonnes, et la touche s'y dépose.
+- [ ] Touches et pages, page 1 en haut de l'écran : soulever une touche
+      et la promener entre une autre touche et le nom de la page : la
+      grille ne bouge jamais, et un doigt immobile garde sa marque. Le
+      panneau d'une touche ouvert en page 1, une touche soulevée en page 2
+      reste sous le doigt.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

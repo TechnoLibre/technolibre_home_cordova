@@ -70,6 +70,22 @@ Plus, Neo.
       follows within a second (keys, strip or LCD). Unplug the deck: the
       preview comes back and « Live » says no deck is plugged in. Plug
       it in again: the preview stays until « Live » is chosen again.
+- [ ] Keys and pages, deck plugged in: hold a key about a third of a
+      second, it lifts (and the phone ticks); drag it over another key:
+      a bar marks where it lands and the keys in its way slide; drop it:
+      the deck shows the new order within 1 s. Drag a key onto a full
+      page: its last key goes to the next page (a page added if needed).
+      A page key never moves when the others shift, and a drop on it is
+      refused. Near the bottom edge the pages scroll by themselves; a swipe
+      started on a key still scrolls. « Undo » puts the deck back as it
+      was. Move a key, then rename its page before « Undo » goes:
+      « Undo » goes at once, and the name stays. On an XL with a phone
+      upright, hold a lifted key at the right side of a page's grid: the
+      grid scrolls to its last columns, and the key drops there.
+- [ ] Keys and pages, page 1 at the top of the screen: lift a key and
+      move it between another key and the page's name: the grid never
+      moves, and a finger held still keeps its mark. With a key's panel
+      open on page 1, a key lifted on page 2 stays under the finger.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while

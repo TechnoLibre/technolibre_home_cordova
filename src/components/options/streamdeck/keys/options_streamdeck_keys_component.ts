@@ -1,4 +1,4 @@
-import { onMounted, onWillUnmount, useState, xml } from "@odoo/owl";
+import { onMounted, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 
 import { EnhancedComponent } from "../../../../js/enhancedComponent";
@@ -34,6 +34,7 @@ import {
     MAX_PAGES,
     parseLayoutText,
 } from "../../../../services/streamdeck/deckLayout";
+import { type KeySlot, type MoveError, type MoveResult, moveKey, moveKeyToPage } from "../../../../services/streamdeck/deckLayoutMove";
 import {
     addPage,
     applyProfile,
@@ -106,9 +107,9 @@ const ACTION_GROUPS: ReadonlyArray<{ id: "notes" | "open" | "media" | "pages"; a
 /** The id of a page in the page_go sheet. */
 const PAGE_CHOICE = "page:";
 
-/** An edit refusal, or a refusal of the layout validation, with where it applies. */
+/** An edit refusal, a move refusal, or a refusal of the layout validation, with where it applies. */
 interface Refusal {
-    error: EditError;
+    error: MoveError;
     page?: number;
     key?: number;
 }
@@ -151,6 +152,14 @@ interface KeysState {
     view: "preview" | "live";
     /** Grows at each change the record of the deck shown live tells. */
     mirrored: number;
+    /** The key a drag lifted, null when no drag runs. */
+    drag: KeySlot | null;
+    /** Where the dragged key would land now, null when it is over neither a key nor a page. */
+    drop: DropTarget | null;
+    /** « page:key » → the transform that slides a key toward the slot the drop would give it. */
+    slides: Record<string, string>;
+    /** The layout before the last move, which « Annuler » restores, and what the snackbar says; null once gone. */
+    undo: UndoMove | null;
 }
 
 interface KeyView {
@@ -161,6 +170,10 @@ interface KeyView {
     aria: string;
     style: string;
     selected: boolean;
+    /** The key being dragged: its slot shows where it came from. */
+    lifted: boolean;
+    /** The drop marker on this slot: the key lands before or after what it holds now, or the drop is refused. */
+    drop: "before" | "after" | "refused" | null;
 }
 
 /** One page of the stacked preview. */
@@ -172,8 +185,20 @@ interface PageView {
     /** The head's accessible name: « Page 2 », or « Page 2 : Musique » for a named page. */
     aria: string;
     focused: boolean;
+    /** A drop on the page itself, not on one of its keys, is under way: the key goes to its first free slot. */
+    drop: boolean;
     gridLabel: string;
     keys: KeyView[];
+}
+
+/** Where a dragged key would land: a key's slot, or a page (key null) for its first free slot. */
+interface DropTarget {
+    page: number;
+    key: number | null;
+    ok: boolean;
+    /** The key lands before what the slot holds now (true) or after it (false, a forward move on its own page). */
+    before: boolean;
+    refusal: Refusal | null;
 }
 
 /** A key of the live view: the image the deck last received, rotated back by the view. */
@@ -224,6 +249,138 @@ interface IconChoice {
     checked: boolean;
 }
 
+/** What « Annuler » brings back: the layout before a move, said in text, and where the moved key went from and to. */
+interface UndoMove {
+    layout: DeckLayout;
+    text: string;
+    from: KeySlot;
+    at: KeySlot;
+}
+
+/** How long a key is held before it lifts for a drag, in ms. */
+export const DRAG_PRESS_MS = 350;
+/** How far a press moves before it lifts and is taken for a scroll, in px. */
+const DRAG_SLOP_PX = 10;
+/** The band at the top and the bottom of the page, and at the sides of a grid, that scrolls it while a key is dragged, in px. */
+const DRAG_EDGE_PX = 56;
+/** The most the page scrolls in one frame while a key is dragged in an edge band, in px. */
+const DRAG_SCROLL_PX = 16;
+/** How far past its slot's edge the finger goes before another slot, or the page, takes the target, in px. */
+export const DRAG_STICK_PX = 8;
+/** How long after a drop its release's click is ignored, in ms. */
+const CLICK_AFTER_DRAG_MS = 400;
+/** How long « Annuler » stays after a move, in ms. */
+export const UNDO_MS = 8_000;
+
+/**
+ * How far to scroll in one frame for a finger at pos on an axis where a
+ * box runs from start to end: toward the edge whose DRAG_EDGE_PX band
+ * holds the finger, faster the deeper in (DRAG_SCROLL_PX at most); 0
+ * outside both bands.
+ */
+function edgeDelta(pos: number, start: number, end: number): number {
+    if (pos < start + DRAG_EDGE_PX) return -DRAG_SCROLL_PX * Math.min(1, (start + DRAG_EDGE_PX - pos) / DRAG_EDGE_PX);
+    if (pos > end - DRAG_EDGE_PX) return DRAG_SCROLL_PX * Math.min(1, (pos - end + DRAG_EDGE_PX) / DRAG_EDGE_PX);
+    return 0;
+}
+
+/** Scrolls el by delta on axis; whether it moved (false at the end of its scroll, or for a delta of 0). */
+function scrollAxis(el: HTMLElement, axis: "scrollTop" | "scrollLeft", delta: number): boolean {
+    if (delta === 0) return false;
+    const before = el[axis];
+    el[axis] += delta;
+    return el[axis] !== before;
+}
+
+/** A box in viewport coordinates. */
+interface Box {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+function contains(box: Box, x: number, y: number): boolean {
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
+
+/**
+ * Where key sits in the viewport without its slide: its grid's box (a grid
+ * is never transformed, and its box follows the page's and its scroller's
+ * scroll) plus the key's layout offset and size in it. Layout values
+ * ignore transforms, so a translate() or the scale() of a key pushed to a
+ * page not drawn yet leaves the answer as it is, mid-transition too. The
+ * offsets are taken against the grid when it is the key's offsetParent,
+ * else as the difference with the grid's own offsets, both measured from
+ * the same offsetParent.
+ */
+function restBox(key: HTMLElement, grid: HTMLElement, gridBox: Box = grid.getBoundingClientRect()): Box {
+    const inGrid = key.offsetParent === grid;
+    const left = gridBox.left + key.offsetLeft - (inGrid ? 0 : grid.offsetLeft + grid.clientLeft);
+    const top = gridBox.top + key.offsetTop - (inGrid ? 0 : grid.offsetTop + grid.clientTop);
+    return { left, top, right: left + key.offsetWidth, bottom: top + key.offsetHeight };
+}
+
+/** The centre of restBox(key): where key sits without its slide. */
+function restCentre(key: HTMLElement): { x: number; y: number } {
+    const grid = key.closest<HTMLElement>(".deck-keys__grid");
+    const box = grid ? restBox(key, grid) : key.getBoundingClientRect();
+    return { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+}
+
+/** The square of the distance from the point x, y to box, 0 inside it. */
+function distance2(box: Box, x: number, y: number): number {
+    const dx = Math.max(box.left - x, 0, x - box.right);
+    const dy = Math.max(box.top - y, 0, y - box.bottom);
+    return dx * dx + dy * dy;
+}
+
+/**
+ * The slot of grid for the point x, y, or null for a point outside the
+ * grid's visible part (the grid's box clipped by its scroller's). Every
+ * slot is read at rest (restBox), so a key sliding toward its new slot,
+ * the slot it leaves empty and the one it slides over all answer as when
+ * nothing slides. The slot stick, the target already shown, keeps the
+ * point until it is more than DRAG_STICK_PX outside it, so a finger
+ * resting on the line between two slots, or on the grid's edge, does not
+ * flip between them. Otherwise the nearest slot answers, a point in the
+ * gap between slots included, the first in the deck's order on a tie.
+ */
+function slotAt(grid: HTMLElement, x: number, y: number, stick: number | null): number | null {
+    const g = grid.getBoundingClientRect();
+    const s = grid.parentElement?.getBoundingClientRect() ?? g;
+    const visible = { left: Math.max(g.left, s.left), top: g.top, right: Math.min(g.right, s.right), bottom: g.bottom };
+    const keys = grid.querySelectorAll<HTMLElement>(".deck-keys__key[data-key]");
+    const kept = stick === null ? undefined : [...keys].find((k) => Number(k.dataset.key) === stick);
+    if (kept && distance2(visible, x, y) <= DRAG_STICK_PX ** 2 && distance2(restBox(kept, grid, g), x, y) <= DRAG_STICK_PX ** 2) return stick;
+    if (!contains(visible, x, y)) return null;
+    let best: number | null = null;
+    let bestDistance = Infinity;
+    for (const key of keys) {
+        const d = distance2(restBox(key, grid, g), x, y);
+        if (d < bestDistance) {
+            bestDistance = d;
+            best = Number(key.dataset.key);
+        }
+    }
+    return best;
+}
+
+/** A drop target: a slot of a page, or a page itself (key null) for its first free slot. */
+interface DropSpot {
+    page: number;
+    key: number | null;
+}
+
+/** A press on a key that may lift it for a drag. */
+interface Press {
+    pointerId: number;
+    from: KeySlot;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+}
+
 function noDecks(): Record<DeckModel, number> {
     const out = {} as Record<DeckModel, number>;
     for (const m of DECK_MODELS) out[m] = 0;
@@ -256,6 +413,28 @@ function noDecks(): Record<DeckModel, number> {
  * the LED settings give it at rest); the Plus its LCD and four dials. Both
  * screens show the music playing, else a sample song, drawn by the
  * now-playing renderers, and follow the player's changes.
+ *
+ * A key held DRAG_PRESS_MS without moving lifts for a drag (pointer
+ * events, so a finger and a mouse alike); a press that moves sooner is a
+ * scroll and lifts nothing, and one released sooner is a tap. Lifted, its
+ * image follows the finger, the phone ticks where it can vibrate, the
+ * page under a lifted key stops scrolling and scrolls by itself in a band
+ * at its top and bottom edges, and a grid wider than the screen in a band
+ * at its sides. The target is read from where the slots sit without their
+ * slides, so a key sliding under the finger never changes it: over a
+ * page's grid, the nearest slot, a gap between slots included, is marked
+ * on the side the key lands, and the keys moveKey would shift slide
+ * toward their new slots; over the rest of a page, the page is marked for
+ * its first free slot (moveKeyToPage); a refused target is marked and
+ * said, in the drag's live region, which takes the place of the pages'
+ * hint inside a box that keeps its height. Nothing that changes during a
+ * drag moves the pages under the finger: the selection, its panel, the
+ * swap, the alert line and « Annuler » stay as they are until the drag
+ * ends. The drop computes the move again from the layout as it is then,
+ * saves it like every edit, and offers « Annuler » for UNDO_MS, which
+ * saves back the layout from before the drop; any other layout kept
+ * before then takes « Annuler » away. Escape puts the key back.
+ * « Échanger » stays for a move without dragging.
  *
  * « Aperçu » / « En direct » above the pages switches to the live view:
  * what the first plugged deck of the model shows now, read from the
@@ -319,7 +498,7 @@ function noDecks(): Record<DeckModel, number> {
  */
 export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     static template = xml`
-    <div id="options-streamdeck-keys-component" class="deck-keys">
+    <div id="options-streamdeck-keys-component" class="deck-keys" t-ref="root">
       <HeadingComponent title="t('streamdeck.keys.title')" breadcrumbs="breadcrumbs"/>
       <div class="deck-keys__body">
         <label class="deck-keys__field" for="deck-keys-model">
@@ -396,10 +575,15 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
               </div>
             </div>
           </section>
-          <p t-if="!state.loading and !liveShown()" class="deck-keys__hint" t-esc="t('streamdeck.keys.pages_hint')"/>
-          <div t-if="!state.loading and !liveShown()" class="deck-keys__stack">
+          <div class="deck-keys__cue"
+               t-att-class="{ 'deck-keys__cue--pages': !state.loading and !liveShown(), 'deck-keys__cue--dragging': state.drag }">
+            <p t-if="!state.loading and !liveShown()" class="deck-keys__hint" t-esc="t('streamdeck.keys.pages_hint')"/>
+            <p class="deck-keys__drag" role="status" t-esc="dragText()"/>
+          </div>
+          <div t-if="!state.loading and !liveShown()" class="deck-keys__stack"
+               t-att-class="{ 'deck-keys__stack--dragging': state.drag }">
             <section t-foreach="pageViews()" t-as="pv" t-key="pv.index" class="deck-keys__page"
-                     t-att-class="{ 'deck-keys__page--focused': pv.focused }" t-att-data-page="pv.index"
+                     t-att-class="{ 'deck-keys__page--focused': pv.focused, 'deck-keys__page--drop': pv.drop }" t-att-data-page="pv.index"
                      t-att-aria-labelledby="'deck-keys-page-' + pv.index">
               <h3 class="deck-keys__page-title">
                 <button type="button" class="deck-keys__page-head" t-att-id="'deck-keys-page-' + pv.index"
@@ -429,8 +613,9 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                   <div class="deck-keys__grid" role="group" t-att-id="'deck-keys-grid-' + pv.index"
                        t-att-aria-label="pv.gridLabel" t-att-style="gridStyle()">
                     <button t-foreach="pv.keys" t-as="view" t-key="view.index" type="button" class="deck-keys__key"
-                            t-att-class="{ 'deck-keys__key--blank': view.face.blank, 'deck-keys__key--playing': view.face.mark === 'playing', 'deck-keys__key--selected': view.selected, 'deck-keys__key--tile': view.tile }"
+                            t-att-class="{ 'deck-keys__key--blank': view.face.blank, 'deck-keys__key--playing': view.face.mark === 'playing', 'deck-keys__key--selected': view.selected, 'deck-keys__key--tile': view.tile, 'deck-keys__key--lifted': view.lifted, 'deck-keys__key--drop-before': view.drop === 'before', 'deck-keys__key--drop-after': view.drop === 'after', 'deck-keys__key--refused': view.drop === 'refused' }"
                             t-att-aria-label="view.aria" t-att-style="view.style" t-att-data-page="pv.index" t-att-data-key="view.index"
+                            t-on-pointerdown="(ev) => this.onKeyPointerDown(ev, pv.index, view.index)"
                             t-on-click="() => this.tapKey(pv.index, view.index)">
                       <img t-if="view.tile" class="deck-keys__tile" t-att-src="view.tile" alt=""/>
                       <t t-else="">
@@ -526,6 +711,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
           </div>
         </section>
 
+        <div t-if="state.undo" class="deck-keys__snackbar">
+          <p class="deck-keys__snackbar-text" role="status" t-esc="state.undo.text"/>
+          <button type="button" class="deck-keys__action" t-on-click="() => this.undoMove()" t-esc="t('streamdeck.keys.undo')"/>
+        </div>
         <p class="deck-keys__saved" role="status" t-esc="state.status"/>
         <p class="deck-keys__error" role="alert" t-esc="state.error"/>
       </div>
@@ -562,6 +751,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     private neoLeds: NeoLedSettings = storedNeoLedSettings();
     private playerUnsubscribe?: () => void;
     private mirrorUnsubscribe?: () => void;
+    private rootRef!: ReturnType<typeof useRef<HTMLElement>>;
     /**
      * The screen image last drawn, under the model and the view it shows.
      * Changed in place, never replaced: a template calls screenSrc on a
@@ -569,6 +759,32 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      * there would stay on that scope.
      */
     private readonly screen: { key: string; src: string | null } = { key: "", src: null };
+    /** The press that may lift a key, null when none runs. */
+    private press: Press | null = null;
+    /** The image that follows the finger during a drag, outside the page's own tree. */
+    private ghost: HTMLElement | null = null;
+    /** Where the pointer of the drag is, in viewport pixels. */
+    private pointer = { x: 0, y: 0 };
+    /** The frame of the edge scroll under way, 0 when none. */
+    private scrollFrame = 0;
+    /** A drag ended: the click that follows its release selects nothing. */
+    private dragEnded = false;
+    private undoTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The snackbar's time ran out during a drag: it goes once the drag ends. */
+    private undoExpired = false;
+    private onDragMove = (ev: PointerEvent) => this.dragMove(ev);
+    private onDragUp = (ev: PointerEvent) => this.dragUp(ev);
+    private onDragCancel = (ev: PointerEvent) => {
+        if (this.press && ev.pointerId === this.press.pointerId) this.endDrag();
+    };
+    /** Keeps the page from scrolling under a lifted key; a press not lifted yet scrolls as usual. */
+    private onTouchMove = (ev: TouchEvent) => {
+        if (this.state.drag && ev.cancelable) ev.preventDefault();
+    };
+    /** No context menu over a key held for a drag. */
+    private onContextMenu = (ev: Event) => {
+        if (this.press) ev.preventDefault();
+    };
     private onNeoLeds = (e: Event) => {
         const settings = (e as CustomEvent<{ settings?: NeoLedSettings } | undefined>).detail?.settings;
         if (!settings) return;
@@ -576,10 +792,15 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.redraw();
     };
     private onKey = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape" && this.state.drag) {
+            this.endDrag();
+            return;
+        }
         if (ev.key === "Escape" && this.state.swapFrom !== null && !this.state.sheet && !this.state.picker) this.cancelSwap();
     };
 
     setup(): void {
+        this.rootRef = useRef("root");
         this.state = useState<KeysState>({
             loading: true,
             model: "mk2",
@@ -602,6 +823,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             decks: [],
             view: "preview",
             mirrored: 0,
+            drag: null,
+            drop: null,
+            slides: {},
+            undo: null,
         });
         onMounted(() => {
             document.addEventListener("keydown", this.onKey);
@@ -622,6 +847,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             this.playerUnsubscribe = undefined;
             this.mirrorUnsubscribe?.();
             this.mirrorUnsubscribe = undefined;
+            this.endDrag();
+            clearTimeout(this.undoTimer);
             for (const h of this.listeners) void h.remove().catch(() => {});
             this.listeners = [];
         });
@@ -778,6 +1005,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.pendingPaste = null;
         this.state.status = "";
         this.state.error = "";
+        this.dropUndo();
     }
 
     deckLine(): string {
@@ -980,6 +1208,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      */
     private shown(layout: DeckLayout, page: number): void {
         if (page !== this.state.pageIndex) this.unselect();
+        // The layout « Annuler » would bring back predates this one: undoing would drop it.
+        this.dropUndo();
         this.state.layout = layout;
         this.state.pageIndex = page;
         this.state.error = "";
@@ -1161,6 +1391,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      * opens the action sheet at once, since an action is all it can take.
      */
     tapKey(page: number, i: number): void {
+        if (this.dragEnded) {
+            this.dragEnded = false;
+            return;
+        }
         if (this.state.loading || !this.state.layout) return;
         if (page !== this.state.pageIndex) this.selectPage(page);
         if (page !== this.state.pageIndex) return;
@@ -1520,24 +1754,420 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         if (!layout) return [];
         const player = this.playerFace();
         const entries = this.pageEntries();
+        const { drag, drop, slides } = this.state;
         return layout.pages.map((page, p) => {
             const focused = p === this.state.pageIndex;
             const keys = page.keys.map((key, index): KeyView => {
                 const face = this.faceFor(key, p, player);
+                const slide = slides[`${p}:${index}`];
+                const lifted = drag !== null && drag.page === p && drag.key === index;
+                let mark: KeyView["drop"] = null;
+                // Over its own slot, the lifted key would land where it is: no marker.
+                if (drop && drop.page === p && drop.key === index && !lifted) mark = !drop.ok ? "refused" : drop.before ? "before" : "after";
                 return {
                     index,
                     face,
                     tile: this.tileOf(face),
                     aria: this.keyAria(index, face, p),
-                    style: `background: ${face.bg}`,
-                    selected: focused && index === this.state.selected,
+                    style: slide ? `background: ${face.bg}; transform: ${slide}` : `background: ${face.bg}`,
+                    // During a drag the panel stays open but only the lifted key and the target are marked.
+                    selected: focused && index === this.state.selected && drag === null,
+                    lifted,
+                    drop: mark,
                 };
             });
             const aria = page.name === undefined
                 ? this.t("streamdeck.keys.page_tab", { page: p + 1 })
                 : this.t("streamdeck.keys.page_head_named", { page: p + 1, name: page.name });
-            return { index: p, number: String(p + 1), label: entries[p].label, aria, focused, gridLabel: this.gridLabel(p), keys };
+            const pageDrop = drop !== null && drop.key === null && drop.page === p;
+            return { index: p, number: String(p + 1), label: entries[p].label, aria, focused, drop: pageDrop, gridLabel: this.gridLabel(p), keys };
         });
+    }
+
+    // ── Moving a key by drag and drop ───────────────────────────────────────
+
+    /**
+     * A press on key key of page: held DRAG_PRESS_MS without moving more
+     * than DRAG_SLOP_PX, the key lifts for a drag; moved sooner, the press
+     * is a scroll and lets go; released sooner, it is a tap. An empty key
+     * and the live view have nothing to drag.
+     */
+    onKeyPointerDown(ev: PointerEvent, page: number, key: number): void {
+        this.dragEnded = false;
+        if (this.state.loading || this.liveShown() || this.state.sheet || this.state.picker || this.press) return;
+        if (!ev.isPrimary || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+        if (this.keyAt(key, page) === null) return;
+        this.pointer = { x: ev.clientX, y: ev.clientY };
+        this.press = {
+            pointerId: ev.pointerId,
+            from: { page, key },
+            x: ev.clientX,
+            y: ev.clientY,
+            timer: setTimeout(() => this.lift(), DRAG_PRESS_MS),
+        };
+        document.addEventListener("pointermove", this.onDragMove);
+        document.addEventListener("pointerup", this.onDragUp);
+        document.addEventListener("pointercancel", this.onDragCancel);
+        document.addEventListener("touchmove", this.onTouchMove, { passive: false });
+        document.addEventListener("contextmenu", this.onContextMenu);
+    }
+
+    private dragMove(ev: PointerEvent): void {
+        const press = this.press;
+        if (!press || ev.pointerId !== press.pointerId) return;
+        this.pointer = { x: ev.clientX, y: ev.clientY };
+        if (!this.state.drag) {
+            if (Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > DRAG_SLOP_PX) this.endDrag();
+            return;
+        }
+        ev.preventDefault();
+        this.moveGhost();
+        this.hover(ev.clientX, ev.clientY);
+        this.edgeScroll();
+    }
+
+    private dragUp(ev: PointerEvent): void {
+        const press = this.press;
+        if (!press || ev.pointerId !== press.pointerId) return;
+        if (this.state.drag) void this.drop();
+        else this.endDrag();
+    }
+
+    /**
+     * The press held long enough: the key lifts, its image follows the
+     * finger, the phone ticks. The selection, its panel, the swap and the
+     * alert line stay as they are until the drag ends (settleDrag): a
+     * panel closing or a line emptying would move the pages under the
+     * finger.
+     */
+    private lift(): void {
+        const press = this.press;
+        if (!press || this.unmounted) return;
+        this.state.drag = { ...press.from };
+        const el = this.keyElement(press.from);
+        if (el) {
+            const rect = el.getBoundingClientRect();
+            const ghost = el.cloneNode(true) as HTMLElement;
+            ghost.removeAttribute("id");
+            ghost.setAttribute("aria-hidden", "true");
+            ghost.classList.add("deck-keys__ghost");
+            ghost.style.width = `${rect.width}px`;
+            ghost.style.height = `${rect.height}px`;
+            document.body.appendChild(ghost);
+            this.ghost = ghost;
+            this.moveGhost();
+        }
+        this.tick();
+        this.hover(this.pointer.x, this.pointer.y);
+    }
+
+    /** A short vibration where the WebView offers one: the key lifted, or dropped. */
+    private tick(): void {
+        try {
+            navigator.vibrate?.(12);
+        } catch {
+            // No vibrator: the lifted key and the marker show it.
+        }
+    }
+
+    private moveGhost(): void {
+        const ghost = this.ghost;
+        if (!ghost) return;
+        const w = ghost.offsetWidth || parseFloat(ghost.style.width) || 0;
+        const h = ghost.offsetHeight || parseFloat(ghost.style.height) || 0;
+        ghost.style.transform = `translate(${this.pointer.x - w / 2}px, ${this.pointer.y - h / 2}px) scale(1.1)`;
+    }
+
+    /** The button of the key at slot in the stacked pages, null when not drawn. */
+    private keyElement(slot: KeySlot): HTMLElement | null {
+        return this.root()?.querySelector<HTMLElement>(`.deck-keys__stack [data-page="${slot.page}"][data-key="${slot.key}"]`) ?? null;
+    }
+
+    private root(): HTMLElement | null {
+        return this.rootRef.el;
+    }
+
+    /**
+     * The drop target under the point x, y of the viewport, read from where
+     * the pages and the slots sit, never from what is painted there (the
+     * keys a move shifts slide under the finger): inside the visible part of
+     * a page's grid, the nearest slot (slotAt); elsewhere on that page (its
+     * header, its strip, touch points, LCD or dials, the space around its
+     * grid), the page itself; null between pages or outside the scrolling
+     * body. Only the page under the point has its slots read. current,
+     * the target shown, is the slot slotAt keeps.
+     */
+    private targetAt(x: number, y: number, current: DropSpot | null): DropSpot | null {
+        const root = this.root();
+        const body = root?.querySelector<HTMLElement>(".deck-keys__body");
+        if (!root || !body || !contains(body.getBoundingClientRect(), x, y)) return null;
+        for (const pageEl of root.querySelectorAll<HTMLElement>(".deck-keys__stack > .deck-keys__page[data-page]")) {
+            if (!contains(pageEl.getBoundingClientRect(), x, y)) continue;
+            const grid = pageEl.querySelector<HTMLElement>(".deck-keys__grid");
+            const page = Number(pageEl.dataset.page);
+            const stick = current && current.page === page ? current.key : null;
+            return { page, key: grid ? slotAt(grid, x, y, stick) : null };
+        }
+        return null;
+    }
+
+    /** The move the dragged key would make onto target, from the layout shown. */
+    private moveFor(from: KeySlot, target: DropSpot): MoveResult | null {
+        const layout = this.state.layout;
+        if (!layout) return null;
+        return target.key === null ? moveKeyToPage(layout, from, target.page) : moveKey(layout, from, { page: target.page, key: target.key });
+    }
+
+    /**
+     * The dragged key over the point x, y: the drop target, its marker and
+     * the keys sliding toward the slots the drop would give them, computed
+     * again only when the target changes.
+     */
+    private hover(x: number, y: number): void {
+        const from = this.state.drag;
+        if (!from) return;
+        const current = this.state.drop;
+        const target = this.targetAt(x, y, current);
+        if (target && current && target.page === current.page && target.key === current.key) return;
+        if (!target) {
+            if (current) {
+                this.state.drop = null;
+                this.state.slides = {};
+            }
+            return;
+        }
+        const result = this.moveFor(from, target);
+        const ok = result?.ok === true;
+        const before = !(target.page === from.page && target.key !== null && from.key < target.key);
+        this.state.drop = { page: target.page, key: target.key, ok, before, refusal: result && !result.ok ? result : null };
+        this.state.slides = ok && result.ok ? this.slidesFor(result) : {};
+    }
+
+    /** The transform that slides each key the move shifts from its slot toward its new one; the dragged key stays. */
+    private slidesFor(result: Extract<MoveResult, { ok: true }>): Record<string, string> {
+        const out: Record<string, string> = {};
+        for (const m of result.moved.slice(1)) {
+            const fromEl = this.keyElement(m.from);
+            const toEl = this.keyElement(m.to);
+            if (!fromEl) continue;
+            if (!toEl) {
+                // A page the move adds is not drawn yet: the key shrinks where it is.
+                out[`${m.from.page}:${m.from.key}`] = "scale(0.6)";
+                continue;
+            }
+            const a = restCentre(fromEl);
+            const b = restCentre(toEl);
+            out[`${m.from.page}:${m.from.key}`] = `translate(${Math.round(b.x - a.x)}px, ${Math.round(b.y - a.y)}px)`;
+        }
+        return out;
+    }
+
+    /**
+     * While the finger is in the band at the top or the bottom of the
+     * page, the page scrolls toward it, one step a frame; in the band at
+     * the left or the right side of the grid in the finger's row (a grid
+     * wider than the screen scrolls sideways), that grid scrolls toward
+     * it. The scroll stops once nothing moves any more.
+     */
+    private edgeScroll(): void {
+        if (this.scrollFrame !== 0 || typeof requestAnimationFrame !== "function") return;
+        const step = () => {
+            this.scrollFrame = 0;
+            const body = this.root()?.querySelector<HTMLElement>(".deck-keys__body");
+            if (!this.state.drag || !body) return;
+            const { x, y } = this.pointer;
+            const rect = body.getBoundingClientRect();
+            let moved = scrollAxis(body, "scrollTop", edgeDelta(y, rect.top, rect.bottom));
+            const row = this.gridScrollAt(y);
+            if (row) {
+                const r = row.getBoundingClientRect();
+                moved = scrollAxis(row, "scrollLeft", edgeDelta(x, r.left, r.right)) || moved;
+            }
+            if (!moved) return;
+            // The pages moved under the finger: the target is read again.
+            this.hover(x, y);
+            this.scrollFrame = requestAnimationFrame(step);
+        };
+        this.scrollFrame = requestAnimationFrame(step);
+    }
+
+    /** The scrolling box of the stacked grid whose rows span the height y of the viewport, null between grids. */
+    private gridScrollAt(y: number): HTMLElement | null {
+        const rows = this.root()?.querySelectorAll<HTMLElement>(".deck-keys__stack .deck-keys__grid-scroll") ?? [];
+        for (const row of rows) {
+            const r = row.getBoundingClientRect();
+            if (y >= r.top && y <= r.bottom) return row;
+        }
+        return null;
+    }
+
+    /**
+     * The key released over its target: the move is computed again from
+     * the layout as it is then and saved like every edit (commit), the
+     * layout before it kept for « Annuler »; a refused drop says why in the
+     * alert line and changes nothing.
+     */
+    private async drop(): Promise<void> {
+        const from = this.state.drag;
+        const target = this.state.drop;
+        // The click that follows the release, in the same gesture, selects nothing.
+        this.dragEnded = true;
+        setTimeout(() => { this.dragEnded = false; }, CLICK_AFTER_DRAG_MS);
+        if (!from || !target) {
+            this.endDrag();
+            return;
+        }
+        if (!target.ok) {
+            this.endDrag();
+            if (target.refusal) this.refused(target.refusal);
+            return;
+        }
+        this.detachDrag();
+        this.settleDrag();
+        await this.applyMove((layout) => (target.key === null
+            ? moveKeyToPage(layout, from, target.page)
+            : moveKey(layout, from, { page: target.page, key: target.key })));
+        this.clearDrag();
+    }
+
+    /**
+     * Applies move to the layout shown after the edits queued before it.
+     * A refusal is said and changes nothing; a move that changes nothing is
+     * not saved; an accepted move is saved and shown at the page the key
+     * went to, and the snackbar offers to undo it.
+     */
+    private applyMove(move: (layout: DeckLayout) => MoveResult): Promise<void> {
+        return this.enqueue(async (model) => {
+            const before = this.state.layout ?? this.layouts.layoutFor(model);
+            const result = move(before);
+            if (!result.ok) {
+                this.refused(result);
+                return;
+            }
+            if (result.layout === before) return;
+            // The sliding keys stay where the move puts them until the new layout shows, in the same render.
+            if (!(await this.commit({ ok: true, layout: result.layout }, () => result.at.page))) return;
+            this.tick();
+            this.offerUndo({ layout: before, text: this.moveText(result), from: result.moved[0]?.from ?? result.at, at: { ...result.at } });
+        });
+    }
+
+    /** What the snackbar says of a move: where the key went, where a key pushed off went, a page added. */
+    private moveText(result: Extract<MoveResult, { ok: true }>): string {
+        let text = this.t("streamdeck.keys.move_done", { page: result.at.page + 1, key: result.at.key + 1 });
+        const last = result.moved.at(-1);
+        if (result.moved.length > 1 && last && last.to.page !== result.at.page) {
+            text += " " + this.t("streamdeck.keys.move_pushed", { page: last.to.page + 1, key: last.to.key + 1 });
+        }
+        if (result.addedPage) text += " " + this.t("streamdeck.keys.move_added_page");
+        return text;
+    }
+
+    /**
+     * The snackbar offers undo for UNDO_MS; any other layout kept before
+     * then takes it away (shown). Time running out during a drag leaves it
+     * until the drag ends (settleDrag): the body never shrinks under the
+     * finger.
+     */
+    private offerUndo(undo: UndoMove): void {
+        clearTimeout(this.undoTimer);
+        this.undoExpired = false;
+        this.state.undo = undo;
+        this.undoTimer = setTimeout(() => {
+            if (this.unmounted) return;
+            if (this.state.drag) this.undoExpired = true;
+            else this.state.undo = null;
+        }, UNDO_MS);
+    }
+
+    private dropUndo(): void {
+        clearTimeout(this.undoTimer);
+        this.undoTimer = undefined;
+        this.undoExpired = false;
+        if (this.state.undo !== null) this.state.undo = null;
+    }
+
+    /**
+     * « Annuler »: the layout before the last move comes back, saved like
+     * any edit, at the page shown. A selection on the moved key follows it
+     * back to its old slot when that slot is on the page shown; any other
+     * selection goes, since the keys shift back under it.
+     */
+    undoMove(): Promise<void> {
+        const undo = this.state.undo;
+        this.dropUndo();
+        if (!undo) return Promise.resolve();
+        return this.enqueue(async (model) => {
+            if (undo.layout.model !== model) return;
+            const page = this.state.pageIndex;
+            const onMoved = this.state.selected === undo.at.key && page === undo.at.page;
+            if (!(await this.commit({ ok: true, layout: undo.layout }, () => page))) return;
+            this.state.status = this.t("streamdeck.keys.undone");
+            if (onMoved && undo.from.page === this.state.pageIndex) {
+                this.state.swapFrom = null;
+                this.state.selected = undo.from.key;
+                this.focusSlot = { ...undo.from };
+            } else {
+                this.unselect();
+            }
+        });
+    }
+
+    /** What the drag's live region says: the key lifted, then where it would land. */
+    dragText(): string {
+        const from = this.state.drag;
+        if (!from) return "";
+        const drop = this.state.drop;
+        // Over its own slot, as over nothing: the key would land where it is.
+        if (!drop || (drop.page === from.page && drop.key === from.key)) {
+            return this.t("streamdeck.keys.drag_lifted", { page: from.page + 1, key: from.key + 1 });
+        }
+        if (!drop.ok) return drop.refusal ? this.errorText(drop.refusal) : "";
+        if (drop.key === null) return this.t("streamdeck.keys.drag_over_page", { page: drop.page + 1 });
+        return this.t("streamdeck.keys.drag_over", { page: drop.page + 1, key: drop.key + 1 });
+    }
+
+    /** Stops listening to the drag's pointer, its timer and the ghost; the marks stay until clearDrag. */
+    private detachDrag(): void {
+        const press = this.press;
+        if (press) clearTimeout(press.timer);
+        this.press = null;
+        document.removeEventListener("pointermove", this.onDragMove);
+        document.removeEventListener("pointerup", this.onDragUp);
+        document.removeEventListener("pointercancel", this.onDragCancel);
+        document.removeEventListener("touchmove", this.onTouchMove);
+        document.removeEventListener("contextmenu", this.onContextMenu);
+        if (this.scrollFrame !== 0 && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this.scrollFrame);
+        this.scrollFrame = 0;
+        this.ghost?.remove();
+        this.ghost = null;
+    }
+
+    /** The lifted key, its marker and the sliding keys go. */
+    private clearDrag(): void {
+        if (this.unmounted) return;
+        this.state.drag = null;
+        this.state.drop = null;
+        this.state.slides = {};
+    }
+
+    /**
+     * What a lift leaves as it was, done once the drag ends: the key panel
+     * and the swap close, the alert line empties, and a snackbar whose
+     * time ran out during the drag goes.
+     */
+    private settleDrag(): void {
+        this.unselect();
+        this.state.error = "";
+        if (this.undoExpired) this.dropUndo();
+    }
+
+    /** Ends a press or a drag without moving anything. */
+    private endDrag(): void {
+        const lifted = this.state.drag !== null;
+        this.detachDrag();
+        if (lifted && !this.unmounted) this.settleDrag();
+        this.clearDrag();
     }
 
     // ── The live view ───────────────────────────────────────────────────────
@@ -1669,8 +2299,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return reason;
     }
 
-    private reasonOf(error: EditError): string {
+    private reasonOf(error: MoveError): string {
         switch (error) {
+            case "pinned": return this.t("streamdeck.keys.error.pinned");
+            case "page_full": return this.t("streamdeck.keys.error.page_full");
             case "json": return this.t("streamdeck.keys.error.json");
             case "too_large": return this.t("streamdeck.keys.error.too_large");
             case "shape": return this.t("streamdeck.keys.error.shape");

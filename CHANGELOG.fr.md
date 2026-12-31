@@ -1074,6 +1074,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page où il est, chaque touche et son écran, et suit chaque changement.
   Sans deck de ce modèle branché, il le dit et l'aperçu reste, même une
   fois le deck rebranché
+- **Touches du Stream Deck déplacées par glisser-déposer** — dans
+  l'éditeur des touches, tenir une touche jusqu'à ce qu'elle se soulève,
+  puis la glisser sur une autre touche, de sa page ou d'une autre : elle
+  prend cette case et les touches suivantes glissent d'une case, comme les
+  icônes d'un téléphone, en bougeant pendant le survol. Les touches de
+  page restent en place ; une touche poussée hors d'une page pleine va à
+  la case libre suivante, sur une page ajoutée à la fin au besoin, et un
+  dépôt qui dépasserait dix pages est refusé et dit. La page défile seule
+  près de ses bords, une grille plus large que l'écran près de ses côtés,
+  et « Annuler » remet la disposition comme avant, jusqu'à ce qu'un autre
+  changement soit enregistré
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

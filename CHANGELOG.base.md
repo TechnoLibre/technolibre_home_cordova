@@ -955,6 +955,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and its screen, and follows every change. With no deck of that model
   plugged in, it says so and the preview stays, also once the deck is
   plugged in again
+- **Stream Deck keys moved by drag and drop** — in the key editor, hold a
+  key until it lifts, then drag it onto another key, of its page or of
+  another: it takes that slot and the following keys shift by one, as
+  phone icons do, sliding while it hovers. Page keys stay in place; a key
+  pushed off a full page goes to the next free slot, on a page added at
+  the end if needed, and a drop that would pass ten pages is refused and
+  said. The page scrolls by itself near its edges, a grid wider than the
+  screen near its sides, and « Undo » puts the layout back as it was,
+  until another change is kept
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3691,6 +3700,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page où il est, chaque touche et son écran, et suit chaque changement.
   Sans deck de ce modèle branché, il le dit et l'aperçu reste, même une
   fois le deck rebranché
+- **Touches du Stream Deck déplacées par glisser-déposer** — dans
+  l'éditeur des touches, tenir une touche jusqu'à ce qu'elle se soulève,
+  puis la glisser sur une autre touche, de sa page ou d'une autre : elle
+  prend cette case et les touches suivantes glissent d'une case, comme les
+  icônes d'un téléphone, en bougeant pendant le survol. Les touches de
+  page restent en place ; une touche poussée hors d'une page pleine va à
+  la case libre suivante, sur une page ajoutée à la fin au besoin, et un
+  dépôt qui dépasserait dix pages est refusé et dit. La page défile seule
+  près de ses bords, une grille plus large que l'écran près de ses côtés,
+  et « Annuler » remet la disposition comme avant, jusqu'à ce qu'un autre
+  changement soit enregistré
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

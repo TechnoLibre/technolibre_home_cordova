@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 # The messages these tests read are the French ones, whatever UIA_LANG the shell exports.
 os.environ["UIA_LANG"] = "fr"
 
-from test_bench_setup import dump, node  # noqa: E402
+from test_bench_setup import RecordingDevice, dump, node  # noqa: E402
 
 from scenarios import DEFAULT, SCENARIOS  # noqa: E402
 from scenarios import streamdeck_keys as scenario  # noqa: E402
@@ -306,6 +306,149 @@ class ControlTest(unittest.TestCase):
         self.assertEqual(taps, [])
 
 
+class DragTest(unittest.TestCase):
+    def test_drag_holds_then_moves_with_input_draganddrop(self):
+        d = RecordingDevice()
+        d.drag((100, 200), (300, 200), ms=900)
+        self.assertIn(("shell", "input", "draganddrop", "100", "200", "300", "200", "900"), d.calls)
+
+    def test_drag_refused_by_an_old_input_names_it(self):
+        class Old(RecordingDevice):
+            def adb(self, *args, timeout=30, check=True):
+                return b"Error: Unknown command: draganddrop"
+
+        with self.assertRaisesRegex(UiError, "glisser-déposer refusé"):
+            Old().drag((1, 1), (2, 2))
+
+    def test_drag_key_drops_on_the_other_key_of_the_page(self):
+        nodes = parse_dump(xl_editor(UNPLUGGED_XL))
+        moves = []
+
+        class Phone:
+            def screen_size(self):
+                return (1080, 2400)
+
+            def dump(self):
+                return nodes
+
+            def drag(self, start, end):
+                moves.append((start.content_desc, end.content_desc))
+
+        with mock.patch.object(streamdeck_keys.nfc, "bring_into_view", side_effect=lambda d, f, what, nodes=None: f(nodes)):
+            streamdeck_keys.drag_key(Phone(), 5, 0)
+        self.assertEqual(moves, [("Touche 6, ligne 1, colonne 6 : vide", "Touche 1, ligne 1, colonne 1 : vide")])
+
+    def test_the_drag_check_skips_without_the_volume_key(self):
+        ctx = Ctx()
+        run = scenario.StreamDeckKeysRun(ctx)
+        run.ready = True
+        with (
+            mock.patch.object(run, "editor", return_value=parse_dump(xl_editor(UNPLUGGED_XL))),
+            self.assertRaisesRegex(ScenarioSkipped, "touche_choisie n'a pas abouti"),
+        ):
+            run.drag_and_drop()
+        self.assertFalse(run.wrote)
+
+    def test_undo_label_is_the_app_string(self):
+        self.assertEqual(streamdeck_keys.UNDO, (value("fr", "streamdeck.keys.undo"), value("en", "streamdeck.keys.undo")))
+
+
+def one_page_editor(actions: dict[int, str], undo: bool) -> str:
+    """The editor on an XL with one page, focused, and the snackbar's « Annuler » when undo."""
+    keys = [key_button("fr", i, 8, actions.get(i, EMPTY)) for i in range(32)]
+    extra = [node(value("fr", "streamdeck.keys.undo"), cls="android.widget.Button")] if undo else []
+    return dump(
+        node("Stream Deck XL", rid="deck-keys-model"),
+        status(UNPLUGGED_XL),
+        head(0, "Page 1"),
+        page_name_field(),
+        node(rid="deck-keys-grid-0", cls="android.view.View"),
+        *keys,
+        *extra,
+    )
+
+
+VOLUME = value("fr", "streamdeck.keys.action.media_volume_up")
+TOGGLE = value("fr", "streamdeck.keys.action.media_toggle")
+
+
+class UndoGoesTest(unittest.TestCase):
+    """annuler_retire: a page added after a drop takes « Annuler » away."""
+
+    def run_check(self, after_add: str, monotonic=(100.0, 101.0)):
+        ctx = Ctx()
+        run = scenario.StreamDeckKeysRun(ctx)
+        run.ready = True
+        moved = parse_dump(one_page_editor({0: VOLUME, 1: TOGGLE}, undo=True))
+        added = parse_dump(after_add)
+        back = parse_dump(one_page_editor({0: VOLUME, 1: TOGGLE}, undo=False))
+        screens = iter([moved, added, back])
+        calls: list[tuple] = []
+
+        def wait_until(d, ready, what, timeout=0):
+            nodes = next(screens)
+            if not ready(nodes):
+                raise UiError(what[0])
+            return nodes
+
+        with (
+            mock.patch.object(run, "editor", return_value=parse_dump(one_page_editor({1: TOGGLE, 5: VOLUME}, False))),
+            mock.patch.object(scenario.keys, "wait_until", side_effect=wait_until),
+            mock.patch.object(scenario.keys, "drag_key", side_effect=lambda d, a, b: calls.append(("drag", a, b))),
+            mock.patch.object(scenario.keys, "tap_control", side_effect=lambda d, label: calls.append(("tap", label))),
+            mock.patch.object(scenario.keys, "tap_sheet_row", side_effect=lambda d, *a: calls.append(("row", a[0]))),
+            mock.patch.object(scenario.time, "monotonic", side_effect=list(monotonic)),
+        ):
+            run.undo_goes()
+        return run, ctx, calls
+
+    def two_pages(self, undo: bool) -> str:
+        text = xl_editor(UNPLUGGED_XL, actions={0: VOLUME, 1: TOGGLE})
+        if undo:
+            button = node(value("fr", "streamdeck.keys.undo"), cls="android.widget.Button")
+            text = text.replace("</hierarchy>", button + "</hierarchy>")
+        return text
+
+    def test_a_page_added_after_a_drop_takes_undo_away(self):
+        run, ctx, calls = self.run_check(self.two_pages(undo=False))
+        self.assertTrue(run.wrote)
+        self.assertEqual(
+            calls,
+            [
+                ("drag", scenario.CHOSEN_KEY, 0),
+                ("tap", streamdeck_keys.PAGE_ADD),
+                ("tap", streamdeck_keys.PAGE_REMOVE),
+                ("row", streamdeck_keys.PAGE_REMOVE),
+            ],
+        )
+        self.assertTrue(any("« Annuler » disparaît" in line for line in ctx.logs))
+
+    def test_undo_still_offered_after_the_page_fails_once_the_page_is_removed(self):
+        with self.assertRaisesRegex(UiError, "« Annuler » reste"):
+            self.run_check(self.two_pages(undo=True))
+
+    def test_too_slow_to_tell_skips_once_the_page_is_removed(self):
+        with self.assertRaisesRegex(ScenarioSkipped, "trop lent"):
+            self.run_check(self.two_pages(undo=False), monotonic=(100.0, 100.0 + scenario.UNDO_SECONDS))
+
+    def test_skips_without_the_volume_key_back_in_slot_6(self):
+        run = scenario.StreamDeckKeysRun(Ctx())
+        run.ready = True
+        with (
+            mock.patch.object(run, "editor", return_value=parse_dump(one_page_editor({}, undo=False))),
+            self.assertRaisesRegex(ScenarioSkipped, "glisser_deposer n'a pas abouti"),
+        ):
+            run.undo_goes()
+        self.assertFalse(run.wrote)
+
+    def test_undo_seconds_is_the_editor_s_undo_ms(self):
+        component = ROOT.parent / "src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts"
+        source = component.read_text(encoding="utf-8")
+        m = re.search(r"export const UNDO_MS = ([\d_]+);", source)
+        self.assertIsNotNone(m)
+        self.assertEqual(scenario.UNDO_SECONDS * 1000, int(m.group(1).replace("_", "")))
+
+
 class Ctx:
     """A context that records logs and manual lines, and whose device is never used."""
 
@@ -349,7 +492,10 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(names[names.index("keep_awake") + 1], "streamdeck_keys")
         self.assertEqual(scenario.NAME, "streamdeck_keys")
         self.assertEqual(scenario.TITLE, ("Éditeur des touches du Stream Deck", "Stream Deck key editor"))
-        self.assertEqual(scenario.CHECKS, ("grille_xl", "profil_musique", "page_et_retour", "touche_choisie"))
+        self.assertEqual(
+            scenario.CHECKS,
+            ("grille_xl", "profil_musique", "page_et_retour", "touche_choisie", "glisser_deposer", "annuler_retire"),
+        )
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### `streamdeck_keys`", readme)
         section = readme.split("### `streamdeck_keys`", 1)[1].split("\n### ", 1)[0]

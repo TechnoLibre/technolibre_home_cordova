@@ -102,6 +102,8 @@ PAGE_ADD = ("Ajouter une page", "Add a page")  # streamdeck.keys.page_add
 PAGE_REMOVE = ("Supprimer la page", "Delete the page")  # streamdeck.keys.page_remove, button and sheet row
 CHANGE_ACTION = ("Changer l'action", "Change the action")  # streamdeck.keys.change_action
 SAVED = ("Disposition enregistrée.", "Layout saved.")  # streamdeck.keys.saved
+UNDO = ("Annuler", "Undo")  # streamdeck.keys.undo, the snackbar's button after a move
+UNDONE = ("Déplacement annulé.", "Move undone.")  # streamdeck.keys.undone
 
 KEY_EMPTY = ("vide", "empty")  # streamdeck.keys.key_empty, the action of an empty key
 ACTION_TOGGLE = ("Lecture / pause", "Play / pause")  # streamdeck.keys.action.media_toggle
@@ -453,6 +455,25 @@ def tap_key(d: Device, index: int, page: int = 0) -> None:
             )
         )
     d.tap(node)
+
+
+def drag_key(d: Device, index: int, onto: int, page: int = 0) -> None:
+    """Holds key index of page until it lifts, drags it onto key onto of the same page and drops it there.
+
+    Both keys are brought into view first; UiError naming a key whose
+    centre is outside the screen width (key_in_width).
+    """
+    width = d.screen_size()[0]
+    nodes = d.dump()
+    ends = []
+    for i in (index, onto):
+        what = tr(f"touche {i + 1}", f"key {i + 1}")
+        node = nfc.bring_into_view(d, lambda ns, i=i: key_node(ns, i, page), what, nodes=nodes)
+        if not key_in_width(node, width):
+            raise UiError(tr(f"{what} hors de l'écran", f"{what} off screen"))
+        nodes = d.dump()
+        ends.append(key_node(nodes, i, page) or node)
+    d.drag(ends[0], ends[1])
 
 
 def tap_control(d: Device, labels: tuple[str, ...]) -> None:

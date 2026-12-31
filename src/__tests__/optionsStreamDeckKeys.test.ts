@@ -15,13 +15,13 @@ vi.mock("../components/heading/heading_component", async () => {
 import { EventBus, mount } from "@odoo/owl";
 import { __clearPluginMocks, __setPluginMock } from "../__mocks__/@capacitor/core";
 import { SecureStoragePlugin } from "../__mocks__/capacitor-secure-storage-plugin";
-import { OptionsStreamDeckKeysComponent } from "../components/options/streamdeck/keys/options_streamdeck_keys_component";
+import { DRAG_PRESS_MS, DRAG_STICK_PX, OptionsStreamDeckKeysComponent, UNDO_MS } from "../components/options/streamdeck/keys/options_streamdeck_keys_component";
 import { t } from "../i18n";
 import type { DeckInfo, DeckLifecycleEvent, DeckModel, DeckPermissionResponse, UsbDeviceDiag } from "../plugins/streamDeckPlugin";
 import { DatabaseService } from "../services/databaseService";
 import type { MediaAlbum, MediaRoot } from "../services/media/mediaLibraryStore";
 import { addStreamDeckLayoutsTable } from "../services/migrations/addStreamDeckLayoutsTable";
-import { encodeLayout, type DeckLayout } from "../services/streamdeck/deckLayout";
+import { encodeLayout, type DeckKey, type DeckLayout } from "../services/streamdeck/deckLayout";
 import { DECK_GRIDS, DECK_MODEL_NAMES, keyCountOf } from "../services/streamdeck/deckModels";
 import { buildProfile, defaultLayout } from "../services/streamdeck/deckProfiles";
 import { DeckLayoutStore } from "../services/streamdeck/deckLayoutStore";
@@ -162,6 +162,7 @@ const q = <T extends Element = HTMLElement>(sel: string) => host.querySelector<T
 const qa = <T extends Element = HTMLElement>(sel: string) => [...host.querySelectorAll<T>(sel)];
 const statusTexts = () => qa(".deck-keys__status [role=\"status\"]").map((p) => p.textContent?.trim() ?? "");
 const alertText = () => q('[role="alert"]')?.textContent?.trim() ?? "";
+const savedText = () => q(".deck-keys__saved")?.textContent?.trim() ?? "";
 const keyButtons = () => qa<HTMLButtonElement>(".deck-keys__key");
 /** The page heads, one per page in order: each focuses its page. */
 const tabs = () => qa<HTMLButtonElement>(".deck-keys__page-head");
@@ -852,5 +853,593 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
         expect(declsOf(CSS, ".deck-keys__key:focus-visible").outline).toContain("var(--accent-color)");
         expect(declsOf(CSS, ".deck-keys__page-head[aria-current=true]")["border-color"]).toBe("var(--accent-color)");
         expect(declsOf(CSS, ".deck-keys__page--focused").border).toContain("var(--accent-color)");
+    });
+});
+
+// ── Drag and drop ────────────────────────────────────────────────────────────
+
+/** A pointer event as the WebView sends it: jsdom has no PointerEvent, so a mouse event carries its fields. */
+function pointer(type: string, x: number, y: number, target: EventTarget = document): MouseEvent {
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+    Object.defineProperties(ev, { pointerId: { value: 7 }, isPrimary: { value: true }, pointerType: { value: "touch" } });
+    target.dispatchEvent(ev);
+    return ev;
+}
+
+const held = () => new Promise((r) => setTimeout(r, DRAG_PRESS_MS + 60));
+
+/** A key of the Mini told apart by its label. */
+function lettered(label: string): DeckKey {
+    return { action: "note_new", label };
+}
+
+/** Two Mini pages: A B C _ _ › and D E F G H ‹. */
+function twoPages(): DeckLayout {
+    return {
+        v: 1, model: "mini",
+        pages: [
+            { keys: [lettered("A"), lettered("B"), lettered("C"), null, null, { action: "page_next" }] },
+            { keys: [lettered("D"), lettered("E"), lettered("F"), lettered("G"), lettered("H"), { action: "page_previous" }] },
+        ],
+    };
+}
+
+/** The labels of the stored Mini layout, page by page, "_" for an empty key, ">" and "<" for the page keys. */
+async function storedLetters(): Promise<string[]> {
+    const row = (await rowsOf(db)).find((r) => r.model === "mini");
+    const layout = JSON.parse(row?.layout ?? "null") as DeckLayout | null;
+    return (layout?.pages ?? []).map((p) => p.keys.map((k) => {
+        if (k === null) return "_";
+        if (k.action === "page_next") return ">";
+        if (k.action === "page_previous") return "<";
+        return k.label ?? "?";
+    }).join(" "));
+}
+
+/**
+ * A layout engine for jsdom, which lays nothing out: the body is a 360 x
+ * 800 viewport scrolled by its scrollTop; page p of the stack starts at
+ * PAGE_TOP + p * PAGE_H, its title band takes the first TITLE_H px, and
+ * its grid sits at GRID_LEFT, GRID_TOP in it, shifted left by its
+ * scroller's scrollLeft; key i of a grid of `cols` columns sits at
+ * (i % cols, i / cols) * (KEY + GAP) in it, KEY px square. A key's box
+ * (getBoundingClientRect, elementFromPoint) is where it is PAINTED: its
+ * rest box moved by the translate() of its inline transform. Its
+ * offset* values are its layout, which no transform moves, offsetParent
+ * its grid.
+ */
+const FAKE = { KEY: 50, GAP: 10, PAGE_TOP: 100, PAGE_H: 400, TITLE_H: 60, GRID_LEFT: 20, GRID_TOP: 80, VIEW_W: 360, VIEW_H: 800 };
+
+function fakeRect(left: number, top: number, width: number, height: number): DOMRect {
+    return { left, top, right: left + width, bottom: top + height, x: left, y: top, width, height, toJSON() { return { left, top, width, height }; } } as DOMRect;
+}
+
+function fakeCols(): number {
+    return DECK_GRIDS[(modelSelect()?.value ?? "mini") as DeckModel].cols;
+}
+
+function fakeKeyOffset(el: HTMLElement): { left: number; top: number } {
+    const i = Number(el.dataset.key);
+    const cols = fakeCols();
+    return { left: (i % cols) * (FAKE.KEY + FAKE.GAP), top: Math.floor(i / cols) * (FAKE.KEY + FAKE.GAP) };
+}
+
+function fakePageTop(page: Element): number {
+    const p = Number((page as HTMLElement).dataset.page);
+    const body = page.closest<HTMLElement>(".deck-keys__body");
+    return FAKE.PAGE_TOP + p * FAKE.PAGE_H - (body?.scrollTop ?? 0);
+}
+
+function fakeGridRect(grid: HTMLElement): DOMRect {
+    const page = grid.closest(".deck-keys__page[data-page]")!;
+    const cols = fakeCols();
+    const rows = Math.ceil(grid.querySelectorAll(".deck-keys__key").length / cols);
+    const scroller = grid.parentElement!;
+    return fakeRect(FAKE.GRID_LEFT - scroller.scrollLeft, fakePageTop(page) + FAKE.GRID_TOP,
+        cols * (FAKE.KEY + FAKE.GAP) - FAKE.GAP, rows * (FAKE.KEY + FAKE.GAP) - FAKE.GAP);
+}
+
+/** The translate() of el's inline transform, 0 for none or a scale. */
+function fakeShift(el: HTMLElement): { x: number; y: number } {
+    const m = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(el.style.transform);
+    return m ? { x: parseFloat(m[1]), y: parseFloat(m[2]) } : { x: 0, y: 0 };
+}
+
+function fakeBox(el: Element): DOMRect {
+    if (!(el instanceof HTMLElement) || !el.closest(".deck-keys__stack")) {
+        return el instanceof HTMLElement && el.classList.contains("deck-keys__body")
+            ? fakeRect(0, 0, FAKE.VIEW_W, FAKE.VIEW_H) : fakeRect(0, 0, 0, 0);
+    }
+    if (el.matches(".deck-keys__page[data-page]")) return fakeRect(0, fakePageTop(el), FAKE.VIEW_W, FAKE.PAGE_H - 20);
+    if (el.matches(".deck-keys__page-title")) return fakeRect(0, fakePageTop(el.closest(".deck-keys__page")!), FAKE.VIEW_W, FAKE.TITLE_H);
+    if (el.matches(".deck-keys__grid")) return fakeGridRect(el);
+    if (el.matches(".deck-keys__grid-scroll")) {
+        const g = fakeGridRect(el.querySelector<HTMLElement>(".deck-keys__grid")!);
+        return fakeRect(FAKE.GRID_LEFT, g.top, Math.min(g.width, FAKE.VIEW_W - 2 * FAKE.GRID_LEFT), g.height);
+    }
+    if (el.matches(".deck-keys__key[data-key]")) {
+        const g = fakeGridRect(el.closest<HTMLElement>(".deck-keys__grid")!);
+        const o = fakeKeyOffset(el);
+        const s = fakeShift(el);
+        return fakeRect(g.left + o.left + s.x, g.top + o.top + s.y, FAKE.KEY, FAKE.KEY);
+    }
+    return fakeRect(0, 0, 0, 0);
+}
+
+const inBox = (r: DOMRect, x: number, y: number) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+
+/** What the browser's hit test finds at x, y: the painted key on top, else the grid, the title, the page, the body. */
+function fakeHit(x: number, y: number): Element | null {
+    const keys = [...document.querySelectorAll<HTMLElement>(".deck-keys__stack .deck-keys__key")].reverse();
+    const key = keys.find((k) => inBox(fakeBox(k), x, y));
+    if (key) return key;
+    for (const sel of [".deck-keys__stack .deck-keys__grid", ".deck-keys__stack .deck-keys__page-title", ".deck-keys__stack .deck-keys__page"]) {
+        const el = [...document.querySelectorAll(sel)].find((e) => inBox(fakeBox(e), x, y));
+        if (el) return el;
+    }
+    return document.querySelector(".deck-keys__body");
+}
+
+/** The centre of el's box where it sits at rest (a key without its slide). */
+function restPoint(el: Element): { x: number; y: number } {
+    const saved = el instanceof HTMLElement ? el.style.transform : "";
+    if (el instanceof HTMLElement) el.style.transform = "";
+    const r = fakeBox(el);
+    if (el instanceof HTMLElement) el.style.transform = saved;
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+describe("OptionsStreamDeckKeysComponent — drag and drop", () => {
+    beforeEach(() => {
+        Object.defineProperty(document, "elementFromPoint", { configurable: true, value: vi.fn(fakeHit) });
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) { return fakeBox(this); });
+        vi.spyOn(Element.prototype, "scrollTop", "get").mockReturnValue(0);
+        vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(() => {});
+        vi.spyOn(Element.prototype, "scrollLeft", "get").mockReturnValue(0);
+        vi.spyOn(Element.prototype, "scrollLeft", "set").mockImplementation(() => {});
+        const isKey = (el: HTMLElement) => el.matches(".deck-keys__stack .deck-keys__key[data-key]");
+        vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+            return isKey(this) ? fakeKeyOffset(this).left : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+            return isKey(this) ? fakeKeyOffset(this).top : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+            return isKey(this) ? FAKE.KEY : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+            return isKey(this) ? FAKE.KEY : 0;
+        });
+        vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(function (this: HTMLElement) {
+            return isKey(this) ? this.closest(".deck-keys__grid") : null;
+        });
+    });
+
+    afterEach(() => {
+        delete (document as { elementFromPoint?: unknown }).elementFromPoint;
+    });
+
+    async function mountTwoPages(): Promise<void> {
+        await insertRow(db, "mini", encodeLayout(twoPages()));
+        await mountPage(storeOver(db));
+        expect(modelSelect().value).toBe("mini");
+    }
+
+    /** Lifts key key of page where it sits. */
+    async function lift(page: number, key: number): Promise<void> {
+        const at = restPoint(pageKeys(page)[key]);
+        pointer("pointerdown", at.x, at.y, pageKeys(page)[key]);
+        await held();
+        await settle();
+    }
+
+    /** Moves the lifted key to x, y. */
+    async function moveTo(x: number, y: number): Promise<void> {
+        pointer("pointermove", x, y);
+        await settle();
+    }
+
+    /** Moves the lifted key over the centre of el at rest. */
+    async function moveOver(el: Element): Promise<{ x: number; y: number }> {
+        const at = restPoint(el);
+        await moveTo(at.x, at.y);
+        return at;
+    }
+
+    /** Holds key key of page, then moves over target and releases there. */
+    async function dragTo(page: number, key: number, target: Element): Promise<void> {
+        await lift(page, key);
+        const at = await moveOver(target);
+        pointer("pointerup", at.x, at.y);
+        await settle();
+    }
+
+    /** The drop marker shown: "page:key:side", "page<p>" for a page, "" for none. */
+    function marker(): string {
+        const k = q(".deck-keys__key--drop-before, .deck-keys__key--drop-after, .deck-keys__key--refused");
+        if (k) return `${k.dataset.page}:${k.dataset.key}:${/drop-before|drop-after|refused/.exec(k.className)![0]}`;
+        const p = q(".deck-keys__page--drop");
+        return p ? `page${p.dataset.page}` : "";
+    }
+
+    /** The inline transform of every key of the stack, in order. */
+    const slides = () => qa(".deck-keys__stack .deck-keys__key").map((k) => k.style.transform);
+
+    it("a held key lifts, the slot it would take is marked, and the drop inserts it there", async () => {
+        await mountTwoPages();
+        await lift(0, 2);
+        expect(pageKeys(0)[2].classList.contains("deck-keys__key--lifted")).toBe(true);
+        expect(document.querySelector(".deck-keys__ghost")).not.toBeNull();
+        expect(q(".deck-keys__stack")?.classList.contains("deck-keys__stack--dragging")).toBe(true);
+        expect(q(".deck-keys__drag")?.textContent).toBe(t("streamdeck.keys.drag_lifted", { page: 1, key: 3 }));
+        // Over its own slot, no marker: it would land where it is.
+        await moveOver(pageKeys(0)[2]);
+        expect(qa(".deck-keys__key--drop-before, .deck-keys__key--drop-after")).toHaveLength(0);
+        const at = await moveOver(pageKeys(0)[0]);
+        expect(pageKeys(0)[0].classList.contains("deck-keys__key--drop-before")).toBe(true);
+        // A and B slide one slot right, from where they sit at rest.
+        expect(pageKeys(0)[0].style.transform).toBe("translate(60px, 0px)");
+        expect(pageKeys(0)[1].style.transform).toBe("translate(60px, 0px)");
+        expect(q(".deck-keys__drag")?.textContent).toBe(t("streamdeck.keys.drag_over", { page: 1, key: 1 }));
+        pointer("pointerup", at.x, at.y);
+        await settle();
+        expect(await storedLetters()).toEqual(["C A B _ _ >", "D E F G H <"]);
+        expect(document.querySelector(".deck-keys__ghost")).toBeNull();
+        expect(qa(".deck-keys__key--lifted")).toHaveLength(0);
+        expect(pageKeys(0)[0].getAttribute("style")).not.toContain("transform");
+        expect(q(".deck-keys__snackbar-text")?.textContent).toBe(t("streamdeck.keys.move_done", { page: 1, key: 1 }));
+        // The click that follows the release selects nothing.
+        pageKeys(0)[0].click();
+        await settle();
+        expect(q("#deck-keys-panel-title")).toBeNull();
+    });
+
+    it("« Annuler » restores the layout before the drop, exactly", async () => {
+        await mountTwoPages();
+        const before = encodeLayout(twoPages());
+        await dragTo(0, 0, pageKeys(1)[1]);
+        // Page 2 was full: H went on to a page added at the end, which the undo takes away again.
+        expect(await storedLetters()).toEqual(["_ B C _ _ >", "D A E F G <", "H _ _ _ _ >"]);
+        buttonText(t("streamdeck.keys.undo"))!.click();
+        await settle();
+        expect((await rowsOf(db)).find((r) => r.model === "mini")?.layout).toBe(before);
+        expect(q(".deck-keys__snackbar")).toBeNull();
+        expect(savedText()).toBe(t("streamdeck.keys.undone"));
+        expect(tabs()).toHaveLength(2);
+    });
+
+    it("« Annuler » goes when another model is chosen", async () => {
+        await mountTwoPages();
+        await dragTo(0, 2, pageKeys(0)[0]);
+        expect(q(".deck-keys__snackbar")).not.toBeNull();
+        await pickModel("mk2");
+        expect(q(".deck-keys__snackbar")).toBeNull();
+    });
+
+    it("« Annuler » goes once another edit is kept: it never takes that edit back", async () => {
+        await mountTwoPages();
+        await dragTo(0, 2, pageKeys(0)[0]);
+        expect(q(".deck-keys__snackbar")).not.toBeNull();
+        const name = q<HTMLInputElement>("#deck-keys-page-name")!;
+        name.value = "Sons";
+        name.dispatchEvent(new Event("change"));
+        await settle();
+        expect(q(".deck-keys__snackbar")).toBeNull();
+        const row = JSON.parse((await rowsOf(db)).find((r) => r.model === "mini")!.layout) as DeckLayout;
+        expect(row.pages[0].name).toBe("Sons");
+        expect(await storedLetters()).toEqual(["C A B _ _ >", "D E F G H <"]);
+        // A reset takes it away too: nothing older than the reset comes back.
+        await dragTo(0, 0, pageKeys(0)[1]);
+        expect(q(".deck-keys__snackbar")).not.toBeNull();
+        buttonText(t("streamdeck.keys.reset"))!.click();
+        await settle();
+        await choose("reset");
+        expect(q(".deck-keys__snackbar")).toBeNull();
+    });
+
+    it("« Annuler » leaves no key selected that the undo moved under it", async () => {
+        await mountTwoPages();
+        await dragTo(0, 2, pageKeys(0)[0]);
+        // C landed in slot 1; A, now in slot 2, is selected, then the undo puts C back there.
+        await new Promise((r) => setTimeout(r, 450));
+        pageKeys(0)[1].click();
+        await settle();
+        expect(q("#deck-keys-panel-title")).not.toBeNull();
+        buttonText(t("streamdeck.keys.undo"))!.click();
+        await settle();
+        expect(await storedLetters()).toEqual(["A B C _ _ >", "D E F G H <"]);
+        expect(q("#deck-keys-panel-title")).toBeNull();
+        expect(qa(".deck-keys__key--selected")).toHaveLength(0);
+    });
+
+    it("a full page pushes its last key on, adding a page, and says so", async () => {
+        await mountTwoPages();
+        await dragTo(0, 1, pageKeys(1)[0]);
+        expect(await storedLetters()).toEqual(["A _ C _ _ >", "B D E F G <", "H _ _ _ _ >"]);
+        expect(q(".deck-keys__snackbar-text")?.textContent).toBe([
+            t("streamdeck.keys.move_done", { page: 2, key: 1 }),
+            t("streamdeck.keys.move_pushed", { page: 3, key: 1 }),
+            t("streamdeck.keys.move_added_page"),
+        ].join(" "));
+        expect(showPage).toHaveBeenLastCalledWith("mini", 1);
+        expect(tabs()).toHaveLength(3);
+    });
+
+    it("a drop on a page key is refused, said, and saves nothing", async () => {
+        await mountTwoPages();
+        const store = await rowsOf(db);
+        await lift(0, 0);
+        const at = await moveOver(pageKeys(0)[5]);
+        expect(pageKeys(0)[5].classList.contains("deck-keys__key--refused")).toBe(true);
+        expect(q(".deck-keys__drag")?.textContent).toBe(t("streamdeck.keys.error_at", {
+            page: 1, key: 6, reason: t("streamdeck.keys.error.pinned"),
+        }));
+        pointer("pointerup", at.x, at.y);
+        await settle();
+        expect(alertText()).toBe(t("streamdeck.keys.error_at", { page: 1, key: 6, reason: t("streamdeck.keys.error.pinned") }));
+        expect(await rowsOf(db)).toEqual(store);
+        expect(q(".deck-keys__snackbar")).toBeNull();
+    });
+
+    it("a drop on a page itself takes its first free slot", async () => {
+        await mountTwoPages();
+        await dragTo(1, 0, qa(".deck-keys__page")[0].querySelector(".deck-keys__page-title")!);
+        expect(await storedLetters()).toEqual(["A B C D _ >", "_ E F G H <"]);
+    });
+
+    it("the drag's live region lies over the pages' hint, out of the flow, so the pages never move", async () => {
+        await mountTwoPages();
+        const cue = q(".deck-keys__cue")!;
+        expect(q(".deck-keys__drag")?.parentElement).toBe(cue);
+        expect(cue.querySelector(".deck-keys__hint")?.textContent).toBe(t("streamdeck.keys.pages_hint"));
+        expect(cue.nextElementSibling).toBe(q(".deck-keys__stack"));
+        expect(cue.classList.contains("deck-keys__cue--pages")).toBe(true);
+        const css = sheet("components/options/streamdeck/keys/options_streamdeck_keys_component.scss");
+        expect(declsOf(css, ".deck-keys__cue").position).toBe("relative");
+        expect(declsOf(css, ".deck-keys__cue--pages")["min-height"]).toBe("4.05em");
+        const drag = declsOf(css, ".deck-keys__drag");
+        expect([drag.position, drag.top, drag.left, drag.right, drag.overflow, drag["-webkit-line-clamp"]]).toEqual(["absolute", "0", "0", "0", "hidden", "3"]);
+        // Its height is its own, three clamped lines at most: stretched to a
+        // cue taller than three lines, Blink paints the fourth line under the
+        // ellipsis. max-height keeps it inside a cue that has no hint.
+        expect([drag.inset, drag.bottom, drag.height]).toEqual([undefined, undefined, undefined]);
+        expect(drag["max-height"]).toBe("100%");
+        expect(declsOf(css, ".deck-keys__cue--dragging .deck-keys__hint").visibility).toBe("hidden");
+        await lift(0, 2);
+        expect(cue.classList.contains("deck-keys__cue--dragging")).toBe(true);
+        expect(q(".deck-keys__drag")?.getAttribute("role")).toBe("status");
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await settle();
+        expect(cue.classList.contains("deck-keys__cue--dragging")).toBe(false);
+        expect(q(".deck-keys__drag")?.textContent).toBe("");
+    });
+
+    it("a lift keeps the key panel and the alert line until the drag ends", async () => {
+        await mountTwoPages();
+        await lift(0, 0);
+        const at = await moveOver(pageKeys(0)[5]);
+        pointer("pointerup", at.x, at.y);
+        await settle();
+        const refusal = t("streamdeck.keys.error_at", { page: 1, key: 6, reason: t("streamdeck.keys.error.pinned") });
+        expect(alertText()).toBe(refusal);
+        await new Promise((r) => setTimeout(r, 450));
+        pageKeys(0)[1].click();
+        await settle();
+        expect(q("#deck-keys-panel-title")).not.toBeNull();
+        await lift(0, 2);
+        expect(pageKeys(0)[2].classList.contains("deck-keys__key--lifted")).toBe(true);
+        expect(q("#deck-keys-panel-title")).not.toBeNull();
+        expect(alertText()).toBe(refusal);
+        // Only the lifted key and the target are marked while the key is dragged.
+        expect(qa(".deck-keys__key--selected")).toHaveLength(0);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await settle();
+        expect(q("#deck-keys-panel-title")).toBeNull();
+        expect(alertText()).toBe("");
+    });
+
+    it("« Annuler » whose time runs out during a drag stays until the drag ends", async () => {
+        const realSetTimeout = globalThis.setTimeout;
+        let expire: (() => void) | null = null;
+        vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number, ...args: unknown[]) => {
+            if (ms === UNDO_MS) {
+                expire = fn;
+                return 0 as unknown as ReturnType<typeof setTimeout>;
+            }
+            return realSetTimeout(fn, ms, ...args);
+        }) as typeof setTimeout);
+        await mountTwoPages();
+        await dragTo(0, 2, pageKeys(0)[0]);
+        expect(q(".deck-keys__snackbar")).not.toBeNull();
+        await new Promise((r) => realSetTimeout(r, 450));
+        await lift(0, 1);
+        expect(pageKeys(0)[1].classList.contains("deck-keys__key--lifted")).toBe(true);
+        expect(expire).not.toBeNull();
+        expire!();
+        await settle();
+        expect(q(".deck-keys__snackbar")).not.toBeNull();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await settle();
+        expect(q(".deck-keys__snackbar")).toBeNull();
+    });
+
+    it("a finger held still over a key that slides away keeps its target and its slides", async () => {
+        await mountTwoPages();
+        await lift(0, 0);
+        // A forward move: B and C slide left, C out from under the finger, slot 3 left empty there.
+        const at = await moveOver(pageKeys(0)[2]);
+        expect(marker()).toBe("0:2:drop-after");
+        expect(pageKeys(0)[2].style.transform).toBe("translate(-60px, 0px)");
+        const shown = slides();
+        for (let i = 0; i < 4; i++) {
+            await moveTo(at.x, at.y);
+            expect(marker()).toBe("0:2:drop-after");
+            expect(slides()).toEqual(shown);
+        }
+    });
+
+    it("the slot a key slid out of, and a neighbour slid over another slot, do not change the target", async () => {
+        await mountTwoPages();
+        await lift(0, 2);
+        // A backward move: A and B slide right, slot 1 is empty where it is painted.
+        const a = await moveOver(pageKeys(0)[0]);
+        expect(marker()).toBe("0:0:drop-before");
+        await moveTo(a.x, a.y);
+        expect(marker()).toBe("0:0:drop-before");
+        // Over slot 2, where A is painted now: slot 2 is the target, B's slot, not A's.
+        expect(document.elementFromPoint(restPoint(pageKeys(0)[1]).x, restPoint(pageKeys(0)[1]).y)).toBe(pageKeys(0)[0]);
+        const b = await moveOver(pageKeys(0)[1]);
+        expect(marker()).toBe("0:1:drop-before");
+        expect(pageKeys(0)[0].style.transform).toBe("");
+        expect(pageKeys(0)[1].style.transform).toBe("translate(60px, 0px)");
+        await moveTo(b.x, b.y);
+        expect(marker()).toBe("0:1:drop-before");
+    });
+
+    it("a point in the gap between two slots of a grid targets the nearest slot", async () => {
+        await mountTwoPages();
+        await lift(0, 2);
+        const title = qa(".deck-keys__page")[0].querySelector(".deck-keys__page-title")!;
+        const k0 = restPoint(pageKeys(0)[0]);
+        const half = FAKE.KEY / 2;
+        // Between A (slot 1) and B (slot 2), each time from the page's title: 2 px past A, then 2 px short of B.
+        await moveTo(k0.x + half + 2, k0.y);
+        expect(marker()).toBe("0:0:drop-before");
+        await moveOver(title);
+        await moveTo(k0.x + half + FAKE.GAP - 2, k0.y);
+        expect(marker()).toBe("0:1:drop-before");
+        // Between the two rows, nearer the second: slot 5, the empty one under B.
+        await moveOver(title);
+        await moveTo(k0.x + FAKE.KEY + FAKE.GAP, k0.y + half + FAKE.GAP - 2);
+        expect(marker()).toBe("0:4:drop-after");
+    });
+
+    it("a finger resting on the line between two slots keeps the slot it came from", async () => {
+        await mountTwoPages();
+        await lift(0, 2);
+        const b = await moveOver(pageKeys(0)[1]);
+        expect(marker()).toBe("0:1:drop-before");
+        const shown = slides();
+        // The middle of the gap between A and B, the finger trembling a pixel either side.
+        const mid = b.x - FAKE.KEY / 2 - FAKE.GAP / 2;
+        for (const dx of [0, -1, 1, -1, 1, -2, 2]) {
+            await moveTo(mid + dx, b.y);
+            expect(marker()).toBe("0:1:drop-before");
+            expect(slides()).toEqual(shown);
+        }
+        // Further than DRAG_STICK_PX past B's edge: A takes the target.
+        await moveTo(b.x - FAKE.KEY / 2 - DRAG_STICK_PX - 1, b.y);
+        expect(marker()).toBe("0:0:drop-before");
+        // The grid's bottom edge: the slot stays within DRAG_STICK_PX outside the grid, then the page takes it.
+        const a = restPoint(pageKeys(0)[3]);
+        await moveTo(a.x, a.y);
+        expect(marker()).toBe("0:3:drop-after");
+        await moveTo(a.x, a.y + FAKE.KEY / 2 + DRAG_STICK_PX);
+        expect(marker()).toBe("0:3:drop-after");
+        await moveTo(a.x, a.y + FAKE.KEY / 2 + DRAG_STICK_PX + 1);
+        expect(marker()).toBe("page0");
+    });
+
+    it("a page is the target only outside its grid: its title, under its grid; nothing between pages", async () => {
+        await mountTwoPages();
+        await lift(1, 0);
+        await moveOver(qa(".deck-keys__page")[0].querySelector(".deck-keys__page-title")!);
+        expect(marker()).toBe("page0");
+        await moveOver(pageKeys(0)[1]);
+        expect(marker()).toBe("0:1:drop-before");
+        const page = qa(".deck-keys__page")[0].getBoundingClientRect();
+        await moveTo(page.left + 200, page.bottom - 20);
+        expect(marker()).toBe("page0");
+        await moveTo(page.left + 200, page.bottom + 10);
+        expect(marker()).toBe("");
+    });
+
+    it("the target follows the page's scroll and the grid's sideways scroll, and stops at the grid's visible edge", async () => {
+        await mountTwoPages();
+        // Both at the end of their scroll: the edge bands move neither.
+        Object.defineProperty(q(".deck-keys__body")!, "scrollTop", { configurable: true, get: () => 100, set: () => {} });
+        const scroller = qa(".deck-keys__stack .deck-keys__grid-scroll")[1];
+        Object.defineProperty(scroller, "scrollLeft", { configurable: true, get: () => 60, set: () => {} });
+        await lift(0, 0);
+        await moveOver(pageKeys(1)[1]);
+        expect(marker()).toBe("1:1:drop-before");
+        await moveOver(pageKeys(1)[4]);
+        expect(marker()).toBe("1:4:drop-before");
+        // Slot 1 is scrolled out at the left of its scroller: a point left of the scroller is on the page, not the grid.
+        const s = scroller.getBoundingClientRect();
+        await moveTo(s.left - 5, restPoint(pageKeys(1)[0]).y);
+        expect(marker()).toBe("page1");
+    });
+
+    it("a lifted key held at the side of a grid wider than the screen scrolls that grid sideways", async () => {
+        await mountTwoPages();
+        const rect = (left: number, top: number, right: number, bottom: number) => () =>
+            ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON() {} }) as DOMRect;
+        q(".deck-keys__body")!.getBoundingClientRect = rect(0, 0, 360, 2000);
+        const rows = qa(".deck-keys__stack .deck-keys__grid-scroll");
+        const lefts: number[] = [];
+        rows.forEach((row, i) => {
+            row.getBoundingClientRect = rect(16, 300 + i * 400, 344, 500 + i * 400);
+            let left = 0;
+            Object.defineProperty(row, "scrollLeft", {
+                configurable: true,
+                get: () => left,
+                set: (v: number) => { left = Math.max(0, Math.min(120, v)); lefts[i] = left; },
+            });
+        });
+        pointer("pointerdown", 100, 400, pageKeys(0)[0]);
+        await held();
+        await settle();
+        // At the right side of page 2's grid: that grid scrolls right, page 1's stays.
+        pointer("pointermove", 340, 800);
+        await settle();
+        expect(rows[1].scrollLeft).toBeGreaterThan(0);
+        expect(rows[0].scrollLeft).toBe(0);
+        // Then at its left side: it scrolls back.
+        const right = rows[1].scrollLeft;
+        pointer("pointermove", 20, 800);
+        await settle();
+        expect(rows[1].scrollLeft).toBeLessThan(right);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await settle();
+    });
+
+    it("a press that moves before it lifts is a scroll: nothing lifts", async () => {
+        await mountTwoPages();
+        pointer("pointerdown", 10, 10, pageKeys(0)[0]);
+        pointer("pointermove", 10, 40);
+        await held();
+        await settle();
+        expect(qa(".deck-keys__key--lifted")).toHaveLength(0);
+        expect(document.querySelector(".deck-keys__ghost")).toBeNull();
+    });
+
+    it("a press released before it lifts is a tap: the key's panel opens", async () => {
+        await mountTwoPages();
+        pointer("pointerdown", 10, 10, pageKeys(0)[1]);
+        pointer("pointerup", 10, 10);
+        pageKeys(0)[1].click();
+        await held();
+        await settle();
+        expect(qa(".deck-keys__key--lifted")).toHaveLength(0);
+        expect(q("#deck-keys-panel-title")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 2, row: 1, col: 2 }));
+    });
+
+    it("Escape puts the lifted key back, and an empty key does not lift", async () => {
+        await mountTwoPages();
+        const store = await rowsOf(db);
+        pointer("pointerdown", 10, 10, pageKeys(0)[0]);
+        await held();
+        await settle();
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        await settle();
+        expect(qa(".deck-keys__key--lifted")).toHaveLength(0);
+        expect(document.querySelector(".deck-keys__ghost")).toBeNull();
+        pointer("pointerdown", 10, 10, pageKeys(0)[3]);
+        await held();
+        await settle();
+        expect(qa(".deck-keys__key--lifted")).toHaveLength(0);
+        pointer("pointerup", 10, 10);
+        expect(await rowsOf(db)).toEqual(store);
     });
 });

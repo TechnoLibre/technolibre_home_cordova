@@ -915,6 +915,8 @@ défile pas de côté, et une touche dont le centre sort de l'écran fait
 | `profil_musique` | « Musique », confirmé par « Appliquer » : la disposition se lit enregistrée, et la touche 2 (indice 1) nomme « Lecture / pause » |
 | `page_et_retour` | « Ajouter une page » donne deux pages l'une sous l'autre, la nouvelle choisie (le champ du nom de page sous son en-tête), sa dernière touche « Page suivante » ; « Supprimer la page », confirmé, n'en laisse qu'une. Ignorée quand la page 1 n'a plus de touche vide (24 albums ou plus) : la nouvelle page serait refusée |
 | `touche_choisie` | la touche 6 (indice 5) prend « Monter le volume » dans la feuille des actions, puis l'icône « Étoile » ; son nom accessible nomme encore l'action, et la case de l'icône se lit cochée quand le dump en donne l'état |
+| `glisser_deposer` | la touche 6, réglée par `touche_choisie`, tenue jusqu'à ce qu'elle se soulève puis déposée sur la touche 1 (`input draganddrop`, Android 7 ou plus) : la touche 1 nomme « Monter le volume » et la touche 2 l'action qu'avait la touche 1 ; « Annuler » les remet. Ignorée quand `touche_choisie` n'a pas abouti |
+| `annuler_retire` | la touche 6 de nouveau déposée sur la touche 1, puis « Ajouter une page » pendant que « Annuler » s'affiche : « Annuler » disparaît, puisqu'il reprendrait la page ajoutée ; la page est ensuite supprimée. Ignorée quand `glisser_deposer` n'a pas remis le volume en touche 6, quand la page 1 n'a plus de touche vide, ou quand la page a mis 8 s ou plus à paraître (« Annuler » part alors seul, ce qui ne prouve rien) |
 
 À la fin, si une vérification a écrit, « Revenir au profil Notes par
 défaut » puis « Effacer » remettent le XL sans disposition, ce qui est sûr
@@ -1719,7 +1721,9 @@ Python standard library only, nothing installed on the phone.
   unplugged deck line (a plugged XL fails, and the rest skip); « Musique »
   applied, key 1 « Lecture / pause »; a page added (two tabs, its last key
   « Page suivante ») then removed; key 5 set to « Monter le volume » with
-  the icon « Étoile ». Writes the XL row of `streamdeck_layouts` only
+  the icon « Étoile »; that key dropped on key 1, then « Annuler »; dropped
+  again, then a page added: « Annuler » goes, and the page is removed.
+  Writes the XL row of `streamdeck_layouts` only
   when there was none, erased at the end. No sound, no note.
 - `home_custom`: Options, the search « accueil », the row
   « Personnaliser l'accueil ». The page lists the eight shortcuts with

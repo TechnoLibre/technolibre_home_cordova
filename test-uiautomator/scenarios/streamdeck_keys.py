@@ -21,7 +21,17 @@ the home screen (Options, the search « touches », the Stream Deck row,
 - ``touche_choisie``: key 6 (index 5) gets « Monter le volume » from the
   action sheet, then the icon « Étoile »; its label names the action
   again once the icon is set, and the icon radio reads checked when the
-  dump exposes its state.
+  dump exposes its state;
+- ``glisser_deposer``: key 6 (index 5), the volume key touche_choisie set,
+  is held until it lifts and dropped on key 1 (``input draganddrop``): key
+  1 now names « Monter le volume » and key 2 the action key 1 had, the
+  keys between having slid by one; « Annuler » then puts both back;
+- ``annuler_retire``: key 6 dragged onto key 1 again, then « Ajouter une
+  page » while « Annuler » shows: « Annuler » must go, since it would
+  take the added page back; the page is then removed. Skipped when
+  glisser_deposer did not put the volume key back in slot 6, when page 1
+  has no empty key, or when the page took UNDO_SECONDS or more to show
+  (« Annuler » goes by itself then, which proves nothing).
 
 At the end, when a check wrote anything, the XL layout is erased
 (« Revenir au profil Notes par défaut », « Effacer »), which is safe
@@ -32,6 +42,8 @@ when there was none, erased at the end. No sound, no note, nothing sent.
 
 from __future__ import annotations
 
+import time
+
 from uia import streamdeck_keys as keys
 from uia.errors import ScenarioSkipped, UiError
 from uia.lang import tr
@@ -39,7 +51,7 @@ from uia.lang import tr
 NAME = "streamdeck_keys"
 TITLE = ("Éditeur des touches du Stream Deck", "Stream Deck key editor")
 
-CHECKS = ("grille_xl", "profil_musique", "page_et_retour", "touche_choisie")
+CHECKS = ("grille_xl", "profil_musique", "page_et_retour", "touche_choisie", "glisser_deposer", "annuler_retire")
 
 STORED = (
     "une disposition XL est déjà enregistrée : rien n'est touché",
@@ -52,6 +64,8 @@ NOT_READY = ("grille_xl n'a pas abouti : rien n'est écrit", "grille_xl did not 
 TOGGLE_KEY = 1
 CHOSEN_KEY = 5
 LAST_KEY = keys.XL_ROWS * keys.XL_COLS - 1
+#: How long « Annuler » stays by itself after a move: UNDO_MS of the editor, in seconds.
+UNDO_SECONDS = 8
 
 # streamdeck.keys.page_remove_title and reset_title, the titles of the confirmations.
 REMOVE_TITLE = (r"Supprimer la page \d+ \?", r"Delete page \d+\?")
@@ -242,6 +256,120 @@ class StreamDeckKeysRun:
         label = keys.key_labels(nodes, 0)[CHOSEN_KEY]
         self.ctx.log(tr(f"✓ {label} ; {icon}", f"✓ {label}; {icon}"))
 
+    def drag_and_drop(self) -> None:
+        """Key 6 (index 5) dragged onto key 1: it takes key 1's slot, key 1 slides to key 2; « Annuler » puts them back."""
+        self._need()
+        d = self.ctx.device
+        nodes = self.editor()
+        moved, first = keys.key_action(nodes, CHOSEN_KEY), keys.key_action(nodes, 0)
+        if moved not in keys.ACTION_VOLUME_UP:
+            raise ScenarioSkipped(
+                tr(
+                    f"touche {CHOSEN_KEY + 1} : {moved!r}, touche_choisie n'a pas abouti",
+                    f"key {CHOSEN_KEY + 1}: {moved!r}, touche_choisie did not complete",
+                )
+            )
+        self.wrote = True
+        keys.drag_key(d, CHOSEN_KEY, 0)
+        nodes = keys.wait_until(
+            d,
+            lambda ns: keys.key_action(ns, 0) in keys.ACTION_VOLUME_UP and keys.control(ns, keys.UNDO) is not None,
+            (
+                f"la touche {CHOSEN_KEY + 1} glissée ne prend pas la place de la touche 1",
+                f"key {CHOSEN_KEY + 1} dragged does not take key 1's slot",
+            ),
+        )
+        second = keys.key_action(nodes, 1)
+        if second != first:
+            raise UiError(
+                tr(
+                    f"touche 2 : {second!r} au lieu de {first!r}, l'ancienne touche 1",
+                    f"key 2: {second!r} instead of {first!r}, the former key 1",
+                )
+            )
+        self.ctx.log(
+            tr(
+                f"✓ touche {CHOSEN_KEY + 1} déposée sur la touche 1 ; « {first} » glisse en touche 2",
+                f"✓ key {CHOSEN_KEY + 1} dropped on key 1; « {first} » slides to key 2",
+            )
+        )
+        keys.tap_control(d, keys.UNDO)
+        keys.wait_until(
+            d,
+            lambda ns: keys.key_action(ns, 0) == first and keys.key_action(ns, CHOSEN_KEY) in keys.ACTION_VOLUME_UP,
+            ("« Annuler » ne remet pas les touches", "« Annuler » does not put the keys back"),
+        )
+        self.ctx.log(tr("✓ « Annuler » remet les touches en place", "✓ « Annuler » puts the keys back"))
+
+    def undo_goes(self) -> None:
+        """Key 6 dropped on key 1, then a page added while « Annuler » shows: « Annuler » goes; the page goes too."""
+        self._need()
+        d = self.ctx.device
+        nodes = self.editor()
+        if keys.key_action(nodes, CHOSEN_KEY) not in keys.ACTION_VOLUME_UP:
+            raise ScenarioSkipped(
+                tr(
+                    f"touche {CHOSEN_KEY + 1} sans le volume : glisser_deposer n'a pas abouti",
+                    f"key {CHOSEN_KEY + 1} without the volume: glisser_deposer did not complete",
+                )
+            )
+        actions = [keys.parse_key_label(t)[3] for t in keys.key_labels(nodes, 0)]
+        if len(keys.page_heads(nodes)) != 1 or not any(a in keys.KEY_EMPTY for a in actions):
+            raise ScenarioSkipped(
+                tr(
+                    "pas une seule page avec une touche vide : la nouvelle page serait refusée",
+                    "not a single page with an empty key: the new page would be refused",
+                )
+            )
+        self.wrote = True
+        keys.drag_key(d, CHOSEN_KEY, 0)
+        keys.wait_until(
+            d,
+            lambda ns: keys.key_action(ns, 0) in keys.ACTION_VOLUME_UP and keys.control(ns, keys.UNDO) is not None,
+            (
+                f"la touche {CHOSEN_KEY + 1} glissée ne prend pas la place de la touche 1",
+                f"key {CHOSEN_KEY + 1} dragged does not take key 1's slot",
+            ),
+        )
+        offered = time.monotonic()
+        keys.tap_control(d, keys.PAGE_ADD)
+        nodes = keys.wait_until(
+            d,
+            lambda ns: len(keys.page_heads(ns)) == 2,
+            ("« Ajouter une page » ne donne pas deux pages", "« Ajouter une page » does not give two pages"),
+        )
+        elapsed = time.monotonic() - offered
+        stays = keys.control(nodes, keys.UNDO) is not None
+        # The page is removed whatever the verdict: the layout goes back to one page.
+        keys.tap_control(d, keys.PAGE_REMOVE)
+        keys.tap_sheet_row(d, keys.PAGE_REMOVE, REMOVE_TITLE)
+        nodes = keys.wait_until(
+            d,
+            lambda ns: len(keys.page_heads(ns)) == 1 and not keys.title_shown(ns, REMOVE_TITLE),
+            ("la page ajoutée ne se supprime pas", "the added page is not removed"),
+        )
+        if stays:
+            raise UiError(
+                tr(
+                    "« Annuler » reste après « Ajouter une page » : il reprendrait la page ajoutée",
+                    "« Annuler » stays after « Ajouter une page »: it would take the added page back",
+                )
+            )
+        if elapsed >= UNDO_SECONDS:
+            raise ScenarioSkipped(
+                tr(
+                    f"page ajoutée en {elapsed:.0f}s, trop lent pour conclure : "
+                    f"« Annuler » part seul après {UNDO_SECONDS}s",
+                    f"page added in {elapsed:.0f}s, too slow to tell: « Annuler » goes by itself after {UNDO_SECONDS}s",
+                )
+            )
+        self.ctx.log(
+            tr(
+                f"✓ page ajoutée {elapsed:.0f}s après le dépôt : « Annuler » disparaît, la page supprimée ensuite",
+                f"✓ page added {elapsed:.0f}s after the drop: « Annuler » goes, the page removed afterwards",
+            )
+        )
+
     def put_back(self) -> None:
         """Erases the XL layout the run wrote; À LA MAIN on failure. Nothing when nothing was written."""
         if not self.wrote:
@@ -271,7 +399,14 @@ class StreamDeckKeysRun:
 
 def run(ctx) -> None:
     state = StreamDeckKeysRun(ctx)
-    steps = (state.xl_grid, state.music_profile, state.page_and_back, state.chosen_key)
+    steps = (
+        state.xl_grid,
+        state.music_profile,
+        state.page_and_back,
+        state.chosen_key,
+        state.drag_and_drop,
+        state.undo_goes,
+    )
     try:
         for name, step in zip(CHECKS, steps, strict=True):
             ctx.check(name, step)
