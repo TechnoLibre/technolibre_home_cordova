@@ -1700,7 +1700,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "AndroidStripCanvas, as renderInfoBar), each second while the "
                         + "music plays, and DeckNowPlaying leaves it alone meanwhile "
                         + "(nativeOwnsStrip). Album and page keys and the Plus's LCD stay "
-                        + "with the page.",
+                        + "with the page. A try the path does not rely on: the WebView's "
+                        + "renderer is asked to stay at RENDERER_PRIORITY_IMPORTANT, and "
+                        + "90 s after the screen goes off the plugin logs « page alive » or "
+                        + "« page suspended » (probePage).",
                     fr: "Environ une minute après l'extinction de l'écran, la WebView "
                         + "suspend la page : un appui transmis attend, non exécuté, et les "
                         + "rafraîchissements JS s'arrêtent. Écran éteint ou téléphone "
@@ -1725,7 +1728,11 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "renderInfoBar), chaque seconde pendant la lecture, et "
                         + "DeckNowPlaying la lui laisse pendant ce temps (nativeOwnsStrip). "
                         + "Les touches d'album et de page et l'écran du Plus restent à la "
-                        + "page.",
+                        + "page. Un essai sur lequel le chemin ne compte pas : le moteur de "
+                        + "rendu de la WebView est prié de rester en "
+                        + "RENDERER_PRIORITY_IMPORTANT, et 90 s après l'extinction de "
+                        + "l'écran le plugin journalise « page alive » ou « page "
+                        + "suspended » (probePage).",
                 },
                 dependsOn: ["streamdeck.sleep-music"],
                 demo: { kind: "options", sectionId: "keep-awake" },

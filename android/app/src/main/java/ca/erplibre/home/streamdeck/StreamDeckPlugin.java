@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -12,6 +13,7 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 import android.view.ViewTreeObserver;
+import android.webkit.WebView;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -218,6 +220,13 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     private final Map<String, String> stripFrames = new HashMap<>();
     /** The strip's next tick, each second while the music plays natively. */
     private final Runnable stripTick = this::paintNativeStrip;
+    /** The check, PAGE_PROBE_MS after the screen went off with the deck
+     *  kept lit, of whether the page still runs (probePage). */
+    private final Runnable pageProbe = this::probePage;
+    /** How long after the screen goes off probePage asks the page. */
+    private static final long PAGE_PROBE_MS = 90_000L;
+    /** How long probePage waits for the page's answer. */
+    private static final long PAGE_ANSWER_MS = 3_000L;
     /** True between handleOnPause and handleOnResume — the only window
      *  where the wake-on-press path should actually fire an intent.
      *  Without this gate every press would relaunch MainActivity even
@@ -487,6 +496,7 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         screenWatch.detach(getContext());
         lockPoll.watch(false);
         mainHandler.removeCallbacks(stripTick);
+        mainHandler.removeCallbacks(pageProbe);
         if (nativePlayer != null) nativePlayer.release();
         if (permissions != null) permissions.close();
         resetAllSessions();
@@ -1416,11 +1426,65 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         nativePainted.clear();
         stripFrames.clear();
         mainHandler.removeCallbacks(stripTick);
+        mainHandler.removeCallbacks(pageProbe);
         if (now) {
             nativePlayer().follow();
             nativePlayerChanged();
+            keepRendererImportant();
         } else if (nativePlayer != null) {
             nativePlayer.release();
+        }
+    }
+
+    /**
+     * A try, not relied on: asks the WebView to keep its renderer at
+     * RENDERER_PRIORITY_IMPORTANT, hidden too (API 26+; logged with the
+     * policy it had), then schedules probePage, which logs whether the
+     * page still runs PAGE_PROBE_MS later. The native media path works
+     * whatever the answer. Main looper.
+     */
+    private void keepRendererImportant() {
+        WebView wv = getBridge() == null ? null : getBridge().getWebView();
+        if (wv == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                int was = wv.getRendererRequestedPriority();
+                boolean waived = wv.getRendererPriorityWaivedWhenNotVisible();
+                wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+                Log.i(TAG, "renderer priority important for the sleep (was " + was
+                    + (waived ? ", waived when hidden)" : ")"));
+            } catch (RuntimeException e) {
+                Log.w(TAG, "renderer priority: " + e.getMessage());
+            }
+        }
+        mainHandler.postDelayed(pageProbe, PAGE_PROBE_MS);
+    }
+
+    /**
+     * Logs once per stretch off whether the page answers a script within
+     * PAGE_ANSWER_MS: « page alive », or « page suspended », and « page
+     * answered at resume » should its answer come later. Main looper.
+     */
+    private void probePage() {
+        if (!nativeActive) return;
+        WebView wv = getBridge() == null ? null : getBridge().getWebView();
+        if (wv == null) return;
+        final long after = PAGE_PROBE_MS / 1000;
+        final boolean[] timedOut = { false };
+        Runnable silent = () -> {
+            timedOut[0] = true;
+            Log.i(TAG, "page suspended " + after + " s after the screen went off");
+        };
+        mainHandler.postDelayed(silent, PAGE_ANSWER_MS);
+        try {
+            wv.evaluateJavascript("1", v -> {
+                mainHandler.removeCallbacks(silent);
+                Log.i(TAG, timedOut[0] ? "page answered at resume"
+                    : "page alive " + after + " s after the screen went off");
+            });
+        } catch (RuntimeException e) {
+            mainHandler.removeCallbacks(silent);
+            Log.w(TAG, "page probe: " + e.getMessage());
         }
     }
 

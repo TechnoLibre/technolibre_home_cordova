@@ -524,6 +524,13 @@ page : elles attendent le déverrouillage, et une pression livrée en
 retard est écartée (`keyChanged`). Le téléphone déverrouillé, la page
 reprend les touches et repeint d'après l'état réel du lecteur.
 
+À côté, un essai sur lequel le chemin ne compte pas : en entrant dans cet
+état, le plugin demande à la WebView de garder son moteur de rendu en
+`RENDERER_PRIORITY_IMPORTANT`, cachée aussi (API 26+), et journalise la
+politique qu'il avait ; 90 s plus tard, il demande à la page la réponse
+d'un script et journalise une fois `page alive`, ou `page suspended` sans
+réponse en 3 s.
+
 ### Réouverture automatique
 
 Une session qui se ferme d'elle-même — un échec du lecteur (`polled_reset`

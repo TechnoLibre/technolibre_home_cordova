@@ -140,6 +140,8 @@ Plus, Neo.
       elle devient noire. Déverrouiller : rien ne s'exécute de nouveau d'un
       coup, et les faces et la bande du deck correspondent au lecteur.
       Recommencer avec « Reste allumé, toutes ses touches actives ».
+      Noter dans tasks/ la ligne que logcat montre 90 s après l'extinction
+      de l'écran : « page alive » ou « page suspended ».
 - [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
       plus de 2 minutes : appuyer quelques fois sur une touche de note et
       une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup

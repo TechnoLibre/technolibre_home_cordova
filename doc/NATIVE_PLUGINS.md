@@ -516,6 +516,12 @@ and a press of theirs delivered late is dropped (`keyChanged`). The phone
 unlocked, the page takes the keys back and repaints from the player's
 real state.
 
+Beside it, a try the path does not rely on: entering that state, the
+plugin asks the WebView to keep its renderer at
+`RENDERER_PRIORITY_IMPORTANT`, hidden too (API 26+), and logs the policy it
+had; 90 s later it asks the page for a script's answer and logs once
+`page alive`, or `page suspended` without an answer within 3 s.
+
 ### Automatic reopen
 
 A session that closes itself — a reader failure (`polled_reset` after

@@ -15,7 +15,9 @@ import java.nio.file.Paths;
  * NativeMediaRoute, marked handledNatively and run on the player with one
  * log line; the screen and the sleep mode switch the path; each player
  * command is the one MediaPlayerPlugin sends for the page; the Neo strip
- * is drawn from the native player and written without a call to settle.
+ * is drawn from the native player and written without a call to settle;
+ * kept lit, the WebView's renderer is asked to stay important and the
+ * page probed once per stretch off, a try the path does not rely on.
  */
 public class NativeMediaSourceTest {
 
@@ -112,6 +114,22 @@ public class NativeMediaSourceTest {
         String job = read("streamdeck/NeoInfoBarWriteJob.java");
         assertTrue(job.contains("if (call == null) return;"));
         assertFalse(job.replace("if (call != null) call.reject(reason);", "").contains("call.reject("));
+    }
+
+    @Test
+    public void kept_lit_the_renderer_is_asked_to_stay_important_and_the_page_is_probed_once() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        assertTrue(body(src, "private void nativeMediaChanged()").contains("keepRendererImportant()"));
+        String keep = body(src, "private void keepRendererImportant()");
+        assertTrue(keep.contains("Build.VERSION.SDK_INT >= Build.VERSION_CODES.O"));
+        assertTrue(keep.contains("setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)"));
+        assertTrue(keep.contains("mainHandler.postDelayed(pageProbe, PAGE_PROBE_MS)"));
+        String probe = body(src, "private void probePage()");
+        assertTrue(probe.contains("if (!nativeActive) return;"));
+        assertTrue(probe.contains("evaluateJavascript"));
+        assertTrue(probe.contains("page alive"));
+        assertTrue(probe.contains("page suspended"));
+        assertTrue(body(src, "protected void handleOnDestroy()").contains("mainHandler.removeCallbacks(pageProbe)"));
     }
 
     @Test

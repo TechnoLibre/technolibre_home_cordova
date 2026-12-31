@@ -123,7 +123,8 @@ Plus, Neo.
       the end of the album
       it goes black. Unlock: nothing runs again at once, and the deck's
       faces and strip match the player. Do it again with « Stays lit,
-      every key working ».
+      every key working ». Note in tasks/ which line logcat shows 90 s
+      after the screen went off: « page alive » or « page suspended ».
 - [ ] « Stays lit, every key working », screen off for over 2 minutes:
       press a note key and a page key a few times, then unlock. Nothing
       runs at once at the unlock: the Stream Deck journal shows « stale

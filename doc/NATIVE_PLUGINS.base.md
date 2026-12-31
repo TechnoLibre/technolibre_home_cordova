@@ -950,6 +950,12 @@ and a press of theirs delivered late is dropped (`keyChanged`). The phone
 unlocked, the page takes the keys back and repaints from the player's
 real state.
 
+Beside it, a try the path does not rely on: entering that state, the
+plugin asks the WebView to keep its renderer at
+`RENDERER_PRIORITY_IMPORTANT`, hidden too (API 26+), and logs the policy it
+had; 90 s later it asks the page for a script's answer and logs once
+`page alive`, or `page suspended` without an answer within 3 s.
+
 ### Automatic reopen
 
 A session that closes itself — a reader failure (`polled_reset` after
@@ -1168,6 +1174,13 @@ page, et celles de notes, de galerie et de bibliothèque, restent à la
 page : elles attendent le déverrouillage, et une pression livrée en
 retard est écartée (`keyChanged`). Le téléphone déverrouillé, la page
 reprend les touches et repeint d'après l'état réel du lecteur.
+
+À côté, un essai sur lequel le chemin ne compte pas : en entrant dans cet
+état, le plugin demande à la WebView de garder son moteur de rendu en
+`RENDERER_PRIORITY_IMPORTANT`, cachée aussi (API 26+), et journalise la
+politique qu'il avait ; 90 s plus tard, il demande à la page la réponse
+d'un script et journalise une fois `page alive`, ou `page suspended` sans
+réponse en 3 s.
 
 ### Réouverture automatique
 
