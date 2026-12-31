@@ -1,0 +1,232 @@
+package ca.erplibre.home.media;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.media.AudioManager;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.core.content.ContextCompat;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.session.MediaController;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionResult;
+import androidx.media3.session.SessionToken;
+
+import com.google.common.util.concurrent.FutureCallback;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import ca.erplibre.home.streamdeck.NativeMediaKeys;
+
+/**
+ * The player as the Stream Deck plugin drives it while the page is
+ * suspended: a Media3 MediaController of its own, bound to
+ * MediaPlaybackService, beside MediaPlayerPlugin's. Each command does what
+ * the page's command does through MediaPlayerPlugin: play, pause,
+ * seekToNext, seekToPrevious, setShuffleModeEnabled and setRepeatMode on
+ * the controller, RESUME_LAST for a stored queue (no texts: the service
+ * keeps the mirrored ones), and one step of the music stream, Android's
+ * volume panel shown, for the volume, which needs no service. state()
+ * reads the controller as MediaPlayerPlugin.stateOf does; with no
+ * controller it is inactive, paused, shuffle off, repeat off.
+ *
+ * The connection is a PlayerLink: join() connects when the service runs
+ * and no controller exists; follow() joins now and at each later start of
+ * the service, until release(), so a service started once the screen is
+ * off is joined too; a command that needs the controller connects first,
+ * then runs once the connection completes, and is dropped, logged, after
+ * CONNECT_TIMEOUT_MS without one. whenReady runs a task once the
+ * controller's state is known: at once when connected or when no
+ * connection is under way. Each change of the player or of the
+ * connection calls the listener. Main looper only; release() drops the
+ * controller and the waiting tasks.
+ */
+@OptIn(markerClass = UnstableApi.class)
+public final class DeckPlayerBridge implements NativeMediaKeys.Player {
+
+    private static final String TAG = "StreamDeckPlugin";
+
+    /** Longest wait for the connection before the waiting tasks are dropped. */
+    static final long CONNECT_TIMEOUT_MS = MediaPlayerPlugin.CONNECT_TIMEOUT_MS;
+
+    /** Told of every change of the player or of the connection. */
+    public interface Listener { void changed(); }
+
+    private interface ControllerTask { void run(MediaController c); }
+
+    private final Context context;
+    private final Listener listener;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final PlayerLink<MediaController> link;
+
+    public DeckPlayerBridge(Context context, Listener listener) {
+        this.context = context.getApplicationContext();
+        this.listener = listener;
+        this.link = new PlayerLink<>(MediaPlaybackService.RUNNING, this::connect, listener::changed);
+    }
+
+    /** Connects when the service runs and no controller exists. */
+    public void join() {
+        link.join();
+    }
+
+    /** Joins now, then at each start of the service until release(). */
+    public void follow() {
+        link.follow();
+    }
+
+    /** Whether a controller is connected. */
+    public boolean connected() {
+        return link.connected();
+    }
+
+    /** Whether the player's state is known: connected, or no connection under way. */
+    public boolean settled() {
+        return link.settled();
+    }
+
+    /** Runs task once settled(): at once, or once the connection completes or times out. */
+    public void whenReady(Runnable task) {
+        link.whenReady(task);
+    }
+
+    /** Stops following, drops the controller, its connection and the waiting tasks. */
+    public void release() {
+        link.release();
+    }
+
+    /** Builds a controller for attempt, which it tells of the outcome; returns what drops it. */
+    private Runnable connect(PlayerLink<MediaController>.Attempt attempt) {
+        SessionToken token = new SessionToken(context, new ComponentName(context, MediaPlaybackService.class));
+        ListenableFuture<MediaController> f = new MediaController.Builder(context, token)
+            .setApplicationLooper(Looper.getMainLooper())
+            .setListener(new MediaController.Listener() {
+                @Override
+                public void onDisconnected(@NonNull MediaController c) {
+                    link.disconnected(c);
+                }
+            })
+            .buildAsync();
+        Runnable timeout = () -> {
+            Log.w(TAG, "native player: no connection after " + CONNECT_TIMEOUT_MS + " ms");
+            attempt.failed();
+        };
+        handler.postDelayed(timeout, CONNECT_TIMEOUT_MS);
+        Futures.addCallback(f, new FutureCallback<MediaController>() {
+            @Override
+            public void onSuccess(MediaController c) {
+                handler.removeCallbacks(timeout);
+                c.addListener(new Player.Listener() {
+                    @Override
+                    public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
+                        if (c == link.controller()) listener.changed();
+                    }
+                });
+                attempt.connected(c);
+            }
+
+            @Override
+            public void onFailure(@NonNull Throwable t) {
+                handler.removeCallbacks(timeout);
+                Log.w(TAG, "native player: connection failed: " + t.getMessage());
+                attempt.failed();
+            }
+        }, ContextCompat.getMainExecutor(context));
+        return () -> {
+            handler.removeCallbacks(timeout);
+            MediaController.releaseFuture(f);
+        };
+    }
+
+    /** task with the controller, connecting first when there is none; dropped when none comes. */
+    private void withController(String what, ControllerTask task) {
+        MediaController c = link.controller();
+        if (c != null) {
+            task.run(c);
+            return;
+        }
+        link.connect();
+        link.whenReady(() -> {
+            MediaController now = link.controller();
+            if (now != null) task.run(now);
+            else Log.w(TAG, "native player: " + what + " dropped, no player");
+        });
+    }
+
+    @Override
+    public NativeMediaKeys.State state() {
+        MediaController c = link.controller();
+        if (c == null) return new NativeMediaKeys.State(false, false, false, "off");
+        return new NativeMediaKeys.State(
+            PlayerModes.isActive(c.getMediaItemCount(), c.getPlaybackState()),
+            c.isPlaying(),
+            c.getShuffleModeEnabled(),
+            PlayerModes.repeatName(c.getRepeatMode()));
+    }
+
+    @Override
+    public boolean hasLastSession() {
+        return new ResumeStore(PlayerPrefs.of(context)).last() != null;
+    }
+
+    @Override public void play() { withController("play", MediaController::play); }
+
+    @Override public void pause() { withController("pause", MediaController::pause); }
+
+    @Override public void next() { withController("next", MediaController::seekToNext); }
+
+    @Override public void previous() { withController("previous", MediaController::seekToPrevious); }
+
+    @Override
+    public void setShuffle(boolean on) {
+        withController("shuffle", c -> c.setShuffleModeEnabled(on));
+    }
+
+    @Override
+    public void setRepeat(String mode) {
+        int m = PlayerModes.repeatOf(mode);
+        withController("repeat", c -> c.setRepeatMode(m));
+    }
+
+    @Override
+    public void resumeLast() {
+        withController("resume", c -> {
+            Bundle args = new Bundle();
+            args.putString(PlayerCommands.KEY_JSON, "{}");
+            ListenableFuture<SessionResult> r = c.sendCustomCommand(
+                new SessionCommand(PlayerCommands.RESUME_LAST, Bundle.EMPTY), args);
+            Futures.addCallback(r, new FutureCallback<SessionResult>() {
+                @Override
+                public void onSuccess(SessionResult result) {
+                    if (result.resultCode == SessionResult.RESULT_SUCCESS) return;
+                    String code = result.extras.getString(PlayerCommands.KEY_CODE);
+                    Log.w(TAG, "native player: resume failed: " + (code == null || code.isEmpty() ? "failed" : code));
+                }
+
+                @Override
+                public void onFailure(@NonNull Throwable t) {
+                    Log.w(TAG, "native player: resume failed: " + t.getMessage());
+                }
+            }, ContextCompat.getMainExecutor(context));
+        });
+    }
+
+    @Override
+    public boolean volume(boolean up) {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null) return false;
+        try {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                VolumeStep.adjustOf(up ? "up" : "down"), AudioManager.FLAG_SHOW_UI);
+            return true;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+}

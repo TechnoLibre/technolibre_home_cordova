@@ -156,7 +156,8 @@ public class LockPollTest {
         assertTrue(src.contains("public void watchLock(PluginCall call)"));
         assertTrue(src.contains("lockPoll.watch("));
         assertTrue(src.contains("lockPoll.screen(on)"));
-        assertTrue(src.contains("lockPoll.screen(screenOnNow())"));
+        assertTrue(src.contains("screenOn = screenOnNow();"));
+        assertTrue(src.contains("lockPoll.screen(screenOn)"));
         assertTrue(src.contains("lockPoll.watch(false)"));
         assertTrue(src.contains("emitter.emit(\"lockChanged\", ev)"));
     }

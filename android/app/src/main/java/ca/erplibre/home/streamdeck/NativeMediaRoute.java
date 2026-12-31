@@ -1,0 +1,65 @@
+package ca.erplibre.home.streamdeck;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Who runs a deck press: the plugin itself, or the page. About a minute
+ * after the screen goes off, the WebView suspends the page: a press
+ * forwarded to it waits, unrun, until the phone is unlocked, since the
+ * keyguard keeps the activity stopped and the page hidden with the screen
+ * on too. A deck kept lit through the sleep ("lit", every key working, or
+ * "media", for the music only) therefore has its media keys run natively,
+ * on the player, for as long as the screen is off or the phone locked;
+ * every other key, and every key with the phone unlocked or a deck that
+ * goes dark ("off"), stays with the page. The rule reads the screen and
+ * the lock as the plugin last read them, never a guess at whether the
+ * page is suspended, so a press is run exactly once. Free of Android
+ * types.
+ */
+final class NativeMediaRoute {
+
+    static final String MODE_OFF = "off";
+    static final String MODE_LIT = "lit";
+    static final String MODE_MEDIA = "media";
+
+    /** The actions the plugin runs itself: every media key but the album
+     *  key, whose album the native side cannot resolve without the page. */
+    static final Set<String> MEDIA_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "media_toggle", "media_previous", "media_next", "media_volume_up",
+        "media_volume_down", "media_shuffle", "media_repeat")));
+
+    private NativeMediaRoute() {}
+
+    /** Whether mode keeps the deck lit through the sleep. */
+    static boolean keptLit(String mode) {
+        return MODE_LIT.equals(mode) || MODE_MEDIA.equals(mode);
+    }
+
+    /** Whether the plugin runs the media keys now: the screen off or the
+     *  phone locked, and the deck kept lit. */
+    static boolean active(boolean screenOn, boolean locked, String mode) {
+        return (!screenOn || locked) && keptLit(mode);
+    }
+
+    /** Whether a press of a key bound to action runs natively. */
+    static boolean handles(boolean screenOn, boolean locked, String mode, String action) {
+        return active(screenOn, locked, mode) && action != null && MEDIA_ACTIONS.contains(action);
+    }
+
+    /**
+     * The sleep mode setWakeOnKeyPress names: {@code mode} when it is one
+     * of the three, "off" for another value; without one, the mode its
+     * wake arguments stand for (enabled is "lit", screenOff false is
+     * "media", else "off").
+     */
+    static String modeOf(String mode, boolean enabled, boolean screenOff) {
+        if (mode != null) {
+            return MODE_LIT.equals(mode) || MODE_MEDIA.equals(mode) ? mode : MODE_OFF;
+        }
+        if (enabled) return MODE_LIT;
+        return screenOff ? MODE_OFF : MODE_MEDIA;
+    }
+}

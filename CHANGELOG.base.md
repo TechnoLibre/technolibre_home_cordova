@@ -845,8 +845,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Sleep, the deck now has three choices for when the screen turns off:
   « Goes dark », « Stays lit, every key working », or « Stays lit for
   music ». With the last one the phone stays asleep while the deck keeps
-  playing: play/pause, tracks, volume, shuffle, repeat, albums and pages
-  work, the Neo and Plus screens follow what plays, and the note, gallery
+  playing: play/pause, tracks, volume, shuffle and repeat work, albums,
+  pages and the Neo and Plus screens for about a minute after the screen
+  goes off, and the note, gallery
   and library keys show 🌙 and do nothing until the screen is back on; no
   press turns the screen on, an album key included. Both « Stays lit »
   choices turn on « Keep the phone awake while a deck is connected », and
@@ -854,6 +855,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   still fall into Android's deep sleep, the deck lit but its keys dead:
   without a battery optimization exemption, Options › Sleep says so and
   opens the system list
+- **Stream Deck music keys keep working with the screen off** — about a
+  minute after the screen goes off, Android suspends the app's page, and
+  the deck's keys stopped answering until the phone was unlocked. With
+  either « Stays lit » choice, at the lock screen too, play/pause,
+  previous, next, volume, shuffle
+  and repeat are now run by Android's side of the app itself, the screen
+  off, and their keys follow the player. Album and page keys, and the
+  note, gallery and library keys, still wait for the screen
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3411,8 +3420,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   s'éteint : « S'éteint », « Reste allumé, toutes ses touches actives »
   ou « Reste allumé pour la musique ». Avec ce dernier, le téléphone reste
   en veille pendant que le deck continue de jouer : lecture/pause,
-  pistes, volume, aléatoire, répéter, albums et pages marchent, les
-  écrans du Neo et du Plus suivent ce qui joue, et les touches de notes,
+  pistes, volume, aléatoire et répéter marchent, albums, pages et écrans
+  du Neo et du Plus pendant environ une minute après l'extinction de
+  l'écran, et les touches de notes,
   de galerie et de bibliothèque montrent 🌙 et ne font rien jusqu'au
   retour de l'écran ; aucun appui n'allume l'écran, touche d'album
   comprise. Les deux choix « Reste allumé » cochent « Garder le téléphone
@@ -3421,6 +3431,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   tomber dans la veille profonde d'Android, le deck allumé mais ses
   touches sans effet : sans dispense d'optimisation de la batterie,
   Options › Mise en veille le dit et ouvre la liste du système
+- **Les touches de musique du Stream Deck marchent écran éteint** —
+  environ une minute après l'extinction de l'écran, Android suspend la
+  page de l'application, et les touches du deck ne répondaient plus
+  jusqu'au déverrouillage. Avec l'un ou l'autre choix « Reste allumé »,
+  sur l'écran de verrouillage aussi, lecture/pause, précédente,
+  suivante, volume, aléatoire et répéter sont
+  désormais exécutés par le côté Android de l'application lui-même, écran
+  éteint, et leurs touches suivent le lecteur. Les touches d'album et de
+  page, et celles de notes, de galerie et de bibliothèque, attendent
+  toujours l'écran
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

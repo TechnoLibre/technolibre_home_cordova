@@ -14,6 +14,7 @@ import { faceKey, keyFace, playerFaceState, type KeyFace, type PlayerFaceState }
 import type { DeckAlbumRef, DeckKey, DeckPage } from "./streamdeck/deckLayout";
 import { staticLayoutSource, type DeckLayoutSource } from "./streamdeck/deckLayoutStore";
 import { DECK_GRIDS, DECK_MODELS, isDeckModel } from "./streamdeck/deckModels";
+import { nativeKeyEntries } from "./streamdeck/deckNativeKeys";
 import { staleBy } from "./streamdeck/deckPressAge";
 import { notesPages } from "./streamdeck/deckProfiles";
 import { loadImage, renderCoverTile, renderFaceTile, renderTextTile, tileFormat } from "./streamdeck/deckTileRenderer";
@@ -171,7 +172,11 @@ interface GalleryImageRef {
  * (needsScreen: notes, gallery, media library) show 🌙 and do nothing,
  * the music and page keys work and their faces follow the player, and
  * the gallery remote gives the deck back to the home surface until the
- * screen is on again.
+ * screen is on again. About a minute after the screen goes off the
+ * WebView suspends this page; kept lit, the deck's media keys are run by
+ * the plugin itself then (_syncNative hands it the keys of the page shown
+ * with their faces), whose presses arrive marked handledNatively and are
+ * never run here.
  *
  * Locked phone. The gallery remote's thumbnails are private: while the
  * phone is locked (_locked: the plugin's KeyguardManager.isDeviceLocked,
@@ -327,6 +332,9 @@ export class StreamDeckController {
     private albumStates = new Map<string, DeckAlbumState>();
     /** Covers by URL; a landing library read keeps only those of its albums. */
     private covers = new Map<string, CoverEntry>();
+    /** deckId → what was last handed to the plugin as the deck's native
+     *  media keys (_syncNative), so the same page is rendered and sent once. */
+    private nativeSigs = new Map<string, string>();
 
     constructor(
         private readonly eventBus: EventBusLike,
@@ -399,6 +407,7 @@ export class StreamDeckController {
                 // lit. Between "lit" and "media", the surface follows.
                 if (this._deckLit() !== wasLit) this._applyLit(this._deckLit());
                 else if (this._asleep() !== wasAsleep) this._asleepChanged();
+                this._syncNativeAll();
             };
             this.eventBus.addEventListener(
                 Events.STREAMDECK_KEEP_AWAKE,
@@ -415,6 +424,7 @@ export class StreamDeckController {
 
     setCameraStreaming(active: boolean): void {
         this.cameraStreaming = active;
+        this._syncNativeAll();
     }
 
     /** Mount or unmount the note page: the note-page keys show or
@@ -450,6 +460,7 @@ export class StreamDeckController {
         this.galleryImages = active ? images.slice() : [];
         this.galleryPage = 0;
         this._watchLock(active);
+        this._syncNativeAll();
         // The thumbnails' first paint follows the lock read now; a
         // gallery left meanwhile leaves the surface to that call.
         if (active) {
@@ -559,6 +570,7 @@ export class StreamDeckController {
             await StreamDeckPlugin.addListener("deckDisconnected", (ev) => {
                 this.decks.delete(ev.deckId);
                 this.faces.delete(ev.deckId);
+                this.nativeSigs.delete(ev.deckId);
                 this.stale.delete(ev.deckId);
                 this.painting.delete(ev.deckId);
                 this.refreshing.delete(ev.deckId);
@@ -570,6 +582,13 @@ export class StreamDeckController {
         this.listeners.push(
             await StreamDeckPlugin.addListener("keyChanged", (ev) => {
                 if (!ev.pressed) return;
+                // The plugin ran this media key itself: the page only
+                // notes the press, the player's change arriving as usual.
+                if (ev.handledNatively) {
+                    this.lastPressAt.set(ev.key, Date.now());
+                    if (this.pressLit) this._armPressLit();
+                    return;
+                }
                 // A press the suspended page receives late runs nothing:
                 // the presses of a sleep replayed at once are not wanted.
                 const late = staleBy(ev, Date.now());
@@ -1458,6 +1477,7 @@ export class StreamDeckController {
         let ended = false;
         try {
             if (!this.layouts.isReady()) await this.layouts.ready();
+            this._syncNative(deck);
             const cache = new Map<number, string>();
             for (let k = 0; k < deck.keyCount; k++) {
                 if (this.paintGen.get(id) !== gen) return;
@@ -1528,6 +1548,58 @@ export class StreamDeckController {
             if (cache.get(k) === faceKey(drawn.face)) continue;
             await this._writeFace(deck, k, drawn, cache);
         }
+    }
+
+    /** _syncNative on every known deck. */
+    private _syncNativeAll(): void {
+        for (const deck of this.decks.values()) this._syncNative(deck);
+    }
+
+    /**
+     * Hands the plugin the media keys of the page deck shows with the
+     * screen off (setNativeMediaKeys), each with a face rendered per state
+     * (deckNativeKeys), when they differ from the last ones handed: the
+     * plugin runs them itself with the screen off and the deck kept lit,
+     * since the WebView suspends this page then. None with the deck going
+     * dark (« off »), without a player, while the camera streamer owns
+     * the deck, or while the gallery remote stays on it with the screen
+     * off (gallery mounted, deck lit with every key); in « media », the
+     * home page takes the deck from the gallery with the screen off, so
+     * its keys are handed. A refused hand-over is tried again at the next
+     * change. Renders only when something changed; a deck never handed a
+     * key is not told it has none.
+     */
+    private _syncNative(deck: DeckInfo): void {
+        const wanted = this.media !== null && this.deckSleep !== "off" && !this.cameraStreaming
+            && !(this.galleryActive && this.deckSleep !== "media");
+        const pages = wanted && this.layouts.isReady() ? this._pagesOf(deck) : [];
+        const page = pages.length > 0 ? this._pageOf(deck.deckId, pages.length) : 0;
+        const keys = pages[page]?.keys ?? [];
+        const sig = JSON.stringify([
+            deck.keyImage, t("streamdeck.keys.tile.media_play"),
+            keys.map((k) => (k ? [k.action, k.icon ?? null, k.label ?? null] : null)),
+        ]);
+        const known = this.nativeSigs.has(deck.deckId);
+        if (this.nativeSigs.get(deck.deckId) === sig) return;
+        this.nativeSigs.set(deck.deckId, sig);
+        // A deck never handed any key holds none: nothing to forget.
+        if (!wanted && !known) return;
+        const keyPx = Math.min(deck.keyImage.w, deck.keyImage.h);
+        const entries = nativeKeyEntries(keys, this.playerFace, (key, player) => renderFaceTile(
+            deck.keyImage,
+            keyFace(key, {
+                noteActive: this.noteActive, page, pageCount: pages.length,
+                pageNames: pages.map((p) => p.name), keyPx, t, player,
+                album: (ref) => this._albumState(ref), recording: this.recording,
+            }),
+            null,
+        ));
+        Promise.resolve()
+            .then(() => StreamDeckPlugin.setNativeMediaKeys({ deckId: deck.deckId, keys: entries }))
+            .catch((e) => {
+                if (this.nativeSigs.get(deck.deckId) === sig) this.nativeSigs.delete(deck.deckId);
+                console.warn(`[streamdeck] native media keys deckId=${deck.deckId}:`, e);
+            });
     }
 
     private async _blankKey(deck: DeckInfo, key: number): Promise<void> {

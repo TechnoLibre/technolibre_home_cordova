@@ -376,6 +376,21 @@ interface StreamDeckPluginApi {
      *  "invalid_index:N". */
     setInfoBar(opts: { deckId: string; index: number; bytes: string }): Promise<ImageWriteResult>;
 
+    /**
+     * The media keys of the page the deck shows with the screen off, each
+     * with its face image per state (play/pause "playing" and "paused",
+     * shuffle "on" and "off", repeat "off", "all" and "one", the other
+     * keys "default"), in setKeyImage's format. With the screen off and
+     * the deck kept lit (setWakeOnKeyPress), the plugin runs these keys
+     * itself on the player, marks their keyChanged handledNatively, and
+     * repaints them from the player's state. Replaces the deck's map; an
+     * empty keys forgets it. Resolves with the number of keys kept.
+     */
+    setNativeMediaKeys(opts: {
+        deckId: string;
+        keys: { key: number; action: string; faces: Record<string, string> }[];
+    }): Promise<{ keys: number }>;
+
     addListener(
         eventName: "deckConnected",
         listener: (ev: DeckLifecycleEvent) => void

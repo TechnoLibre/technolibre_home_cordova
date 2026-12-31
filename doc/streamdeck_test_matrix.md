@@ -107,6 +107,19 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Stays lit for music », an album playing, screen off:
       the Neo's strip and the Plus's LCD keep counting the time down and
       follow a track change made from the deck.
+- [ ] « Stays lit for music », the app just started, nothing played yet:
+      turn the screen off, start an album from the deck within the minute,
+      then wait over 2 minutes. Play/pause pauses at the first press, next
+      and previous change track. Turn the screen on and stay at the lock
+      screen over a minute: the music keys still act at once. Unlock:
+      nothing runs again.
+- [ ] « Stays lit for music », an album playing: turn the screen off and
+      wait over 2 minutes. Play/pause, next, previous, volume up and down,
+      shuffle and repeat on the deck act at once, the screen off, and the
+      play/pause, shuffle and repeat keys change face; logcat (tag
+      `StreamDeckPlugin`) shows « native media press <action> » for each.
+      Unlock: nothing runs again at once, and the deck's faces match the
+      player. Do it again with « Stays lit, every key working ».
 - [ ] « Stays lit, every key working », screen off for over 2 minutes:
       press a note key and a page key a few times, then unlock. Nothing
       runs at once at the unlock: the Stream Deck journal shows « stale

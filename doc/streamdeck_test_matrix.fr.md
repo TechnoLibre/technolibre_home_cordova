@@ -121,6 +121,22 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Reste allumé pour la musique », un album en cours,
       écran éteint : la bande du Neo et l'écran du Plus continuent de
       décompter le temps et suivent un changement de piste fait du deck.
+- [ ] « Reste allumé pour la musique », l'application tout juste lancée,
+      rien encore joué : éteindre l'écran, lancer un album du deck dans la
+      minute, puis attendre plus de 2 minutes. Lecture/pause met en pause
+      au premier appui, suivante et précédente changent de piste. Allumer
+      l'écran et rester sur l'écran de verrouillage plus d'une minute : les
+      touches de musique agissent toujours aussitôt. Déverrouiller : rien
+      ne s'exécute de nouveau.
+- [ ] « Reste allumé pour la musique », un album en cours : éteindre
+      l'écran et attendre plus de 2 minutes. Lecture/pause, suivante,
+      précédente, volume haut et bas, aléatoire et répéter sur le deck
+      agissent aussitôt, écran éteint, et les touches lecture/pause,
+      aléatoire et répéter changent de face ; logcat (étiquette
+      `StreamDeckPlugin`) montre « native media press <action> » pour
+      chacun. Déverrouiller : rien ne s'exécute de nouveau d'un coup, et
+      les faces du deck correspondent au lecteur. Recommencer avec « Reste
+      allumé, toutes ses touches actives ».
 - [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
       plus de 2 minutes : appuyer quelques fois sur une touche de note et
       une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup

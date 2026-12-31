@@ -112,6 +112,19 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Stays lit for music », an album playing, screen off:
       the Neo's strip and the Plus's LCD keep counting the time down and
       follow a track change made from the deck.
+- [ ] « Stays lit for music », the app just started, nothing played yet:
+      turn the screen off, start an album from the deck within the minute,
+      then wait over 2 minutes. Play/pause pauses at the first press, next
+      and previous change track. Turn the screen on and stay at the lock
+      screen over a minute: the music keys still act at once. Unlock:
+      nothing runs again.
+- [ ] « Stays lit for music », an album playing: turn the screen off and
+      wait over 2 minutes. Play/pause, next, previous, volume up and down,
+      shuffle and repeat on the deck act at once, the screen off, and the
+      play/pause, shuffle and repeat keys change face; logcat (tag
+      `StreamDeckPlugin`) shows « native media press <action> » for each.
+      Unlock: nothing runs again at once, and the deck's faces match the
+      player. Do it again with « Stays lit, every key working ».
 - [ ] « Stays lit, every key working », screen off for over 2 minutes:
       press a note key and a page key a few times, then unlock. Nothing
       runs at once at the unlock: the Stream Deck journal shows « stale
@@ -315,6 +328,22 @@ Plus, Neo.
 - [ ] (Neo, Plus) « Reste allumé pour la musique », un album en cours,
       écran éteint : la bande du Neo et l'écran du Plus continuent de
       décompter le temps et suivent un changement de piste fait du deck.
+- [ ] « Reste allumé pour la musique », l'application tout juste lancée,
+      rien encore joué : éteindre l'écran, lancer un album du deck dans la
+      minute, puis attendre plus de 2 minutes. Lecture/pause met en pause
+      au premier appui, suivante et précédente changent de piste. Allumer
+      l'écran et rester sur l'écran de verrouillage plus d'une minute : les
+      touches de musique agissent toujours aussitôt. Déverrouiller : rien
+      ne s'exécute de nouveau.
+- [ ] « Reste allumé pour la musique », un album en cours : éteindre
+      l'écran et attendre plus de 2 minutes. Lecture/pause, suivante,
+      précédente, volume haut et bas, aléatoire et répéter sur le deck
+      agissent aussitôt, écran éteint, et les touches lecture/pause,
+      aléatoire et répéter changent de face ; logcat (étiquette
+      `StreamDeckPlugin`) montre « native media press <action> » pour
+      chacun. Déverrouiller : rien ne s'exécute de nouveau d'un coup, et
+      les faces du deck correspondent au lecteur. Recommencer avec « Reste
+      allumé, toutes ses touches actives ».
 - [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
       plus de 2 minutes : appuyer quelques fois sur une touche de note et
       une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup

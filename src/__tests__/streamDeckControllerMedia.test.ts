@@ -38,6 +38,7 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
             keyListenerReady: vi.fn<() => Promise<{ delivered: number; dropped: number }>>(),
             screenState: vi.fn<() => Promise<{ on?: boolean; locked?: boolean } | undefined>>(),
             watchLock: vi.fn<(o: { on: boolean }) => Promise<void>>(),
+            setNativeMediaKeys: vi.fn<(o: { deckId: string; keys: { key: number; action: string; faces: Record<string, string> }[] }) => Promise<{ keys: number }>>(),
             addListener: vi.fn<(name: string, fn: Handler) => Promise<{ remove: () => Promise<void> }>>(),
         },
         listeners: ls,
@@ -298,6 +299,7 @@ describe("StreamDeckController media keys", () => {
         // visibility stands for the screen.
         mockPlugin.screenState.mockResolvedValue({ locked: false });
         mockPlugin.watchLock.mockResolvedValue(undefined);
+        mockPlugin.setNativeMediaKeys.mockResolvedValue({ keys: 0 });
         mockPlugin.addListener.mockImplementation(async (name, fn) => {
             listeners[name] = fn;
             return { remove: async () => {} };
@@ -413,6 +415,66 @@ describe("StreamDeckController media keys", () => {
         vi.setSystemTime(clock);
         listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 100 });
         expect(c.media.player.toggle).toHaveBeenCalledTimes(2);
+        await c.ctrl.stop();
+    });
+
+    it("kept lit, the media keys of the page shown go to the plugin with a face per state", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        await c.ctrl.start();
+        await settle();
+        // « Goes dark »: the plugin never runs a key, nothing is pushed.
+        expect(mockPlugin.setNativeMediaKeys).not.toHaveBeenCalled();
+        c.sleepMode("media");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        const pushed = mockPlugin.setNativeMediaKeys.mock.calls[0][0];
+        expect(pushed.deckId).toBe("MK01");
+        const byKey = new Map(pushed.keys.map((k) => [k.key, k]));
+        // The 3×5 music page: toggle on 1, shuffle on 5, repeat on 6; album keys stay with the page.
+        expect(byKey.get(1)?.action).toBe("media_toggle");
+        expect(Object.keys(byKey.get(1)!.faces).sort()).toEqual(["paused", "playing"]);
+        expect(Object.keys(byKey.get(5)!.faces).sort()).toEqual(["off", "on"]);
+        expect(Object.keys(byKey.get(6)!.faces).sort()).toEqual(["all", "off", "one"]);
+        expect(pushed.keys.every((k) => k.action !== "media_album")).toBe(true);
+        const paused = JSON.parse(Buffer.from(byKey.get(1)!.faces.paused, "base64").toString());
+        expect(paused.texts).toContain("▶️");
+        // The same page again pushes nothing; a page with no change neither.
+        c.sleepMode("lit");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        c.sleepMode("off");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [] });
+        await c.ctrl.stop();
+    });
+
+    it("the gallery shown stays a remote in « lit », the music page goes to the plugin in « media »", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        c.sleepMode("lit");
+        await c.ctrl.start();
+        await settle();
+        await c.ctrl.setGalleryActive(true, [{ url: "u", index: 0 }]);
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [] });
+        c.sleepMode("media");
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].keys.length).toBeGreaterThan(0);
+        await c.ctrl.stop();
+    });
+
+    it("a press the plugin ran itself is not run again by the page", async () => {
+        const c = make({ boot: [MK2], player: snap({ playing: true }) });
+        storeMusic(c, "mk2", []);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        clock += 1000;
+        vi.setSystemTime(clock);
+        listeners["keyChanged"]({ deckId: "MK01", key: 1, pressed: true, atMs: clock - 30_000, handledNatively: true });
+        expect(c.media.player.toggle).not.toHaveBeenCalled();
+        expect(c.log).not.toHaveBeenCalledWith(expect.stringContaining("stale"));
         await c.ctrl.stop();
     });
 

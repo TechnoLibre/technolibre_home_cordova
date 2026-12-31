@@ -71,12 +71,16 @@ public class ScreenWatchTest {
         assertTrue(locked.contains("isDeviceLocked()"));
         // A keyguard that cannot be read counts as locked.
         assertTrue(locked.contains("return true;"));
+        // The lock is read once per event: the page and the native media
+        // route get the same reading.
         String screen = body(src, "public void screen(boolean on)");
-        assertTrue(screen.contains("ev.put(\"locked\", deviceLocked())"));
+        assertTrue(screen.contains("boolean locked = deviceLocked();"));
+        assertTrue(screen.contains("ev.put(\"locked\", locked)"));
         String present = body(src, "public void userPresent()");
         // The lock read at the unlock, and the poll's next reading sent
         // whatever it is.
-        assertTrue(present.contains("ev.put(\"locked\", deviceLocked())"));
+        assertTrue(present.contains("boolean locked = deviceLocked();"));
+        assertTrue(present.contains("ev.put(\"locked\", locked)"));
         assertTrue(present.contains("lockPoll.resync()"));
         assertTrue(present.contains("emit(\"lockChanged\", ev)"));
     }

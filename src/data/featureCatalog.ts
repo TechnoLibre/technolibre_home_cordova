@@ -1598,7 +1598,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "them (logged « screen off, music only »), the stop of a recording "
                         + "under way still works, and the gallery remote yields the deck to "
                         + "the home surface until the screen is on again. The decks stay lit "
-                        + "(isLit), so the Neo and Plus screens keep following the music. "
+                        + "(isLit), so the Neo and Plus screens keep following the music "
+                        + "while the page runs; about a minute after the screen goes off "
+                        + "the WebView suspends it, and the media keys run natively "
+                        + "(streamdeck.native-media). "
                         + "setWakeOnKeyPress gets screenOff false: no press turns the screen "
                         + "on (DeckPowerOptions.wakeScreenOnKeyPress), nor does MediaKeyActivity, "
                         + "which an album key starts with the app hidden and the player "
@@ -1623,7 +1626,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "off, music only »), l'arrêt d'un enregistrement en cours marche "
                         + "toujours, et la télécommande de galerie rend le deck à la surface "
                         + "d'accueil jusqu'au retour de l'écran. Les decks restent allumés "
-                        + "(isLit), donc les écrans du Neo et du Plus suivent la musique. "
+                        + "(isLit), donc les écrans du Neo et du Plus suivent la musique "
+                        + "tant que la page tourne ; environ une minute après l'extinction "
+                        + "de l'écran la WebView la suspend, et les touches média "
+                        + "s'exécutent en natif (streamdeck.native-media). "
                         + "setWakeOnKeyPress reçoit screenOff faux : aucun appui n'allume "
                         + "l'écran (DeckPowerOptions.wakeScreenOnKeyPress), ni MediaKeyActivity, "
                         + "qu'une touche d'album lance appli cachée et lecteur à l'arrêt "
@@ -1661,6 +1667,79 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/deckKeyFaces.test.ts",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/DeckPowerOptionsTest.java",
                     "android/app/src/test/java/ca/erplibre/home/media/MediaKeyActivitySourceTest.java",
+                ],
+            },
+            {
+                id: "streamdeck.native-media",
+                label: { en: "Media keys run natively, screen off", fr: "Touches média en natif, écran éteint" },
+                description: {
+                    en: "With the screen off and the deck kept lit, the plugin runs the media keys itself and repaints them.",
+                    fr: "Écran éteint et deck gardé allumé, le plugin exécute lui-même les touches média et les repeint.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "About a minute after the screen goes off, the WebView suspends the "
+                        + "page: a forwarded key press waits, unrun, and JS repaints stop. "
+                        + "With the screen off or the phone locked, a deck open and kept "
+                        + "lit (« lit » or « media », "
+                        + "the mode setWakeOnKeyPress carries), StreamDeckPlugin.routeKey "
+                        + "sends each press of a media key (NativeMediaRoute: play/pause, "
+                        + "previous, next, volume, shuffle, repeat) to the player itself "
+                        + "and forwards it marked handledNatively, which the controller "
+                        + "never runs. NativeMediaKeys runs each action as runDeckAction "
+                        + "does, on DeckPlayerBridge, a Media3 controller of its own bound "
+                        + "to MediaPlaybackService that follows the service (PlayerLink: "
+                        + "joined when it runs, at its start otherwise, a press waiting "
+                        + "for the connection under way); one logcat line per press (« native "
+                        + "media press <action>: <result> »). The controller pushes the "
+                        + "media keys of the page shown with the screen off "
+                        + "(setNativeMediaKeys, deckNativeKeys) with a face rendered per "
+                        + "state, whenever its page, layout or sleep mode changes; the "
+                        + "plugin repaints those keys at each player change. Album and page "
+                        + "keys stay with the page.",
+                    fr: "Environ une minute après l'extinction de l'écran, la WebView "
+                        + "suspend la page : un appui transmis attend, non exécuté, et les "
+                        + "rafraîchissements JS s'arrêtent. Écran éteint ou téléphone "
+                        + "verrouillé, un deck ouvert et gardé allumé (« lit » ou « media », "
+                        + "le mode que porte "
+                        + "setWakeOnKeyPress), StreamDeckPlugin.routeKey envoie chaque "
+                        + "appui d'une touche média (NativeMediaRoute : lecture/pause, "
+                        + "précédente, suivante, volume, aléatoire, répéter) au lecteur "
+                        + "lui-même et le transmet marqué handledNatively, que le "
+                        + "contrôleur n'exécute jamais. NativeMediaKeys exécute chaque "
+                        + "action comme runDeckAction, sur DeckPlayerBridge, un contrôleur "
+                        + "Media3 à lui lié à MediaPlaybackService qui suit le service "
+                        + "(PlayerLink : rejoint s'il tourne, à son démarrage sinon, un "
+                        + "appui attendant la connexion en cours) ; une ligne logcat par "
+                        + "appui (« native media press <action>: <result> »). Le contrôleur "
+                        + "pousse les touches média de la page montrée écran éteint "
+                        + "(setNativeMediaKeys, deckNativeKeys) avec une face rendue par "
+                        + "état, à chaque changement de sa page, de sa disposition ou du "
+                        + "mode de veille ; le plugin repeint ces touches à chaque "
+                        + "changement du lecteur. Les touches d'album et de page restent à "
+                        + "la page.",
+                },
+                dependsOn: ["streamdeck.sleep-music"],
+                demo: { kind: "options", sectionId: "keep-awake" },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeMediaRoute.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeMediaKeys.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/NativeKeyMap.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/PlayerLink.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/RunningSignal.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/DeckPlayerBridge.java",
+                    "src/services/streamdeck/deckNativeKeys.ts",
+                    "src/services/streamDeckController.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/PlayerLinkTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaRouteTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaKeysTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeKeyMapTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaSourceTest.java",
+                    "src/__tests__/deckNativeKeys.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
                 ],
             },
             {
