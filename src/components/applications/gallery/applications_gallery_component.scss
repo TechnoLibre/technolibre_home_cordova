@@ -17,12 +17,66 @@
 }
 
 // ── Mosaic ────────────────────────────────────────────────────────────
+// The sections scroll together: « Photos reçues », then the notes' photos.
+.gallery__scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.gallery__section-head,
+.gallery__selection {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem 0;
+}
+
+.gallery__section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin: 0;
+
+    &--notes {
+        padding: 0.75rem 0.75rem 0;
+    }
+}
+
+.gallery__selection-count {
+    color: var(--text-greyed-out);
+}
+
+.gallery__section-btn {
+    background: var(--surface-btn);
+    border: 1px solid var(--section-border-color);
+    border-radius: 0.75rem;
+    color: var(--text);
+    cursor: pointer;
+    font-size: 1rem;
+    min-height: 48px;
+    min-width: 48px;
+    padding: 0 1rem;
+
+    &:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+    }
+
+    &--primary {
+        background: var(--accent-color);
+        border-color: var(--accent-color);
+        color: var(--on-accent);
+    }
+}
+
 .gallery__mosaic {
     display: grid;
-    flex: 1;
+    flex: none;
     gap: 0.25rem;
     grid-template-columns: repeat(3, 1fr);
-    overflow-y: auto;
     padding: 0.25rem;
 
     @media (min-width: 36rem) {
@@ -58,6 +112,32 @@
         object-position: center;
         width: 100%;
     }
+}
+
+.gallery__tile--selected {
+    outline: 3px solid var(--accent-color);
+    outline-offset: -3px;
+}
+
+.gallery__tile-wait {
+    background: var(--surface-btn);
+    display: block;
+    height: 100%;
+    width: 100%;
+}
+
+.gallery__tile-check {
+    background: var(--accent-color);
+    border-radius: 50%;
+    color: var(--on-accent);
+    font-weight: 700;
+    height: 1.75rem;
+    line-height: 1.75rem;
+    position: absolute;
+    right: 0.35rem;
+    text-align: center;
+    top: 0.35rem;
+    width: 1.75rem;
 }
 
 // ── Fullscreen viewer ─────────────────────────────────────────────────
@@ -179,4 +259,113 @@
 .gallery__viewer__counter {
     color: color-mix(in srgb, var(--on-media) 70%, var(--media-bg));
     font-variant-numeric: tabular-nums;
+}
+
+.gallery__viewer__add {
+    background: var(--accent-color);
+    border: none;
+    border-radius: 0.75rem;
+    color: var(--on-accent);
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 0.95rem;
+    min-height: 48px;
+    padding: 0 0.9rem;
+}
+
+// ── « Ajouter à une note » ───────────────────────────────────────────
+// Above the full screen viewer (z-index 1000), from which it also opens.
+.gallery__picker-overlay {
+    align-items: center;
+    background: var(--scrim);
+    display: flex;
+    inset: 0;
+    justify-content: center;
+    position: fixed;
+    z-index: 1100;
+}
+
+.gallery__picker {
+    background: var(--card-bg);
+    border-radius: 0.75rem;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-height: 85vh;
+    max-width: 32rem;
+    padding: 1rem;
+    width: calc(100% - 2rem);
+}
+
+.gallery__picker-title {
+    font-size: 1.1rem;
+    margin: 0;
+}
+
+.gallery__picker-label {
+    color: var(--text-greyed-out);
+    font-size: 0.9rem;
+    margin-top: 0.5rem;
+}
+
+.gallery__picker-search {
+    background: var(--surface-btn);
+    border: 1px solid var(--section-border-color);
+    border-radius: 0.5rem;
+    color: var(--text);
+    font-size: 1rem;
+    min-height: 48px;
+    padding: 0 0.75rem;
+}
+
+.gallery__picker-list {
+    flex: 1;
+    list-style: none;
+    margin: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0;
+}
+
+.gallery__picker-note {
+    align-items: flex-start;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--section-border-color);
+    color: var(--text);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    min-height: 48px;
+    padding: 0.5rem 0.25rem;
+    text-align: left;
+    width: 100%;
+
+    &:disabled {
+        opacity: 0.5;
+    }
+}
+
+.gallery__picker-note-date {
+    color: var(--text-greyed-out);
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.gallery__picker-empty {
+    color: var(--text-greyed-out);
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.gallery__picker-status {
+    color: var(--text-greyed-out);
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.gallery__picker-error {
+    color: var(--status-error-text);
+    margin: 0;
 }

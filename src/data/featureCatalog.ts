@@ -2725,6 +2725,33 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "gallery.received",
+                label: { en: "Received photos", fr: "Photos reçues" },
+                description: {
+                    en: "The photos received by the drop page show first in the gallery, and go into a new or existing note.",
+                    fr: "Les photos reçues par la page de dépôt s'affichent en tête de la galerie et vont dans une note nouvelle ou existante.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "ReceivedPhotos.list reads MediaStore for the rows of Pictures/ERPLibre/ owned by the app (no permission from Android 10, never READ_MEDIA_IMAGES; below Android 10, with no owner recorded, every image in the folder, through the storage grant), newest first. Thumbnails are made natively (NoteFile.thumbnail, 384 px) once a tile nears the screen, two at a time; the viewer shows JPEG, PNG, WebP and GIF from the album's content URI and HEIC/HEIF through a 2048 px JPEG. « Ajouter à une note » (viewer, or multi-select in the mosaic) copies each photo with NoteFile.copyIn into notes/<noteId>/ and adds a photo entry exactly as a picked picture without a lasting permission (getNewLinkedEntry + copyPickedIntoApp), then opens the note.",
+                    fr: "ReceivedPhotos.list lit dans MediaStore les lignes de Pictures/ERPLibre/ qui appartiennent à l'appli (aucune autorisation dès Android 10, jamais READ_MEDIA_IMAGES ; sous Android 10, faute de propriétaire retenu, toute image du dossier, par l'autorisation de stockage), les plus récentes d'abord. Les miniatures sont faites en natif (NoteFile.thumbnail, 384 px) quand une tuile approche de l'écran, deux à la fois ; la visionneuse montre JPEG, PNG, WebP et GIF depuis l'URI content de l'album et HEIC/HEIF par un JPEG de 2048 px. « Ajouter à une note » (visionneuse, ou sélection multiple dans la mosaïque) copie chaque photo par NoteFile.copyIn dans notes/<noteId>/ et ajoute une entrée photo exactement comme une image choisie sans autorisation durable (getNewLinkedEntry + copyPickedIntoApp), puis ouvre la note.",
+                },
+                dependsOn: ["gallery.page", "media.drop-photos"],
+                demo: { kind: "route", url: "/applications/gallery" },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosQuery.java",
+                    "src/plugins/receivedPhotosPlugin.ts",
+                    "src/services/gallery/receivedPhotos.ts",
+                    "src/components/applications/gallery/applications_gallery_component.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/ReceivedPhotosQueryTest.java",
+                    "src/__tests__/receivedPhotos.test.ts",
+                    "src/__tests__/galleryReceived.test.ts",
+                ],
+            },
+            {
                 id: "gallery.streamdeck-remote",
                 label: {
                     en: "Stream Deck remote",

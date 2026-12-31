@@ -48,6 +48,10 @@ Plus, Neo.
       the thumbs and « Retour », with « Préc. » and « Suiv. » blank. With
       more photos than thumb keys: « Suiv. » shows the next page, « Préc. »
       comes back, and each is blank on the first and the last page.
+- [ ] Applications › Gallery with received photos (Gallery › ⋮ › « Receive
+      photos over the network »): the deck's first thumbs are the received
+      photos, then the notes'; a thumb opens the same photo on the phone.
+      Locked, the thumbs stay neutral as for the notes' photos.
 - [ ] Apply Music in Options › Stream Deck › Keys and pages: the deck
       repaints within 1 s; play/pause shows the player's state; an album
       key shows its cover; the same album key pressed twice goes on

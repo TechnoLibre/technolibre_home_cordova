@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Received photos in the gallery** — Applications › Gallery shows first,
+  under « Received photos », the photos the drop page wrote into
+  « Pictures/ERPLibre », newest first, their thumbnails made as they come
+  into view; HEIC photos show too. « Add to a note », in the viewer or on
+  several photos chosen with « Select », puts them into a new note or an
+  existing one found by its title: each is copied into the note, like a
+  photo attached in a note, so the note keeps it if the album's file goes.
+  No photo permission is asked (Android 10 and later); Android 7 to 9
+  list every image in the folder, whoever put it there. The album's files
+  are not deleted from the gallery.
 - **Receive photos over the network** — the drop page « Through the
   internal web server » can write into the phone's photo album
   « Pictures/ERPLibre »: Applications › Gallery › ⋮ › « Receive photos over

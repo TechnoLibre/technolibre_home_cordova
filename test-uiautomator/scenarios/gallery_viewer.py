@@ -43,7 +43,7 @@ TITLE = (
 
 GALLERY_LINK = "Galerie d'images"  # aria.image_gallery, the Services tools row
 HEADING = "Services › Galerie"  # heading.gallery
-EMPTY = "Aucune image dans les notes pour l'instant."  # the gallery template's empty text
+EMPTY = "Aucune photo pour l'instant : celles des notes et celles reçues par le réseau s'affichent ici."  # gallery.empty
 MENU = "Options"  # aria.options, the heading's ⋮
 RECEIVE = "Recevoir des photos par le réseau"  # media.drop.photos_title, the gallery's page action
 RECEIVE_ID = "heading-action-gallery-receive"

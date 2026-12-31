@@ -2556,6 +2556,32 @@ always left free.
   plugin is destroyed. The phone's screen stays on while it is open; a
   keep-awake set by the person is left as it was.
 
+## ReceivedPhotosPlugin
+
+**Files:**
+- TS bridge: `src/plugins/receivedPhotosPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosPlugin.java`,
+  its query in `ReceivedPhotosQuery.java` (pure)
+- Screen: `src/components/applications/gallery/applications_gallery_component.ts`,
+  « Ajouter à une note » in `src/services/gallery/receivedPhotos.ts`
+
+**Registration name:** `ReceivedPhotos`.
+
+Lists the photos of the phone's photo album « Pictures/ERPLibre » (the
+drop page's photo target), for the gallery's « Received photos ». From
+Android 10 it selects the rows the app wrote itself, by `RELATIVE_PATH`
+and `OWNER_PACKAGE_NAME`: MediaStore shows an app its own rows without
+any permission, and `READ_MEDIA_IMAGES` is neither declared nor asked.
+Below Android 10, MediaStore records no owner: it reads the folder by
+path, which the storage grant the photos were written with allows, and
+lists every image in it, whoever put it there; without the grant the list
+is empty. A reinstalled app no longer owns the rows it wrote before, which
+then stop being listed.
+
+| Method | Description |
+|--------|-------------|
+| `list()` | Resolves `{ photos: [{ id, uri, name, mimeType, size, addedAt, modifiedAt, width, height }] }`, newest first, at most 2000: `uri` the row's `content://` URI, dates in ms, `size`, `width` and `height` `null` when unknown. A provider that refuses the query answers an empty list. |
+
 <!-- [fr] -->
 
 ## NoteSharePlugin
@@ -3167,6 +3193,34 @@ Limites : 4 Gio − 1 par fichier, 16 Gio et 500 fichiers par ouverture,
   on quitte son écran ou l'appli, à la perte du Wi-Fi et quand le greffon
   est détruit. L'écran du téléphone reste allumé tant qu'elle est ouverte ;
   une mise en veille réglée par la personne est laissée telle quelle.
+
+## ReceivedPhotosPlugin
+
+**Fichiers :**
+- Pont TS : `src/plugins/receivedPhotosPlugin.ts`
+- Implémentation Java : `android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosPlugin.java`,
+  sa requête dans `ReceivedPhotosQuery.java` (pure)
+- Écran : `src/components/applications/gallery/applications_gallery_component.ts`,
+  « Ajouter à une note » dans `src/services/gallery/receivedPhotos.ts`
+
+**Nom d'enregistrement :** `ReceivedPhotos`.
+
+Liste les photos de l'album photo du téléphone « Pictures/ERPLibre » (la
+cible photo de la page de dépôt), pour les « Photos reçues » de la
+galerie. Dès Android 10, elle choisit les lignes que l'appli a écrites
+elle-même, par `RELATIVE_PATH` et `OWNER_PACKAGE_NAME` : MediaStore montre
+à une appli ses propres lignes sans aucune autorisation, et
+`READ_MEDIA_IMAGES` n'est ni déclarée ni demandée. Sous Android 10,
+MediaStore ne retient aucun propriétaire : elle lit le dossier par son
+chemin, ce que permet l'autorisation de stockage avec laquelle les photos
+ont été écrites, et liste toute image qui s'y trouve, quel qu'en soit
+l'auteur ; sans cette autorisation la liste est vide. Une appli
+réinstallée ne possède plus les lignes écrites avant, qui ne sont alors
+plus listées.
+
+| Méthode | Description |
+|---------|-------------|
+| `list()` | Rend `{ photos: [{ id, uri, name, mimeType, size, addedAt, modifiedAt, width, height }] }`, les plus récentes d'abord, 2000 au plus : `uri` l'URI `content://` de la ligne, dates en ms, `size`, `width` et `height` `null` s'ils sont inconnus. Un fournisseur qui refuse la requête rend une liste vide. |
 
 <!-- [en] -->
 

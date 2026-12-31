@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- [en] -->
 ### Added
+- **Received photos in the gallery** — Applications › Gallery shows first,
+  under « Received photos », the photos the drop page wrote into
+  « Pictures/ERPLibre », newest first, their thumbnails made as they come
+  into view; HEIC photos show too. « Add to a note », in the viewer or on
+  several photos chosen with « Select », puts them into a new note or an
+  existing one found by its title: each is copied into the note, like a
+  photo attached in a note, so the note keeps it if the album's file goes.
+  No photo permission is asked (Android 10 and later); Android 7 to 9
+  list every image in the folder, whoever put it there. The album's files
+  are not deleted from the gallery.
 - **Receive photos over the network** — the drop page « Through the
   internal web server » can write into the phone's photo album
   « Pictures/ERPLibre »: Applications › Gallery › ⋮ › « Receive photos over
@@ -2552,6 +2562,18 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- [fr] -->
 ### Ajouté
+- **Photos reçues dans la galerie** — Applications › Galerie montre en
+  tête, sous « Photos reçues », les photos que la page de dépôt a écrites
+  dans « Pictures/ERPLibre », les plus récentes d'abord, leurs miniatures
+  faites à mesure qu'elles paraissent ; les photos HEIC s'affichent aussi.
+  « Ajouter à une note », dans la visionneuse ou sur plusieurs photos
+  choisies avec « Sélectionner », les met dans une nouvelle note ou une
+  note existante trouvée par son titre : chacune est copiée dans la note,
+  comme une photo jointe à une note, si bien que la note la garde si le
+  fichier de l'album disparaît. Aucune autorisation photo n'est demandée
+  (Android 10 et plus) ; Android 7 à 9 listent toute image du dossier,
+  quel qu'en soit l'auteur. La galerie n'efface pas les fichiers de
+  l'album.
 - **Recevoir des photos par le réseau** — la page de dépôt « Par serveur
   web interne » peut écrire dans l'album photo du téléphone
   « Pictures/ERPLibre » : Applications › Galerie › ⋮ › « Recevoir des

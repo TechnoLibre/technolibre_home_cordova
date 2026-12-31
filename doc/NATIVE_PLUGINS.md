@@ -1532,6 +1532,32 @@ always left free.
   plugin is destroyed. The phone's screen stays on while it is open; a
   keep-awake set by the person is left as it was.
 
+## ReceivedPhotosPlugin
+
+**Files:**
+- TS bridge: `src/plugins/receivedPhotosPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosPlugin.java`,
+  its query in `ReceivedPhotosQuery.java` (pure)
+- Screen: `src/components/applications/gallery/applications_gallery_component.ts`,
+  « Ajouter à une note » in `src/services/gallery/receivedPhotos.ts`
+
+**Registration name:** `ReceivedPhotos`.
+
+Lists the photos of the phone's photo album « Pictures/ERPLibre » (the
+drop page's photo target), for the gallery's « Received photos ». From
+Android 10 it selects the rows the app wrote itself, by `RELATIVE_PATH`
+and `OWNER_PACKAGE_NAME`: MediaStore shows an app its own rows without
+any permission, and `READ_MEDIA_IMAGES` is neither declared nor asked.
+Below Android 10, MediaStore records no owner: it reads the folder by
+path, which the storage grant the photos were written with allows, and
+lists every image in it, whoever put it there; without the grant the list
+is empty. A reinstalled app no longer owns the rows it wrote before, which
+then stop being listed.
+
+| Method | Description |
+|--------|-------------|
+| `list()` | Resolves `{ photos: [{ id, uri, name, mimeType, size, addedAt, modifiedAt, width, height }] }`, newest first, at most 2000: `uri` the row's `content://` URI, dates in ms, `size`, `width` and `height` `null` when unknown. A provider that refuses the query answers an empty list. |
+
 
 ## NfcTransferPlugin
 

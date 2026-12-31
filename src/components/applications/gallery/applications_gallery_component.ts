@@ -1,4 +1,5 @@
 import { onMounted, onPatched, onWillDestroy, useRef, useState, xml } from "@odoo/owl";
+import type { Note } from "../../../models/note";
 import { Capacitor } from "@capacitor/core";
 
 import { EnhancedComponent } from "../../../js/enhancedComponent";
@@ -8,16 +9,72 @@ import { GalleryService, GalleryImage } from "../../../services/galleryService";
 import { NoteFile, noteFileAvailable } from "../../../plugins/noteFilePlugin";
 import { photoExists } from "../../../services/note/noteFileEntry";
 import { mediaDropAvailable } from "../../../plugins/mediaDropPlugin";
+import { ReceivedPhotos, receivedPhotosAvailable } from "../../../plugins/receivedPhotosPlugin";
+import type { ReceivedPhoto } from "../../../plugins/receivedPhotosPlugin";
+import {
+    THUMB_EDGE,
+    VIEW_EDGE,
+    ThumbQueue,
+    addPhotosToNote,
+    thumbPath,
+    webShowable,
+} from "../../../services/gallery/receivedPhotos";
+import type { NoteTarget } from "../../../services/gallery/receivedPhotos";
+import { formatDateTime } from "../../../services/note/noteFileEntry";
 import { DROP_PHOTOS_ROUTE } from "../../../services/media/mediaDrop";
 
 import { BackEntry } from "../../chat/chatBackEntry";
 import { HeadingComponent } from "../../heading/heading_component";
 import type { HeadingAction } from "../../heading/heading_actions";
 
+/** A received photo as the mosaic shows it: thumb is its thumbnail's URL, "" until made. */
+interface ReceivedItem {
+    photo: ReceivedPhoto;
+    thumb: string;
+}
+
+/** A note « Ajouter à une note » offers. */
+interface NoteChoice {
+    id: string;
+    title: string;
+    date: string;
+    /** Folded title, for the search. */
+    search: string;
+}
+
+interface PickerState {
+    open:  boolean;
+    /** The received photos' ids being added. */
+    ids:   string[];
+    notes: NoteChoice[];
+    term:  string;
+    busy:  boolean;
+    error: string;
+}
+
+/** Thumbnail URLs made this session, by thumbPath: the mosaic shows them at once when it comes back. */
+const THUMBS = new Map<string, string>();
+
+/** At most this many notes are listed by the note picker at once; the search narrows them. */
+const PICKER_MAX = 50;
+
+/** s lower-cased and without accents, for the note picker's search. */
+function fold(s: string): string {
+    return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
 interface State {
+    /** The photos received by the drop page, newest first; shown before the notes' photos. */
+    received:      ReceivedItem[];
+    /** Received photo ids chosen in the mosaic for « Ajouter à une note ». */
+    selected:      string[];
+    selecting:     boolean;
+    picker:        PickerState;
+    /** The viewer's JPEG of a received photo the WebView cannot show, by id. */
+    viewSrc:       Record<string, string>;
     images:        GalleryImage[];
     loading:       boolean;
-    /** -1 = mosaic view; otherwise index into images for fullscreen. */
+    /** -1 = mosaic view; otherwise index into the viewer's items (received photos, then the notes'). */
     fullscreenIdx: number;
     error:         string;
     /** CSS transform driving the fullscreen image — scale from 1 (fit
@@ -49,33 +106,90 @@ interface State {
     fullscreen:    boolean;
 }
 
+/**
+ * Applications › Galerie (`/applications/gallery`): the photos received by
+ * the drop page (« Photos reçues », the phone album's own photos listed by
+ * ReceivedPhotos, newest first), then the photos of the notes.
+ *
+ * A received tile's thumbnail is made natively (NoteFile.thumbnail, long
+ * edge THUMB_EDGE) once the tile comes near the screen, two at a time; the
+ * viewer shows a JPEG, PNG, WebP or GIF from the album's file and an
+ * HEIC/HEIF through a JPEG of VIEW_EDGE. The viewer pages through the
+ * received photos then the notes', and the Stream Deck's gallery remote
+ * gets the same list in the same order.
+ *
+ * « Ajouter à une note », on a received photo in the viewer or on the
+ * photos chosen after « Sélectionner », opens a dialog: « Nouvelle note »
+ * or an existing note (not archived, newest first, searched by title).
+ * The photos are copied into the note as photo entries (addPhotosToNote),
+ * then the note opens; a failure is said in the dialog and changes no
+ * note. Escape or « Annuler » closes it and gives the focus back.
+ *
+ * The ⋮ menu offers « Recevoir des photos par le réseau » on Android: the
+ * drop page on the photo album. The album's files are never deleted from
+ * here.
+ */
 export class ApplicationsGalleryComponent extends EnhancedComponent {
     static template = xml`
         <div id="applications-gallery-component">
             <HeadingComponent t-if="!state.fullscreen" title="t('heading.gallery')" backUrl="'/applications'"
                               actions="headingActions"/>
 
-            <div t-if="state.loading" class="gallery__status">
-                Chargement…
-            </div>
+            <div t-if="state.loading" class="gallery__status" t-esc="t('gallery.loading')"/>
 
             <div t-elif="state.error" class="gallery__status gallery__status--error">
                 <t t-esc="state.error"/>
             </div>
 
-            <div t-elif="state.images.length === 0" class="gallery__status">
-                Aucune image dans les notes pour l'instant.
-            </div>
+            <div t-elif="state.images.length === 0 and state.received.length === 0" class="gallery__status"
+                 t-esc="t('gallery.empty')"/>
 
             <!-- ── Mosaic ───────────────────────────────────────────── -->
-            <div t-elif="state.fullscreenIdx === -1" class="gallery__mosaic"
-                 t-att-aria-label="t('aria.image_grid')">
-                <button t-foreach="state.images" t-as="img" t-key="img.entryId"
-                        class="gallery__tile"
-                        t-att-aria-label="t('aria.open_image', { title: img.noteTitle || t('aria.untitled_note') })"
-                        t-on-click="() => this.openFullscreen(img_index)">
-                    <img t-att-src="webPath(img.path)" alt=""/>
-                </button>
+            <div t-elif="state.fullscreenIdx === -1" class="gallery__scroll" t-ref="scroll">
+                <section t-if="state.received.length" id="gallery-received" class="gallery__section"
+                         aria-labelledby="gallery-received-title">
+                    <div class="gallery__section-head">
+                        <h2 id="gallery-received-title" class="gallery__section-title"
+                            t-esc="t('gallery.received.title')"/>
+                        <button type="button" id="gallery-received-select" class="gallery__section-btn"
+                                t-att-aria-pressed="state.selecting ? 'true' : 'false'"
+                                t-on-click="toggleSelecting"
+                                t-esc="state.selecting ? t('gallery.received.select_done') : t('gallery.received.select')"/>
+                    </div>
+                    <div t-if="state.selecting" class="gallery__selection">
+                        <span id="gallery-received-count" class="gallery__selection-count" role="status"
+                              t-esc="t('gallery.received.selected', { count: state.selected.length })"/>
+                        <button type="button" id="gallery-received-add"
+                                class="gallery__section-btn gallery__section-btn--primary"
+                                t-att-disabled="state.selected.length === 0"
+                                t-on-click="onAddSelected" t-esc="t('gallery.received.add_to_note')"/>
+                    </div>
+                    <div class="gallery__mosaic" t-ref="receivedGrid">
+                        <button t-foreach="state.received" t-as="item" t-key="item.photo.id"
+                                type="button" class="gallery__tile"
+                                t-att-class="{ 'gallery__tile--selected': isSelected(item.photo.id) }"
+                                t-att-data-received-id="item.photo.id"
+                                t-att-aria-pressed="state.selecting ? (isSelected(item.photo.id) ? 'true' : 'false') : undefined"
+                                t-att-aria-label="state.selecting ? item.photo.name : t('aria.open_image', { title: item.photo.name })"
+                                t-on-click="() => this.onReceivedTile(item_index)">
+                            <img t-if="item.thumb" t-att-src="item.thumb" alt=""/>
+                            <span t-else="" class="gallery__tile-wait" aria-hidden="true"/>
+                            <span t-if="isSelected(item.photo.id)" class="gallery__tile-check" aria-hidden="true">✓</span>
+                        </button>
+                    </div>
+                </section>
+
+                <h2 t-if="state.received.length and state.images.length" class="gallery__section-title gallery__section-title--notes"
+                    t-esc="t('gallery.notes.title')"/>
+                <div t-if="state.images.length" class="gallery__mosaic"
+                     t-att-aria-label="t('aria.image_grid')">
+                    <button t-foreach="state.images" t-as="img" t-key="img.entryId"
+                            class="gallery__tile"
+                            t-att-aria-label="t('aria.open_image', { title: img.noteTitle || t('aria.untitled_note') })"
+                            t-on-click="() => this.openFullscreen(state.received.length + img_index)">
+                        <img t-att-src="webPath(img.path)" alt=""/>
+                    </button>
+                </div>
             </div>
 
             <!-- ── Fullscreen carousel ─────────────────────────────── -->
@@ -109,19 +223,56 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
                         t-on-click="prev">‹</button>
                 <button t-if="state.chrome"
                         class="gallery__viewer__btn gallery__viewer__btn--next"
-                        t-att-disabled="state.fullscreenIdx >= state.images.length - 1 ? 'true' : null"
+                        t-att-disabled="state.fullscreenIdx >= itemCount - 1 ? 'true' : null"
                         t-att-aria-label="t('aria.next_image')"
                         t-on-click="next">›</button>
                 <img class="gallery__viewer__img"
-                     t-att-src="webPath(state.images[state.fullscreenIdx].path)"
-                     t-att-alt="state.images[state.fullscreenIdx].noteTitle"
+                     t-att-src="currentSrc"
+                     t-att-alt="currentTitle"
                      t-att-style="imageTransform"
                      t-on-load="onImageLoad"/>
                 <div t-if="state.chrome" class="gallery__viewer__caption">
-                    <span class="gallery__viewer__title"
-                          t-esc="state.images[state.fullscreenIdx].noteTitle || 'Sans titre'"/>
+                    <span class="gallery__viewer__title" t-esc="currentTitle"/>
+                    <button t-if="currentReceived" type="button" id="gallery-viewer-add"
+                            class="gallery__viewer__add" t-on-click="onAddCurrent"
+                            t-esc="t('gallery.received.add_to_note')"/>
                     <span class="gallery__viewer__counter"
-                          t-esc="(state.fullscreenIdx + 1) + ' / ' + state.images.length"/>
+                          t-esc="(state.fullscreenIdx + 1) + ' / ' + itemCount"/>
+                </div>
+            </div>
+
+            <!-- ── « Ajouter à une note » ───────────────────────────── -->
+            <div t-if="state.picker.open" class="gallery__picker-overlay" role="presentation"
+                 t-on-click.self="closePicker">
+                <div id="gallery-note-picker" class="gallery__picker" role="dialog" aria-modal="true"
+                     aria-labelledby="gallery-note-picker-title" t-on-keydown="onPickerKey">
+                    <h2 id="gallery-note-picker-title" class="gallery__picker-title"
+                        t-esc="t('gallery.received.picker_title', { count: state.picker.ids.length })"/>
+                    <button type="button" id="gallery-note-new" t-ref="pickerFirst"
+                            class="gallery__section-btn gallery__section-btn--primary"
+                            t-att-disabled="state.picker.busy" t-on-click="() => this.onPickNote(null)"
+                            t-esc="t('gallery.received.new_note')"/>
+                    <label for="gallery-note-search" class="gallery__picker-label"
+                           t-esc="t('gallery.received.existing_note')"/>
+                    <input type="search" id="gallery-note-search" class="gallery__picker-search"
+                           t-att-placeholder="t('gallery.received.search')" t-att-value="state.picker.term"
+                           t-on-input="onPickerSearch"/>
+                    <ul t-if="pickerNotes.length" class="gallery__picker-list">
+                        <li t-foreach="pickerNotes" t-as="n" t-key="n.id">
+                            <button type="button" class="gallery__picker-note" t-att-data-note-id="n.id"
+                                    t-att-disabled="state.picker.busy" t-on-click="() => this.onPickNote(n.id)">
+                                <span class="gallery__picker-note-title" t-esc="n.title"/>
+                                <span class="gallery__picker-note-date" t-esc="n.date"/>
+                            </button>
+                        </li>
+                    </ul>
+                    <p t-else="" class="gallery__picker-empty" t-esc="t('gallery.received.no_notes')"/>
+                    <p t-if="state.picker.busy" class="gallery__picker-status" role="status"
+                       t-esc="t('gallery.received.adding')"/>
+                    <p t-if="state.picker.error" id="gallery-note-error" class="gallery__picker-error" role="alert"
+                       t-esc="state.picker.error"/>
+                    <button type="button" id="gallery-note-cancel" class="gallery__section-btn"
+                            t-att-disabled="state.picker.busy" t-on-click="closePicker" t-esc="t('button.cancel')"/>
                 </div>
             </div>
         </div>
@@ -134,6 +285,20 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     /** Ref to the .gallery__viewer element so we can read its
      *  client dimensions when computing rotated-image box size. */
     private _viewerRef = useRef("viewer");
+    private _receivedRef = useRef("receivedGrid");
+    /** The mosaic's scroller, the root of _observer: re-rendered each time the viewer closes. */
+    private _scrollRef = useRef("scroll");
+    private _pickerFirstRef = useRef("pickerFirst");
+    /** Set when the picker opens: the next patch focuses « Nouvelle note ». */
+    private _focusPicker = false;
+    /** The element focused before the picker opened, given the focus back once it closes. */
+    private _beforePicker: HTMLElement | null = null;
+    private _thumbs = new ThumbQueue(2);
+    private _observer: IntersectionObserver | null = null;
+    /** The scroller _observer was made for. */
+    private _observerRoot: Element | null = null;
+    private _observed = new WeakSet<Element>();
+    private _mounted = false;
     /** The history entry the full screen takes, so Android's back
      *  leaves the full screen before the viewer. */
     private _fullscreenEntry = new BackEntry("galleryFullscreen", () => this._leaveFullscreen());
@@ -180,6 +345,11 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
             if (stored === "false") autoRotate = false;
         } catch { /* private mode — ignore */ }
         this.state = useState<State>({
+            received: [],
+            selected: [],
+            selecting: false,
+            picker: { open: false, ids: [], notes: [], term: "", busy: false, error: "" },
+            viewSrc: {},
             images: [],
             loading: true,
             fullscreenIdx: -1,
@@ -197,6 +367,8 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         this._gallery = new GalleryService(this.databaseService);
 
         onMounted(async () => {
+            this._mounted = true;
+            const received = this._loadReceived();
             try {
                 this.state.images = await this._gallery.getAllImages(
                     noteFileAvailable()
@@ -204,11 +376,15 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
                         : undefined,
                 );
             } catch (e: unknown) {
-                this.state.error = "Erreur : "
-                    + (e instanceof Error ? e.message : String(e));
-            } finally {
-                this.state.loading = false;
+                this.state.error = this.t("gallery.error", {
+                    message: e instanceof Error ? e.message : String(e),
+                });
             }
+            this.state.received = (await received).map((photo) => ({
+                photo,
+                thumb: THUMBS.get(thumbPath(photo, "thumb")) ?? "",
+            }));
+            this.state.loading = false;
             // Hand the deck the current image list so it can flip into
             // remote mode and paint thumbnails. We pass the WebView URL
             // (Capacitor.convertFileSrc) rather than the raw file://
@@ -229,6 +405,13 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         // whole window), and the system bars hiding resize the window:
         // a rotated image's box is in pixels, so it is measured again.
         onPatched(() => {
+            this._observeTiles();
+            if (this._focusPicker) {
+                this._focusPicker = false;
+                (this._pickerFirstRef.el as HTMLElement | null)?.focus();
+            }
+        });
+        onPatched(() => {
             if (this._measuredFullscreen === this.state.fullscreen) return;
             this._measuredFullscreen = this.state.fullscreen;
             this._remeasure();
@@ -236,6 +419,10 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         onMounted(() => window.addEventListener("resize", this._onResize));
 
         onWillDestroy(() => {
+            this._mounted = false;
+            this._thumbs.clear();
+            this._observer?.disconnect();
+            this._observer = null;
             window.removeEventListener("resize", this._onResize);
             if (this.state.fullscreen) {
                 this._immersive(false);
@@ -258,12 +445,12 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     }
 
     private _emitDeckPageActive(active: boolean) {
-        const images = active
-            ? this.state.images.map((im, i) => ({
-                  url: this.webPath(im.path),
-                  index: i,
-              }))
-            : [];
+        // The deck's index is the viewer's: the received photos first, then the notes'
+        const urls = [
+            ...this.state.received.map((r) => r.thumb || this.webPath(r.photo.uri)),
+            ...this.state.images.map((im) => this.webPath(im.path)),
+        ];
+        const images = active ? urls.map((url, index) => ({ url, index })) : [];
         this.eventBus.trigger(Events.STREAMDECK_GALLERY_PAGE_ACTIVE, {
             active, images,
         });
@@ -286,6 +473,257 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         this.navigate("/applications");
     };
 
+    /** The photo album's received photos (ReceivedPhotos.list), [] off Android or when the list fails. */
+    private async _loadReceived(): Promise<ReceivedPhoto[]> {
+        if (!receivedPhotosAvailable()) return [];
+        try {
+            return (await ReceivedPhotos.list()).photos ?? [];
+        } catch (e: unknown) {
+            console.warn("[gallery] received photos:", e instanceof Error ? e.name : typeof e);
+            return [];
+        }
+    }
+
+    /**
+     * Asks a thumbnail for each received tile once it comes within 300 px
+     * of the visible part of the mosaic's scroller (IntersectionObserver
+     * rooted on .gallery__scroll: the viewport as root would see a tile
+     * only once on screen, the scroller clipping it first); without the
+     * observer, for every tile. The queue makes at most two at a time.
+     * The mosaic is rendered anew when the viewer closes, so a new
+     * scroller gets a new observer; the viewer disconnects it.
+     */
+    private _observeTiles(): void {
+        const grid = this._receivedRef.el as HTMLElement | null;
+        const scroller = this._scrollRef.el as HTMLElement | null;
+        if (this._observer && this._observerRoot !== scroller) {
+            this._observer.disconnect();
+            this._observer = null;
+            this._observerRoot = null;
+            this._observed = new WeakSet<Element>();
+        }
+        if (!grid || !scroller) return;
+        const tiles = Array.from(grid.querySelectorAll<HTMLElement>("[data-received-id]"));
+        if (typeof IntersectionObserver === "undefined") {
+            for (const tile of tiles) this._wantThumb(tile.dataset.receivedId ?? "");
+            return;
+        }
+        if (!this._observer) {
+            this._observerRoot = scroller;
+            this._observer = new IntersectionObserver((entries) => {
+                for (const e of entries) {
+                    if (!e.isIntersecting) continue;
+                    this._observer?.unobserve(e.target);
+                    this._wantThumb((e.target as HTMLElement).dataset.receivedId ?? "");
+                }
+            }, { root: scroller, rootMargin: "300px" });
+        }
+        for (const tile of tiles) {
+            if (this._observed.has(tile)) continue;
+            this._observed.add(tile);
+            this._observer.observe(tile);
+        }
+    }
+
+    /** Makes the thumbnail of the received photo id natively, unless it has one. */
+    private _wantThumb(id: string): void {
+        const item = this.state.received.find((r) => r.photo.id === id);
+        if (!item || item.thumb || !noteFileAvailable()) return;
+        const photo = item.photo;
+        const key = thumbPath(photo, "thumb");
+        this._thumbs.request(key, async () => {
+            const { uri } = await NoteFile.thumbnail({ path: photo.uri, out: key, maxEdge: THUMB_EDGE });
+            // A photo Android cannot shrink still shows, from the album's file, when the WebView reads its format
+            const url = uri ? Capacitor.convertFileSrc(uri) : webShowable(photo.mimeType) ? this.webPath(photo.uri) : "";
+            if (!url) return;
+            if (uri) THUMBS.set(key, url);
+            const held = this.state.received.find((r) => r.photo.id === id);
+            if (this._mounted && held) held.thumb = url;
+        });
+    }
+
+    /** The JPEG the viewer shows for a received photo the WebView cannot read (HEIC/HEIF), made once. */
+    private async _wantViewSrc(photo: ReceivedPhoto): Promise<void> {
+        if (webShowable(photo.mimeType) || this.state.viewSrc[photo.id] || !noteFileAvailable()) return;
+        const key = thumbPath(photo, "view");
+        const cached = THUMBS.get(key);
+        if (cached) {
+            this.state.viewSrc[photo.id] = cached;
+            return;
+        }
+        try {
+            const { uri } = await NoteFile.thumbnail({ path: photo.uri, out: key, maxEdge: VIEW_EDGE });
+            if (!uri) return;
+            const url = Capacitor.convertFileSrc(uri);
+            THUMBS.set(key, url);
+            if (this._mounted) this.state.viewSrc[photo.id] = url;
+        } catch (e: unknown) {
+            console.warn("[gallery] view copy:", e instanceof Error ? e.name : typeof e);
+        }
+    }
+
+    /** Every photo the viewer pages through: the received ones, then the notes'. */
+    get itemCount(): number {
+        return this.state.received.length + this.state.images.length;
+    }
+
+    /** The received photo the viewer shows, null for a note's photo or in the mosaic. */
+    get currentReceived(): ReceivedItem | null {
+        const i = this.state.fullscreenIdx;
+        return i >= 0 && i < this.state.received.length ? this.state.received[i] : null;
+    }
+
+    /** The URL of the photo the viewer shows. */
+    get currentSrc(): string {
+        const r = this.currentReceived;
+        if (r) {
+            if (webShowable(r.photo.mimeType)) return this.webPath(r.photo.uri);
+            return this.state.viewSrc[r.photo.id] || r.thumb;
+        }
+        const img = this.state.images[this.state.fullscreenIdx - this.state.received.length];
+        return img ? this.webPath(img.path) : "";
+    }
+
+    /** The viewer's caption: the received photo's name, or the note's title. */
+    get currentTitle(): string {
+        const r = this.currentReceived;
+        if (r) return r.photo.name;
+        const img = this.state.images[this.state.fullscreenIdx - this.state.received.length];
+        return img?.noteTitle || this.t("gallery.untitled");
+    }
+
+    isSelected(id: string): boolean {
+        return this.state.selected.includes(id);
+    }
+
+    /** « Sélectionner » / « Terminer »: the received tiles toggle a choice instead of opening the viewer. */
+    toggleSelecting(): void {
+        this.state.selecting = !this.state.selecting;
+        if (!this.state.selecting) this.state.selected = [];
+    }
+
+    onReceivedTile(index: number): void {
+        const item = this.state.received[index];
+        if (!item) return;
+        if (!this.state.selecting) {
+            this.openFullscreen(index);
+            return;
+        }
+        const id = item.photo.id;
+        this.state.selected = this.isSelected(id)
+            ? this.state.selected.filter((s) => s !== id)
+            : [...this.state.selected, id];
+    }
+
+    onAddSelected(): void {
+        if (this.state.selected.length) void this.openPicker([...this.state.selected]);
+    }
+
+    onAddCurrent(): void {
+        const r = this.currentReceived;
+        if (r) void this.openPicker([r.photo.id]);
+    }
+
+    /** Opens « Ajouter à une note » for the received photos ids, its notes newest first. */
+    async openPicker(ids: string[]): Promise<void> {
+        let notes: Note[] = [];
+        try {
+            notes = await this.databaseService.getAllNotes();
+        } catch (e: unknown) {
+            console.warn("[gallery] notes:", e instanceof Error ? e.name : typeof e);
+        }
+        const choices: NoteChoice[] = notes
+            .filter((n) => !n.archived)
+            .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+            .map((n) => {
+                const title = n.title || this.t("gallery.untitled");
+                return { id: n.id, title, date: n.date ? formatDateTime(n.date) : "", search: fold(title) };
+            });
+        this._beforePicker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        this.state.picker = { open: true, ids, notes: choices, term: "", busy: false, error: "" };
+        this._focusPicker = true;
+    }
+
+    /** The notes the picker lists: those whose title holds every word of the search, at most PICKER_MAX. */
+    get pickerNotes(): NoteChoice[] {
+        const words = fold(this.state.picker.term).split(/\s+/).filter(Boolean);
+        const shown = words.length
+            ? this.state.picker.notes.filter((n) => words.every((w) => n.search.includes(w)))
+            : this.state.picker.notes;
+        return shown.slice(0, PICKER_MAX);
+    }
+
+    onPickerSearch(ev: Event): void {
+        if (ev.target instanceof HTMLInputElement) this.state.picker.term = ev.target.value;
+    }
+
+    onPickerKey(ev: KeyboardEvent): void {
+        if (ev.key !== "Escape") return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.closePicker();
+    }
+
+    closePicker(): void {
+        if (this.state.picker.busy) return;
+        this.state.picker.open = false;
+        this._beforePicker?.focus();
+        this._beforePicker = null;
+    }
+
+    /**
+     * Adds the picker's photos to the note noteId, or to a new note for
+     * null, then opens that note; a failure is said in the picker and
+     * changes no note.
+     */
+    async onPickNote(noteId: string | null): Promise<void> {
+        const picker = this.state.picker;
+        if (picker.busy) return;
+        const photos = picker.ids
+            .map((id) => this.state.received.find((r) => r.photo.id === id)?.photo)
+            .filter((p): p is ReceivedPhoto => !!p);
+        if (!photos.length) return;
+        const target: NoteTarget = noteId
+            ? { kind: "existing", noteId }
+            : {
+                  kind: "new",
+                  title: photos.length === 1
+                      ? this.t("gallery.received.note_title", { name: photos[0].name })
+                      : this.t("gallery.received.note_title_many", { count: photos.length }),
+              };
+        picker.busy = true;
+        picker.error = "";
+        let id: string;
+        try {
+            id = await addPhotosToNote(photos, target, {
+                newNote: (nid) => this.noteService.getNewNote(nid),
+                newId: () => this.noteService.getNewId(),
+                newLinkedEntry: (kind, picked, now) => this.noteService.entry.getNewLinkedEntry(kind, picked, now),
+                copyIn: (o) => NoteFile.copyIn(o),
+                getNote: (nid) => this.databaseService.getNoteById(nid),
+                addNote: async (note) => {
+                    await this.noteService.crud.add(note);
+                },
+                editNote: async (nid, note) => {
+                    await this.noteService.crud.edit(nid, note);
+                },
+            });
+        } catch (e: unknown) {
+            console.warn("[gallery] add to note:", e instanceof Error ? e.name : typeof e);
+            if (!this._mounted) return;
+            picker.busy = false;
+            picker.error = this.t("gallery.received.add_failed");
+            return;
+        }
+        if (!this._mounted) return;
+        picker.busy = false;
+        picker.open = false;
+        this.state.selecting = false;
+        this.state.selected = [];
+        this.eventBus.trigger(Events.RELOAD_NOTES);
+        this.navigate(`/note/${encodeURIComponent(id)}`);
+    }
+
     /** Convert a stored entry path to a WebView-loadable URL. */
     webPath(p: string): string {
         if (!p) return "";
@@ -294,8 +732,9 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     }
 
     openFullscreen(idx: number) {
-        if (idx < 0 || idx >= this.state.images.length) return;
+        if (idx < 0 || idx >= this.itemCount) return;
         this.state.fullscreenIdx = idx;
+        this._viewing();
         this._resetZoom();
         // Each new viewing session starts with the chrome visible —
         // the user opted in to fullscreen by tapping a tile, they
@@ -343,13 +782,24 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         if (this.state.fullscreenIdx > 0) {
             this.state.fullscreenIdx--;
             this._resetZoom();
+            this._viewing();
         }
     }
 
     next() {
-        if (this.state.fullscreenIdx < this.state.images.length - 1) {
+        if (this.state.fullscreenIdx < this.itemCount - 1) {
             this.state.fullscreenIdx++;
             this._resetZoom();
+            this._viewing();
+        }
+    }
+
+    /** The viewer moved to an item: a received photo the WebView cannot read gets its JPEG. */
+    private _viewing(): void {
+        const r = this.currentReceived;
+        if (r) {
+            if (!r.thumb) this._wantThumb(r.photo.id);
+            void this._wantViewSrc(r.photo);
         }
     }
 
