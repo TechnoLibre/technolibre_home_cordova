@@ -159,7 +159,11 @@ function coloursOf(colour: NeoLedColour): [number, number] {
 /**
  * The plugin config for settings, usable ([previous, next], neoLedUsable)
  * and shown (the deck lit and its LEDs wanted); hidden or turned off, the
- * LEDs show nothing. Without the flash, a flash shows the colour at rest.
+ * LEDs show nothing. Without the flash, a flash shows the colour at rest
+ * and the plugin's own flash lasts 0 ms. glow and glowWhenUsable let the
+ * plugin glow from the queue it reads itself while the page is suspended:
+ * the glow of each side, shown only on a usable side when the glow is
+ * « lit when usable ».
  */
 export function neoLedsConfig(
     settings: NeoLedSettings,
@@ -176,10 +180,12 @@ export function neoLedsConfig(
         shown: shown && settings.enabled,
         idle,
         flash: settings.flash ? [NEO_LED_FLASH_RGB, NEO_LED_FLASH_RGB] : idle,
-        flashMs: NEO_LED_FLASH_MS,
+        flashMs: settings.flash ? NEO_LED_FLASH_MS : 0,
         brightness: settings.brightness,
         music: settings.music,
         sensitivity: settings.sensitivity,
         colours: full,
+        glow: [dim(full[0], NEO_LED_IDLE_PERCENT), dim(full[1], NEO_LED_IDLE_PERCENT)],
+        glowWhenUsable: settings.idle === "usable",
     };
 }

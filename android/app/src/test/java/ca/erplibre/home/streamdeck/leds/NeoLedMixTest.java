@@ -61,4 +61,27 @@ public class NeoLedMixTest {
         assertEquals(400, NeoLedMix.nextFlashEnd(new long[] {400, 50}, 100));
         assertEquals(-1, NeoLedMix.nextFlashEnd(new long[] {50, 100}, 100));
     }
+
+    @Test
+    public void the_usable_sides_glow_when_the_glow_follows_them() {
+        NeoLedConfig cfg = new NeoLedConfig(true, new int[] {0x111111, 0x222222},
+            new int[] {0xFF0000, 0x00FF00}, 300, 100, NeoLedConfig.Music.OFF, 50,
+            new int[] {0xFFFFFF, 0xFFFFFF}, new int[] {0x303030, 0x404040}, true);
+        long[] none = {0, 0};
+        // No reading of the queue: the page's own glow.
+        assertArrayEquals(new int[] {0x111111, 0x222222}, NeoLedMix.colours(cfg, none, 0, null, null));
+        assertArrayEquals(new int[] {0, 0x404040},
+            NeoLedMix.colours(cfg, none, 0, null, new boolean[] {false, true}));
+        assertArrayEquals(new int[] {0x303030, 0},
+            NeoLedMix.colours(cfg, none, 0, null, new boolean[] {true, false}));
+    }
+
+    @Test
+    public void a_glow_that_does_not_follow_the_queue_ignores_it() {
+        NeoLedConfig cfg = new NeoLedConfig(true, new int[] {0x111111, 0x222222},
+            new int[] {0xFF0000, 0x00FF00}, 300, 100, NeoLedConfig.Music.OFF, 50,
+            new int[] {0xFFFFFF, 0xFFFFFF}, new int[] {0x303030, 0x404040}, false);
+        assertArrayEquals(new int[] {0x111111, 0x222222},
+            NeoLedMix.colours(cfg, new long[] {0, 0}, 0, null, new boolean[] {false, false}));
+    }
 }

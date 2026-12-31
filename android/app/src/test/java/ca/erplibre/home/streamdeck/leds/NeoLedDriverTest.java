@@ -338,4 +338,50 @@ public class NeoLedDriverTest {
         assertEquals("1=ffffff", a.writes.get(a.writes.size() - 1));
         assertEquals(NeoLedDriver.MUSIC_TICK_MS, pendingDelay);
     }
+
+    /** A config whose glow follows the queue: the page's own glow, idle, then glow. */
+    private static NeoLedConfig followsQueue(int idle) {
+        return new NeoLedConfig(true, new int[] {idle, idle}, new int[] {0xFFFFFF, 0xFFFFFF},
+            300, 100, NeoLedConfig.Music.OFF, 50, new int[] {0xFFFFFF, 0xFFFFFF},
+            new int[] {0x303030, 0x303030}, true);
+    }
+
+    @Test
+    public void the_queue_read_natively_sets_the_glow_until_it_is_dropped() {
+        FakeNeo a = new FakeNeo("A");
+        targets.add(a);
+        driver.setConfig(followsQueue(0x111111));
+        now += 1000;
+        driver.setUsable(new boolean[] {false, true});
+        now += 1000;
+        driver.setUsable(new boolean[] {true, false});
+        now += 1000;
+        driver.setUsable(null);
+        assertEquals(List.of("0=111111", "1=111111", "0=000000", "1=303030",
+            "0=303030", "1=000000", "0=111111", "1=111111"), a.writes);
+    }
+
+    @Test
+    public void a_flash_shows_over_the_glow_read_natively() {
+        FakeNeo a = new FakeNeo("A");
+        targets.add(a);
+        driver.setConfig(followsQueue(0));
+        driver.setUsable(new boolean[] {false, false});
+        now += 1000;
+        driver.flash(1);
+        assertEquals("1=ffffff", a.writes.get(a.writes.size() - 1));
+        runPending();
+        assertEquals("1=000000", a.writes.get(a.writes.size() - 1));
+    }
+
+    @Test
+    public void a_flash_of_zero_length_never_shows() {
+        FakeNeo a = new FakeNeo("A");
+        targets.add(a);
+        driver.setConfig(new NeoLedConfig(true, new int[] {0x111111, 0x111111}, new int[] {0xFFFFFF, 0xFFFFFF},
+            0, 100, NeoLedConfig.Music.OFF, 50, new int[] {0xFFFFFF, 0xFFFFFF}));
+        now += 1000;
+        driver.flash(0);
+        assertEquals(List.of("0=111111", "1=111111"), a.writes);
+    }
 }

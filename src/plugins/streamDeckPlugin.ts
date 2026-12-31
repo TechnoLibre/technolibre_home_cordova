@@ -124,6 +124,11 @@ export interface NeoLedsConfig {
     sensitivity: number;
     /** Each LED's colour at full strength, which "level" scales. */
     colours: [number, number];
+    /** Each LED's colour while it glows; with glowWhenUsable, the plugin
+     *  shows it only on a usable side of the queue it reads itself while
+     *  the media keys run natively, in place of idle. */
+    glow: [number, number];
+    glowWhenUsable: boolean;
 }
 
 export interface DeckLifecycleEvent {

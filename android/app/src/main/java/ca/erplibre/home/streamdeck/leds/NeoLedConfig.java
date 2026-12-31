@@ -5,7 +5,11 @@ package ca.erplibre.home.streamdeck.leds;
  * (StreamDeckPlugin.setNeoLeds); immutable. Index 0 is the left touch
  * point, 1 the right one. Colours are 0xRRGGBB at full strength, scaled
  * by brightness when written. With music other than OFF, the playing
- * music colours both LEDs in place of their glow (MusicLeds).
+ * music colours both LEDs in place of their glow (MusicLeds). The glow at
+ * rest is the one the app resolved (idle), unless the plugin reads the
+ * queue itself while the page cannot run (idleFor): a glow that follows
+ * the usable sides (glowWhenUsable) then shows glow on a usable side and
+ * nothing on the other.
  */
 public final class NeoLedConfig {
 
@@ -33,9 +37,19 @@ public final class NeoLedConfig {
     public final int sensitivity;
     /** Each LED's colour at full strength, which LEVEL scales. */
     private final int[] colours;
+    /** The colour of each LED while it glows, whatever the page read. */
+    private final int[] glow;
+    /** Whether the glow shows only on a usable side. */
+    public final boolean glowWhenUsable;
 
+    /** A config whose glow is idle, whatever the queue. */
     public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness,
                         Music music, int sensitivity, int[] colours) {
+        this(shown, idle, flash, flashMs, brightness, music, sensitivity, colours, idle, false);
+    }
+
+    public NeoLedConfig(boolean shown, int[] idle, int[] flash, long flashMs, int brightness,
+                        Music music, int sensitivity, int[] colours, int[] glow, boolean glowWhenUsable) {
         this.shown = shown;
         this.idle = new int[] {rgb(idle, 0), rgb(idle, 1)};
         this.flash = new int[] {rgb(flash, 0), rgb(flash, 1)};
@@ -44,6 +58,8 @@ public final class NeoLedConfig {
         this.music = music == null ? Music.OFF : music;
         this.sensitivity = Math.max(0, Math.min(100, sensitivity));
         this.colours = new int[] {rgb(colours, 0), rgb(colours, 1)};
+        this.glow = new int[] {rgb(glow, 0), rgb(glow, 1)};
+        this.glowWhenUsable = glowWhenUsable;
     }
 
     /** Both LEDs' colours at full strength, a copy. */
@@ -66,6 +82,13 @@ public final class NeoLedConfig {
 
     /** The colour of LED i at rest. */
     public int idle(int i) { return idle[i]; }
+
+    /** The colour of LED i at rest, usable the sides the plugin read
+     *  from the queue ([previous, next]) or null when it read none. */
+    public int idleFor(int i, boolean[] usable) {
+        if (usable == null || !glowWhenUsable) return idle[i];
+        return usable[i] ? glow[i] : 0;
+    }
 
     /** The colour of LED i during its flash. */
     public int flash(int i) { return flash[i]; }

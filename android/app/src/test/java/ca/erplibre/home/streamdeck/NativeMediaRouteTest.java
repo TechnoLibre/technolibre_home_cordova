@@ -131,4 +131,12 @@ public class NativeMediaRouteTest {
         assertFalse(NativeMediaRoute.handlesTouch(false, true, "lit", false, 0));
         assertFalse(NativeMediaRoute.handlesTouch(false, true, "media", false, 1));
     }
+
+    @Test
+    public void a_track_change_flashes_the_led_of_its_side() {
+        assertEquals(0, NativeMediaRoute.sideOf("media_previous"));
+        assertEquals(1, NativeMediaRoute.sideOf("media_next"));
+        assertEquals(-1, NativeMediaRoute.sideOf("media_toggle"));
+        assertEquals(-1, NativeMediaRoute.sideOf(null));
+    }
 }

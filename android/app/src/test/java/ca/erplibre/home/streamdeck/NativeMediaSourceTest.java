@@ -260,4 +260,44 @@ public class NativeMediaSourceTest {
         assertTrue(set.contains("nativeKeys.putTouch(deckId, touch)"));
         assertTrue(set.contains("s.spec().touchPoints > 0"));
     }
+
+    @Test
+    public void the_neo_leds_follow_the_native_player_without_the_page() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        String run = body(src, "private void runNativeMedia(String action)");
+        assertTrue(run.contains("NativeMediaRoute.sideOf(action)"));
+        assertTrue(run.contains("NativeMediaKeys.DONE.equals(result)"));
+        assertTrue(run.contains("leds.driver.flash(side)"));
+        assertTrue(body(src, "private void nativePlayerChanged()").contains("pushNativeUsable()"));
+        String usable = body(src, "private void pushNativeUsable()");
+        assertTrue(usable.contains("!pageWrites.active() || !nativeKeys.anyTouchHanded()"));
+        assertTrue(usable.contains("leds.driver.setUsable(null)"));
+        assertTrue(usable.contains("NeoLedUsable.of("));
+        assertFalse("the glow reads the queue, never the page shown",
+            usable.contains("pageOf(") || usable.contains("keyAt("));
+        String turned = body(src, "private void nativePageTurned(String deckId, String action, int page)");
+        assertFalse("a page turn leaves the LEDs alone", turned.contains("leds") || turned.contains("Usable"));
+        String changed = body(src, "private void nativeMediaChanged()");
+        assertTrue(changed.contains("pushNativeUsable()"));
+        String set = body(src, "public void setNativeMediaKeys(PluginCall call)");
+        assertTrue(set.contains("pushNativeUsable()"));
+        String leds = body(src, "public void setNeoLeds(PluginCall call)");
+        assertTrue(leds.contains("colours(call.getArray(\"glow\"))"));
+        assertTrue(leds.contains("call.getBoolean(\"glowWhenUsable\")"));
+    }
+
+    @Test
+    public void the_music_reaches_the_leds_with_no_page_in_the_way() throws IOException {
+        // The PCM tee feeds PlaybackLevels on the player's thread, which
+        // refreshes the LED thread: nothing on that path waits for the page.
+        String thread = read("streamdeck/NeoLedThread.java");
+        assertTrue(thread.contains("PlaybackLevels.SHARED.setListener(driver::refresh)"));
+        for (String f : new String[] { "streamdeck/NeoLedThread.java", "audio/PlaybackLevels.java",
+                "audio/LevelsTee.java", "streamdeck/leds/NeoLedDriver.java" }) {
+            String src = read(f);
+            assertFalse(f, src.contains("notifyListeners"));
+            assertFalse(f, src.contains("WebView"));
+            assertFalse(f, src.contains("getBridge"));
+        }
+    }
 }

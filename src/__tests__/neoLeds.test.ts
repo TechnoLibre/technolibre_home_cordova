@@ -121,7 +121,16 @@ describe("neoLedsConfig", () => {
             music: "spectrum",
             sensitivity: 50,
             colours: [PINK, PINK],
+            glow: [dim(PINK, NEO_LED_IDLE_PERCENT), dim(PINK, NEO_LED_IDLE_PERCENT)],
+            glowWhenUsable: true,
         });
+    });
+
+    it("the glow the plugin shows from the queue it reads follows the usable sides only when lit when usable", () => {
+        expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, idle: "always" }, [false, false], true).glowWhenUsable).toBe(false);
+        expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, idle: "off" }, [true, true], true).glowWhenUsable).toBe(false);
+        const white = neoLedsConfig({ ...NEO_LED_DEFAULTS, colour: "white" }, [false, false], true);
+        expect(white.glow).toEqual([dim(0xffffff, NEO_LED_IDLE_PERCENT), dim(0xffffff, NEO_LED_IDLE_PERCENT)]);
     });
 
     it("always lit, in white, glows on both sides", () => {
@@ -142,6 +151,8 @@ describe("neoLedsConfig", () => {
         expect(neoLedsConfig({ ...NEO_LED_DEFAULTS, idle: "off" }, [true, true], true).idle).toEqual([0, 0]);
         const cfg = neoLedsConfig({ ...NEO_LED_DEFAULTS, flash: false }, [true, false], true);
         expect(cfg.flash).toEqual(cfg.idle);
+        // The plugin's own flash, on a press it runs, lasts nothing.
+        expect(cfg.flashMs).toBe(0);
     });
 
     it("hidden, or turned off, the LEDs show nothing", () => {

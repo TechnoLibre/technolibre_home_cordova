@@ -1885,7 +1885,13 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "track change. Natively NeoLedDriver, on its own thread, mixes the "
                         + "glow, the 300 ms flashes, pure white at full strength, and the brightness that caps the rest (NeoLedMix) and writes "
                         + "only the LEDs that changed, at most once every 50 ms per Neo; the "
-                        + "LEDs go dark when the app is destroyed.",
+                        + "LEDs go dark when the app is destroyed. While the plugin runs the "
+                        + "media keys and the touch points itself (streamdeck.native-media), the "
+                        + "page suspended, runNativeMedia flashes the side of a track change it "
+                        + "ran, and pushNativeUsable reads the usable sides from the native "
+                        + "player at each change (NeoLedUsable, as neoLedUsable), which the "
+                        + "driver shows with the config's glow when glowWhenUsable (setUsable); "
+                        + "leaving that state gives the page's glow back.",
                     fr: "Sur le Neo, les points tactiles sont les touches keyCount et keyCount + 1, "
                         + "dont les lumières prennent un rapport de fonction 03 06 touche r v b "
                         + "(FeatureReports.keyColor, comme set_key_color de "
@@ -1898,7 +1904,14 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "de piste. En natif, NeoLedDriver, sur son propre fil, mêle la veilleuse, "
                         + "les éclairs de 300 ms, en blanc pur à pleine intensité, et la luminosité qui borne le reste (NeoLedMix) et n'écrit que les "
                         + "lumières qui changent, au plus une fois toutes les 50 ms par Neo ; les "
-                        + "lumières s'éteignent quand l'appli est détruite.",
+                        + "lumières s'éteignent quand l'appli est détruite. Tant que le plugin "
+                        + "exécute lui-même les touches média et les points tactiles "
+                        + "(streamdeck.native-media), la page suspendue, runNativeMedia fait "
+                        + "clignoter le côté d'un changement de piste qu'il a exécuté, et "
+                        + "pushNativeUsable lit les côtés possibles dans le lecteur natif à "
+                        + "chaque changement (NeoLedUsable, comme neoLedUsable), que le pilote "
+                        + "montre avec la veilleuse glow de la config quand glowWhenUsable "
+                        + "(setUsable) ; sortir de cet état rend la veilleuse de la page.",
                 },
                 dependsOn: ["streamdeck.neo-touch", "streamdeck.plugin-native"],
                 demo: { kind: "route", url: "/options/streamdeck/leds" },
@@ -1910,8 +1923,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedConfig.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedMix.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedDriver.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/leds/NeoLedUsable.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/NeoLedThread.java",
                     "android/app/src/main/java/ca/erplibre/home/streamdeck/FeatureReports.java",
+                    "android/app/src/main/java/ca/erplibre/home/streamdeck/StreamDeckPlugin.java",
                 ],
                 tests: [
                     "src/__tests__/neoLeds.test.ts",
@@ -1919,6 +1934,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/__tests__/streamDeckControllerMedia.test.ts",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedMixTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedDriverTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/leds/NeoLedUsableTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/streamdeck/NativeMediaSourceTest.java",
                     "android/app/src/test/java/ca/erplibre/home/streamdeck/FeatureReportsTest.java",
                 ],
             },

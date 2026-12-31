@@ -907,6 +907,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   following the music as set by the ⚙ beside the choice. With « Stays lit
   for music » the lights go dark with the screen, the touch points still
   changing the track
+- **Neo lights keep up with the deck while the phone sleeps** — kept lit,
+  the screen off or the phone locked, a track change made from a touch
+  point or a key flashes its side, and the glow follows the queue (the
+  left one goes dark on the first track, the right one on the last), run
+  by Android's side of the app with no wait for the unlock. The colours
+  of the music keep following the song
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3542,6 +3548,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   musique comme réglé par le ⚙ à côté du choix. Avec « Reste allumé pour
   la musique », les lumières s'éteignent avec l'écran, les points tactiles
   changeant quand même de piste
+- **Les lumières du Neo suivent le deck pendant la veille du téléphone** —
+  deck gardé allumé, écran éteint ou téléphone verrouillé, un changement
+  de piste fait d'un point tactile ou d'une touche fait clignoter son
+  côté, et la veilleuse suit la file (la gauche s'éteint à la première
+  piste, la droite à la dernière), exécutés par le côté Android de
+  l'application sans attendre le déverrouillage. Les couleurs de la
+  musique continuent de suivre la chanson
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

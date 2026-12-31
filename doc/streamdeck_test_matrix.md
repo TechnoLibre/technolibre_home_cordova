@@ -272,6 +272,16 @@ Plus, Neo.
       wait over 2 minutes. The deck shows its music keys; play/pause, the
       track keys and both touch points still work at once, the lights
       follow and flash, and nothing replays at the unlock.
+- [ ] (Neo only) « Stays lit for music, with the Neo's lights », the
+      lights' defaults, an album of three tracks playing from its first:
+      lock the phone and wait over 2 minutes, the screen off. Tap the
+      right point twice: each tap changes the track and flashes the right
+      side at once; on the second track both points glow, on the last
+      only the left one. Tap the left point: it flashes, and both glow
+      again. A song with a marked bass line: the colours still follow
+      it. Turn to page 2 with the page key and back: the glow stays as it
+      was. Turn the flash off in the lights' settings and do it again: no
+      flash. Unlock: the glow matches the queue.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.

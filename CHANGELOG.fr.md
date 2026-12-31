@@ -1020,6 +1020,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   musique comme réglé par le ⚙ à côté du choix. Avec « Reste allumé pour
   la musique », les lumières s'éteignent avec l'écran, les points tactiles
   changeant quand même de piste
+- **Les lumières du Neo suivent le deck pendant la veille du téléphone** —
+  deck gardé allumé, écran éteint ou téléphone verrouillé, un changement
+  de piste fait d'un point tactile ou d'une touche fait clignoter son
+  côté, et la veilleuse suit la file (la gauche s'éteint à la première
+  piste, la droite à la dernière), exécutés par le côté Android de
+  l'application sans attendre le déverrouillage. Les couleurs de la
+  musique continuent de suivre la chanson
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

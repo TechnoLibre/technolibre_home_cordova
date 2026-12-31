@@ -11,8 +11,9 @@ import ca.erplibre.home.audio.LevelFrame;
 
 /**
  * Writes the touch point LEDs of every connected Neo from the app's last
- * config, the flashes it asked and the music playing (NeoLedMix,
- * MusicLeds). Every update runs on
+ * config, the flashes asked, the music playing (NeoLedMix, MusicLeds) and,
+ * while the plugin reads the queue itself, its usable sides (setUsable).
+ * Every update runs on
  * {@code executor}, one at a time, and writes to a Neo only the LEDs whose
  * colour changed since the last write that went through, so a steady
  * state costs no USB transfer. Writes to one Neo are at least
@@ -86,6 +87,8 @@ public final class NeoLedDriver {
     // Read and written on the executor only.
     private NeoLedConfig config = NeoLedConfig.OFF;
     private final long[] flashUntil = new long[NeoLedMix.LEDS];
+    /** The sides the plugin read as usable from the queue, null for none. */
+    private boolean[] usable;
     /** Per Neo, the colour of each LED as last written, -1 unknown. */
     private final Map<String, int[]> written = new HashMap<>();
     /** Per Neo, when the next write may go. */
@@ -118,6 +121,17 @@ public final class NeoLedDriver {
         executor.execute(() -> {
             if (index < 0 || index >= NeoLedMix.LEDS) return;
             flashUntil[index] = clock.now() + config.flashMs;
+            update();
+        });
+    }
+
+    /** The usable sides read from the queue ([previous, next]), which
+     *  a glow that follows them shows in place of the app's; null goes
+     *  back to the app's glow. */
+    public void setUsable(boolean[] sides) {
+        boolean[] copy = sides == null ? null : sides.clone();
+        executor.execute(() -> {
+            usable = copy;
             update();
         });
     }
@@ -163,7 +177,7 @@ public final class NeoLedDriver {
             musicFrame = null;
             musicColours = null;
         }
-        int[] want = NeoLedMix.colours(config, flashUntil, now, musicNow);
+        int[] want = NeoLedMix.colours(config, flashUntil, now, musicNow, usable);
         Set<String> seen = new HashSet<>();
         for (Target t : list) {
             String id = t.id();

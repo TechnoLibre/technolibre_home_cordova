@@ -312,6 +312,18 @@ Plus, Neo.
       montre ses touches de musique ; lecture/pause, les touches de piste et
       les deux points tactiles marchent aussitôt, les lumières suivent et
       clignotent, et rien ne rejoue au déverrouillage.
+- [ ] (Neo seulement) « Reste allumé pour la musique, avec les lumières du
+      Neo », les lumières par défaut, un album de trois pistes lancé à la
+      première : verrouiller le téléphone et attendre plus de 2 minutes,
+      écran éteint. Toucher deux fois le point droit : chaque toucher
+      change de piste et fait clignoter le côté droit aussitôt ; à la
+      deuxième piste les deux points sont en veilleuse, à la dernière
+      seulement le gauche. Toucher le point gauche : il clignote, et les
+      deux reprennent la veilleuse. Une chanson aux basses marquées : les
+      couleurs la suivent toujours. Passer à la page 2 avec la touche de
+      page, puis revenir : la veilleuse reste la même. Décocher l'éclair
+      dans les réglages des lumières et recommencer : aucun éclair.
+      Déverrouiller : la veilleuse correspond à la file.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

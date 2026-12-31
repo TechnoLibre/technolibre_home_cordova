@@ -229,6 +229,11 @@ interface GalleryImageRef {
  * with a Neo connected, and only when it changed, or when a Neo connects. A
  * previous or next track that a touch point or a media key started
  * flashes the LED of its side (flashNeoLed), with the flash setting on.
+ * While the plugin runs the media keys and the touch points itself, the
+ * page suspended, it flashes the LED of a track change it runs and reads
+ * the usable sides from the queue (the config's glow and glowWhenUsable).
+ * None of it reads the page the deck shows: a page turned here or by the
+ * plugin leaves the LEDs as they are.
  *
  * Media keys. The player's snapshot and the library feed the faces; the
  * controller calls no player method other than snapshot and subscribe

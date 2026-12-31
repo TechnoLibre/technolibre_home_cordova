@@ -877,7 +877,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `requestPermission({deckId?})` | Asks the OS for USB permission on one deck or, without `deckId`, on every attached Stream Deck (the only way to reach a deck whose serial Android still hides). Resolves `{granted, results}` once every device has an outcome: `granted` is true only when all are; each result gives `deviceName`, `deckId`, `granted` and `outcome` (`already_granted` without a dialog, `granted`, `denied`, `timeout` after 30 s, `error`). A granted deck that is not open is opened and announced by `deckConnected`. Rejects `no_stream_deck` / `no_such_deck:<id>`. |
 | `reset({deckId})` | Clears every key image. Rejected at once with `control_pipe_down` when `controlPipeOk` is false, but for one short try every 5 s. |
 | `setBrightness({deckId, percent})` | Brightness 0..100. Rejected at once with `control_pipe_down` when `controlPipeOk` is false, but for one short try every 5 s. |
-| `setNeoLeds({shown, idle, flash, flashMs, brightness, music, sensitivity, colours})` | Neo only — what the LEDs of the two touch points show, on every open Neo and on each one connected later; `idle` and `flash` are `[left, right]` colours as `0xRRGGBB` (the glow at rest and the flash), `brightness` 0..100 scales them, `shown` false keeps both black. `music` (`off`, `spectrum`, `split`, `pulse`, `level`) lets the song playing in the app's player colour both in place of their glow, `sensitivity` 0..100 lighting a quiet passage more and `colours` giving the full colours `level` scales: the player's audio sink tees its PCM into `PlaybackLevels` (no microphone, no permission), analysed only while a Neo shows the music. A touch point is key `keyCount + index` and takes feature report `03 06 key r g b`. The writes run on their own thread, only for the LEDs that changed, at most once every 50 ms per Neo. Resolves at once. |
+| `setNeoLeds({shown, idle, flash, flashMs, brightness, music, sensitivity, colours, glow, glowWhenUsable})` | Neo only — what the LEDs of the two touch points show, on every open Neo and on each one connected later; `idle` and `flash` are `[left, right]` colours as `0xRRGGBB` (the glow at rest and the flash), `brightness` 0..100 scales them, `shown` false keeps both black. `glow` is each side's glow whatever the page read, which `glowWhenUsable` shows only on a side whose track change leads somewhere, read from the queue by the plugin itself while the media keys run natively (« Screen off: native media and page keys »). `music` (`off`, `spectrum`, `split`, `pulse`, `level`) lets the song playing in the app's player colour both in place of their glow, `sensitivity` 0..100 lighting a quiet passage more and `colours` giving the full colours `level` scales: the player's audio sink tees its PCM into `PlaybackLevels` (no microphone, no permission), analysed only while a Neo shows the music. A touch point is key `keyCount + index` and takes feature report `03 06 key r g b`. The writes run on their own thread, only for the LEDs that changed, at most once every 50 ms per Neo. Resolves at once. |
 | `flashNeoLed({index})` | Neo only — flashes the LED of touch point `index` (0 left, 1 right) in its `flash` colour for `flashMs`, at full strength whatever `brightness`, then back to its glow. Resolves at once. |
 | `setKeyImage({deckId, key, bytes, format})` | Pushes an image. `bytes` is base64. `format = "jpeg"` for v2+/MK.2/XL/Plus/Neo, `"png"` for v1/Mini (Java produces the rotated BMP). Resolves `{dropped: true}` when a newer image was pushed for the same key in the meantime. |
 | `setKeyImagesBatch({deckId, format, entries})` | Queues every `{key, bytes}` of `entries` with no Promise per key, for camera streaming. Resolves `{queued, dropped}` once they are decoded and queued, not when USB completes. An entry that fails later is sent as `writeFailed`. |
@@ -1007,6 +1007,21 @@ no page: whatever page the deck shows, turned by the page or natively,
 they keep their track change, and a page turn leaves them handed
 (`NativeKeyMap.putTouch`, apart from the pages). A tap the page receives
 late is dropped, as a key press is.
+
+The Neo's LEDs need the page no more than that. A track change the
+plugin runs, from a touch point or a key, flashes the LED of its side
+(`flashNeoLed`'s flash, 0 ms with the flash setting off); while it runs
+the touch points, the plugin reads from the player's queue which side's
+track change leads somewhere (`NeoLedUsable`, as the page's
+`neoLedUsable`) at each change of the player, and the glow follows it
+(`glow`, `glowWhenUsable` of `setNeoLeds`); leaving that state, the
+LEDs go back to the page's glow. None of it reads the page the deck
+shows: a page turned natively (`nativePageTurned`) writes keys only, and
+a Prev. or Next key flashes its side from any page. The colours of the music come from the
+player's PCM through `PlaybackLevels` to the LED thread, with no page on
+the way: they keep following the song with the screen off. Whether the
+LEDs show at all is still the page's choice, sent as the screen goes off
+(« Stays lit for music » keeps them dark, its Neo-lights variant shown).
 
 Beside it, a try the path does not rely on: entering that state, the
 plugin asks the WebView to keep its renderer at
@@ -1157,7 +1172,7 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `requestPermission({deckId?})` | Demande à l'OS la permission USB pour un deck ou, sans `deckId`, pour chaque Stream Deck branché (seul moyen d'atteindre un deck dont Android cache encore le numéro de série). Résout `{granted, results}` une fois que chaque appareil a son issue : `granted` n'est vrai que si tous le sont ; chaque résultat donne `deviceName`, `deckId`, `granted` et `outcome` (`already_granted` sans dialogue, `granted`, `denied`, `timeout` après 30 s, `error`). Un deck accordé qui n'est pas ouvert est ouvert et annoncé par `deckConnected`. Rejette `no_stream_deck` / `no_such_deck:<id>`. |
 | `reset({deckId})` | Efface toutes les images des touches. Refusé aussitôt avec `control_pipe_down` quand `controlPipeOk` est faux, sauf un court essai toutes les 5 s. |
 | `setBrightness({deckId, percent})` | Luminosité 0..100. Refusé aussitôt avec `control_pipe_down` quand `controlPipeOk` est faux, sauf un court essai toutes les 5 s. |
-| `setNeoLeds({shown, idle, flash, flashMs, brightness, music, sensitivity, colours})` | Neo uniquement — ce que montrent les lumières des deux points tactiles, sur chaque Neo ouvert et sur chacun branché ensuite ; `idle` et `flash` sont des couleurs `[gauche, droite]` en `0xRRGGBB` (la veilleuse au repos et l'éclair), `brightness` 0..100 les atténue, `shown` faux les garde noires. `music` (`off`, `spectrum`, `split`, `pulse`, `level`) laisse la chanson qui joue dans le lecteur de l'app les colorer au lieu de leur veilleuse, `sensitivity` 0..100 éclairant davantage un passage doux et `colours` donnant les couleurs pleines qu'atténue `level` : le puits audio du lecteur copie son PCM dans `PlaybackLevels` (aucun microphone, aucune permission), analysé seulement tant qu'un Neo montre la musique. Un point tactile est la touche `keyCount + index` et prend le rapport de fonction `03 06 touche r v b`. Les écritures tournent sur leur propre fil, seulement pour les lumières qui changent, au plus une fois toutes les 50 ms par Neo. Résout aussitôt. |
+| `setNeoLeds({shown, idle, flash, flashMs, brightness, music, sensitivity, colours, glow, glowWhenUsable})` | Neo uniquement — ce que montrent les lumières des deux points tactiles, sur chaque Neo ouvert et sur chacun branché ensuite ; `idle` et `flash` sont des couleurs `[gauche, droite]` en `0xRRGGBB` (la veilleuse au repos et l'éclair), `brightness` 0..100 les atténue, `shown` faux les garde noires. `glow` est la veilleuse de chaque côté quoi qu'ait lu la page, que `glowWhenUsable` ne montre que du côté dont le changement de piste mène quelque part, lu dans la file par le plugin lui-même tant que les touches média s'exécutent en natif (« Écran éteint : touches média et de page natives »). `music` (`off`, `spectrum`, `split`, `pulse`, `level`) laisse la chanson qui joue dans le lecteur de l'app les colorer au lieu de leur veilleuse, `sensitivity` 0..100 éclairant davantage un passage doux et `colours` donnant les couleurs pleines qu'atténue `level` : le puits audio du lecteur copie son PCM dans `PlaybackLevels` (aucun microphone, aucune permission), analysé seulement tant qu'un Neo montre la musique. Un point tactile est la touche `keyCount + index` et prend le rapport de fonction `03 06 touche r v b`. Les écritures tournent sur leur propre fil, seulement pour les lumières qui changent, au plus une fois toutes les 50 ms par Neo. Résout aussitôt. |
 | `flashNeoLed({index})` | Neo uniquement — fait clignoter la lumière du point tactile `index` (0 gauche, 1 droite) dans sa couleur `flash` pendant `flashMs`, à pleine intensité quelle que soit `brightness`, puis revient à sa veilleuse. Résout aussitôt. |
 | `setKeyImage({deckId, key, bytes, format})` | Pousse une image. `bytes` = base64. `format = "jpeg"` pour v2+/MK.2/XL/Plus/Neo, `"png"` pour v1/Mini (Java fait BMP rotaté). Résout `{dropped: true}` si une image plus récente a été poussée pour la même touche entre-temps. |
 | `setKeyImagesBatch({deckId, format, entries})` | Met en file chaque `{key, bytes}` de `entries` sans promesse par touche, pour le flux caméra. Résout `{queued, dropped}` une fois décodés et mis en file, pas à la fin de l'USB. Une entrée qui échoue ensuite part en `writeFailed`. |
@@ -1294,6 +1309,25 @@ soit la page que montre le deck, tournée par la page ou en natif, ils
 gardent leur changement de piste, et une page tournée les laisse cédés
 (`NativeKeyMap.putTouch`, à part des pages). Un toucher que la page
 reçoit en retard est écarté, comme une pression de touche.
+
+Les lumières du Neo n'ont pas davantage besoin de la page. Un changement
+de piste que le plugin exécute, d'un point tactile ou d'une touche, fait
+clignoter la lumière de son côté (l'éclair de `flashNeoLed`, 0 ms quand
+le réglage de l'éclair est décoché) ; tant qu'il exécute les points
+tactiles, le plugin lit dans la file du lecteur de quel côté le
+changement de piste mène quelque part (`NeoLedUsable`, comme
+`neoLedUsable` de la page) à chaque changement du lecteur, et la
+veilleuse le suit (`glow`, `glowWhenUsable` de `setNeoLeds`) ; en
+sortant de cet état, les lumières reprennent la veilleuse de la page.
+Rien de tout cela ne lit la page que montre le deck : une page tournée
+en natif (`nativePageTurned`) n'écrit que des touches, et une touche
+Préc. ou Suiv. fait clignoter son côté depuis n'importe quelle page.
+Les couleurs de la musique vont du PCM du lecteur au fil des lumières
+par `PlaybackLevels`, sans page sur le chemin : elles continuent de
+suivre la chanson écran éteint. Que les lumières s'affichent reste le
+choix de la page, envoyé à l'extinction de l'écran (« Reste allumé pour
+la musique » les garde éteintes, sa variante avec les lumières du Neo
+les montre).
 
 À côté, un essai sur lequel le chemin ne compte pas : en entrant dans cet
 état, le plugin demande à la WebView de garder son moteur de rendu en

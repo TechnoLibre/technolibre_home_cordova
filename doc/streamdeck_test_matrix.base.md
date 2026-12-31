@@ -277,6 +277,16 @@ Plus, Neo.
       wait over 2 minutes. The deck shows its music keys; play/pause, the
       track keys and both touch points still work at once, the lights
       follow and flash, and nothing replays at the unlock.
+- [ ] (Neo only) « Stays lit for music, with the Neo's lights », the
+      lights' defaults, an album of three tracks playing from its first:
+      lock the phone and wait over 2 minutes, the screen off. Tap the
+      right point twice: each tap changes the track and flashes the right
+      side at once; on the second track both points glow, on the last
+      only the left one. Tap the left point: it flashes, and both glow
+      again. A song with a marked bass line: the colours still follow
+      it. Turn to page 2 with the page key and back: the glow stays as it
+      was. Turn the flash off in the lights' settings and do it again: no
+      flash. Unlock: the glow matches the queue.
 - [ ] `reset` clears all images.
 - [ ] Unplug deck — `deckDisconnected` fires within ~500ms.
 - [ ] Replug — `deckConnected` fires; `deckId` (serial) is the same as before.
@@ -614,6 +624,18 @@ Plus, Neo.
       montre ses touches de musique ; lecture/pause, les touches de piste et
       les deux points tactiles marchent aussitôt, les lumières suivent et
       clignotent, et rien ne rejoue au déverrouillage.
+- [ ] (Neo seulement) « Reste allumé pour la musique, avec les lumières du
+      Neo », les lumières par défaut, un album de trois pistes lancé à la
+      première : verrouiller le téléphone et attendre plus de 2 minutes,
+      écran éteint. Toucher deux fois le point droit : chaque toucher
+      change de piste et fait clignoter le côté droit aussitôt ; à la
+      deuxième piste les deux points sont en veilleuse, à la dernière
+      seulement le gauche. Toucher le point gauche : il clignote, et les
+      deux reprennent la veilleuse. Une chanson aux basses marquées : les
+      couleurs la suivent toujours. Passer à la page 2 avec la touche de
+      page, puis revenir : la veilleuse reste la même. Décocher l'éclair
+      dans les réglages des lumières et recommencer : aucun éclair.
+      Déverrouiller : la veilleuse correspond à la file.
 - [ ] `reset` efface toutes les images.
 - [ ] Débrancher le deck — `deckDisconnected` se déclenche en ~500 ms.
 - [ ] Rebrancher — `deckConnected` se déclenche ; le `deckId` (numéro de série)

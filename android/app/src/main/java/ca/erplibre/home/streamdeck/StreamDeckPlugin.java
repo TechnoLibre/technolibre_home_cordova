@@ -43,6 +43,7 @@ import ca.erplibre.home.media.DeckPlayerBridge;
 import ca.erplibre.home.streamdeck.encoder.ImageEncoder;
 import ca.erplibre.home.streamdeck.events.EventEmitter;
 import ca.erplibre.home.streamdeck.leds.NeoLedConfig;
+import ca.erplibre.home.streamdeck.leds.NeoLedUsable;
 import ca.erplibre.home.streamdeck.usb.AttachedDevice;
 import ca.erplibre.home.streamdeck.usb.DeviceDetachedException;
 import ca.erplibre.home.streamdeck.usb.UsbHotplugReceiver;
@@ -1350,9 +1351,11 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
      * rest and during a flash), flashMs, brightness (0 to 100, scaling
      * every colour but a flash), music ("off", "spectrum", "split", "pulse", "level":
      * how the playing music colours them), sensitivity (0 to 100) and
-     * colours (each LED's full colour, which "level" scales). An absent
-     * field reads as off. Resolves at once; the writes follow on the LED
-     * thread, at most one per Neo every 50 ms.
+     * colours (each LED's full colour, which "level" scales), glow and
+     * glowWhenUsable (each LED's colour while it glows, shown only on a
+     * usable side, read from the queue while the media keys run natively:
+     * pushNativeUsable). An absent field reads as off. Resolves at once;
+     * the writes follow on the LED thread, at most one per Neo every 50 ms.
      */
     @PluginMethod
     public void setNeoLeds(PluginCall call) {
@@ -1364,7 +1367,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             call.getInt("brightness", 0),
             NeoLedConfig.musicOf(call.getString("music")),
             call.getInt("sensitivity", 50),
-            colours(call.getArray("colours")));
+            colours(call.getArray("colours")),
+            colours(call.getArray("glow")),
+            Boolean.TRUE.equals(call.getBoolean("glowWhenUsable")));
         NeoLedThread leds = neoLeds;
         if (leds != null) leds.driver.setConfig(cfg);
         call.resolve();
@@ -1456,7 +1461,10 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         boolean touch = Boolean.TRUE.equals(call.getBoolean("touch", false)) && s.spec().touchPoints > 0;
         int page = pageWrites.put(deckId, s.queue(), layout, asked == null ? 0 : asked);
         nativeKeys.putTouch(deckId, touch);
-        mainHandler.post(this::scheduleNativeKeys);
+        mainHandler.post(() -> {
+            scheduleNativeKeys();
+            pushNativeUsable();
+        });
         int keys = 0;
         for (Map<Integer, NativeKeyMap.Key> p : layout.pages) keys += p.size();
         JSObject r = new JSObject();
@@ -1576,11 +1584,18 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
     /** Runs the press of a media key on the native player once its state
      *  is known, one log line per press: a running service is joined
      *  first, so the press reads the player, not the empty state of no
-     *  controller. Main looper. */
+     *  controller. A track change run flashes the Neo LED of its side, as
+     *  the page's own press does. Main looper. */
     private void runNativeMedia(String action) {
         DeckPlayerBridge p = nativePlayer();
         p.join();
-        p.whenReady(() -> Log.i(TAG, "native media press " + action + ": " + NativeMediaKeys.run(action, p)));
+        p.whenReady(() -> {
+            String result = NativeMediaKeys.run(action, p);
+            Log.i(TAG, "native media press " + action + ": " + result);
+            int side = NativeMediaRoute.sideOf(action);
+            NeoLedThread leds = neoLeds;
+            if (NativeMediaKeys.DONE.equals(result) && side >= 0 && leds != null) leds.driver.flash(side);
+        });
     }
 
     /** Starts the album of an album key's tag on the native player once
@@ -1618,8 +1633,9 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
             nativePlayer().follow();
             nativePlayerChanged();
             keepRendererImportant();
-        } else if (nativePlayer != null) {
-            nativePlayer.release();
+        } else {
+            if (nativePlayer != null) nativePlayer.release();
+            pushNativeUsable();
         }
         emitter.emit("nativeKeys", nativeKeysEvent());
     }
@@ -1676,11 +1692,34 @@ public class StreamDeckPlugin extends Plugin implements UsbHotplugReceiver.Liste
         }
     }
 
-    /** The native player changed, or its connection: its keys and the Neo
-     *  strips follow. Main looper. */
+    /** The native player changed, or its connection: its keys, the Neo
+     *  strips and the glow of the Neo LEDs follow. Main looper. */
     private void nativePlayerChanged() {
         scheduleNativeKeys();
         paintNativeStrip();
+        pushNativeUsable();
+    }
+
+    /**
+     * Gives the Neo LEDs the sides of the queue a track change leads to
+     * (NeoLedUsable), read from the native player while the media keys and
+     * a deck's touch points run natively, the page being unable to send
+     * them; outside that state, or the touch points kept by the page, the
+     * LEDs go back to the page's glow. Nothing while the player's state is
+     * not known yet. Main looper.
+     */
+    private void pushNativeUsable() {
+        NeoLedThread leds = neoLeds;
+        if (leds == null) return;
+        if (!pageWrites.active() || !nativeKeys.anyTouchHanded()) {
+            leds.driver.setUsable(null);
+            return;
+        }
+        if (nativePlayer == null || !nativePlayer.settled()) return;
+        NeoStripView.Now now = nativePlayer.now();
+        NativeMediaKeys.State state = nativePlayer.state();
+        leds.driver.setUsable(now == null ? new boolean[] {false, false}
+            : NeoLedUsable.of(now.active, now.index, now.count, state.shuffle, state.repeat));
     }
 
     /**

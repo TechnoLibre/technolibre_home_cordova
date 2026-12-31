@@ -901,6 +901,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   following the music as set by the ⚙ beside the choice. With « Stays lit
   for music » the lights go dark with the screen, the touch points still
   changing the track
+- **Neo lights keep up with the deck while the phone sleeps** — kept lit,
+  the screen off or the phone locked, a track change made from a touch
+  point or a key flashes its side, and the glow follows the queue (the
+  left one goes dark on the first track, the right one on the last), run
+  by Android's side of the app with no wait for the unlock. The colours
+  of the music keep following the song
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

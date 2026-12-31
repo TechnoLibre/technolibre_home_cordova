@@ -65,6 +65,14 @@ final class NativeMediaRoute {
         return null;
     }
 
+    /** The side whose LED a track change flashes: 0 for the previous
+     *  track, 1 for the next, -1 for any other action. */
+    static int sideOf(String action) {
+        if ("media_previous".equals(action)) return 0;
+        if ("media_next".equals(action)) return 1;
+        return -1;
+    }
+
     /** Whether a tap on touch point index runs natively, handed telling
      *  whether the page handed its deck's touch points. */
     static boolean handlesTouch(boolean screenOn, boolean locked, String mode, boolean handed, int index) {
