@@ -8349,6 +8349,32 @@ export const FEATURE_TREE: FeatureNode[] = [
                 tests: ["src/__tests__/webViewUtils.test.ts"],
             },
             {
+                id: "ui.heading-actions",
+                label: { en: "Page actions in the ⋮ menu", fr: "Actions de la page dans le menu ⋮" },
+                description: {
+                    en: "A page lists its own actions in the heading's ⋮ menu, above Debug.",
+                    fr: "Une page liste ses propres actions dans le menu ⋮ de l'en-tête, au-dessus de Debug.",
+                },
+                status: "stable",
+                howItWorks: {
+                    en: "HeadingComponent takes an `actions` prop (HeadingAction: id, label, onSelect, "
+                        + "disabled) and lists it above « Debug », always last. The menu focuses its first "
+                        + "item on opening; arrows, Home and End move, Escape closes and refocuses ⋮, a "
+                        + "touch outside closes it.",
+                    fr: "HeadingComponent prend une propriété `actions` (HeadingAction : id, label, "
+                        + "onSelect, disabled) et la liste au-dessus de « Debug », toujours le dernier. Le "
+                        + "menu met le focus sur son premier élément à l'ouverture ; les flèches, Début et "
+                        + "Fin le déplacent, Échap ferme et rend le focus à ⋮, une touche en dehors le ferme.",
+                },
+                demo: { kind: "route", url: "/media" },
+                files: [
+                    "src/components/heading/heading_component.ts",
+                    "src/components/heading/heading_actions.ts",
+                    "src/components/heading/heading_component.scss",
+                ],
+                tests: ["src/__tests__/headingActions.test.ts"],
+            },
+            {
                 id: "ui.keyboard-inset",
                 label: { en: "Pages above the keyboard", fr: "Pages au-dessus du clavier" },
                 description: {

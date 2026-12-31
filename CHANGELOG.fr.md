@@ -8,6 +8,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **Actions de la page dans le menu ⋮** — le menu ⋮ de l'en-tête d'une page
+  liste les actions propres à la page au-dessus de « Debug », qui reste le
+  dernier. Médias et la page d'un album y offrent « Recevoir par serveur web
+  interne ». Le menu s'utilise au clavier et au lecteur d'écran : le premier
+  élément prend le focus, les flèches le déplacent, Échap le ferme.
 - **Les appels vocaux sonnent l'app fermée** — une fois l'écran de l'app
   fermé (Retour, ou Android qui le reprend), le côté Android écoute lui-même
   le bus Odoo de chaque compte vocal et fait sonner ses invitations d'appel,

@@ -4,6 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { getCurrentLocale, t } from "../../../i18n";
 import { HeadingComponent } from "../../heading/heading_component";
+import type { HeadingAction } from "../../heading/heading_actions";
 import { Events } from "../../../constants/events";
 import { errorText, failureShown } from "../player/media_player_component";
 import { mediaLibraryAvailable } from "../../../plugins/mediaLibraryPlugin";
@@ -139,7 +140,7 @@ export class MediaAlbumComponent extends EnhancedComponent {
 
     static template = xml`
       <div class="media-album" id="media-album">
-        <HeadingComponent title="title" breadcrumbs="breadcrumbs"/>
+        <HeadingComponent title="title" breadcrumbs="breadcrumbs" actions="headingActions"/>
 
         <p t-if="!available" class="media-album__note" t-esc="t('media.android_only')"/>
         <t t-elif="state.album">
@@ -222,6 +223,12 @@ export class MediaAlbumComponent extends EnhancedComponent {
     private mounted = false;
     /** True while a start waits for the service, so a second touch starts nothing more. */
     private starting = false;
+
+    /** The ⋮ menu's page actions: the drop page on this album, when its root is writable. */
+    get headingActions(): HeadingAction[] {
+        if (!this.state.writable) return [];
+        return [{ id: "media-album-drop", label: t("media.drop.receive_action"), onSelect: () => this.onDrop() }];
+    }
 
     get title(): string {
         return this.state.album?.name ?? t("media.title");

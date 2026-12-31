@@ -3620,6 +3620,7 @@ export const translations: Record<string, string> = {
   "media.share.help_title": "Android's share menu",
   "media.share.explain": "In another app, share audio or video files to « ERPLibre — media library », then choose the album.",
   "media.drop.title": "Through the internal web server",
+  "media.drop.receive_action": "Receive through the internal web server",
   "media.drop.explain": "Opens a temporary web page on the phone; from a computer on the same Wi-Fi, open its address, type the 6-digit code and drop the files. The page closes by itself after 10 minutes without an upload.",
   "media.drop.intro": "Before typing the code, compare the certificate fingerprint the browser shows with the one the phone displays.",
   "media.drop.open": "Open the drop page",

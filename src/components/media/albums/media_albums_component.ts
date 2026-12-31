@@ -5,6 +5,7 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { Events } from "../../../constants/events";
 import { t } from "../../../i18n";
 import { HeadingComponent } from "../../heading/heading_component";
+import type { HeadingAction } from "../../heading/heading_actions";
 import { scanDoneText, scanPhaseText, scanStatusText } from "../roots/media_roots_component";
 import { mediaLibraryAvailable } from "../../../plugins/mediaLibraryPlugin";
 import { albumMatches } from "../../../services/media/mediaIndex";
@@ -85,7 +86,7 @@ export class MediaAlbumsComponent extends EnhancedComponent {
 
     static template = xml`
       <div class="media-albums" id="media-albums">
-        <HeadingComponent title="t('media.title')" breadcrumbs="breadcrumbs"/>
+        <HeadingComponent title="t('media.title')" breadcrumbs="breadcrumbs" actions="headingActions"/>
 
         <p t-if="!available" class="media-albums__note" t-esc="t('media.android_only')"/>
         <t t-else="">
@@ -148,6 +149,12 @@ export class MediaAlbumsComponent extends EnhancedComponent {
 
     get breadcrumbs(): Array<{ label: string; url: string }> {
         return [{ label: t("nav.home"), url: "/" }];
+    }
+
+    /** The ⋮ menu's page actions: the drop page, where a writable root takes it. */
+    get headingActions(): HeadingAction[] {
+        if (!this.available || !this.state.canImport) return [];
+        return [{ id: "media-drop", label: t("media.drop.receive_action"), onSelect: () => this.onDrop() }];
     }
 
     get scanText(): string {

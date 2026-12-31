@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Page actions in the ⋮ menu** — the ⋮ menu of a page's heading lists
+  the page's own actions above « Debug », which stays last. Media and an
+  album's page offer « Receive through the internal web server » there.
+  The menu works from the keyboard and with a screen reader: the first item
+  takes the focus, the arrows move, Escape closes it.
 - **Voice calls ring with the app closed** — once the app's screen is
   closed (Back, or Android reclaiming it), Android's side listens to each
   voice account's Odoo bus itself and rings its call invitations, silent

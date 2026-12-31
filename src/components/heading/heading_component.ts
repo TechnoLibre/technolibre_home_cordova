@@ -1,8 +1,28 @@
-import { useState, xml } from "@odoo/owl";
+import { onPatched, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 
 import { EnhancedComponent } from "../../js/enhancedComponent";
 import { buildViewPath } from "../../utils/debugUtils";
+import { menuIndex } from "./heading_actions";
+import type { HeadingAction, MenuKey } from "./heading_actions";
 
+const MENU_KEYS: ReadonlySet<string> = new Set<MenuKey>(["ArrowDown", "ArrowUp", "Home", "End"]);
+
+/**
+ * The page's title, its breadcrumbs and the ⋮ menu.
+ *
+ * Props: title; breadcrumbs, [{label, url}] shown before the title;
+ * actions, the page's HeadingAction list, which the ⋮ menu lists in order
+ * above « Debug », always last. « Debug » shows the view's path and route
+ * in a dialog that can become a note.
+ *
+ * The menu follows the menu button pattern: the button has
+ * aria-haspopup="menu" and aria-expanded; opening focuses the first item;
+ * ArrowDown and ArrowUp move between the items (wrapping), Home and End go
+ * to the ends; Escape closes the menu and gives the focus back to the
+ * button; a click anywhere outside the menu closes it. A chosen action
+ * closes the menu before it runs; a disabled one (aria-disabled) does
+ * nothing and leaves the menu open.
+ */
 export class HeadingComponent extends EnhancedComponent {
 	static template = xml`
     <div class="heading-component">
@@ -24,10 +44,11 @@ export class HeadingComponent extends EnhancedComponent {
           <t t-esc="props.title"/>
         </h1>
       </div>
-      <div class="breadcrumb__options-wrap heading-component__options">
+      <div class="breadcrumb__options-wrap heading-component__options" t-ref="wrap">
         <button
           type="button"
           class="breadcrumb__options-btn"
+          t-ref="menuButton"
           t-att-title="t('nav.options')"
           t-att-aria-label="t('aria.options')"
           aria-haspopup="menu"
@@ -38,11 +59,27 @@ export class HeadingComponent extends EnhancedComponent {
           t-if="state.showOptionsMenu"
           class="breadcrumb__options-menu"
           role="menu"
+          t-ref="menu"
+          t-att-aria-label="t('aria.options')"
+          t-on-keydown="onMenuKey"
         >
+          <button
+            t-foreach="actions" t-as="action" t-key="action.id"
+            type="button"
+            class="breadcrumb__options-item"
+            t-att-class="{ 'breadcrumb__options-item--disabled': action.disabled }"
+            role="menuitem"
+            tabindex="-1"
+            t-att-id="'heading-action-' + action.id"
+            t-att-aria-disabled="action.disabled ? 'true' : 'false'"
+            t-on-click.stop.prevent="() => this.onAction(action)"
+            t-esc="action.label"
+          />
           <button
             type="button"
             class="breadcrumb__options-item"
             role="menuitem"
+            tabindex="-1"
             t-on-click.stop.prevent="onDebugClick"
           ><t t-esc="t('button.debug')"/></button>
         </div>
@@ -64,19 +101,90 @@ export class HeadingComponent extends EnhancedComponent {
     </div>
   `;
 
+	private wrapRef = useRef("wrap");
+	private menuRef = useRef("menu");
+	private menuButtonRef = useRef("menuButton");
+	/** Set when the menu opens: the next patch focuses its first item. */
+	private focusFirst = false;
+	/** Closes the menu on a click outside it; set while the menu is open. */
+	private onOutside = (ev: Event) => {
+		const wrap = this.wrapRef.el;
+		if (wrap && ev.target instanceof Node && wrap.contains(ev.target)) return;
+		this.closeMenu(false);
+	};
+
 	setup() {
 		this.state = useState({
 			showOptionsMenu: false,
 			debugDialog: { visible: false, message: "" },
 		});
+		// The menu exists once Owl has patched: its first item takes the focus then
+		onPatched(() => {
+			if (!this.focusFirst) return;
+			this.focusFirst = false;
+			this.focusItem(0);
+		});
+		onWillUnmount(() => document.removeEventListener("click", this.onOutside, true));
+	}
+
+	/** The page's actions, [] when it gives none. */
+	get actions(): HeadingAction[] {
+		const given = this.props.actions as HeadingAction[] | undefined;
+		return Array.isArray(given) ? given : [];
 	}
 
 	toggleOptionsMenu() {
-		this.state.showOptionsMenu = !this.state.showOptionsMenu;
+		if (this.state.showOptionsMenu) {
+			this.closeMenu(false);
+			return;
+		}
+		this.state.showOptionsMenu = true;
+		this.focusFirst = true;
+		document.addEventListener("click", this.onOutside, true);
+	}
+
+	/** Closes the menu; refocus gives the focus back to the ⋮ button. */
+	private closeMenu(refocus: boolean): void {
+		document.removeEventListener("click", this.onOutside, true);
+		this.state.showOptionsMenu = false;
+		if (refocus) (this.menuButtonRef.el as HTMLElement | null)?.focus();
+	}
+
+	private menuItems(): HTMLElement[] {
+		const menu = this.menuRef.el as HTMLElement | null;
+		return menu ? Array.from(menu.querySelectorAll<HTMLElement>("[role='menuitem']")) : [];
+	}
+
+	private focusItem(index: number): void {
+		this.menuItems()[index]?.focus();
+	}
+
+	onMenuKey(ev: KeyboardEvent): void {
+		if (ev.key === "Escape") {
+			ev.preventDefault();
+			ev.stopPropagation();
+			this.closeMenu(true);
+			return;
+		}
+		if (ev.key === "Tab") {
+			this.closeMenu(false);
+			return;
+		}
+		if (!MENU_KEYS.has(ev.key)) return;
+		ev.preventDefault();
+		const items = this.menuItems();
+		const current = items.indexOf(document.activeElement as HTMLElement);
+		this.focusItem(menuIndex(current, ev.key as MenuKey, items.length));
+	}
+
+	onAction(action: HeadingAction): void {
+		if (action.disabled) return;
+		this.closeMenu(false);
+		action.onSelect();
 	}
 
 	onDebugClick() {
-		this.state.showOptionsMenu = false;
+		this.closeMenu(false);
 		const crumbs = (this.props.breadcrumbs as Array<{ label: string }> | undefined) ?? [];
 		const title = this.props.title as string;
 		const viewPath = buildViewPath(crumbs, title);
@@ -111,4 +219,3 @@ export class HeadingComponent extends EnhancedComponent {
 	}
 
 }
-
