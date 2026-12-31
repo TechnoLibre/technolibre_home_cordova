@@ -1,4 +1,4 @@
-import { onMounted, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
+import { onMounted, onPatched, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 
 import { EnhancedComponent } from "../../../../js/enhancedComponent";
@@ -34,7 +34,7 @@ import {
     MAX_PAGES,
     parseLayoutText,
 } from "../../../../services/streamdeck/deckLayout";
-import { type KeySlot, type MoveError, type MoveResult, moveKey, moveKeyToPage } from "../../../../services/streamdeck/deckLayoutMove";
+import { type KeySlot, type MoveError, type MoveResult, moveKey, moveKeyToPage, type StepDirection, stepSlot } from "../../../../services/streamdeck/deckLayoutMove";
 import {
     addPage,
     applyProfile,
@@ -63,7 +63,7 @@ type EditorLibrary = Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
 /** What the previews read of the player: the music the screens and the media keys show. */
 type EditorPlayer = Pick<MediaPlayerService, "snapshot" | "subscribe">;
 
-type SheetId = "profile" | "reset" | "removePage" | "action" | "pageGo" | "paste";
+type SheetId = "profile" | "reset" | "removePage" | "action" | "pageGo" | "paste" | "move";
 
 /** The actions a key takes with no parameter: every action but an album and a page. */
 type SimpleActionId = Exclude<DeckActionId, "media_album" | "page_go">;
@@ -272,6 +272,27 @@ const CLICK_AFTER_DRAG_MS = 400;
 /** How long « Annuler » stays after a move, in ms. */
 export const UNDO_MS = 8_000;
 
+/** The keyboard moves of the selected key: Alt with an arrow steps it, Alt with Page Up or Down sends it to the page before or after. */
+const KEYBOARD_MOVES: Readonly<Record<string, StepDirection | "page_before" | "page_after">> = {
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    ArrowUp: "up",
+    ArrowDown: "down",
+    PageUp: "page_before",
+    PageDown: "page_after",
+};
+
+/** Whether target is a field that takes text, where the keyboard moves do not apply. */
+function isTextField(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+        || (target instanceof HTMLInputElement && target.type !== "radio" && target.type !== "checkbox");
+}
+
+/** The id of a direction in the move sheet, and of a page. */
+const MOVE_CHOICE = "move:";
+const MOVE_PAGE_CHOICE = "movepage:";
+
 /**
  * How far to scroll in one frame for a finger at pos on an axis where a
  * box runs from start to end: toward the edge whose DRAG_EDGE_PX band
@@ -434,7 +455,12 @@ function noDecks(): Record<DeckModel, number> {
  * saves it like every edit, and offers « Annuler » for UNDO_MS, which
  * saves back the layout from before the drop; any other layout kept
  * before then takes « Annuler » away. Escape puts the key back.
- * « Échanger » stays for a move without dragging.
+ * Dragging is never the only way: the key panel's « Déplacer… » sheet
+ * steps the key left, right, up or down (stepSlot, disabled at the page's
+ * edge) or sends it to another page's first free slot, Alt with an arrow
+ * or with Page Up / Page Down does the same from the keyboard, each move
+ * an insertion with « Annuler », the key staying selected and focused
+ * where it went; « Échanger » stays too.
  *
  * « Aperçu » / « En direct » above the pages switches to the live view:
  * what the first plugged deck of the model shows now, read from the
@@ -676,11 +702,14 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                       <span id="deck-keys-label-hint" class="deck-keys__hint" t-esc="t('streamdeck.keys.label_hint', { max: maxLabel })"/>
                     </label>
                     <div class="deck-keys__page-actions">
+                      <button type="button" class="deck-keys__action" t-on-click="() => this.openMoveSheet()"
+                              aria-describedby="deck-keys-move-hint" t-esc="t('streamdeck.keys.move')"/>
                       <button type="button" class="deck-keys__action" t-att-disabled="state.swapFrom !== null"
                               t-on-click="() => this.startSwap()" t-esc="t('streamdeck.keys.swap')"/>
                       <button type="button" class="deck-keys__action deck-keys__action--danger"
                               t-on-click="() => this.clearKey()" t-esc="t('streamdeck.keys.clear')"/>
                     </div>
+                    <p id="deck-keys-move-hint" class="deck-keys__hint" t-esc="t('streamdeck.keys.move_keys_hint')"/>
                   </t>
                 </section>
               </t>
@@ -772,6 +801,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     private undoTimer: ReturnType<typeof setTimeout> | undefined;
     /** The snackbar's time ran out during a drag: it goes once the drag ends. */
     private undoExpired = false;
+    /** The key a keyboard move put somewhere: it takes the focus once drawn there. */
+    private focusSlot: KeySlot | null = null;
     private onDragMove = (ev: PointerEvent) => this.dragMove(ev);
     private onDragUp = (ev: PointerEvent) => this.dragUp(ev);
     private onDragCancel = (ev: PointerEvent) => {
@@ -797,6 +828,9 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             return;
         }
         if (ev.key === "Escape" && this.state.swapFrom !== null && !this.state.sheet && !this.state.picker) this.cancelSwap();
+        // In a text field, Alt and an arrow keep their own meaning (a word left or right).
+        if (!ev.altKey || ev.ctrlKey || ev.metaKey || !KEYBOARD_MOVES[ev.key] || isTextField(ev.target)) return;
+        if (this.keyboardMove(KEYBOARD_MOVES[ev.key])) ev.preventDefault();
     };
 
     setup(): void {
@@ -838,6 +872,12 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             });
             void this.wireListeners();
             void this.start();
+        });
+        onPatched(() => {
+            const slot = this.focusSlot;
+            if (!slot) return;
+            this.focusSlot = null;
+            this.keyElement(slot)?.focus();
         });
         onWillUnmount(() => {
             this.unmounted = true;
@@ -1080,6 +1120,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 return this.actionSheetView();
             case "pageGo":
                 return this.pageGoSheetView();
+            case "move":
+                return this.moveSheetView();
             case "paste": {
                 const pending = this.pendingPaste;
                 return {
@@ -1109,7 +1151,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      */
     onSheetChoose(id: string): void {
         const sheet = this.state.sheet;
-        if (sheet === "action" || sheet === "pageGo") {
+        if (sheet === "action" || sheet === "pageGo" || sheet === "move") {
             this.chosen = { sheet, id };
             return;
         }
@@ -1128,6 +1170,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.pendingPaste = null;
         if (!chosen || this.unmounted) return;
         if (chosen.sheet === "action") this.chooseAction(chosen.id);
+        else if (chosen.sheet === "move") this.chooseMove(chosen.id);
         else this.choosePage(chosen.id);
     }
 
@@ -2032,14 +2075,16 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
 
     /**
      * Applies move to the layout shown after the edits queued before it.
-     * A refusal is said and changes nothing; a move that changes nothing is
-     * not saved; an accepted move is saved and shown at the page the key
-     * went to, and the snackbar offers to undo it.
+     * A refusal is said and changes nothing; null means move said itself
+     * why nothing moves; a move that changes nothing is not saved; an
+     * accepted move is saved and shown at the page the key went to, and
+     * the snackbar offers to undo it.
      */
-    private applyMove(move: (layout: DeckLayout) => MoveResult): Promise<void> {
+    private applyMove(move: (layout: DeckLayout) => MoveResult | null, follow = false): Promise<void> {
         return this.enqueue(async (model) => {
             const before = this.state.layout ?? this.layouts.layoutFor(model);
             const result = move(before);
+            if (result === null) return;
             if (!result.ok) {
                 this.refused(result);
                 return;
@@ -2049,7 +2094,117 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             if (!(await this.commit({ ok: true, layout: result.layout }, () => result.at.page))) return;
             this.tick();
             this.offerUndo({ layout: before, text: this.moveText(result), from: result.moved[0]?.from ?? result.at, at: { ...result.at } });
+            if (follow) {
+                // The key stays selected where it went, its panel open, and keeps the focus.
+                this.state.selected = result.at.key;
+                this.focusSlot = { ...result.at };
+            }
         });
+    }
+
+    /**
+     * The selected key's slot as the queue reaches a move: the page shown
+     * and the key selected then, after the moves queued before it; null
+     * when no key, or an empty slot, is selected any more.
+     */
+    private selectedSlot(layout: DeckLayout): KeySlot | null {
+        const key = this.state.selected;
+        const page = this.state.pageIndex;
+        if (key === null || layout.pages[page]?.keys[key] == null) return null;
+        return { page, key };
+    }
+
+    /**
+     * Moves the selected key by keyboard: a step in direction on its page
+     * (stepSlot, page keys passed over), or to the first free slot of the
+     * page before or after; the key stays selected where it goes. The
+     * slot it moves from and the one it goes to are read when the move's
+     * turn in the queue comes, so a press that comes before the move
+     * before it is saved steps on from where that move left the key.
+     * Whether a move was asked: false with no key selected, a sheet or a
+     * drag open, or the live view shown.
+     */
+    keyboardMove(direction: StepDirection | "page_before" | "page_after"): boolean {
+        const k = this.state.selected;
+        if (k === null || !this.state.layout || this.state.loading || this.state.sheet || this.state.picker || this.state.drag || this.liveShown()) return false;
+        if (this.keyAt(k) === null) return false;
+        this.state.swapFrom = null;
+        void this.applyMove((l) => {
+            const from = this.selectedSlot(l);
+            if (from === null) return null;
+            if (direction === "page_before" || direction === "page_after") {
+                const page = from.page + (direction === "page_before" ? -1 : 1);
+                if (page < 0 || page >= l.pages.length) return { ok: false, error: "page" };
+                return moveKeyToPage(l, from, page);
+            }
+            const to = stepSlot(l, from, direction);
+            if (to === null) {
+                this.state.status = "";
+                this.state.error = this.t("streamdeck.keys.move_edge");
+                return null;
+            }
+            return moveKey(l, from, to);
+        }, true);
+        return true;
+    }
+
+    openMoveSheet(): void {
+        if (this.state.loading || this.state.selected === null || this.selectedKey() === null) return;
+        this.state.swapFrom = null;
+        this.state.sheet = "move";
+    }
+
+    /**
+     * The move sheet of the selected key: the four steps (each disabled at
+     * the page's edge, where stepSlot gives none), then every other page,
+     * for its first free slot.
+     */
+    private moveSheetView(): SheetView {
+        const layout = this.state.layout;
+        const k = this.state.selected ?? 0;
+        const from: KeySlot = { page: this.state.pageIndex, key: k };
+        const step = (dir: StepDirection, label: string, icon: string): SheetAction => {
+            const row: SheetAction = { id: MOVE_CHOICE + dir, label, icon };
+            if (!layout || stepSlot(layout, from, dir) === null) {
+                row.disabled = true;
+                row.hint = this.t("streamdeck.keys.move_edge_hint");
+            }
+            return row;
+        };
+        const pages = this.pageEntries()
+            .filter((entry) => entry.index !== this.state.pageIndex)
+            .map((entry): SheetAction => ({
+                id: MOVE_PAGE_CHOICE + entry.index,
+                label: this.t("streamdeck.keys.move_to_page", { page: entry.label }),
+                icon: ICON_GLYPHS.page,
+                hint: this.t("streamdeck.keys.move_to_page_hint"),
+            }));
+        const groups: SheetGroup[] = [{
+            title: null,
+            actions: [
+                step("left", this.t("streamdeck.keys.move_left"), "⬅️"),
+                step("right", this.t("streamdeck.keys.move_right"), "➡️"),
+                step("up", this.t("streamdeck.keys.move_up"), "⬆️"),
+                step("down", this.t("streamdeck.keys.move_down"), "⬇️"),
+            ],
+        }];
+        if (pages.length > 0) groups.push({ title: this.t("streamdeck.keys.move_pages"), actions: pages });
+        return { title: this.t("streamdeck.keys.move_title", { key: k + 1 }), text: "", groups };
+    }
+
+    /** The row chosen in the move sheet, once the sheet has closed. */
+    private chooseMove(id: string): void {
+        if (id.startsWith(MOVE_PAGE_CHOICE)) {
+            const page = Number(id.slice(MOVE_PAGE_CHOICE.length));
+            if (!Number.isInteger(page) || this.state.selected === null) return;
+            void this.applyMove((l) => {
+                const from = this.selectedSlot(l);
+                return from === null ? null : moveKeyToPage(l, from, page);
+            }, true);
+            return;
+        }
+        const dir = id.slice(MOVE_CHOICE.length);
+        if (dir === "left" || dir === "right" || dir === "up" || dir === "down") this.keyboardMove(dir);
     }
 
     /** What the snackbar says of a move: where the key went, where a key pushed off went, a page added. */

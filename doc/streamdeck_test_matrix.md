@@ -86,6 +86,12 @@ Plus, Neo.
       move it between another key and the page's name: the grid never
       moves, and a finger held still keeps its mark. With a key's panel
       open on page 1, a key lifted on page 2 stays under the finger.
+- [ ] Keys and pages: tap a key, « Move… », « Down »: it moves one row
+      down and stays chosen; « To Page 2 » sends it to page 2's first
+      free slot; TalkBack reads each step, the edge ones as unavailable.
+      « Undo » puts it back, still chosen. With a keyboard, hold Alt and
+      → on the first key of a row: it steps one slot per repeat up to
+      the row's end, never back, and stays chosen.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while

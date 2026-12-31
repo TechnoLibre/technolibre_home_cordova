@@ -2535,8 +2535,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "streamdeck.keys-move",
                 label: { en: "Keys moved by drag and drop", fr: "Touches déplacées par glisser-déposer" },
                 description: {
-                    en: "A key held then dragged takes the slot it is dropped on and the keys in its way shift, page keys staying in place; « Undo » puts it back.",
-                    fr: "Une touche tenue puis glissée prend la case où on la dépose et les touches sur son chemin glissent, les touches de page restant en place ; « Annuler » la remet.",
+                    en: "A key held then dragged, or moved by « Move… » or Alt and the arrows, takes the slot it goes to and the keys in its way shift, page keys staying in place; « Undo » puts it back.",
+                    fr: "Une touche tenue puis glissée, ou déplacée par « Déplacer… » ou Alt et les flèches, prend la case où elle va et les touches sur son chemin glissent, les touches de page restant en place ; « Annuler » la remet.",
                 },
                 status: "experimental",
                 dependsOn: ["streamdeck.keys"],

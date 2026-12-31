@@ -1085,6 +1085,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   près de ses bords, une grille plus large que l'écran près de ses côtés,
   et « Annuler » remet la disposition comme avant, jusqu'à ce qu'un autre
   changement soit enregistré
+- **Touches du Stream Deck déplacées sans glisser** — « Déplacer… » du
+  panneau de la touche la décale à gauche, à droite, en haut ou en bas, ou
+  l'envoie dans la première case libre d'une autre page, et au clavier Alt
+  et une flèche (ou Page préc. / Page suiv.) font de même ; chaque
+  déplacement fait glisser les touches comme un glisser-déposer, avec
+  « Annuler »
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

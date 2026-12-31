@@ -958,6 +958,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   said. The page scrolls by itself near its edges, a grid wider than the
   screen near its sides, and « Undo » puts the layout back as it was,
   until another change is kept
+- **Stream Deck keys moved without dragging** — the key panel's « Move… »
+  steps the chosen key left, right, up or down, or sends it to another
+  page's first free slot, and with a keyboard Alt and an arrow (or Page
+  Up / Page Down) do the same; each move shifts the keys as a drag does,
+  with « Undo »
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

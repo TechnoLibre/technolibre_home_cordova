@@ -100,6 +100,14 @@ Plus, Neo.
       grille ne bouge jamais, et un doigt immobile garde sa marque. Le
       panneau d'une touche ouvert en page 1, une touche soulevée en page 2
       reste sous le doigt.
+- [ ] Touches et pages : toucher une touche, « Déplacer… », « Vers le
+      bas » : elle descend d'une ligne et reste choisie ; « Vers Page 2 »
+      l'envoie dans la première case libre de la page 2 ; TalkBack lit
+      chaque direction, celles du bord comme indisponibles. « Annuler »
+      la remet, toujours choisie. Au clavier, tenir Alt et → sur la
+      première touche d'une ligne : elle avance d'une case à chaque
+      répétition jusqu'au bout de la ligne, sans jamais revenir, et reste
+      choisie.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

@@ -1443,3 +1443,134 @@ describe("OptionsStreamDeckKeysComponent — drag and drop", () => {
         expect(await rowsOf(db)).toEqual(store);
     });
 });
+
+describe("OptionsStreamDeckKeysComponent — moving a key without dragging", () => {
+    async function mountTwoPages(): Promise<void> {
+        await insertRow(db, "mini", encodeLayout(twoPages()));
+        await mountPage(storeOver(db));
+    }
+
+    const altKey = (key: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key, altKey: true, cancelable: true }));
+
+    it("Alt and an arrow move the selected key by insertion; it stays selected and keeps the focus", async () => {
+        await mountTwoPages();
+        pageKeys(0)[0].click();
+        await settle();
+        altKey("ArrowRight");
+        await settle();
+        expect(await storedLetters()).toEqual(["B A C _ _ >", "D E F G H <"]);
+        expect(pageKeys(0)[1].classList.contains("deck-keys__key--selected")).toBe(true);
+        expect(document.activeElement).toBe(pageKeys(0)[1]);
+        expect(q(".deck-keys__snackbar-text")?.textContent).toBe(t("streamdeck.keys.move_done", { page: 1, key: 2 }));
+        altKey("ArrowDown");
+        await settle();
+        expect(await storedLetters()).toEqual(["B _ C _ A >", "D E F G H <"]);
+        // At the bottom row, down goes nowhere and says so.
+        altKey("ArrowDown");
+        await settle();
+        expect(alertText()).toBe(t("streamdeck.keys.move_edge"));
+        expect(await storedLetters()).toEqual(["B _ C _ A >", "D E F G H <"]);
+    });
+
+    it("two quick Alt and arrow presses step the key twice, each from where the one before left it", async () => {
+        await mountTwoPages();
+        pageKeys(0)[0].click();
+        await settle();
+        // The second press comes before the first move is saved.
+        altKey("ArrowRight");
+        altKey("ArrowRight");
+        await settle();
+        expect(await storedLetters()).toEqual(["B C A _ _ >", "D E F G H <"]);
+        expect(pageKeys(0)[2].classList.contains("deck-keys__key--selected")).toBe(true);
+        expect(alertText()).toBe("");
+    });
+
+    it("two quick Alt and Page Down send the key on two pages, never moving an empty slot", async () => {
+        await insertRow(db, "mini", encodeLayout({
+            v: 1, model: "mini",
+            pages: [
+                twoPages().pages[0],
+                { keys: [lettered("D"), null, null, null, { action: "page_previous" }, { action: "page_next" }] },
+                { keys: [lettered("E"), null, null, null, null, { action: "page_previous" }] },
+            ],
+        }));
+        await mountPage(storeOver(db));
+        expect(tabs()).toHaveLength(3);
+        pageKeys(0)[2].click();
+        await settle();
+        altKey("PageDown");
+        altKey("PageDown");
+        await settle();
+        expect(await storedLetters()).toEqual(["A B _ _ _ >", "D _ _ _ < >", "E C _ _ _ <"]);
+        expect(alertText()).toBe("");
+        expect(tabs()[2].getAttribute("aria-current")).toBe("true");
+        expect(pageKeys(2)[1].classList.contains("deck-keys__key--selected")).toBe(true);
+    });
+
+    it("« Annuler » after a keyboard move puts the selection back on the key, in its old slot", async () => {
+        await mountTwoPages();
+        pageKeys(0)[0].click();
+        await settle();
+        altKey("ArrowRight");
+        await settle();
+        expect(pageKeys(0)[1].classList.contains("deck-keys__key--selected")).toBe(true);
+        buttonText(t("streamdeck.keys.undo"))!.click();
+        await settle();
+        expect(await storedLetters()).toEqual(["A B C _ _ >", "D E F G H <"]);
+        expect(pageKeys(0)[0].classList.contains("deck-keys__key--selected")).toBe(true);
+        expect(qa(".deck-keys__key--selected")).toHaveLength(1);
+        expect(q("#deck-keys-panel-title")?.textContent).toBe(t("streamdeck.keys.key_panel_title", { key: 1, row: 1, col: 1 }));
+    });
+
+    it("in the label field, Alt and an arrow move nothing", async () => {
+        await mountTwoPages();
+        pageKeys(0)[0].click();
+        await settle();
+        const label = q<HTMLInputElement>("#deck-keys-label")!;
+        label.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true }));
+        await settle();
+        expect(await storedLetters()).toEqual(["A B C _ _ >", "D E F G H <"]);
+    });
+
+    it("Alt and Page Down send the key to the next page's first free slot", async () => {
+        await insertRow(db, "mini", encodeLayout({
+            v: 1, model: "mini",
+            pages: [twoPages().pages[0], { keys: [lettered("D"), null, null, null, null, { action: "page_previous" }] }],
+        }));
+        await mountPage(storeOver(db));
+        pageKeys(0)[2].click();
+        await settle();
+        altKey("PageDown");
+        await settle();
+        expect(await storedLetters()).toEqual(["A B _ _ _ >", "D C _ _ _ <"]);
+        expect(tabs()[1].getAttribute("aria-current")).toBe("true");
+        expect(pageKeys(1)[1].classList.contains("deck-keys__key--selected")).toBe(true);
+    });
+
+    it("« Déplacer… » offers the four steps, the edge ones disabled, and the other pages", async () => {
+        await mountTwoPages();
+        pageKeys(0)[0].click();
+        await settle();
+        buttonText(t("streamdeck.keys.move"))!.click();
+        await settle();
+        expect(q('.action-sheet [role="dialog"]')?.textContent).toContain(t("streamdeck.keys.move_title", { key: 1 }));
+        expect(sheetItem("move:left")?.getAttribute("aria-disabled")).toBe("true");
+        expect(sheetItem("move:up")?.getAttribute("aria-disabled")).toBe("true");
+        expect(sheetItem("move:right")?.getAttribute("aria-disabled")).toBeNull();
+        expect(sheetItem("movepage:1")?.textContent).toContain(t("streamdeck.keys.move_to_page", { page: t("streamdeck.keys.page_tab", { page: 2 }) }));
+        await choose("move:down");
+        expect(await storedLetters()).toEqual(["_ B C A _ >", "D E F G H <"]);
+        buttonText(t("streamdeck.keys.undo"))!.click();
+        await settle();
+        expect(await storedLetters()).toEqual(["A B C _ _ >", "D E F G H <"]);
+    });
+
+    it("the move hint names the keyboard moves under the key panel", async () => {
+        await mountTwoPages();
+        pageKeys(0)[0].click();
+        await settle();
+        const move = buttonText(t("streamdeck.keys.move"))!;
+        expect(move.getAttribute("aria-describedby")).toBe("deck-keys-move-hint");
+        expect(q("#deck-keys-move-hint")?.textContent).toBe(t("streamdeck.keys.move_keys_hint"));
+    });
+});
