@@ -112,4 +112,32 @@ public class WriterQueueTest {
         assertSame(again, q.take());
         assertEquals(0, again.dropped);
     }
+
+    @Test
+    public void drop_pending_of_a_filter_drops_only_the_matching_jobs_and_keeps_their_order()
+            throws InterruptedException {
+        WriterQueue q = new WriterQueue();
+        CountingJob a = new CountingJob("key:0");
+        CountingJob b = new CountingJob("key:1");
+        CountingJob lcd = new CountingJob("lcd");
+        q.offerCoalesce(a);
+        q.offerCoalesce(lcd);
+        q.offerCoalesce(b);
+        assertEquals(3, q.pendingCount());
+
+        assertEquals(2, q.dropPending(j -> j.slotKey().startsWith("key:")));
+        assertEquals(1, a.dropped);
+        assertEquals(1, b.dropped);
+        assertEquals(0, lcd.dropped);
+        assertEquals(1, q.pendingCount());
+
+        // The dropped slots are free: a new job there is queued after
+        // the kept one and does not resolve the old one again.
+        CountingJob again = new CountingJob("key:0");
+        q.offerCoalesce(again);
+        assertEquals(1, a.dropped);
+        assertSame(lcd, q.take());
+        assertSame(again, q.take());
+        assertEquals(0, q.pendingCount());
+    }
 }

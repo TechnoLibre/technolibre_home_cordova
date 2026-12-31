@@ -377,23 +377,47 @@ interface StreamDeckPluginApi {
     setInfoBar(opts: { deckId: string; index: number; bytes: string }): Promise<ImageWriteResult>;
 
     /**
-     * The media keys of the page the deck shows with the screen off, each
-     * with its face image per state (play/pause "playing" and "paused",
-     * shuffle "on" and "off", repeat "off", "all" and "one", the other
-     * keys "default"), in setKeyImage's format. With the screen off and
-     * the deck kept lit (setWakeOnKeyPress), the plugin runs these keys
-     * itself on the player, marks their keyChanged handledNatively, and
-     * repaints them from the player's state. Replaces the deck's map; an
-     * empty keys forgets it. strings.trackOf, « Track {index} of {count} »
-     * in the app's language, is what the plugin's own drawing of the Neo's
-     * strip shows with the screen off. Resolves with the number of keys kept.
+     * Every page of the layout the deck shows, for the screen off: per
+     * page, per key (empty keys left out, drawn blank), its action and its
+     * face image per state, in setKeyImage's format (play/pause "playing"
+     * and "paused", shuffle "on" and "off", repeat "off", "all" and "one",
+     * any other key "default"), a go key's page, a shuffle or repeat key's
+     * state now (shown while the plugin has no player); blank, an empty
+     * key's image; page, the page the deck shows. With the screen off or
+     * the phone locked and the deck kept lit (setWakeOnKeyPress), the
+     * plugin runs the media keys itself on the player, turns the pages
+     * itself, marks those presses' keyChanged handledNatively, writes the
+     * keys of the page it shows from these faces and tells each page it
+     * turns to (nativeKeys); it keeps its page across a push meanwhile.
+     * Replaces the deck's layout; an empty pages forgets it.
+     * strings.trackOf, « Track {index} of {count} » in the app's language,
+     * is what the plugin's own drawing of the Neo's strip shows with the
+     * screen off. Resolves with the keys and pages kept and the page the
+     * deck shows (-1 once forgotten).
      */
     setNativeMediaKeys(opts: {
         deckId: string;
-        keys: { key: number; action: string; faces: Record<string, string> }[];
+        pages: { keys: NativeKeyPush[] }[];
+        page: number;
+        blank?: string;
         strings?: { trackOf: string };
-    }): Promise<{ keys: number }>;
+    }): Promise<{ keys: number; pages: number; page: number }>;
 
+    /** The page the deck shows, as the page turned it while it runs; the
+     *  plugin keeps its own while it runs the keys. Resolves with the
+     *  page the deck shows, -1 for a deck pushed no layout. */
+    setNativePage(opts: { deckId: string; page: number }): Promise<{ page: number }>;
+
+    /** Whether the plugin runs the keys now and the page each deck shows,
+     *  as the nativeKeys event tells them. */
+    nativeKeysState(): Promise<NativeKeysEvent>;
+
+    /** The plugin starts or stops running the keys itself, or turned a
+     *  deck's page while it runs them. */
+    addListener(
+        eventName: "nativeKeys",
+        listener: (ev: NativeKeysEvent) => void
+    ): Promise<PluginListenerHandle>;
     addListener(
         eventName: "deckConnected",
         listener: (ev: DeckLifecycleEvent) => void
@@ -452,6 +476,21 @@ interface StreamDeckPluginApi {
         eventName: "rawInputReport",
         listener: (ev: { deckId: string; len: number; bytes: string }) => void
     ): Promise<PluginListenerHandle>;
+}
+
+/** One key of a page pushed with setNativeMediaKeys. */
+export interface NativeKeyPush {
+    key: number;
+    action: string;
+    faces: Record<string, string>;
+    page?: number;
+    now?: string;
+}
+
+/** Whether the plugin runs the keys now, and the page each deck shows, by deckId. */
+export interface NativeKeysEvent {
+    active: boolean;
+    pages: Record<string, number>;
 }
 
 export const StreamDeckPlugin = registerPlugin<StreamDeckPluginApi>("StreamDeckPlugin");

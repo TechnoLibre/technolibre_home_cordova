@@ -125,8 +125,29 @@ Plus, Neo.
       faces and strip match the player. Do it again with « Stays lit,
       every key working ». Note in tasks/ which line logcat shows 90 s
       after the screen went off: « page alive » or « page suspended ».
+- [ ] (Neo) « Stays lit for music », the music profile, an album
+      playing: turn the screen off and wait over 2 minutes. The page key
+      turns to the second page at once, its keys drawn in one go; logcat
+      shows « native page press page_next: page 1 ». Press it twice
+      quickly: the deck ends on the page of the last press, without
+      flicker. On a page holding media keys (volume, shuffle, repeat on
+      the first page of the Neo), they act at once and change face.
+      Unlock on the second page: the deck stays on it, the app does not
+      jump back to the first page, and the faces match the player. Do it
+      again with « Stays lit, every key working », then on a Stream Deck
+      MK.2 or XL with a layout of several pages (Options › Stream Deck ›
+      Keys and pages).
+- [ ] « Stays lit for music », an album playing, the gallery open with
+      its thumbnails on the deck: turn the screen off. The home page
+      replaces the thumbnails at once, before the media keys show the
+      player's state; no thumbnail stays on the deck.
+- [ ] « Stays lit, every key working », the home page on the deck:
+      unplug the deck, open the gallery, plug the deck back, then lock
+      the phone. The gallery's lock faces stay on the deck, no home key
+      is drawn over them, and a press of a former media key does
+      nothing natively.
 - [ ] « Stays lit, every key working », screen off for over 2 minutes:
-      press a note key and a page key a few times, then unlock. Nothing
+      press a note key a few times, then unlock. Nothing
       runs at once at the unlock: the Stream Deck journal shows « stale
       press dropped » for each of these presses.
 - [ ] (Plus) « Stays lit, every key working », an album playing, screen

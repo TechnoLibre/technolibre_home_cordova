@@ -455,10 +455,12 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `setLcdImage({deckId, bytes})` | Plus uniquement — JPEG plein 800×100. |
 | `setLcdRegion({deckId, x, y, w, h, bytes})` | Plus uniquement — JPEG région partielle. |
 | `setInfoBar({deckId, index, bytes})` | Neo uniquement — JPEG 248×58 sur l'écran d'info. Le Neo n'a qu'un seul écran ; `index` doit être 0 (forward-compat pour de futurs modèles). L'écran est monté comme les touches : envoyer l'image tournée de 180°. |
-| `setNativeMediaKeys({deckId, keys, strings?})` | Les touches média de la page que le deck montre écran éteint, `[{key, action, faces}]`, `faces` portant une image par état que la touche peut montrer (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, sinon `default`) au format de `setKeyImage`. Remplace la carte du deck (`NativeKeyMap`) ; un `keys` vide l'oublie. `strings.trackOf`, « Piste {index} sur {count} » dans la langue de l'app, est ce que montre la bande du Neo dessinée en natif. Voir « Écran éteint : touches média natives ». Résout `{keys}`. |
+| `setNativeMediaKeys({deckId, pages, page, blank?, strings?})` | Toutes les pages de la disposition que le deck montre, pour l'écran éteint (`NativeKeyMap`, 10 pages au plus) : `pages[i].keys` vaut `[{key, action, faces, page?, now?}]`, touches vides omises ; `faces` porte une image par état que la touche peut montrer (`playing`/`paused`, `on`/`off`, `off`/`all`/`one`, sinon `default`) au format de `setKeyImage` ; `page` est la page d'une touche `page_go`, `now` l'état que montre une touche aléatoire ou répéter, utilisé tant que le plugin n'a pas de lecteur. `blank` est l'image d'une touche vide, `page` la page que le deck montre : tant que le plugin exécute les touches, il garde sa propre page. Remplace la disposition du deck ; un `pages` vide l'oublie. `strings.trackOf`, « Piste {index} sur {count} » dans la langue de l'app, est ce que montre la bande du Neo dessinée en natif. Voir « Écran éteint : touches média et de page natives ». Résout `{keys, pages, page}` (`page` -1 une fois oubliée). |
+| `setNativePage({deckId, page})` | La page que le deck montre, telle que l'app la tourne pendant qu'elle tourne ; ignorée tant que le plugin exécute les touches. Résout `{page}`, la page que le deck montre, -1 sans disposition. |
+| `nativeKeysState()` | Résout `{active, pages}` : si le plugin exécute les touches maintenant, et la page que chaque deck montre, par `deckId`, comme les rapporte `nativeKeys`. |
 | `getPowerOptions()` | Résout `{showOverLockScreen, keepAwake}`, tous deux `false` tant que l'utilisateur ne les active pas. |
 | `setPowerOptions({showOverLockScreen?, keepAwake?})` | Enregistre les champs donnés, laisse les autres ; résout avec les deux. `keepAwake` — un wake lock partiel et un battement USB de 700 ms tant qu'un deck est ouvert, le wake lock aussi tant qu'un deck fermé de lui-même attend sa réouverture — s'applique tout de suite aux decks ouverts. `showOverLockScreen` permet à un lancement causé par le deck (un branchement USB, ou une relance par une touche) d'afficher l'app par-dessus l'écran de verrouillage, sauf tant que `screenOff` de `setWakeOnKeyPress` est faux, et c'est la seule façon pour une touche du deck d'allumer l'écran. L'app lie `keepAwake` au choix du deck pour la veille du téléphone dans la section Mise en veille (éteint, allumé avec toutes ses touches, allumé pour la musique), qui arme `setWakeOnKeyPress` : les deux choix allumés ont besoin de `keepAwake` et le cochent d'abord, et restent comme avant si `keepAwake` reste désactivé ; décocher `keepAwake` remet d'abord le deck sur éteint. Le démarrage de l'app arme `setWakeOnKeyPress` comme enregistré, sauf un choix allumé enregistré avec `keepAwake` désactivé : le démarrage remet le deck sur éteint, sans jamais cocher `keepAwake`, et l'écrit sur une ligne du journal du Stream Deck (`src/services/deckSleepCoupling.ts`). |
-| `setWakeOnKeyPress({enabled, screenOff?, mode?})` | Arme ou désarme le réveil par touche ; résout `{enabled, screenOff, mode}`. `mode` est le mode de veille du deck, `off`, `lit` ou `media` ; absent, celui que représentent `enabled` et `screenOff` (`lit` pour enabled, `media` pour `screenOff` faux, sinon `off`). Gardé allumé, les touches média s'exécutent en natif écran éteint (« Écran éteint : touches média natives »). Le plugin n'enregistre que `screenOff` (`DeckPowerOptions`), que MainActivity lit avant le démarrage de la WebView : tant qu'il est faux, un branchement USB n'affiche rien non plus par-dessus l'écran de verrouillage (`showOverLockScreenFor`). L'app en pause, une touche pressée écran éteint allume l'écran et ramène l'app au premier plan quand `showOverLockScreen` est activé, sauf si `screenOff` est faux (absent vaut vrai), comme pendant que le deck joue la musique téléphone en veille ; `enabled` ramène aussi l'app par-dessus un écran allumé (`DeckPowerOptions.bringAppForwardOnKeyPress`, `wakeScreenOnKeyPress`). Sinon l'écran reste tel quel et la touche n'arrive qu'en `keyChanged`. |
+| `setWakeOnKeyPress({enabled, screenOff?, mode?})` | Arme ou désarme le réveil par touche ; résout `{enabled, screenOff, mode}`. `mode` est le mode de veille du deck, `off`, `lit` ou `media` ; absent, celui que représentent `enabled` et `screenOff` (`lit` pour enabled, `media` pour `screenOff` faux, sinon `off`). Gardé allumé, les touches média s'exécutent en natif écran éteint (« Écran éteint : touches média et de page natives »). Le plugin n'enregistre que `screenOff` (`DeckPowerOptions`), que MainActivity lit avant le démarrage de la WebView : tant qu'il est faux, un branchement USB n'affiche rien non plus par-dessus l'écran de verrouillage (`showOverLockScreenFor`). L'app en pause, une touche pressée écran éteint allume l'écran et ramène l'app au premier plan quand `showOverLockScreen` est activé, sauf si `screenOff` est faux (absent vaut vrai), comme pendant que le deck joue la musique téléphone en veille ; `enabled` ramène aussi l'app par-dessus un écran allumé (`DeckPowerOptions.bringAppForwardOnKeyPress`, `wakeScreenOnKeyPress`). Sinon l'écran reste tel quel et la touche n'arrive qu'en `keyChanged`. |
 | `batteryExempt()` | Résout `{exempt}` : si Android dispense l'app de l'optimisation de la batterie (`true` avant Android 6, `false` quand l'état est illisible). Sans dispense, le Doze profond ignore le verrou de veille de `keepAwake` dès qu'aucun service au premier plan de l'app ne tourne, celui du lecteur compris quelques minutes après une pause : un deck gardé allumé reste allumé, ses touches sans effet jusqu'au retour de l'écran. Options › Mise en veille affiche alors un avertissement sous les deux choix allumés. |
 | `requestBatteryExemption()` | Ouvre la liste du système des dispenses d'optimisation de la batterie, où l'utilisateur choisit l'app, jamais la boîte de demande directe. Résout `{alreadyExempt: true}` sans rien ouvrir quand l'app est déjà dispensée, `{alreadyExempt: false, opened: true}` une fois la liste ouverte ; rejette quand le téléphone n'a pas cette liste. |
 | `restartSessions({deviceNames?})` | Ferme toutes les sessions ouvertes, puis ouvre chaque deck permis qui n'en a pas, y compris celui dont la session s'est fermée d'elle-même alors qu'il restait branché. Annule les réouvertures automatiques en attente et rend à chaque deck ses trois essais. Avec `deviceNames` (chemins USB, tels que `getSessionHealth` les donne), seuls ces appareils sont fermés, rouverts et retrouvent leurs essais ; les autres decks ne sont pas touchés. Résout `{restarted}`, le nombre de decks rattachés ; un deck dont la fermeture dépasse l'attente de 3 s est rouvert dès qu'elle se termine, et y compte. |
@@ -475,17 +477,18 @@ MK.2 (`0x0080`), Plus (`0x0084`), Neo (`0x009a`). Vendor `0x0fd9`.
 | `deckConnected` | `{deckId, info, reason?}` |
 | `deckDisconnected` | `{deckId, reason}`. `reason` vaut `usb_lost` (débranché), `usb_lost:<détail du transfert>` (les écritures échouaient de suite), `restart_requested`, `app_destroyed`, ou un échec du lecteur (`polled_reset`, `usb_request_…`, `bulk_read_threw:…`, `polled_threw:…`) : comparer le préfixe. Envoyé une fois par deck, quand sa dernière session se ferme. |
 | `permissionDenied` | `{deckId, reason}`. `reason` vaut `permission_missing` (aucun accord n'a atteint un branchement en 30 s), `permission_timeout` (le dialogue du plugin est resté sans réponse), `permission_denied`, ou un échec d'ouverture. Le journal écrit les trois premiers comme la façon d'accorder la permission. |
-| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}` : `handledNatively` marque une touche média que le plugin a exécutée lui-même (voir « Écran éteint : touches média natives »), que la page n'exécute jamais ; `atMs` est l'heure murale à laquelle le lecteur a vu la transition ; `held` marque un événement retenu jusqu'à `keyListenerReady`. Le contrôleur écarte une pression livrée plus de 2 s après `atMs` (`deckPressAge`), sauf `held` ou `handledNatively` : la WebView suspend la page environ une minute après l'extinction de l'écran, et livre d'un coup les pressions de ce temps à sa reprise. |
+| `keyChanged` | `{deckId, key, pressed, atMs, held?, handledNatively?}` : `handledNatively` marque une touche média ou de page que le plugin a exécutée lui-même (voir « Écran éteint : touches média et de page natives »), que la page n'exécute jamais ; `atMs` est l'heure murale à laquelle le lecteur a vu la transition ; `held` marque un événement retenu jusqu'à `keyListenerReady`. Le contrôleur écarte une pression livrée plus de 2 s après `atMs` (`deckPressAge`), sauf `held` ou `handledNatively` : la WebView suspend la page environ une minute après l'extinction de l'écran, et livre d'un coup les pressions de ce temps à sa reprise. |
 | `dialRotated` | `{deckId, dial, delta, atMs}` (Plus). `atMs` comme celui de `keyChanged` : un cran livré plus de 2 s en retard ne change pas le volume (`deckNowPlaying`, `deckPressAge`), journalisé. |
 | `dialPressed` | `{deckId, dial, pressed, atMs}` (Plus) |
 | `lcdTouched` | `{deckId, type, x, y, xEnd?, yEnd?, atMs}` (Plus). Un toucher livré plus de 2 s en retard ne lance ni ne met en pause, journalisé. |
 | `neoTouched` | `{deckId, index, pressed, atMs}` (Neo) |
 | `screenChanged` | `{on, locked}` — l'écran s'est allumé ou éteint, avec le verrouillage lu à ce moment (`ScreenWatch`, un récepteur de `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF` et `ACTION_USER_PRESENT` inscrit de `load` à `handleOnDestroy`). Le verrou peut se fermer après l'extinction de l'écran : l'app compte l'écran éteint pour verrouillé. |
 | `lockChanged` | `{locked}` — l'utilisateur a déverrouillé le téléphone (`ACTION_USER_PRESENT`, envoyé une fois l'écran de verrouillage levé, avec le verrouillage lu à ce moment, après quoi la lecture suivie envoie sa lecture suivante quelle qu'elle soit) ; ou, pendant que `watchLock` lit le verrouillage, la lecture : la première, puis chaque changement et chaque lecture verrouillée. |
+| `nativeKeys` | `{active, pages}` — le plugin commence ou cesse d'exécuter lui-même les touches, ou a tourné la page d'un deck entre-temps ; `pages` est la page que chaque deck montre, par `deckId`. Voir « Écran éteint : touches média et de page natives ». |
 | `writeFailed` | `{deckId, key, reason}` — une entrée de `setKeyImagesBatch` en échec (image refusée, transfert en échec). Envoyé une fois par touche et raison, jusqu'à ce qu'une écriture sur cette touche réussisse. |
 | `reattachGaveUp` | `{deckId, deviceName, attempts, reason}` — la réouverture automatique a échoué trois fois, ou a trouvé la permission USB absente (`permission_missing`, envoyé dès ce constat) ; plus rien ne la retente. `deckId` vaut `""` si aucun numéro de série n'a été lu ; `reason` est le dernier échec de fermeture ou d'attachement. L'app l'écrit en une ligne dans le journal du Stream Deck. |
 
-### Écran éteint : touches média natives
+### Écran éteint : touches média et de page natives
 
 Environ une minute après l'extinction de l'écran, la WebView d'Android
 suspend la page : un événement de touche qui lui est transmis attend, non
@@ -508,21 +511,49 @@ en dernier (`deviceLocked`, le verrou dont la page est informée), jamais
 une supposition sur la suspension de la page : une telle pression est
 transmise avec `handledNatively: true`, et la page ne l'exécute jamais une
 seconde fois. Chaque pression native écrit une ligne logcat, étiquette
-`StreamDeckPlugin`, `native media press <action>: <result>`. Le plugin
-repeint ces touches à chaque changement du lecteur, avec les faces que la
-page a rendues d'avance pour chaque état (`setNativeMediaKeys`, poussé à
-chaque changement de sa page, de sa disposition ou de ses faces). Il
-dessine aussi lui-même la bande d'info du Neo, comme `renderInfoBar` de la
+`StreamDeckPlugin`, `native media press <action>: <result>`.
+
+Les touches de page (`page_next`, `page_previous` qui bouclent, `page_go`
+borné) tournent aussi les pages du deck en natif, d'après toutes les pages
+de sa disposition que la page pousse d'avance (`setNativeMediaKeys`, poussé
+à chaque changement d'une face, la page tournée pendant que la page tourne
+envoyée seule par `setNativePage`) : chaque touche avec ses faces, une par
+état pour les touches média, celles qui ont besoin de l'écran avec la face
+🌙 de « media », une touche vide noire. La pression tourne la page sur le
+lecteur USB, si bien que la pression suivante lit la nouvelle page et
+qu'une touche média de n'importe quelle page s'exécute en natif ; logcat
+montre `native page press <action>: page <n>`. Les touches de la page
+montrée sont ensuite écrites une fois sur le fil principal, seulement
+celles dont l'image diffère de la dernière écrite (`NativeKeyMap.writes`),
+par la file d'écriture de la session, qui garde la dernière écriture par
+touche : des pressions plus rapides que les écritures laissent une seule
+liste d'écritures, celle de la dernière page. La face d'une touche média
+suit le lecteur, ou, sans lecteur connecté, l'état que la page a dessiné.
+En entrant dans cet état, le plugin écrit la page montrée en entier tout
+de suite, avec les faces que la page a dessinées pendant que le lecteur se
+connecte, puis celles du lecteur ; pendant ce temps la page n'écrit aucune touche d'un deck dont elle a
+remis la disposition (`nativeKeys`, envoyé à chaque début, fin et page
+tournée, et l'écran éteint ou le téléphone verrouillé tels que la page
+les lit). Le plugin l'impose aussi (`PageWriteGate`) : tant qu'il tient
+les touches d'un deck, une écriture `setKeyImage`, `setKeyImagesBatch` ou
+`clearKey` que la page envoie en retard est écartée (`{dropped: true}`,
+comptée dans une ligne de débogage `page key write dropped`), de même
+qu'une écriture `setInfoBar` ; les écritures de la page déjà en file à la
+prise de relais sont retirées de la file d'écriture, si bien qu'aucune
+n'arrive après la page native. Un deck débranché voit sa disposition
+oubliée, comme la page l'oublie : rebranché, ses touches sont à la page
+jusqu'à ce qu'elle lui remette une disposition. Quand l'un ou l'autre y met fin, la page
+relit les pages du plugin (`nativeKeysState`), adopte celle que chaque
+deck montre plutôt que la sienne, et peint le deck en entier. Il dessine aussi lui-même la bande d'info du Neo, comme `renderInfoBar` de la
 page (`NeoStripView`, `NeoStripRenderer` sur un canevas Android, 248×58
 tournée de 180°, JPEG) : le titre, l'album et « Piste n sur N »
 (`strings.trackOf` de `setNativeMediaKeys`), le temps restant décompté
 chaque seconde pendant la lecture, sans décompte sans Neo ouvert, noire
 une fois la file finie ; la page lui laisse la bande pendant ce temps.
-L'écran du Plus n'est pas dessiné en natif. Les touches d'album et de
-page, et celles de notes, de galerie et de bibliothèque, restent à la
-page : elles attendent le déverrouillage, et une pression livrée en
-retard est écartée (`keyChanged`). Le téléphone déverrouillé, la page
-reprend les touches et repeint d'après l'état réel du lecteur.
+L'écran du Plus n'est pas dessiné en natif. Les touches d'album, et
+celles de notes, de galerie et de bibliothèque, restent à la page : elles
+attendent le déverrouillage, et une pression livrée en retard est écartée
+(`keyChanged`).
 
 À côté, un essai sur lequel le chemin ne compte pas : en entrant dans cet
 état, le plugin demande à la WebView de garder son moteur de rendu en

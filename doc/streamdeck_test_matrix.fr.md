@@ -142,9 +142,33 @@ Plus, Neo.
       Recommencer avec « Reste allumé, toutes ses touches actives ».
       Noter dans tasks/ la ligne que logcat montre 90 s après l'extinction
       de l'écran : « page alive » ou « page suspended ».
+- [ ] (Neo) « Reste allumé pour la musique », le profil musique, un album
+      en cours : éteindre l'écran et attendre plus de 2 minutes. La
+      touche de page passe aussitôt à la seconde page, ses touches
+      dessinées d'un coup ; logcat montre « native page press page_next:
+      page 1 ». L'appuyer deux fois vite : le deck finit sur la page du
+      dernier appui, sans clignotement. Sur une page qui porte des touches
+      média (volume, aléatoire, répéter sur la première page du Neo),
+      elles agissent aussitôt et changent de face. Déverrouiller sur la
+      seconde page : le deck y reste, l'application ne revient pas à la
+      première page, et les faces correspondent au lecteur. Recommencer
+      avec « Reste allumé, toutes ses touches actives », puis sur un
+      Stream Deck MK.2 ou XL avec une disposition de plusieurs pages
+      (Options › Stream Deck › Touches et pages).
+- [ ] « Reste allumé pour la musique », un album en cours, la galerie
+      ouverte avec ses miniatures sur le deck : éteindre l'écran. La page
+      d'accueil remplace aussitôt les miniatures, avant que les touches
+      média ne montrent l'état du lecteur ; aucune miniature ne reste sur
+      le deck.
+- [ ] « Reste allumé, toutes ses touches actives », la page d'accueil sur
+      le deck : débrancher le deck, ouvrir la galerie, rebrancher le deck,
+      puis verrouiller le téléphone. Les faces de verrouillage de la
+      galerie restent sur le deck, aucune touche d'accueil n'est dessinée
+      par-dessus, et l'appui sur une ancienne touche média ne fait rien en
+      natif.
 - [ ] « Reste allumé, toutes ses touches actives », écran éteint depuis
-      plus de 2 minutes : appuyer quelques fois sur une touche de note et
-      une touche de page, puis déverrouiller. Rien ne s'exécute d'un coup
+      plus de 2 minutes : appuyer quelques fois sur une touche de note,
+      puis déverrouiller. Rien ne s'exécute d'un coup
       au déverrouillage : le journal du Stream Deck montre « stale press
       dropped » pour chacun de ces appuis.
 - [ ] (Plus) « Reste allumé, toutes ses touches actives », un album en

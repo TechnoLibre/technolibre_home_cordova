@@ -5,24 +5,24 @@ import org.junit.Test;
 
 /**
  * The rule that decides who runs a deck press: the plugin itself for a
- * media key while the page cannot run, the screen off or the phone locked,
- * and the deck kept lit through the sleep ("lit" or "media"), the page in
- * every other case. Every screen and lock state, sleep mode and action is
- * crossed.
+ * media or page key while the page cannot run, the screen off or the
+ * phone locked, and the deck kept lit through the sleep ("lit" or
+ * "media"), the page in every other case. Every screen and lock state,
+ * sleep mode and action is crossed.
  */
 public class NativeMediaRouteTest {
 
     private static final String[] MEDIA = {
         "media_toggle", "media_previous", "media_next", "media_volume_up",
         "media_volume_down", "media_shuffle", "media_repeat",
+        "page_next", "page_previous", "page_go",
     };
     private static final String[] OTHERS = {
-        "media_album", "page_next", "page_previous", "page_go", "note_new",
-        "note_add_audio", "open_gallery", "open_media", "", null,
+        "media_album", "note_new", "note_add_audio", "open_gallery", "open_media", "", null,
     };
 
     @Test
-    public void screen_off_and_kept_lit_a_media_key_runs_natively() {
+    public void screen_off_and_kept_lit_a_media_or_page_key_runs_natively() {
         for (String mode : new String[] { "lit", "media" }) {
             for (String action : MEDIA) {
                 assertTrue(mode + " " + action, NativeMediaRoute.handles(false, true, mode, action));
@@ -67,6 +67,15 @@ public class NativeMediaRouteTest {
                 assertFalse(NativeMediaRoute.handles(true, true, mode, action));
             }
         }
+    }
+
+    @Test
+    public void the_page_keys_are_told_apart_from_the_media_keys() {
+        assertTrue(NativeMediaRoute.isPageKey("page_next"));
+        assertTrue(NativeMediaRoute.isPageKey("page_previous"));
+        assertTrue(NativeMediaRoute.isPageKey("page_go"));
+        assertFalse(NativeMediaRoute.isPageKey("media_next"));
+        assertFalse(NativeMediaRoute.isPageKey(null));
     }
 
     @Test

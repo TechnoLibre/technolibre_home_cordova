@@ -1,12 +1,15 @@
 /**
- * The media keys the page hands to the plugin (setNativeMediaKeys). With
- * the screen off and the deck kept lit through the sleep, the plugin runs
- * the media keys itself, since the WebView suspends the page about a
- * minute after the screen goes off, and repaints them from the player's
- * state with the faces rendered here ahead, one per state a key can show
- * (faceVariants): play/pause playing and paused, shuffle on and off,
- * repeat off, all and one, a single default face for the others. The
- * album key stays with the page, which alone resolves its album.
+ * The keys of a page the page hands to the plugin (setNativeMediaKeys,
+ * every page of the deck's layout). With the screen off and the deck
+ * kept lit through the sleep, the plugin runs the media keys and turns
+ * the pages itself, since the WebView suspends the page about a minute
+ * after the screen goes off, and writes the keys from the faces rendered
+ * here ahead: a media key one per state it can show (faceVariants:
+ * play/pause playing and paused, shuffle on and off, repeat off, all and
+ * one, a single default face for the others), any other key its one
+ * face. A go key carries its page; a shuffle or repeat key the state the
+ * player shows now (nowState), which the plugin shows while no player is
+ * connected to it.
  */
 import type { PlayerFaceState } from "./deckKeyFaces";
 import type { DeckActionId, DeckKey } from "./deckLayout";
@@ -17,11 +20,19 @@ export const NATIVE_MEDIA_ACTIONS: ReadonlySet<DeckActionId> = new Set<DeckActio
     "media_volume_down", "media_shuffle", "media_repeat",
 ]);
 
-/** One media key as the plugin takes it: its face image per state. */
-export interface NativeKeyEntry {
+/** The page keys the plugin turns itself; the same set as its NativeMediaRoute. */
+export const NATIVE_PAGE_ACTIONS: ReadonlySet<DeckActionId> = new Set<DeckActionId>([
+    "page_next", "page_previous", "page_go",
+]);
+
+/** One key as the plugin takes it: its face per state (an image, or
+ *  what stands for one), a go key's page, a shuffle or repeat key's state. */
+export interface NativeKeyEntry<T = string> {
     key: number;
     action: DeckActionId;
-    faces: Record<string, string>;
+    faces: Record<string, T>;
+    page?: number;
+    now?: string;
 }
 
 /** The player read by the faces when there is none: stopped. */
@@ -48,20 +59,33 @@ export function faceVariants(
     }
 }
 
+/** The state a shuffle or repeat key shows for base (null is stopped);
+ *  undefined for any other key. */
+export function nowState(action: DeckActionId, base: PlayerFaceState | null): string | undefined {
+    const p = base ?? NO_PLAYER;
+    if (action === "media_shuffle") return p.shuffle ? "on" : "off";
+    if (action === "media_repeat") return p.repeat;
+    return undefined;
+}
+
 /**
- * The entries of the media keys among keys (a page's, by index; null is
- * an empty key), each face drawn by render for the player of its state.
+ * The entries of keys (a page's, by index; null is an empty key, left
+ * out), each face drawn by render for the player of its state.
  */
-export function nativeKeyEntries(
+export function nativeKeyEntries<T = string>(
     keys: readonly (DeckKey | null)[], base: PlayerFaceState | null,
-    render: (key: DeckKey, player: PlayerFaceState) => string,
-): NativeKeyEntry[] {
-    const out: NativeKeyEntry[] = [];
+    render: (key: DeckKey, player: PlayerFaceState) => T,
+): NativeKeyEntry<T>[] {
+    const out: NativeKeyEntry<T>[] = [];
     keys.forEach((key, index) => {
-        if (!key || !NATIVE_MEDIA_ACTIONS.has(key.action)) return;
-        const faces: Record<string, string> = {};
+        if (!key) return;
+        const faces: Record<string, T> = {};
         for (const v of faceVariants(key.action, base)) faces[v.state] = render(key, v.player);
-        out.push({ key: index, action: key.action, faces });
+        const entry: NativeKeyEntry<T> = { key: index, action: key.action, faces };
+        if (key.action === "page_go") entry.page = key.page;
+        const now = nowState(key.action, base);
+        if (now !== undefined) entry.now = now;
+        out.push(entry);
     });
     return out;
 }

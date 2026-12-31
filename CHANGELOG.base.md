@@ -862,9 +862,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   previous, next, volume, shuffle
   and repeat are now run by Android's side of the app itself, the screen
   off, and their keys follow the player; the Neo's strip keeps showing
-  what plays, its time counting down. Album and page keys, the note,
-  gallery and library keys, and the Plus's screen still wait for the
-  screen
+  what plays, its time counting down. Album keys, the note, gallery and
+  library keys, and the Plus's screen still wait for the screen
+- **Stream Deck page keys turn pages with the screen off** — the page key
+  waited for the unlock, so the deck stayed on its first page. With
+  either « Stays lit » choice, the screen off or at the lock screen, a
+  page key now turns the deck's page at once, Android's side of the app
+  drawing the new page's keys in one go, and the music keys of every page
+  work there; unlocked, the app stays on the page the deck shows
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3441,9 +3446,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   suivante, volume, aléatoire et répéter sont
   désormais exécutés par le côté Android de l'application lui-même, écran
   éteint, et leurs touches suivent le lecteur ; la bande du Neo continue
-  de montrer ce qui joue, son temps décompté. Les touches d'album et de
-  page, celles de notes, de galerie et de bibliothèque, et l'écran du
-  Plus attendent toujours l'écran
+  de montrer ce qui joue, son temps décompté. Les touches d'album,
+  celles de notes, de galerie et de bibliothèque, et l'écran du Plus
+  attendent toujours l'écran
+- **Les touches de page du Stream Deck tournent les pages écran éteint** —
+  la touche de page attendait le déverrouillage, et le deck restait sur
+  sa première page. Avec l'un ou l'autre choix « Reste allumé », écran
+  éteint ou sur l'écran de verrouillage, une touche de page tourne
+  désormais aussitôt la page du deck, le côté Android de l'application
+  dessinant d'un coup les touches de la nouvelle page, et les touches de
+  musique de chaque page y marchent ; déverrouillé, l'application reste
+  sur la page que le deck montre
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

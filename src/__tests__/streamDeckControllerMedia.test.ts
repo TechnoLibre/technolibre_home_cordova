@@ -24,6 +24,20 @@ interface KeyWrite {
     format: string;
 }
 type Handler = (ev: unknown) => unknown;
+interface NativeKey {
+    key: number;
+    action: string;
+    faces: Record<string, string>;
+    page?: number;
+    now?: string;
+}
+interface NativePush {
+    deckId: string;
+    pages: { keys: NativeKey[] }[];
+    page: number;
+    blank?: string;
+    strings?: { trackOf: string };
+}
 
 const { mockPlugin, listeners } = vi.hoisted(() => {
     const ls: Record<string, Handler> = {};
@@ -38,7 +52,9 @@ const { mockPlugin, listeners } = vi.hoisted(() => {
             keyListenerReady: vi.fn<() => Promise<{ delivered: number; dropped: number }>>(),
             screenState: vi.fn<() => Promise<{ on?: boolean; locked?: boolean } | undefined>>(),
             watchLock: vi.fn<(o: { on: boolean }) => Promise<void>>(),
-            setNativeMediaKeys: vi.fn<(o: { deckId: string; keys: { key: number; action: string; faces: Record<string, string> }[]; strings?: { trackOf: string } }) => Promise<{ keys: number }>>(),
+            setNativeMediaKeys: vi.fn<(o: NativePush) => Promise<{ keys: number; pages: number; page: number }>>(),
+            setNativePage: vi.fn<(o: { deckId: string; page: number }) => Promise<{ page: number }>>(),
+            nativeKeysState: vi.fn<() => Promise<{ active: boolean; pages: Record<string, number> }>>(),
             addListener: vi.fn<(name: string, fn: Handler) => Promise<{ remove: () => Promise<void> }>>(),
         },
         listeners: ls,
@@ -285,6 +301,26 @@ function storeMusic(c: ReturnType<typeof make>, model: DeckModel, albums: MediaA
 }
 
 const MK2 = deckInfo("mk2", "MK01");
+const NEO = deckInfo("neo", "NE01");
+
+/** A two-page Neo layout: play/pause, a note key and page_next on page
+ *  0; a go to page 0, shuffle and page_previous on page 1. */
+function neoPages(c: ReturnType<typeof make>): DeckLayout {
+    const empty = (n: number) => new Array<null>(n).fill(null);
+    const layout = valid({
+        v: 1, model: "neo", pages: [
+            { keys: [{ action: "media_toggle" }, { action: "note_new" }, { action: "page_next" }, ...empty(5)] },
+            { keys: [{ action: "page_go", page: 0 }, { action: "media_shuffle" }, { action: "page_previous" }, ...empty(5)] },
+        ],
+    });
+    c.layouts.stored.neo = layout;
+    return layout;
+}
+
+/** The texts a pushed face draws. */
+function faceTexts(b64: string): string[] {
+    return (JSON.parse(Buffer.from(b64, "base64").toString()) as Drawn).texts;
+}
 const MINI = deckInfo("mini", "MI01");
 
 describe("StreamDeckController media keys", () => {
@@ -299,7 +335,9 @@ describe("StreamDeckController media keys", () => {
         // visibility stands for the screen.
         mockPlugin.screenState.mockResolvedValue({ locked: false });
         mockPlugin.watchLock.mockResolvedValue(undefined);
-        mockPlugin.setNativeMediaKeys.mockResolvedValue({ keys: 0 });
+        mockPlugin.setNativeMediaKeys.mockResolvedValue({ keys: 0, pages: 0, page: 0 });
+        mockPlugin.setNativePage.mockImplementation(async (o) => ({ page: o.page }));
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: false, pages: {} });
         mockPlugin.addListener.mockImplementation(async (name, fn) => {
             listeners[name] = fn;
             return { remove: async () => {} };
@@ -418,9 +456,9 @@ describe("StreamDeckController media keys", () => {
         await c.ctrl.stop();
     });
 
-    it("kept lit, the media keys of the page shown go to the plugin with a face per state", async () => {
-        const c = make({ boot: [MK2], player: snap({ playing: true }) });
-        storeMusic(c, "mk2", []);
+    it("kept lit, every page of the layout goes to the plugin with its faces and the page shown", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, shuffle: false }) });
+        neoPages(c);
         await c.ctrl.start();
         await settle();
         // « Goes dark »: the plugin never runs a key, nothing is pushed.
@@ -429,25 +467,91 @@ describe("StreamDeckController media keys", () => {
         await settle();
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
         const pushed = mockPlugin.setNativeMediaKeys.mock.calls[0][0];
-        expect(pushed.deckId).toBe("MK01");
+        expect(pushed.deckId).toBe("NE01");
+        expect(pushed.page).toBe(0);
+        expect(typeof pushed.blank).toBe("string");
         // The Neo strip the plugin draws names the track in the app's language.
         expect(pushed.strings?.trackOf).toMatch(/\{index\}.*\{count\}/);
-        const byKey = new Map(pushed.keys.map((k) => [k.key, k]));
-        // The 3×5 music page: toggle on 1, shuffle on 5, repeat on 6; album keys stay with the page.
-        expect(byKey.get(1)?.action).toBe("media_toggle");
-        expect(Object.keys(byKey.get(1)!.faces).sort()).toEqual(["paused", "playing"]);
-        expect(Object.keys(byKey.get(5)!.faces).sort()).toEqual(["off", "on"]);
-        expect(Object.keys(byKey.get(6)!.faces).sort()).toEqual(["all", "off", "one"]);
-        expect(pushed.keys.every((k) => k.action !== "media_album")).toBe(true);
-        const paused = JSON.parse(Buffer.from(byKey.get(1)!.faces.paused, "base64").toString());
-        expect(paused.texts).toContain("▶️");
-        // The same page again pushes nothing; a page with no change neither.
-        c.sleepMode("lit");
+        expect(pushed.pages).toHaveLength(2);
+        const [p0, p1] = pushed.pages.map((p) => new Map(p.keys.map((k) => [k.key, k])));
+        expect([...p0.keys()].sort()).toEqual([0, 1, 2]);
+        expect(Object.keys(p0.get(0)!.faces).sort()).toEqual(["paused", "playing"]);
+        expect(faceTexts(p0.get(0)!.faces.paused)).toContain("▶️");
+        // A key that needs the screen shows the 🌙 of the music mode.
+        expect(p0.get(1)?.action).toBe("note_new");
+        expect(faceTexts(p0.get(1)!.faces.default)[0]).toBe("🌙");
+        expect(p0.get(2)?.action).toBe("page_next");
+        expect(p1.get(0)).toMatchObject({ action: "page_go", page: 0 });
+        expect(p1.get(1)).toMatchObject({ action: "media_shuffle", now: "off" });
+        expect(Object.keys(p1.get(1)!.faces).sort()).toEqual(["off", "on"]);
+        // A play/pause change draws no new face: nothing is pushed.
+        c.media.publish(snap({ playing: false, shuffle: false }));
         await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        // The page turned while the page runs goes alone, the faces kept.
+        c.press("NE01", 2);
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(mockPlugin.setNativePage).toHaveBeenLastCalledWith({ deckId: "NE01", page: 1 });
         expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
         c.sleepMode("off");
         await settle();
-        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [], strings: { trackOf: expect.any(String) } });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "NE01", pages: [], page: 0, strings: { trackOf: expect.any(String) } });
+        await c.ctrl.stop();
+    });
+
+    it("while the plugin runs the keys the page writes none, and at the wake it adopts the plugin's page", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("media");
+        await c.ctrl.start();
+        await settle();
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenCalledTimes(1);
+        mockPlugin.setKeyImage.mockClear();
+        mockPlugin.setNativePage.mockClear();
+        // The plugin says it runs the keys before it tells the screen off.
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        c.media.publish(snap({ playing: false }));
+        await settle();
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+        // A page turned by the plugin is adopted, not painted here.
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 1 } });
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(mockPlugin.setKeyImage).not.toHaveBeenCalled();
+        // The wake: the page takes the deck back on the plugin's page.
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: false, pages: { NE01: 1 } });
+        listeners["nativeKeys"]({ active: false, pages: { NE01: 1 } });
+        listeners["screenChanged"]({ on: true, locked: true });
+        listeners["lockChanged"]({ locked: false });
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(keysWritten("NE01")).toEqual(expect.arrayContaining(range(8)));
+        const shuffle = writes("NE01").filter((w) => w.key === 1).at(-1);
+        expect(shuffle?.texts).toContain("🔀");
+        expect(mockPlugin.setNativePage).not.toHaveBeenCalledWith({ deckId: "NE01", page: 0 });
+        await c.ctrl.stop();
+    });
+
+    it("the screen on and unlocked takes the deck back, the plugin's word late or lost", async () => {
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("lit");
+        await c.ctrl.start();
+        await settle();
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: true, pages: { NE01: 1 } });
+        listeners["screenChanged"]({ on: true, locked: false });
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        expect(keysWritten("NE01")).toEqual(expect.arrayContaining(range(8)));
         await c.ctrl.stop();
     });
 
@@ -459,10 +563,10 @@ describe("StreamDeckController media keys", () => {
         await settle();
         await c.ctrl.setGalleryActive(true, [{ url: "u", index: 0 }]);
         await settle();
-        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", keys: [], strings: { trackOf: expect.any(String) } });
+        expect(mockPlugin.setNativeMediaKeys).toHaveBeenLastCalledWith({ deckId: "MK01", pages: [], page: 0, strings: { trackOf: expect.any(String) } });
         c.sleepMode("media");
         await settle();
-        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].keys.length).toBeGreaterThan(0);
+        expect(mockPlugin.setNativeMediaKeys.mock.lastCall?.[0].pages[0].keys.length).toBeGreaterThan(0);
         await c.ctrl.stop();
     });
 

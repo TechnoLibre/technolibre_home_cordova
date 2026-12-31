@@ -516,7 +516,7 @@ describe("StreamDeckController", () => {
             visibilityState = "hidden";
             await ctrl.start();
             await ctrl.stop();
-            expect(remove).toHaveBeenCalledTimes(5);
+            expect(remove).toHaveBeenCalledTimes(6);
         });
     });
 

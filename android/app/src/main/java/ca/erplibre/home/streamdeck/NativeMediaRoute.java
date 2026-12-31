@@ -12,7 +12,8 @@ import java.util.Set;
  * keyguard keeps the activity stopped and the page hidden with the screen
  * on too. A deck kept lit through the sleep ("lit", every key working, or
  * "media", for the music only) therefore has its media keys run natively,
- * on the player, for as long as the screen is off or the phone locked;
+ * on the player, and its page keys turn its pages natively
+ * (NativeKeyMap), for as long as the screen is off or the phone locked;
  * every other key, and every key with the phone unlocked or a deck that
  * goes dark ("off"), stays with the page. The rule reads the screen and
  * the lock as the plugin last read them, never a guess at whether the
@@ -25,11 +26,15 @@ final class NativeMediaRoute {
     static final String MODE_LIT = "lit";
     static final String MODE_MEDIA = "media";
 
-    /** The actions the plugin runs itself: every media key but the album
-     *  key, whose album the native side cannot resolve without the page. */
+    /** The media actions the plugin runs on the player, every media key
+     *  but the album key. */
     static final Set<String> MEDIA_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "media_toggle", "media_previous", "media_next", "media_volume_up",
         "media_volume_down", "media_shuffle", "media_repeat")));
+
+    /** The page keys, which the plugin turns itself (NativeKeyMap.turn). */
+    static final Set<String> PAGE_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "page_next", "page_previous", "page_go")));
 
     private NativeMediaRoute() {}
 
@@ -44,9 +49,16 @@ final class NativeMediaRoute {
         return (!screenOn || locked) && keptLit(mode);
     }
 
-    /** Whether a press of a key bound to action runs natively. */
+    /** Whether action is a page key. */
+    static boolean isPageKey(String action) {
+        return action != null && PAGE_ACTIONS.contains(action);
+    }
+
+    /** Whether a press of a key bound to action runs natively: a media
+     *  or page key while active. */
     static boolean handles(boolean screenOn, boolean locked, String mode, String action) {
-        return active(screenOn, locked, mode) && action != null && MEDIA_ACTIONS.contains(action);
+        return active(screenOn, locked, mode) && action != null
+            && (MEDIA_ACTIONS.contains(action) || PAGE_ACTIONS.contains(action));
     }
 
     /**

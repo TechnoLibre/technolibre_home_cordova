@@ -14,10 +14,14 @@ import java.nio.file.Paths;
  * session to run: a keyChanged is routed on its way to the page by
  * NativeMediaRoute, marked handledNatively and run on the player with one
  * log line; the screen and the sleep mode switch the path; each player
- * command is the one MediaPlayerPlugin sends for the page; the Neo strip
+ * command is the one MediaPlayerPlugin sends for the page; a page key
+ * turns the page on the reader and its keys are written once, the page
+ * told of every turn and of the path's switch; the Neo strip
  * is drawn from the native player and written without a call to settle;
  * kept lit, the WebView's renderer is asked to stay important and the
- * page probed once per stretch off, a try the path does not rely on.
+ * page probed once per stretch off, a try the path does not rely on; the
+ * page's key and strip writes pass the gate the takeover closes
+ * (PageWriteGate).
  */
 public class NativeMediaSourceTest {
 
@@ -83,10 +87,72 @@ public class NativeMediaSourceTest {
         assertTrue(poll.contains("this.locked = locked;"));
         assertTrue(poll.contains("nativeMediaChanged();"));
         assertTrue(body(src, "public void load()").contains("locked = deviceLocked();"));
-        assertTrue(body(src, "@Override public void connected(DeckSession s)")
-            .contains("mainHandler.post(StreamDeckPlugin.this::nativeMediaChanged)"));
-        assertTrue(body(src, "@Override public void disconnected(DeckSession s, String reason)")
-            .contains("mainHandler.post(StreamDeckPlugin.this::nativeMediaChanged)"));
+        String connected = body(src, "@Override public void connected(DeckSession s)");
+        assertTrue(connected.contains("nativeMediaChanged();"));
+        assertTrue("a deck opened again holds no key written before",
+            connected.contains("nativeKeys.forgetPainted(deckId);"));
+        String disconnected = body(src, "@Override public void disconnected(DeckSession s, String reason)");
+        assertTrue(disconnected.contains("mainHandler.post(StreamDeckPlugin.this::nativeMediaChanged)"));
+        assertTrue("an unplugged deck's layout is forgotten, as the page forgets it",
+            disconnected.contains("pageWrites.forget(s.serial());"));
+    }
+
+    @Test
+    public void a_page_key_turns_the_page_on_the_reader_and_its_keys_are_written_once() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        String route = body(src, "private void routeKey(JSObject ev)");
+        assertTrue(route.contains("NativeMediaRoute.isPageKey(action)"));
+        assertTrue("turned on the reader, before the next press reads the page",
+            route.contains("int page = nativeKeys.press(deckId, key);"));
+        assertTrue(route.contains("nativePageTurned(deckId, action, page)"));
+        String turned = body(src, "private void nativePageTurned(String deckId, String action, int page)");
+        assertTrue(turned.contains("\"native page press \" + action"));
+        assertTrue(turned.contains("emitter.emit(\"nativeKeys\", nativeKeysEvent())"));
+        assertTrue(turned.contains("scheduleNativeKeys()"));
+        String schedule = body(src, "private void scheduleNativeKeys()");
+        assertTrue(schedule.contains("if (nativeKeysPosted) return;"));
+        String write = body(src, "private void writeNativeKeys()");
+        assertTrue(write.contains("nativeKeys.writes(deckId, s.spec().keyCount, state)"));
+        assertTrue(write.contains("s.queue().offerCoalesce(new ImageWriteJob(s, w.key, w.image, null))"));
+        assertTrue(write.contains("nativePlayer.whenReady(this::scheduleNativeKeys)"));
+        assertTrue("the page shown is written at the takeover, before the player connects",
+            write.indexOf("nativeKeys.writes(") < write.indexOf("nativePlayer.whenReady(this::scheduleNativeKeys)"));
+        assertTrue(write.contains("boolean settled = nativePlayer.settled();"));
+        assertTrue("the faces the page drew while the player's state is not known",
+            write.contains("settled && nativePlayer.connected() ? nativePlayer.state() : null"));
+        String changed = body(src, "private void nativeMediaChanged()");
+        assertTrue(changed.contains("nativeKeys.forgetPainted();"));
+        assertTrue(changed.contains("emitter.emit(\"nativeKeys\", nativeKeysEvent())"));
+        String push = body(src, "public void setNativeMediaKeys(PluginCall call)");
+        assertTrue(push.contains("pageWrites.put(s.serial(), s.queue(), layout, asked == null ? 0 : asked)"));
+        String page = body(src, "public void setNativePage(PluginCall call)");
+        assertTrue("the plugin keeps its own page while it owns the deck",
+            page.contains("page == null ? nativeKeys.pageOf(deckId) : pageWrites.setPage(deckId, page)"));
+        assertFalse("checked and set in one step, against the takeover", page.contains("nativeKeys.setPage("));
+    }
+
+    @Test
+    public void the_page_key_and_strip_writes_go_through_the_gate_the_takeover_closes() throws IOException {
+        String src = read("streamdeck/StreamDeckPlugin.java");
+        String[] keyWrites = {
+            "public void setKeyImage(PluginCall call)",
+            "public void setKeyImagesBatch(PluginCall call)",
+            "public void clearKey(PluginCall call)",
+        };
+        for (String sig : keyWrites) {
+            String b = body(src, sig);
+            assertTrue(sig, b.contains("pageWrites.offerKey") || b.contains("pageWrites.offerKeys"));
+            assertFalse(sig + " never queues around the gate", b.contains("offerCoalesce"));
+            assertTrue(sig, b.contains("logPageWriteDropped(\"key\""));
+        }
+        String strip = body(src, "public void setInfoBar(PluginCall call)");
+        assertTrue(strip.contains("pageWrites.offerStrip(s.queue(), new NeoInfoBarWriteJob(s, index, raw, call))"));
+        assertFalse(strip.contains("offerCoalesce"));
+        String changed = body(src, "private void nativeMediaChanged()");
+        assertTrue(changed.contains("if (!pageWrites.setActive(now, open)) return;"));
+        assertTrue("every open deck's queue is handed to the takeover",
+            changed.contains("for (DeckSession s : registry.sessions()) open.put(s.serial(), s.queue());"));
+        assertFalse("one flag, the gate's", src.contains("nativeActive"));
     }
 
     @Test
@@ -103,7 +169,7 @@ public class NativeMediaSourceTest {
     public void the_neo_strip_follows_the_native_player_each_second() throws IOException {
         String src = read("streamdeck/StreamDeckPlugin.java");
         String changed = body(src, "private void nativePlayerChanged()");
-        assertTrue(changed.contains("repaintNativeKeys()"));
+        assertTrue(changed.contains("scheduleNativeKeys()"));
         assertTrue(changed.contains("paintNativeStrip()"));
         String strip = body(src, "private void paintNativeStrip()");
         assertTrue(strip.contains("NeoStripView.of(nativePlayer.now(), nativeTrackOf)"));
@@ -125,7 +191,7 @@ public class NativeMediaSourceTest {
         assertTrue(keep.contains("setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)"));
         assertTrue(keep.contains("mainHandler.postDelayed(pageProbe, PAGE_PROBE_MS)"));
         String probe = body(src, "private void probePage()");
-        assertTrue(probe.contains("if (!nativeActive) return;"));
+        assertTrue(probe.contains("if (!pageWrites.active()) return;"));
         assertTrue(probe.contains("evaluateJavascript"));
         assertTrue(probe.contains("page alive"));
         assertTrue(probe.contains("page suspended"));
