@@ -1,5 +1,5 @@
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
-import { StreamDeckPlugin, type DeckInfo, type DeckModel, type NativeKeysEvent } from "../plugins/streamDeckPlugin";
+import { StreamDeckPlugin, type DeckInfo, type DeckModel, type ImageWriteResult, type NativeKeysEvent } from "../plugins/streamDeckPlugin";
 import { Events } from "../constants/events";
 import { t } from "../i18n";
 import { planSickRestart, shouldCheckHealth } from "./streamDeckHealth";
@@ -20,6 +20,7 @@ import { staleBy } from "./streamdeck/deckPressAge";
 import { notesPages } from "./streamdeck/deckProfiles";
 import { neoLedUsable, neoLedsConfig, storedNeoLedSettings, type NeoLedSettings } from "./streamdeck/neoLeds";
 import { loadImage, renderCoverTile, renderFaceTile, renderTextTile, tileFormat } from "./streamdeck/deckTileRenderer";
+import { deckMirror, recordWrite, type DeckMirror } from "./streamdeck/deckMirror";
 
 export { galleryKeyFor } from "./streamdeck/deckProfiles";
 
@@ -41,6 +42,8 @@ export interface DeckKeyDeps {
     media?: DeckMediaDeps | null;
     /** One line of the Stream Deck event log; default: streamDeckEventLog. */
     log?: (text: string) => void;
+    /** Where each key image written is recorded; default: deckMirror. */
+    mirror?: Pick<DeckMirror, "keyWritten" | "forget">;
 }
 
 /** The note keys a press can run before its deck is known: they need no grid. */
@@ -342,6 +345,7 @@ export class StreamDeckController {
     private readonly layouts: DeckLayoutSource;
     private readonly media: DeckMediaDeps | null;
     private readonly log: (text: string) => void;
+    private readonly mirror: Pick<DeckMirror, "keyWritten" | "forget">;
     private readonly actionDeps: DeckActionDeps;
     private layoutUnsubscribe?: () => void;
     /** The current page of each deck, by deckId, for the app's run: a
@@ -403,6 +407,7 @@ export class StreamDeckController {
         this.layouts = deps.layouts ?? staticLayoutSource();
         this.media = deps.media ?? null;
         this.log = deps.log ?? ((text) => streamDeckEventLog.add(text));
+        this.mirror = deps.mirror ?? deckMirror;
         this.actionDeps = {
             trigger: (name, payload) => this.eventBus.trigger(name, payload),
             newNoteId: () => this.noteService.getNewId(),
@@ -649,6 +654,7 @@ export class StreamDeckController {
                 this.stale.delete(ev.deckId);
                 this.painting.delete(ev.deckId);
                 this.refreshing.delete(ev.deckId);
+                this.mirror.forget(ev.deckId);
                 // A paint still under way for the deck stops at its next key.
                 this.paintGen.set(ev.deckId, (this.paintGen.get(ev.deckId) ?? 0) + 1);
             }),
@@ -1730,9 +1736,7 @@ export class StreamDeckController {
         const face = drawn.face;
         try {
             const bytes = renderFaceTile(deck.keyImage, face, drawn.cover);
-            const r = await StreamDeckPlugin.setKeyImage({
-                deckId: deck.deckId, key: k, bytes, format: tileFormat(deck.keyImage),
-            });
+            const r = await this._setKeyImage(deck, k, bytes);
             if (r?.dropped) return;
             cache.set(k, faceKey(face));
         } catch (e) {
@@ -1928,14 +1932,18 @@ export class StreamDeckController {
             });
     }
 
+    /** Writes bytes on key of deck in its tile format, and records them in
+     *  the mirror once the write went through. */
+    private _setKeyImage(deck: DeckInfo, key: number, bytes: string): Promise<ImageWriteResult> {
+        const format = tileFormat(deck.keyImage);
+        return recordWrite(
+            StreamDeckPlugin.setKeyImage({ deckId: deck.deckId, key, bytes, format }),
+            () => this.mirror.keyWritten(deck.deckId, key, format, bytes),
+        );
+    }
+
     private async _blankKey(deck: DeckInfo, key: number): Promise<void> {
-        const bytes = renderTextTile(deck.keyImage, "", "", "#000000");
-        await StreamDeckPlugin.setKeyImage({
-            deckId: deck.deckId,
-            key,
-            bytes,
-            format: tileFormat(deck.keyImage),
-        });
+        await this._setKeyImage(deck, key, renderTextTile(deck.keyImage, "", "", "#000000"));
     }
 
     /** Paint the gallery-remote layout on `deck`: thumbs for the
@@ -1994,11 +2002,7 @@ export class StreamDeckController {
         label: string,
         bg: string,
     ): Promise<void> {
-        const bytes = renderTextTile(deck.keyImage, icon, label, bg);
-        await StreamDeckPlugin.setKeyImage({
-            deckId: deck.deckId, key, bytes,
-            format: tileFormat(deck.keyImage),
-        });
+        await this._setKeyImage(deck, key, renderTextTile(deck.keyImage, icon, label, bg));
     }
 
     /** Paint a single thumbnail key. Loads the image via <img>, draws
@@ -2023,10 +2027,7 @@ export class StreamDeckController {
             await this._blankKey(deck, key);
             return;
         }
-        await StreamDeckPlugin.setKeyImage({
-            deckId: deck.deckId, key, bytes,
-            format: tileFormat(deck.keyImage),
-        });
+        await this._setKeyImage(deck, key, bytes);
     }
 
     /** Handle a key press while the gallery remote is active. Thumb

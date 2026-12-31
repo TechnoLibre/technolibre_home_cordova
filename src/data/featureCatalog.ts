@@ -2557,6 +2557,29 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: ["src/services/streamdeck/deckLayoutMove.ts"],
                 tests: ["src/__tests__/deckLayoutMove.test.ts"],
             },
+            {
+                id: "streamdeck.mirror",
+                label: { en: "Record of what each deck shows", fr: "Relevé de ce que montre chaque deck" },
+                description: {
+                    en: "The last image written on each key, LCD and info strip, kept in memory for the editor's live view.",
+                    fr: "La dernière image écrite sur chaque touche, LCD et bandeau, gardée en mémoire pour la vue en direct de l'éditeur.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.controller"],
+                howItWorks: {
+                    en: "The controller's keys, the camera streamer, the now-playing screens and the LCD text record "
+                        + "each image once its write went through (recordWrite), as the data URL of the bytes sent. "
+                        + "DeckMirror bounds it (64 keys, one LCD, four strips, 2 MiB an image, eight decks), "
+                        + "releases a deck on disconnect and emits one change event per deck.",
+                    fr: "Les touches du contrôleur, la caméra, les écrans de lecture en cours et le texte du LCD "
+                        + "consignent chaque image une fois l'écriture passée (recordWrite), en data URL des octets "
+                        + "envoyés. DeckMirror le borne (64 touches, un LCD, quatre bandeaux, 2 Mio par image, huit "
+                        + "decks), libère un deck au débranchement et émet un événement par deck.",
+                },
+                demo: { kind: "none", reason: { en: "Read by the key editor's live view.", fr: "Lu par la vue en direct de l'éditeur." } },
+                files: ["src/services/streamdeck/deckMirror.ts"],
+                tests: ["src/__tests__/deckMirror.test.ts", "src/__tests__/streamDeckControllerLayout.test.ts", "src/__tests__/deckNowPlaying.test.ts"],
+            },
         ],
     },
     {

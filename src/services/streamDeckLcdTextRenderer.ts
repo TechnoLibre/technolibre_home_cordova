@@ -1,5 +1,6 @@
 import type { PluginListenerHandle } from "@capacitor/core";
 import { StreamDeckPlugin, DeckInfo } from "../plugins/streamDeckPlugin";
+import { deckMirror, recordWrite } from "./streamdeck/deckMirror";
 
 interface DeckLcdConfig {
     text: string;
@@ -265,7 +266,7 @@ export class StreamDeckLcdTextRenderer {
         const comma = dataUrl.indexOf(",");
         if (comma < 0) return;
         const b64 = dataUrl.substring(comma + 1);
-        StreamDeckPlugin.setLcdImage({ deckId, bytes: b64 }).catch((e) =>
+        recordWrite(StreamDeckPlugin.setLcdImage({ deckId, bytes: b64 }), () => deckMirror.lcdWritten(deckId, b64)).catch((e) =>
             console.warn(`[lcd-text] setLcdImage deck=${deckId}:`, e),
         );
     }
