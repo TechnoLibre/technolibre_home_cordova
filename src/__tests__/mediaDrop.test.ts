@@ -150,6 +150,7 @@ const OPENED: DropOpened = {
     maxBatchBytes: 17_179_869_184,
     freeBytes: null,
     vpn: false,
+    kind: "media",
 };
 
 const flush = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));

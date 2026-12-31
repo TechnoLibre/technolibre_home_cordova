@@ -360,6 +360,45 @@ class TakeBackTest(unittest.TestCase):
         self.assertIn(f"retiré : {self.PATH}", ctx.lines)
 
 
+class DropSectionTest(unittest.TestCase):
+    """section_depot: the roots page's button opens the drop screen's choice, then back."""
+
+    def run_step(self, kind: str):
+        d = mock.Mock()
+        d.wait_any.return_value = (kind, None)
+        ctx = FakeContext(d)
+        with mock.patch.object(media_library, "open_roots", return_value=[]) as opened, \
+                mock.patch.object(scenario.app, "tap_in_view") as tapped:
+            if kind == "removed":
+                with self.assertRaises(ScenarioSkipped):
+                    scenario.MediaLibraryRun(ctx).drop_section()
+            else:
+                scenario.MediaLibraryRun(ctx).drop_section()
+        opened.assert_called_once()
+        self.assertEqual(tapped.call_args.kwargs["resource_id"], media_library.DROP_OPEN_ID)
+        self.assertEqual(d.back.call_count, 1)
+        return d, ctx
+
+    def test_the_button_opens_the_choice_of_album(self):
+        d, ctx = self.run_step("choose")
+        choices = d.wait_any.call_args.args[0]
+        self.assertEqual(choices["choose"], {"resource_id": media_library.DROP_DEST_ID})
+        self.assertTrue(any(media_library.DROP_OPEN_LABEL in line for line in ctx.lines))
+
+    def test_a_build_without_the_page_skips(self):
+        self.run_step("removed")
+
+    def test_ids_and_label_follow_the_app(self):
+        self.assertEqual(fr_value("media.roots.drop_open"), media_library.DROP_OPEN_LABEL)
+        src = Path(__file__).resolve().parents[2] / "src/components"
+        roots = (src / "media/roots/media_roots_component.ts").read_text(encoding="utf-8")
+        drop = (src / "media/drop/media_drop_component.ts").read_text(encoding="utf-8")
+        self.assertIn(f'id="{media_library.DROP_SECTION_ID}"', roots)
+        self.assertIn(f'id="{media_library.DROP_OPEN_ID}"', roots)
+        self.assertIn(f'id="{media_library.DROP_DEST_ID}"', drop)
+        self.assertIn(f'id="{media_library.DROP_REMOVED_ID}"', drop)
+
+
 class ScenarioTest(unittest.TestCase):
     def test_registered_and_default(self):
         self.assertIs(SCENARIOS["media_library"], scenario)
@@ -370,7 +409,7 @@ class ScenarioTest(unittest.TestCase):
         self.assertEqual(
             scenario.TITLE, ("Bibliothèque média : dossiers, albums, détail", "Media library: folders, albums, detail")
         )
-        self.assertEqual(scenario.CHECKS, ("ligne_options", "raccourci", "album_telephone"))
+        self.assertEqual(scenario.CHECKS, ("ligne_options", "section_depot", "raccourci", "album_telephone"))
         self.assertEqual(media_library.TRACK_LABELS, ["2 - Deux", "10 - Dix"])
 
 

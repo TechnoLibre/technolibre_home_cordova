@@ -6,6 +6,10 @@ Each check starts from the home screen and may fail alone:
   « Bibliothèque média » shown and touched; the roots page says Android's
   limits (« Depuis Android 11… »), offers « Ajouter un dossier » and the
   box « Tous les médias du téléphone »;
+- ``section_depot``: the roots page's section « Recevoir par serveur
+  web interne », its button brought into view and touched, opens the drop
+  screen on its choice « Où recevoir » (photo album or music/video
+  album); back returns. No page is opened. A -PnoMediaDrop build skips;
 - ``raccourci``: the home card « Médias » opens the albums page, which
   loads: its search field once an album is listed, else the note saying
   the library is empty;
@@ -37,7 +41,7 @@ from uia.lang import tr
 NAME = "media_library"
 TITLE = ("Bibliothèque média : dossiers, albums, détail", "Media library: folders, albums, detail")
 
-CHECKS = ("ligne_options", "raccourci", "album_telephone")
+CHECKS = ("ligne_options", "section_depot", "raccourci", "album_telephone")
 
 
 def stamp() -> str:
@@ -79,6 +83,28 @@ class MediaLibraryRun:
             tr(
                 f"✓ limites, « {media_library.ADD_LABEL} », source du téléphone : {on}",
                 f"✓ limits, « {media_library.ADD_LABEL} », phone source: {on}",
+            )
+        )
+
+    def drop_section(self) -> None:
+        """The roots page's « Recevoir par serveur web interne » opens the drop screen's choice of album."""
+        d = self.ctx.device
+        nodes = media_library.open_roots(d)
+        app.tap_in_view(d, nodes=nodes, resource_id=media_library.DROP_OPEN_ID)
+        kind, _ = d.wait_any(
+            {
+                "choose": {"resource_id": media_library.DROP_DEST_ID},
+                "removed": {"resource_id": media_library.DROP_REMOVED_ID},
+            },
+            timeout=options.SETTLE,
+        )
+        d.back()
+        if kind == "removed":
+            raise ScenarioSkipped(tr("APK construit avec -PnoMediaDrop", "APK built with -PnoMediaDrop"))
+        self.ctx.log(
+            tr(
+                f"✓ « {media_library.DROP_OPEN_LABEL} » : choix de l'album de dépôt",
+                f"✓ « {media_library.DROP_OPEN_LABEL} »: choice of the drop album",
             )
         )
 
@@ -182,5 +208,5 @@ class MediaLibraryRun:
 
 def run(ctx) -> None:
     r = MediaLibraryRun(ctx)
-    for name, step in zip(CHECKS, (r.options_row, r.shortcut, r.phone_album), strict=True):
+    for name, step in zip(CHECKS, (r.options_row, r.drop_section, r.shortcut, r.phone_album), strict=True):
         ctx.check(name, step)

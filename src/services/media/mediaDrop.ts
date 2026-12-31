@@ -10,6 +10,9 @@ import type { DropRefusedReason, DropStopReason } from "../../plugins/mediaDropP
 import type { ImportSkipReason } from "../../plugins/mediaImportPlugin";
 import { skipText } from "./mediaImportService";
 
+/** The route that opens the drop screen on the phone's photo album, chosen and locked (the gallery's ⋮). */
+export const DROP_PHOTOS_ROUTE = "/media/drop/photos";
+
 /** "123456" → "123 456": two groups of three, read and typed without losing one's place. */
 export function codeText(code: string): string {
     return code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
@@ -47,10 +50,11 @@ export function stopText(reason: DropStopReason): string {
     return STOP_TEXTS[reason]();
 }
 
-/** Why an upload was refused: the import's text for its skip reasons, the page's own for the other two. */
+/** Why an upload was refused: the import's text for its skip reasons, the page's own for the other three. */
 export function refusedText(reason: DropRefusedReason): string {
     if (reason === "name_invalid") return t("media.drop.refused.name_invalid");
     if (reason === "cut") return t("media.drop.refused.cut");
+    if (reason === "not_image") return t("media.drop.refused.not_image");
     return skipText(reason satisfies ImportSkipReason);
 }
 

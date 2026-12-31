@@ -89,6 +89,7 @@ function opened(over: Partial<DropOpened> = {}): DropOpened {
         maxBatchBytes: 17_179_869_184,
         freeBytes: null,
         vpn: false,
+        kind: "media",
         ...over,
     };
 }
@@ -163,6 +164,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    window.history.pushState({}, "", "/");
     app?.destroy();
     host.remove();
     vi.restoreAllMocks();
@@ -175,6 +177,7 @@ describe("media drop screen", () => {
         const routes = readFileSync(resolve(dir, "../js/routes.ts"), "utf-8");
         expect(routes).toContain('{ pathname: "/media/drop/album/:id", component: MediaDropComponent }');
         expect(routes).toContain('{ pathname: "/media/drop", component: MediaDropComponent }');
+        expect(routes).toContain('{ pathname: "/media/drop/photos", component: MediaDropComponent }');
     });
 
     it("a removed build says so and offers nothing", async () => {
@@ -285,5 +288,85 @@ describe("media drop screen", () => {
         $<HTMLButtonElement>("#media-drop-stop")!.click();
         await settle();
         expect(drop.stop).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("media drop screen: where to receive", () => {
+    const noRoots = () => ({ ...fakeImport(), targets: vi.fn(async () => []) });
+    const photosOpened = () => opened({ album: "Pictures/ERPLibre", relPath: "Pictures/ERPLibre", kind: "photos" });
+
+    it("without a writable root, the photo album is chosen and opens", async () => {
+        drop.start.mockResolvedValue(photosOpened());
+        await mountScreen(noRoots(), null);
+        expect($<HTMLInputElement>("#media-drop-dest-photos")!.checked).toBe(true);
+        expect($("#media-drop-no-target")).toBeNull();
+        expect($("#media-target")).toBeNull();
+        await openPage();
+        expect(drop.start.mock.calls[0][0]).toEqual({ target: { photos: true }, lang: "fr" });
+        expect($("#media-drop-receives")!.textContent).toBe(t("media.drop.receives", { album: "Pictures/ERPLibre" }));
+        expect($("#media-drop-accepts")!.textContent).toBe(t("media.drop.accepts.photos"));
+    });
+
+    it("a music or video album without a writable root says so and offers the roots page", async () => {
+        await mountScreen(noRoots(), null);
+        $<HTMLInputElement>("#media-drop-dest-album")!.click();
+        await settle();
+        expect($("#media-drop-no-target")!.textContent).toBe(t("media.import.no_target"));
+        expect($("#media-drop-open")).toBeNull();
+        $<HTMLButtonElement>("#media-drop-open-roots")!.click();
+        expect(navigations).toEqual(["/options/media"]);
+    });
+
+    it("with a writable root, a music or video album comes first and the photo album can be chosen", async () => {
+        drop.start.mockResolvedValue(photosOpened());
+        await mountScreen(fakeImport(), null);
+        expect($("#media-drop-dest")).not.toBeNull();
+        expect($<HTMLInputElement>("#media-drop-dest-album")!.checked).toBe(true);
+        expect($("#media-target")).not.toBeNull();
+        expect($("#media-drop-dest-photos-hint")!.textContent).toBe(t("media.drop.dest.photos_hint"));
+        $<HTMLInputElement>("#media-drop-dest-photos")!.click();
+        await settle();
+        expect($("#media-target")).toBeNull();
+        expect($<HTMLButtonElement>("#media-drop-open")!.disabled).toBe(false);
+        await openPage();
+        expect(drop.start.mock.calls[0][0].target).toEqual({ photos: true });
+    });
+
+    it("an album's route locks the album: no choice of destination", async () => {
+        await mountScreen();
+        expect($("#media-drop-dest")).toBeNull();
+        await openPage();
+        expect(drop.start.mock.calls[0][0].target).toEqual({ rootUri: R.uri, relPath: "Album A" });
+        expect($("#media-drop-accepts")!.textContent).toBe(t("media.drop.accepts.media"));
+    });
+
+    it("the gallery's route locks the photo album, and received photos open the gallery", async () => {
+        window.history.pushState({}, "", "/media/drop/photos");
+        drop.start.mockResolvedValue(photosOpened());
+        const mediaImport = await mountScreen(fakeImport(), null);
+        expect($("#media-drop-dest")).toBeNull();
+        expect($("#media-target")).toBeNull();
+        expect($("#media-drop-photos-note")!.textContent).toBe(t("media.drop.dest.photos_hint"));
+        await openPage();
+        expect(drop.start.mock.calls[0][0].target).toEqual({ photos: true });
+        await emit({ state: "saved", name: "IMG_1.jpg", savedAs: "IMG_1.jpg", size: 10, received: 1 });
+        await emit({ state: "stopped", reason: "closed_by_page", received: 1 });
+        expect(mediaImport.albumAfterRescan).not.toHaveBeenCalled();
+        expect($("#media-drop-open-album")).toBeNull();
+        $<HTMLButtonElement>("#media-drop-open-gallery")!.click();
+        expect(navigations).toEqual(["/applications/gallery"]);
+    });
+
+    it("a refused photo and a refused storage grant are said", async () => {
+        window.history.pushState({}, "", "/media/drop/photos");
+        drop.start.mockRejectedValueOnce({ code: "storage_denied" });
+        await mountScreen(noRoots(), null);
+        await openPage();
+        expect($("#media-drop-error")!.textContent).toBe(t("media.drop.storage_denied"));
+        drop.start.mockResolvedValue(photosOpened());
+        await openPage();
+        await emit({ state: "refused", name: "song.mp3", reason: "not_image" });
+        expect($("#media-drop-status")!.textContent).toBe(`song.mp3 — ${refusedText("not_image")}`);
+        expect(refusedText("not_image")).toBe(t("media.drop.refused.not_image"));
     });
 });

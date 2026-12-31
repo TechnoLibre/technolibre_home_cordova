@@ -8,9 +8,16 @@ import { HeadingComponent } from "../../heading/heading_component";
 import { MediaTargetComponent } from "../target/media_target_component";
 import { KeepAwakePlugin } from "../../../plugins/keepAwakePlugin";
 import { DROP_STOP_REASONS, MediaDrop, mediaDropAvailable } from "../../../plugins/mediaDropPlugin";
-import type { DropOpened, DropRefusedReason, DropState, DropStopReason } from "../../../plugins/mediaDropPlugin";
+import type {
+    DropOpened,
+    DropRefusedReason,
+    DropState,
+    DropStopReason,
+    DropTarget,
+} from "../../../plugins/mediaDropPlugin";
 import { renderQr } from "../../../services/card/qrImage";
 import {
+    DROP_PHOTOS_ROUTE,
     codeText,
     fingerprintLines,
     holdScreen,
@@ -24,6 +31,9 @@ import { formatBytes } from "../../../utils/formatBytes";
 
 type DropScreenPhase = "choose" | "opening" | "open" | "stopped";
 
+/** Where the page writes: the phone's photo album, or a music or video album. */
+export type DropDest = "photos" | "album";
+
 interface DropScreenState {
     loaded: boolean;
     /** The build carries no drop page server (-PnoMediaDrop). */
@@ -32,6 +42,10 @@ interface DropScreenState {
     choice: TargetChoice | null;
     /** The album the route names, when it is one of a writable root: chosen and locked. */
     lockedAlbumId: string | null;
+    /** Where the page writes; the route DROP_PHOTOS_ROUTE or an album's route lock it. */
+    dest: DropDest;
+    /** The route DROP_PHOTOS_ROUTE opened the screen: the photo album, no choice shown. */
+    lockedPhotos: boolean;
     phase: DropScreenPhase;
     opened: DropOpened | null;
     qr: string;
@@ -61,6 +75,8 @@ function rejectText(code: string): string {
             return t("media.target.new_invalid");
         case "busy":
             return t("media.drop.busy");
+        case "storage_denied":
+            return t("media.drop.storage_denied");
         default:
             return t("media.drop.failed");
     }
@@ -79,32 +95,40 @@ function warn(what: string, e: unknown): void {
 }
 
 /**
- * Media › Par serveur web interne (`/media/drop`, and
- * `/media/drop/album/:id` from an album's page, that album chosen and
- * locked): the phone serves a temporary page that a computer's browser
- * uploads to. Until the page opens, media.drop.explain says so and
- * media.drop.intro asks to compare the fingerprint before the code.
+ * Media › Par serveur web interne (`/media/drop`; `/media/drop/album/:id`
+ * from an album's page, that album chosen and locked; DROP_PHOTOS_ROUTE from
+ * the gallery, the photo album chosen and locked): the phone serves a
+ * temporary page that a computer's browser uploads to. Until the page
+ * opens, media.drop.explain says so and media.drop.intro asks to compare
+ * the fingerprint before the code.
  *
  * At mount the screen asks whether the build carries the page (« Retiré de
  * cette version » otherwise, and nothing more), then reads the import
- * targets: without a writable root it says so and offers the roots page.
- * Otherwise MediaTargetComponent chooses the album, and « Ouvrir la page
- * de dépôt » opens the page, only on that tap. No Wi-Fi is said under the
- * button; a VPN opens the page with a warning.
+ * targets. Unless the route locks it, a radio group « Où recevoir »
+ * chooses the destination: the phone's photo album « Pictures/ERPLibre »
+ * (photos only, no folder to choose), or a music or video album, chosen
+ * by MediaTargetComponent; it starts on a music or video album when a
+ * writable root exists, else on the photo album. A music or video album
+ * without a writable root says so and offers the roots page. « Ouvrir la
+ * page de dépôt » opens the page, only on that tap. No Wi-Fi is said under
+ * the button; a VPN opens the page with a warning; Android 9 or older
+ * refusing the storage grant of the photo album is said too.
  *
  * Once open, the screen shows the address (selectable as a whole), its QR
  * code (the address only: a photo of the QR opens nothing without the
  * code), the code in two groups of three, the certificate fingerprint in
  * 4 lines of 8 under the warning about the browser's alert, the network's
- * name when Android gives it, the countdown to the closing (refreshed each
+ * name when Android gives it, the album it writes into and what it
+ * accepts, the countdown to the closing (refreshed each
  * second from closesAt, which each upload moves), a status line (polite
  * live region) and the count of files received, and « Arrêter ». The
  * phone's screen stays on meanwhile (holdScreen).
  *
  * The page's stopped event says why it closed and gives the screen back;
- * when files were received the library is rescanned and « Ouvrir l'album »
- * offered once the album is indexed. The album chooser stays, to open the
- * page again. Leaving the screen stops the page, then gives the screen
+ * when files were received into a music or video album the library is
+ * rescanned and « Ouvrir l'album » offered once the album is indexed, and
+ * photos received offer « Ouvrir la galerie ». The chooser stays, to open
+ * the page again. Leaving the screen stops the page, then gives the screen
  * back. Off Android the screen says the library exists only there.
  */
 export class MediaDropComponent extends EnhancedComponent {
@@ -112,17 +136,10 @@ export class MediaDropComponent extends EnhancedComponent {
 
     static template = xml`
       <div class="media-drop" id="media-drop-screen">
-        <HeadingComponent title="t('media.drop.title')" breadcrumbs="breadcrumbs"/>
+        <HeadingComponent title="title" breadcrumbs="breadcrumbs"/>
 
         <p t-if="!platform" class="media-drop__note" t-esc="t('media.android_only')"/>
         <p t-elif="state.removed" id="media-drop-removed" class="media-drop__note" t-esc="t('media.drop.removed')"/>
-        <t t-elif="state.loaded and !state.roots.length">
-          <p id="media-drop-no-target" class="media-drop__note" t-esc="t('media.import.no_target')"/>
-          <div class="media-drop__actions">
-            <button type="button" id="media-drop-open-roots" class="media-drop__btn media-drop__btn--primary"
-                    t-on-click="onOpenRoots" t-esc="t('media.albums.open_roots')"/>
-          </div>
-        </t>
         <t t-elif="state.loaded">
           <section t-if="state.phase === 'open' and state.opened" id="media-drop-page" class="media-drop__page">
             <p t-if="state.opened.vpn" id="media-drop-vpn" class="media-drop__warning" role="note"
@@ -139,6 +156,8 @@ export class MediaDropComponent extends EnhancedComponent {
               <span t-foreach="fingerprint" t-as="line" t-key="line_index" class="media-drop__fp-line" t-esc="line"/>
             </p>
             <p t-if="state.opened.ssid" id="media-drop-ssid" class="media-drop__line" t-esc="ssidText"/>
+            <p id="media-drop-receives" class="media-drop__line" t-esc="receivesText"/>
+            <p id="media-drop-accepts" class="media-drop__line" t-esc="acceptsText"/>
             <p id="media-drop-remaining" class="media-drop__line" t-esc="remaining"/>
             <p id="media-drop-status" class="media-drop__status" role="status" aria-live="polite"
                t-esc="state.status"/>
@@ -160,10 +179,42 @@ export class MediaDropComponent extends EnhancedComponent {
                 <button type="button" id="media-drop-open-album" class="media-drop__btn"
                         t-on-click="onOpenAlbum" t-esc="t('media.import.open_album')"/>
               </div>
+              <div t-if="photosReceived" class="media-drop__actions">
+                <button type="button" id="media-drop-open-gallery" class="media-drop__btn"
+                        t-on-click="onOpenGallery" t-esc="t('media.drop.open_gallery')"/>
+              </div>
             </section>
-            <MediaTargetComponent roots="state.roots" value="state.choice" onChange.bind="onChoice"
-                                  lockedAlbumId="state.lockedAlbumId ?? undefined"/>
-            <div class="media-drop__actions">
+            <fieldset t-if="showDest" id="media-drop-dest" class="media-drop__dest">
+              <legend class="media-drop__label" t-esc="t('media.drop.dest.title')"/>
+              <label class="media-drop__dest-choice">
+                <input type="radio" name="media-drop-dest" id="media-drop-dest-photos" value="photos"
+                       aria-describedby="media-drop-dest-photos-hint"
+                       t-att-checked="state.dest === 'photos'" t-on-change="() => this.onDest('photos')"/>
+                <span t-esc="t('media.drop.dest.photos')"/>
+              </label>
+              <p id="media-drop-dest-photos-hint" class="media-drop__hint" t-esc="t('media.drop.dest.photos_hint')"/>
+              <label class="media-drop__dest-choice">
+                <input type="radio" name="media-drop-dest" id="media-drop-dest-album" value="album"
+                       aria-describedby="media-drop-dest-album-hint"
+                       t-att-checked="state.dest === 'album'" t-on-change="() => this.onDest('album')"/>
+                <span t-esc="t('media.drop.dest.album')"/>
+              </label>
+              <p id="media-drop-dest-album-hint" class="media-drop__hint" t-esc="t('media.drop.dest.album_hint')"/>
+            </fieldset>
+            <p t-if="state.dest === 'photos' and !showDest" id="media-drop-photos-note" class="media-drop__intro"
+               t-esc="t('media.drop.dest.photos_hint')"/>
+            <t t-if="state.dest === 'album'">
+              <t t-if="!state.roots.length">
+                <p id="media-drop-no-target" class="media-drop__note" t-esc="t('media.import.no_target')"/>
+                <div class="media-drop__actions">
+                  <button type="button" id="media-drop-open-roots" class="media-drop__btn"
+                          t-on-click="onOpenRoots" t-esc="t('media.albums.open_roots')"/>
+                </div>
+              </t>
+              <MediaTargetComponent t-else="" roots="state.roots" value="state.choice" onChange.bind="onChoice"
+                                    lockedAlbumId="state.lockedAlbumId ?? undefined"/>
+            </t>
+            <div t-if="state.dest === 'photos' or state.roots.length" class="media-drop__actions">
               <button type="button" id="media-drop-open" class="media-drop__btn media-drop__btn--primary"
                       t-att-disabled="!canOpen" t-on-click="onOpen" t-esc="t('media.drop.open')"/>
             </div>
@@ -188,17 +239,48 @@ export class MediaDropComponent extends EnhancedComponent {
      */
     private target: { rootId: string; relPath: string | null } | null = null;
     private focusStopped = false;
+    /** The destination of the page opening, open or last stopped. */
+    private openedDest: DropDest | null = null;
     private stoppedRef = useRef("stopped");
 
+    get title(): string {
+        return this.state.lockedPhotos ? t("media.drop.photos_title") : t("media.drop.title");
+    }
+
     get breadcrumbs(): Array<{ label: string; url: string }> {
+        if (this.state.lockedPhotos) {
+            return [
+                { label: t("nav.home"), url: "/" },
+                { label: t("media.drop.gallery_crumb"), url: "/applications/gallery" },
+            ];
+        }
         return [
             { label: t("nav.home"), url: "/" },
             { label: t("media.title"), url: "/media" },
         ];
     }
 
+    /** The destination is chosen on the screen: no route locks it. */
+    get showDest(): boolean {
+        return !this.state.lockedPhotos && this.state.lockedAlbumId === null;
+    }
+
     get canOpen(): boolean {
-        return this.state.choice !== null && this.state.phase !== "opening";
+        if (this.state.phase === "opening") return false;
+        return this.state.dest === "photos" || this.state.choice !== null;
+    }
+
+    /** Photos were received by the page that stopped: the gallery shows them. */
+    get photosReceived(): boolean {
+        return this.state.phase === "stopped" && this.state.received > 0 && this.openedDest === "photos";
+    }
+
+    get receivesText(): string {
+        return t("media.drop.receives", { album: this.state.opened?.album ?? "" });
+    }
+
+    get acceptsText(): string {
+        return this.state.opened?.kind === "photos" ? t("media.drop.accepts.photos") : t("media.drop.accepts.media");
     }
 
     get code(): string {
@@ -232,6 +314,8 @@ export class MediaDropComponent extends EnhancedComponent {
             roots: [],
             choice: null,
             lockedAlbumId: null,
+            dest: "album",
+            lockedPhotos: window.location.pathname === DROP_PHOTOS_ROUTE,
             phase: "choose",
             opened: null,
             qr: "",
@@ -286,7 +370,7 @@ export class MediaDropComponent extends EnhancedComponent {
         } catch (e) {
             warn("drop page", e);
         }
-        const id = this.router.getRouteParams(window.location.pathname).get("id") ?? "";
+        const id = this.state.lockedPhotos ? "" : (this.router.getRouteParams(window.location.pathname).get("id") ?? "");
         try {
             const roots = await this.mediaImport.targets();
             if (!this.mounted) return;
@@ -302,7 +386,10 @@ export class MediaDropComponent extends EnhancedComponent {
         } catch (e) {
             warn("read targets", e);
         } finally {
-            if (this.mounted) this.state.loaded = true;
+            if (this.mounted) {
+                this.state.dest = this.state.lockedPhotos || !this.state.roots.length ? "photos" : "album";
+                this.state.loaded = true;
+            }
         }
     }
 
@@ -310,9 +397,15 @@ export class MediaDropComponent extends EnhancedComponent {
         this.state.choice = c;
     }
 
+    onDest(dest: DropDest): void {
+        if (!this.showDest || this.state.phase === "opening") return;
+        this.state.dest = dest;
+    }
+
     async onOpen(): Promise<void> {
         const choice = this.state.choice;
-        if (!this.canOpen || !choice) return;
+        const dest = this.state.dest;
+        if (!this.canOpen || (dest === "album" && !choice)) return;
         this.state.phase = "opening";
         this.state.error = "";
         this.state.notWifi = false;
@@ -320,10 +413,18 @@ export class MediaDropComponent extends EnhancedComponent {
         this.state.albumId = null;
         this.state.received = 0;
         this.state.status = "";
-        this.target = { rootId: choice.root.id, relPath: choice.kind === "album" ? choice.album.relPath : null };
+        this.openedDest = dest;
+        let target: DropTarget;
+        if (dest === "album" && choice) {
+            this.target = { rootId: choice.root.id, relPath: choice.kind === "album" ? choice.album.relPath : null };
+            target = targetOf(choice);
+        } else {
+            this.target = null;
+            target = { photos: true };
+        }
         let opened: DropOpened;
         try {
-            opened = await MediaDrop.start({ target: targetOf(choice), lang: getCurrentLocale() });
+            opened = await MediaDrop.start({ target, lang: getCurrentLocale() });
         } catch (e) {
             if (!this.mounted || this.state.phase !== "opening") return;
             const code = codeOf(e);
@@ -335,7 +436,7 @@ export class MediaDropComponent extends EnhancedComponent {
         }
         // A stopped event that came first, or an unmount, ended this opening
         if (!this.mounted || this.state.phase !== "opening") return;
-        this.target = { rootId: choice.root.id, relPath: opened.relPath };
+        if (this.target) this.target = { rootId: this.target.rootId, relPath: opened.relPath };
         this.state.opened = opened;
         this.state.closesAt = opened.closesAt;
         this.state.now = Date.now();
@@ -447,6 +548,10 @@ export class MediaDropComponent extends EnhancedComponent {
         if (this.state.albumId) {
             this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/album/${this.state.albumId}` });
         }
+    }
+
+    onOpenGallery(): void {
+        this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: "/applications/gallery" });
     }
 
     onOpenRoots(): void {

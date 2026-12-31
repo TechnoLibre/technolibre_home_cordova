@@ -836,10 +836,11 @@ sortent en lignes `À LA MAIN :`. N'écrit rien.
 
 | Vérification | Ce qui est prouvé |
 |--------------|-------------------|
+| `menu_page` | Services › « 🖼️ Galerie » : le ⋮ de l'en-tête liste « Recevoir des photos par le réseau » au-dessus de « 🐛 Debug », toujours le dernier ; l'action ouvre l'écran de dépôt sur l'album photo (aucune page ouverte), retour ramène la galerie |
 | `plein_ecran` | Services › « 🖼️ Galerie », la première image ouverte : le bouton ⤢ (« Plein écran ») cache l'en-tête « Services › Galerie » et devient ⤡ (« Quitter le plein écran ») ; ⤡ rend l'en-tête et redevient ⤢, la visionneuse toujours ouverte |
 | `retour_quitte_le_plein_ecran` | En plein écran, la touche retour d'Android quitte le plein écran seulement : la visionneuse reste ouverte, son bouton ⤢ revenu |
 
-Une galerie sans image met les deux vérifications de côté : le scénario
+Une galerie sans image met les deux vérifications de la visionneuse de côté : le scénario
 n'en ajoute aucune. Chaque vérification ferme la visionneuse dans son
 propre `finally` (⤡ d'abord si le plein écran est encore là, puis
 « Retour à la mosaïque »). Les barres système cachées en plein écran, puis
@@ -1018,6 +1019,7 @@ Chaque vérification part de l'accueil et peut échouer seule :
 | Vérification | Ce qui est prouvé |
 |--------------|-------------------|
 | `ligne_options` | Options cherchée sur « musique » montre la ligne « Bibliothèque média », qui ouvre la page des dossiers : elle dit les limites d'Android (« Depuis Android 11… »), offre « Ajouter un dossier » et la case « Tous les médias du téléphone » |
+| `section_depot` | la page des dossiers montre la section « Recevoir par serveur web interne » ; son bouton, amené à l'écran et touché, ouvre l'écran de dépôt sur son choix « Où recevoir » (album photo ou album de musique ou de vidéo), retour revient ; aucune page n'est ouverte, et une construction `-PnoMediaDrop` la met de côté |
 | `raccourci` | la carte « Médias » de l'accueil ouvre la page des albums, qui se charge : son champ de recherche dès qu'un album est listé, sinon la phrase qui dit la bibliothèque vide |
 | `album_telephone` | seulement quand « Tous les médias du téléphone » se lit cochée : deux WAV silencieux, « 2 - Deux » et « 10 - Dix », poussés dans un dossier à eux et signalés à l'index des médias d'Android, puis « Rebalayer » ; l'album de ce dossier, cherché par son nom (60 s au plus), montre « 2 - Deux » avant « 10 - Dix » et « Lire » actif |
 

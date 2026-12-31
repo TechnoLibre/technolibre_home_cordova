@@ -7,9 +7,12 @@ import { HardwarePlugin } from "../../../plugins/hardwarePlugin";
 import { GalleryService, GalleryImage } from "../../../services/galleryService";
 import { NoteFile, noteFileAvailable } from "../../../plugins/noteFilePlugin";
 import { photoExists } from "../../../services/note/noteFileEntry";
+import { mediaDropAvailable } from "../../../plugins/mediaDropPlugin";
+import { DROP_PHOTOS_ROUTE } from "../../../services/media/mediaDrop";
 
 import { BackEntry } from "../../chat/chatBackEntry";
 import { HeadingComponent } from "../../heading/heading_component";
+import type { HeadingAction } from "../../heading/heading_actions";
 
 interface State {
     images:        GalleryImage[];
@@ -49,7 +52,8 @@ interface State {
 export class ApplicationsGalleryComponent extends EnhancedComponent {
     static template = xml`
         <div id="applications-gallery-component">
-            <HeadingComponent t-if="!state.fullscreen" title="t('heading.gallery')" backUrl="'/applications'"/>
+            <HeadingComponent t-if="!state.fullscreen" title="t('heading.gallery')" backUrl="'/applications'"
+                              actions="headingActions"/>
 
             <div t-if="state.loading" class="gallery__status">
                 Chargement…
@@ -245,6 +249,12 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
                 Events.STREAMDECK_GALLERY_BACK, this._onDeckBack,
             );
         });
+    }
+
+    /** The ⋮ menu's page actions: receiving photos from a computer, on Android. */
+    get headingActions(): HeadingAction[] {
+        if (!mediaDropAvailable()) return [];
+        return [{ id: "gallery-receive", label: this.t("media.drop.photos_title"), onSelect: () => this.navigate(DROP_PHOTOS_ROUTE) }];
     }
 
     private _emitDeckPageActive(active: boolean) {

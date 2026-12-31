@@ -83,6 +83,15 @@ class ConstantsTest(unittest.TestCase):
         self.assertEqual(gallery_viewer.CLOSE, fr_value("aria.back_to_grid"))
         self.assertTrue(gallery_viewer.TILE_RE.match(fr_value("aria.open_image").replace("{title}", "X")))
         self.assertIn(gallery_viewer.EMPTY, GALLERY)
+        self.assertEqual(gallery_viewer.MENU, fr_value("aria.options"))
+        self.assertEqual(gallery_viewer.RECEIVE, fr_value("media.drop.photos_title"))
+        self.assertEqual(gallery_viewer.DEBUG, fr_value("button.debug"))
+        self.assertIn('id: "gallery-receive"', GALLERY)
+        heading = (SRC / "components/heading/heading_component.ts").read_text(encoding="utf-8")
+        self.assertIn("t-att-id=\"'heading-action-' + action.id\"", heading)
+        drop = (SRC / "components/media/drop/media_drop_component.ts").read_text(encoding="utf-8")
+        self.assertIn(f'id="{gallery_viewer.PHOTOS_NOTE_ID}"', drop)
+        self.assertIn(f'id="{gallery_viewer.DROP_SCREEN_ID}"', drop)
         # The two-arrow glyphs the owner reads on the button.
         self.assertIn("'⤡' : '⤢'", GALLERY)
 
@@ -156,3 +165,48 @@ class ChecksTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MenuDevice(GalleryDevice):
+    """A GalleryDevice whose wait_dump serves the open ⋮ menu, then the drop screen."""
+
+    def __init__(self, menu_nodes, *screens):
+        super().__init__(*screens)
+        self.menu = parse_dump(dump(*menu_nodes))
+        self.waited: list[str] = []
+
+    def wait_dump(self, timeout=15, **criteria):
+        self.waited.append(criteria.get("resource_id", ""))
+        return self.menu
+
+
+class MenuTest(unittest.TestCase):
+    RECEIVE = node(text=gallery_viewer.RECEIVE, rid=gallery_viewer.RECEIVE_ID, bounds="[0,100][300,150]")
+    DEBUG = node(text=gallery_viewer.DEBUG, bounds="[0,150][300,200]")
+
+    def setUp(self):
+        from uia import applications
+
+        self.applications = applications
+        self._open = applications.open_applications
+        applications.open_applications = lambda d: None
+
+    def tearDown(self):
+        self.applications.open_applications = self._open
+
+    def test_menu_labels_read_top_to_bottom(self):
+        nodes = parse_dump(dump(self.DEBUG, self.RECEIVE, node(text="Autre")))
+        self.assertEqual(gallery_viewer.menu_labels(nodes), [gallery_viewer.RECEIVE, gallery_viewer.DEBUG])
+
+    def test_the_page_action_above_debug_opens_the_drop_screen_then_back(self):
+        d = MenuDevice((self.RECEIVE, self.DEBUG), MOSAIC)
+        gallery_viewer.check_menu(Ctx(d))
+        self.assertEqual(d.taps[-1], gallery_viewer.RECEIVE)
+        self.assertIn(gallery_viewer.PHOTOS_NOTE_ID, d.waited)
+        self.assertEqual(d.backs, 1)
+
+    def test_debug_above_the_action_fails(self):
+        low_debug = node(text=gallery_viewer.DEBUG, bounds="[0,50][300,90]")
+        d = MenuDevice((self.RECEIVE, low_debug), MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_menu(Ctx(d))

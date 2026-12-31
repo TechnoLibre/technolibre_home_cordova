@@ -8,6 +8,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **Recevoir des photos par le réseau** — la page de dépôt « Par serveur
+  web interne » peut écrire dans l'album photo du téléphone
+  « Pictures/ERPLibre » : Applications › Galerie › ⋮ › « Recevoir des
+  photos par le réseau » l'y ouvre, et l'écran de dépôt comme Options ›
+  Bibliothèque média (« Recevoir par serveur web interne ») choisissent
+  entre l'album photo et un album de musique ou de vidéo. JPEG, PNG, WebP,
+  HEIC et GIF sont reconnus à leurs octets ; un album de musique refuse les
+  photos et l'album photo refuse l'audio et la vidéo. La page de
+  l'ordinateur et le téléphone disent quel album reçoit et ce qu'il
+  accepte. Aucune autorisation dès Android 10 ; Android 7 à 9 demandent
+  d'abord le stockage.
 - **Actions de la page dans le menu ⋮** — le menu ⋮ de l'en-tête d'une page
   liste les actions propres à la page au-dessus de « Debug », qui reste le
   dernier. Médias et la page d'un album y offrent « Recevoir par serveur web

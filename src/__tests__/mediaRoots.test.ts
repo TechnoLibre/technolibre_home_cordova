@@ -14,7 +14,7 @@ vi.mock("../components/heading/heading_component", async () => {
     return { HeadingComponent };
 });
 
-import { mount } from "@odoo/owl";
+import { EventBus, mount } from "@odoo/owl";
 import { Capacitor } from "@capacitor/core";
 import { Dialog } from "@capacitor/dialog";
 import {
@@ -23,6 +23,7 @@ import {
     scanPhaseText,
     scanStatusText,
 } from "../components/media/roots/media_roots_component";
+import { Events } from "../constants/events";
 import { t } from "../i18n";
 import { translations as en } from "../i18n/en";
 import { translations as fr } from "../i18n/fr";
@@ -116,8 +117,9 @@ const settle = async () => {
     for (let i = 0; i < 3; i++) await flush();
 };
 
-async function mountRoots(fake: Fake): Promise<void> {
-    const env: RootsEnv = { mediaLibrary: fake.library, mediaLibraryStore: fake.library.store };
+async function mountRoots(fake: Fake, eventBus?: EventBus): Promise<void> {
+    const env: RootsEnv & { eventBus?: EventBus } = { mediaLibrary: fake.library, mediaLibraryStore: fake.library.store };
+    if (eventBus) env.eventBus = eventBus;
     const c = await mount(MediaRootsComponent, host, { env, props: {} });
     app = { destroy: () => c.__owl__.app.destroy() };
     await settle();
@@ -181,6 +183,22 @@ describe("media roots page", () => {
         expect(host.querySelector("#media-roots-limits")!.textContent).toContain(t("media.roots.limits"));
         expect(host.querySelector("#media-root-add")!.textContent!.trim()).toBe(t("media.roots.add"));
         expect(host.textContent).toContain(t("media.roots.empty"));
+    });
+
+    it("« Recevoir par serveur web interne » explains the drop page and opens it to choose the album", async () => {
+        const bus = new EventBus();
+        const urls: string[] = [];
+        bus.addEventListener(Events.ROUTER_NAVIGATION, (e: Event) => urls.push(String((e as CustomEvent).detail.url)));
+        await mountRoots(fakeLibrary([], []), bus);
+        const section = host.querySelector("#media-roots-drop")!;
+        expect(section.querySelector("h2")!.textContent).toBe(t("media.drop.receive_action"));
+        expect(section.textContent).toContain(t("media.roots.drop_text"));
+        const open = host.querySelector<HTMLButtonElement>("#media-roots-drop-open")!;
+        expect(open.textContent).toBe(t("media.roots.drop_open"));
+        open.click();
+        expect(urls).toEqual(["/media/drop"]);
+        expect(fr["media.roots.drop_open"]).toBe("Choisir l'album et ouvrir la page");
+        expect(en["media.drop.receive_action"]).toBe("Receive through the internal web server");
     });
 
     it("marks the page loaded only once the roots are read: the list or the empty note", async () => {

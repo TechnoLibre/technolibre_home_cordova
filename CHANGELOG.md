@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Receive photos over the network** — the drop page « Through the
+  internal web server » can write into the phone's photo album
+  « Pictures/ERPLibre »: Applications › Gallery › ⋮ › « Receive photos over
+  the network » opens it there, and the drop screen and Options › Media
+  library (« Receive through the internal web server ») choose between the
+  photo album and a music or video album. JPEG, PNG, WebP, HEIC and GIF are
+  recognised by their bytes; a music album refuses photos and the photo
+  album refuses audio and video. The computer's page and the phone say
+  which album receives and what it accepts. No permission from Android 10;
+  Android 7 to 9 ask for storage first.
 - **Page actions in the ⋮ menu** — the ⋮ menu of a page's heading lists
   the page's own actions above « Debug », which stays last. Media and an
   album's page offer « Receive through the internal web server » there.

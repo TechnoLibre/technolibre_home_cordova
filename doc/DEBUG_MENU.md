@@ -38,6 +38,7 @@ stays listed with `aria-disabled` and does nothing.
 
 | Page | Action |
 |------|--------|
+| Applications › Gallery | Receive photos over the network |
 | Media | Receive through the internal web server |
 | An album of the media library | Receive through the internal web server |
 

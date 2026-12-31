@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- [en] -->
 ### Added
+- **Receive photos over the network** — the drop page « Through the
+  internal web server » can write into the phone's photo album
+  « Pictures/ERPLibre »: Applications › Gallery › ⋮ › « Receive photos over
+  the network » opens it there, and the drop screen and Options › Media
+  library (« Receive through the internal web server ») choose between the
+  photo album and a music or video album. JPEG, PNG, WebP, HEIC and GIF are
+  recognised by their bytes; a music album refuses photos and the photo
+  album refuses audio and video. The computer's page and the phone say
+  which album receives and what it accepts. No permission from Android 10;
+  Android 7 to 9 ask for storage first.
 - **Page actions in the ⋮ menu** — the ⋮ menu of a page's heading lists
   the page's own actions above « Debug », which stays last. Media and an
   album's page offer « Receive through the internal web server » there.
@@ -2542,6 +2552,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 <!-- [fr] -->
 ### Ajouté
+- **Recevoir des photos par le réseau** — la page de dépôt « Par serveur
+  web interne » peut écrire dans l'album photo du téléphone
+  « Pictures/ERPLibre » : Applications › Galerie › ⋮ › « Recevoir des
+  photos par le réseau » l'y ouvre, et l'écran de dépôt comme Options ›
+  Bibliothèque média (« Recevoir par serveur web interne ») choisissent
+  entre l'album photo et un album de musique ou de vidéo. JPEG, PNG, WebP,
+  HEIC et GIF sont reconnus à leurs octets ; un album de musique refuse les
+  photos et l'album photo refuse l'audio et la vidéo. La page de
+  l'ordinateur et le téléphone disent quel album reçoit et ce qu'il
+  accepte. Aucune autorisation dès Android 10 ; Android 7 à 9 demandent
+  d'abord le stockage.
 - **Actions de la page dans le menu ⋮** — le menu ⋮ de l'en-tête d'une page
   liste les actions propres à la page au-dessus de « Debug », qui reste le
   dernier. Médias et la page d'un album y offrent « Recevoir par serveur web

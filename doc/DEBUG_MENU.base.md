@@ -57,6 +57,7 @@ stays listed with `aria-disabled` and does nothing.
 
 | Page | Action |
 |------|--------|
+| Applications › Gallery | Receive photos over the network |
 | Media | Receive through the internal web server |
 | An album of the media library | Receive through the internal web server |
 
@@ -119,6 +120,7 @@ une touche en dehors le ferme. Une action désactivée reste listée avec
 
 | Page | Action |
 |------|--------|
+| Applications › Galerie | Recevoir des photos par le réseau |
 | Médias | Recevoir par serveur web interne |
 | Un album de la médiathèque | Recevoir par serveur web interne |
 

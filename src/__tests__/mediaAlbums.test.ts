@@ -324,9 +324,9 @@ describe("media albums page", () => {
         expect(navigations).toEqual(["/media/drop"]);
     });
 
-    it("the ⋮ menu offers « Recevoir par serveur web interne » with a writable folder root", async () => {
+    it("the ⋮ menu offers « Recevoir par serveur web interne », a writable root or not: the photo album needs none", async () => {
         await mountAlbums(fakeLibrary([PHONE, { ...R, writable: false }], [DISC_2]));
-        expect(heading.last!.props.actions ?? []).toEqual([]);
+        expect((heading.last!.props.actions ?? []).map((a) => a.id)).toEqual(["media-drop"]);
         unmount();
         await mountAlbums(fakeLibrary([PHONE, R], [DISC_2]));
         const actions = heading.last!.props.actions ?? [];

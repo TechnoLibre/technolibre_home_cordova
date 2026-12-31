@@ -1535,6 +1535,8 @@ passe jamais l'URI d'un fichier :
   `Der`, `DropTls`) ; cette construction compile le remplaçant
   `src/nomediadrop/java/ca/erplibre/home/media/DropServers.java`, qui
   n'ouvre rien
+- Album photo : `PhotoSink`, `PhotoWriter`, `PhotoKinds` (purs) et
+  `MediaStorePhotos` dans `android/app/src/main/java/ca/erplibre/home/media/`
 - Écran : `src/components/media/drop/media_drop_component.ts`, ses textes
   dans `src/services/media/mediaDrop.ts`
 
@@ -1542,17 +1544,29 @@ passe jamais l'URI d'un fichier :
 
 Ouvre, à la main et pour un album, une page HTTPS temporaire sur l'adresse
 Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des
-fichiers audio et vidéo. Chaque envoi passe par les vérifications d'un
-import depuis le téléphone (`AlbumWriter`) ; rien d'autre n'est gardé.
+fichiers audio et vidéo vers un album de musique ou de vidéo, ou des
+photos vers l'album photo du téléphone « Pictures/ERPLibre ». Chaque envoi
+passe par les vérifications d'un import depuis le téléphone
+(`AlbumWriter`, ou `PhotoWriter` pour les photos) ; rien d'autre n'est
+gardé.
+
+L'album photo prend JPEG, PNG, WebP, HEIC/HEIF et GIF, reconnus par leurs
+premiers octets (`MediaSniff.image`), jamais par le nom ; un album de
+musique refuse une photo et l'album photo refuse l'audio et la vidéo.
+Dès Android 10, une photo est une ligne MediaStore de l'appli
+(`RELATIVE_PATH` `Pictures/ERPLibre/`), écrite en attente et publiée une
+fois synchronisée : aucune autorisation. Sur Android 7 à 9, c'est un
+fichier du dossier public Pictures, qui demande `WRITE_EXTERNAL_STORAGE`,
+demandée par `start` avant l'ouverture de la page.
 
 ### API
 
 | Méthode | Description |
 |---------|-------------|
 | `available()` | Rend `{ available }` : `false` dans une construction `-PnoMediaDrop`, dont l'écran dit alors « Retiré de cette version ». |
-| `start({ target, lang })` | Ouvre la page pour `target`, vérifié comme pour `importFiles` (`{ rootUri, relPath }` ou `{ rootUri, newAlbum }`), ses textes en `lang` (`fr` ou `en`). Rend `{ url, code, fingerprint, ssid, album, relPath, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }` : `url` vaut `https://<IPv4 Wi-Fi>:<port>/`, `code` les 6 chiffres, `fingerprint` le SHA-256 du certificat servi en hexadécimal séparé par des deux-points, `ssid` `null` quand Android le cache, `relPath` le dossier de l'album (celui d'un nouvel album tel que créé ou réutilisé), `closesAt` l'heure en ms de la fermeture sans envoi, `freeBytes` `null` s'il est inconnu, `vpn` `true` quand un VPN tourne. Rejette `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (une page est ouverte), `invalid_arguments`, `failed`. |
+| `start({ target, lang })` | Ouvre la page pour `target` : `{ photos: true }` pour l'album photo, sinon un album de musique ou de vidéo vérifié comme pour `importFiles` (`{ rootUri, relPath }` ou `{ rootUri, newAlbum }`) ; ses textes en `lang` (`fr` ou `en`). Rend `{ url, code, fingerprint, ssid, album, relPath, kind, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }` : `url` vaut `https://<IPv4 Wi-Fi>:<port>/`, `code` les 6 chiffres, `fingerprint` le SHA-256 du certificat servi en hexadécimal séparé par des deux-points, `ssid` `null` quand Android le cache, `relPath` le dossier de l'album (celui d'un nouvel album tel que créé ou réutilisé, `Pictures/ERPLibre` pour les photos), `kind` `media` ou `photos`, `closesAt` l'heure en ms de la fermeture sans envoi, `freeBytes` `null` s'il est inconnu, `vpn` `true` quand un VPN tourne. Rejette `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (une page est ouverte), `storage_denied` (photos, Android 9 ou plus ancien), `invalid_arguments`, `failed`. |
 | `stop()` | Ferme la page (`closed_by_phone`) ; aucune page ouverte n'est pas une erreur. |
-| Événement `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` comptant les fichiers enregistrés : `waiting`, `connected` (le code a été tapé), `receiving` (au plus toutes les 250 ms), `saved`, `refused` (`reason` : une raison de `importFiles`, `name_invalid` ou `cut`), puis `stopped` une fois, en dernier, avec sa raison. |
+| Événement `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` comptant les fichiers enregistrés : `waiting`, `connected` (le code a été tapé), `receiving` (au plus toutes les 250 ms), `saved`, `refused` (`reason` : une raison de `importFiles`, `not_image`, `name_invalid` ou `cut`), puis `stopped` une fois, en dernier, avec sa raison. |
 
 Raisons de fermeture : `closed_by_phone` (« Arrêter » ou l'écran quitté),
 `closed_by_page` (« Terminer » sur l'ordinateur), `left_app` (l'appli est
@@ -1566,9 +1580,9 @@ d'alimentation), `idle` (10 minutes sans connexion ni octet envoyé),
 | Route | Réponses |
 |-------|----------|
 | `GET /`, `/drop.js`, `/drop.css` | La page, son script et son style : aucun script ni style en ligne, aucune ressource externe. |
-| `POST /api/login` `{ "code" }` | `200 { token, album, maxFileBytes, maxBatchBytes, freeBytes }` ; `401 wrong_code` avec `left`, après 1 s ; `429 locked` au cinquième code erroné, qui ferme la page ; `409 busy` une fois le code dépensé ; `415 unsupported_media_type` sans type de contenu JSON, avant qu'aucune tentative ne soit comptée. |
+| `POST /api/login` `{ "code" }` | `200 { token, album, kind, extensions, maxFileBytes, maxBatchBytes, freeBytes }`, `kind` et `extensions` réglant ce que la page offre et vérifie ; `401 wrong_code` avec `left`, après 1 s ; `429 locked` au cinquième code erroné, qui ferme la page ; `409 busy` une fois le code dépensé ; `415 unsupported_media_type` sans type de contenu JSON, avant qu'aucune tentative ne soit comptée. |
 | `GET /api/state` | `200 { album, freeBytes, receivedBytes, files, closesInMs }`. |
-| `PUT /api/files/<nom>` | `201 { name, size }`, le nom enregistré. Avant le corps : `411 length_required` (sans `Content-Length`, ou avec `Transfer-Encoding`), `400 name_invalid`, `415 not_media` (extension), `413 too_large`, `batch_full` ou `no_space`, `409 busy` (un envoi à la fois). Pendant l'écriture : `415 not_media` (premiers octets) ; un corps coupé efface son fichier partiel et ne reçoit pas de réponse. |
+| `PUT /api/files/<nom>` | `201 { name, size }`, le nom enregistré. Avant le corps : `411 length_required` (sans `Content-Length`, ou avec `Transfer-Encoding`), `400 name_invalid`, `415 not_media` ou `not_image` (extension), `413 too_large`, `batch_full` ou `no_space`, `409 busy` (un envoi à la fois). Pendant l'écriture : `415 not_media`, `not_image` ou `type_mismatch` (premiers octets) ; un corps coupé efface son fichier partiel et ne reçoit pas de réponse. |
 | `POST /api/close` | `200 {}`, puis la page se ferme. |
 
 Tout autre chemin répond `404 not_found`, une autre méthode `405

@@ -4,7 +4,12 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import android.Manifest;
 
 import android.content.Context;
 import android.database.Cursor;
@@ -15,6 +20,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.DocumentsContract;
 import android.util.Log;
 
@@ -37,20 +43,25 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Opens and closes the drop page, through which a computer on the same
- * Wi-Fi sends audio and video files to one album from its browser.
+ * Wi-Fi sends files from its browser to one album: audio and video files
+ * to a music or video album, or photos to the phone's photo album
+ * « Pictures/ERPLibre » (MediaStorePhotos).
  *
  * The page opens only on the person's tap (start), one at a time (busy).
  * start({target, lang}) checks, on the bridge thread: a build that carries
- * the server (removed otherwise, before anything else), the target as
- * MediaImportPlugin checks it (a tree held with read and write, an album's
- * relPath or a new album's name: uri_not_allowed, folder_invalid). Then, on
- * the worker thread: a Wi-Fi network with an IPv4 address (WifiLink.read,
- * not_wifi otherwise); whether a VPN runs, which opens the page all the
- * same and answers vpn: true, since a VPN may keep the computer from
- * reaching the address; the album folder (denied, gone, failed); then
- * DropServers.open on that Wi-Fi address only. It resolves {url, code,
- * fingerprint, ssid, album, relPath, closesAt, maxFileBytes,
- * maxBatchBytes, freeBytes, vpn}.
+ * the server (removed otherwise, before anything else), then the target.
+ * A music or video album is checked as MediaImportPlugin checks it (a tree
+ * held with read and write, an album's relPath or a new album's name:
+ * uri_not_allowed, folder_invalid). The photo album, {photos: true}, needs
+ * no grant from Android 10; below, WRITE_EXTERNAL_STORAGE is asked first
+ * and its refusal rejects storage_denied. Then, on the worker thread: a
+ * Wi-Fi network with an IPv4 address (WifiLink.read, not_wifi otherwise);
+ * whether a VPN runs, which opens the page all the same and answers vpn:
+ * true, since a VPN may keep the computer from reaching the address; the
+ * album folder (denied, gone, failed); then DropServers.open on that Wi-Fi
+ * address only. It resolves {url, code, fingerprint, ssid, album, relPath,
+ * kind, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn}, kind
+ * being DropSink.KIND_MEDIA or KIND_PHOTOS.
  *
  * The page's events reach JavaScript as dropState {state, name?, savedAs?,
  * bytes?, size?, reason?, received, closesAt}, received counting the files
@@ -68,8 +79,16 @@ import java.util.concurrent.atomic.AtomicReference;
  * stop asked during an opening runs once that opening is done. A new
  * album folder that ends empty is deleted.
  */
-@CapacitorPlugin(name = "MediaDrop")
+@CapacitorPlugin(
+    name = "MediaDrop",
+    permissions = {
+        @Permission(alias = MediaDropPlugin.STORAGE, strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }),
+    }
+)
 public class MediaDropPlugin extends Plugin {
+
+    /** Permission alias of WRITE_EXTERNAL_STORAGE, asked for the photo album below API 29 only. */
+    static final String STORAGE = "storage";
 
     static final String STOP_CLOSED_BY_PHONE = "closed_by_phone";
     static final String STOP_LEFT_APP = "left_app";
@@ -101,6 +120,10 @@ public class MediaDropPlugin extends Plugin {
         JSObject target = call.getObject("target");
         if (target == null) {
             call.reject("invalid_arguments", "invalid_arguments");
+            return;
+        }
+        if (target.optBoolean("photos", false)) {
+            startPhotos(call);
             return;
         }
         String rootUri = MediaImportPlugin.stringOf(target, "rootUri");
@@ -137,10 +160,45 @@ public class MediaDropPlugin extends Plugin {
         }
     }
 
+    /** The photo album's start: the storage grant below API 29, then the page. */
+    private void startPhotos(PluginCall call) {
+        if (Build.VERSION.SDK_INT < MediaStorePhotos.SCOPED_SDK && getPermissionState(STORAGE) != PermissionState.GRANTED) {
+            requestPermissionForAlias(STORAGE, call, "storageAnswered");
+            return;
+        }
+        openPhotos(call);
+    }
+
+    /** Android's answer to the storage grant: storage_denied, or the page. */
+    @PermissionCallback
+    private void storageAnswered(PluginCall call) {
+        if (getPermissionState(STORAGE) != PermissionState.GRANTED) {
+            call.reject("storage_denied", "storage_denied");
+            return;
+        }
+        openPhotos(call);
+    }
+
+    private void openPhotos(PluginCall call) {
+        String lang = "en".equals(call.getString("lang")) ? "en" : "fr";
+        Opening opening = new Opening();
+        if (!current.compareAndSet(null, opening)) {
+            call.reject("busy", "busy");
+            return;
+        }
+        try {
+            worker.execute(() -> open(call, opening, null, null, null, lang));
+        } catch (RejectedExecutionException e) {
+            current.compareAndSet(opening, null);
+            call.reject("MediaDrop: stopped", "failed", e);
+        }
+    }
+
     /**
      * Runs on the worker: the Wi-Fi, the VPN, the album folder, then the
-     * server. Any refusal frees the place and rejects; a new album folder
-     * created for a page that did not open is deleted.
+     * server. root null is the photo album, whose folder MediaStorePhotos
+     * makes at the first photo. Any refusal frees the place and rejects; a
+     * new album folder created for a page that did not open is deleted.
      */
     private void open(PluginCall call, Opening opening, Uri root, String relPath, String newAlbum, String lang) {
         Context ctx = getContext();
@@ -151,22 +209,31 @@ public class MediaDropPlugin extends Plugin {
             return;
         }
         boolean vpn = WifiLink.vpnActive(ctx);
-        AlbumWriter writer;
-        AlbumWriter.Folder folder;
-        try {
-            writer = new AlbumWriter(ctx.getContentResolver(), root);
-            folder = newAlbum != null ? writer.newAlbum(newAlbum) : writer.album(relPath);
-        } catch (SecurityException e) {
-            refuse(call, opening, "denied");
-            return;
-        } catch (FileNotFoundException | IllegalArgumentException e) {
-            refuse(call, opening, "gone");
-            return;
-        } catch (IOException | RuntimeException e) {
-            refuse(call, opening, "failed");
-            return;
+        AlbumWriter writer = null;
+        AlbumWriter.Folder folder = null;
+        DropSink sink;
+        String savedPath;
+        if (root == null) {
+            sink = new PhotoSink(new PhotoWriter(new MediaStorePhotos(ctx, Build.VERSION.SDK_INT)),
+                MediaStorePhotos.ALBUM);
+            savedPath = MediaStorePhotos.ALBUM;
+        } else {
+            try {
+                writer = new AlbumWriter(ctx.getContentResolver(), root);
+                folder = newAlbum != null ? writer.newAlbum(newAlbum) : writer.album(relPath);
+            } catch (SecurityException e) {
+                refuse(call, opening, "denied");
+                return;
+            } catch (FileNotFoundException | IllegalArgumentException e) {
+                refuse(call, opening, "gone");
+                return;
+            } catch (IOException | RuntimeException e) {
+                refuse(call, opening, "failed");
+                return;
+            }
+            sink = new AlbumSink(writer, folder, albumName(root, folder.relPath));
+            savedPath = folder.relPath;
         }
-        AlbumSink sink = new AlbumSink(writer, folder, albumName(root, folder.relPath));
         opening.link = link;
         opening.writer = writer;
         opening.folder = folder;
@@ -179,7 +246,7 @@ public class MediaDropPlugin extends Plugin {
             host = null;
         }
         if (host == null) {
-            writer.dropIfEmpty(folder);
+            if (writer != null) writer.dropIfEmpty(folder);
             refuse(call, opening, "failed");
             return;
         }
@@ -191,7 +258,8 @@ public class MediaDropPlugin extends Plugin {
         answer.put("fingerprint", host.fingerprint());
         answer.put("ssid", link.ssid == null ? JSONObject.NULL : link.ssid);
         answer.put("album", sink.album());
-        answer.put("relPath", folder.relPath);
+        answer.put("relPath", savedPath);
+        answer.put("kind", sink.kind());
         answer.put("closesAt", opening.closesAt.get());
         answer.put("maxFileBytes", ImportLimits.MAX_FILE_BYTES);
         answer.put("maxBatchBytes", ImportLimits.MAX_BATCH_BYTES);

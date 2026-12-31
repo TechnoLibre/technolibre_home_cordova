@@ -3,8 +3,10 @@
 Three pages (``src/components/media/``): the roots page
 (``/options/media``, Options › Bibliothèque média) holds Android's limits
 in ``#media-roots-limits``, « Ajouter un dossier » (``#media-root-add``),
-the box « Tous les médias du téléphone » (``#media-source-phone``) and
-« Rebalayer » (``#media-rescan``, disabled while a scan runs); the box
+the box « Tous les médias du téléphone » (``#media-source-phone``),
+« Rebalayer » (``#media-rescan``, disabled while a scan runs) and the
+section « Recevoir par serveur web interne » (``#media-roots-drop``),
+whose button opens the drop screen's choice of album; the box
 reads unticked until the page has read its roots, which then shows
 ``#media-roots-list`` or the note ``#media-roots-empty``; the albums
 page (``/media``, home shortcut ``#home-shortcut-media``) holds
@@ -53,6 +55,11 @@ LIMITS_START = "Depuis Android 11"  # media.roots.limits, its first words
 ADD_ID = "media-root-add"
 ADD_LABEL = "Ajouter un dossier"  # media.roots.add
 PHONE_ID = "media-source-phone"  # the box « Tous les médias du téléphone »
+DROP_SECTION_ID = "media-roots-drop"  # « Recevoir par serveur web interne », on the roots page
+DROP_OPEN_ID = "media-roots-drop-open"
+DROP_OPEN_LABEL = "Choisir l'album et ouvrir la page"  # media.roots.drop_open
+DROP_DEST_ID = "media-drop-dest"  # the drop screen's « Où recevoir », photo album or music/video album
+DROP_REMOVED_ID = "media-drop-removed"  # a -PnoMediaDrop build
 #: The roots list and the note media.roots.empty: either shows once the roots page has read its roots.
 ROOTS_LOADED_IDS = ("media-roots-list", "media-roots-empty")
 RESCAN_ID = "media-rescan"  # « Rebalayer », on the roots page and on the albums page once a root exists

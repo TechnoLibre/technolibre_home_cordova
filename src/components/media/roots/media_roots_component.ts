@@ -167,6 +167,10 @@ function warn(what: string, e: unknown): void {
  * each change (setTagLock). A write that fails says so in the live region
  * and reads the stored mode again, so the group shows what tags will do.
  *
+ * « Recevoir par serveur web interne » (`#media-roots-drop`) says what
+ * the drop page does and opens it (`/media/drop`), where the photo album
+ * or a music or video album is chosen.
+ *
  * Off Android the page says the library exists only in the Android app
  * and calls nothing.
  */
@@ -238,6 +242,15 @@ export class MediaRootsComponent extends EnhancedComponent {
             <span t-if="liveText" class="sr-only" t-esc="liveText"/>
           </p>
           <p t-if="scanText" class="media-roots__progress" t-esc="scanText"/>
+
+          <section class="media-roots__drop" id="media-roots-drop" aria-labelledby="media-roots-drop-title">
+            <h2 id="media-roots-drop-title" class="media-roots__limits-title" t-esc="t('media.drop.receive_action')"/>
+            <p class="media-roots__limits-text" t-esc="t('media.roots.drop_text')"/>
+            <div class="media-roots__actions">
+              <button type="button" id="media-roots-drop-open" class="media-roots__btn media-roots__btn--primary"
+                      t-on-click="onDrop" t-esc="t('media.roots.drop_open')"/>
+            </div>
+          </section>
 
           <fieldset class="media-roots__lock" id="media-tag-lock" aria-describedby="media-tag-lock-hint">
             <legend class="media-roots__lock-title" t-esc="t('media.roots.tag_lock')"/>
@@ -440,6 +453,11 @@ export class MediaRootsComponent extends EnhancedComponent {
             this.state.message = t("media.roots.tag_lock_failed");
             await this.loadTagLock();
         }
+    }
+
+    /** Opens the drop page's screen, which chooses the album. */
+    onDrop(): void {
+        this.navigate("/media/drop");
     }
 
     onRescan(): void {

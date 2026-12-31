@@ -54,7 +54,8 @@ public class DropPageTest {
         used.addAll(matches(DropPage.JS, "tr\\(\"([a-z_]+)\""));
         assertTrue(used.size() > 10);
         for (String k : used) assertTrue("missing key " + k, DropPage.FR.containsKey(k));
-        for (String reason : new String[] {"not_media", "type_mismatch", "name_taken", "too_large", "batch_full",
+        for (String reason : new String[] {"not_media", "not_image", "type_mismatch", "name_taken", "too_large",
+            "batch_full",
             "no_space", "write_failed", "name_invalid", "cut", "cancelled", "busy", "unreadable"}) {
             assertTrue(reason, DropPage.FR.containsKey("reason_" + reason));
         }
@@ -107,7 +108,7 @@ public class DropPageTest {
         assertTrue(refresh.contains("else if (status === 401) { if (!current) closePage(); }"));
         assertTrue(refresh.contains("else lost(true);"));
         assertEquals(1, count(refresh, "closePage()"));
-        String login = between(DropPage.JS, "\"/api/login\"", "function mediaOrBare(");
+        String login = between(DropPage.JS, "\"/api/login\"", "function takenOrBare(");
         assertEquals("only the lock closes the page at login", 1, count(login, "closePage()"));
         assertTrue(login.contains("show(msg, tr(\"no_answer\"));"));
         String reload = between(DropPage.JS, "var kept = null;", "})();");
@@ -142,6 +143,24 @@ public class DropPageTest {
         assertEquals(new HashSet<>(Arrays.asList(MediaKinds.mediaExtensions())), want);
         for (String ext : DropPage.EXTENSIONS) assertNotNull(ext, MediaKinds.kindOf("x." + ext, null));
         assertTrue(js.contains("var EXT = [\"3gp\", \"aac\", \"amr\""));
+    }
+
+    @Test
+    public void the_login_kind_says_which_album_receives_and_what_it_takes() {
+        String js = DropPage.JS;
+        assertTrue(js.contains("info = {album: json.album, kind: json.kind, extensions: json.extensions,"));
+        String showDrop = between(js, "function showDrop()", "function refresh()");
+        assertTrue(showDrop.contains("tr(photos ? \"album_photos\" : \"album\")"));
+        assertTrue(showDrop.contains("tr(photos ? \"choose_photos\" : \"choose\")"));
+        assertTrue(showDrop.contains("photos ? \"image/*,.heic,.heif\" : \"audio/*,video/*\""));
+        String check = between(js, "function takenOrBare(", "function mark(");
+        assertTrue("the login's extensions decide", check.contains("info.extensions"));
+        assertTrue(check.contains("info.kind === \"photos\" ? \"not_image\" : \"not_media\""));
+        assertTrue(DropPage.FR.get("choose_photos").contains("HEIC"));
+        assertTrue(DropPage.EN.get("album_photos").contains("photo album"));
+        String html = DropPage.html("en");
+        assertTrue(html.contains("<span id=\"album-label\" data-t=\"album\"></span>"));
+        assertTrue(html.contains("<span id=\"choose\" data-t=\"choose\"></span>"));
     }
 
     @Test

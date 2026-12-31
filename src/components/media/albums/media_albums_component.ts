@@ -151,9 +151,9 @@ export class MediaAlbumsComponent extends EnhancedComponent {
         return [{ label: t("nav.home"), url: "/" }];
     }
 
-    /** The ⋮ menu's page actions: the drop page, where a writable root takes it. */
+    /** The ⋮ menu's page actions: the drop page, whose photo album needs no root. */
     get headingActions(): HeadingAction[] {
-        if (!this.available || !this.state.canImport) return [];
+        if (!this.available) return [];
         return [{ id: "media-drop", label: t("media.drop.receive_action"), onSelect: () => this.onDrop() }];
     }
 

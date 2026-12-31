@@ -41,6 +41,7 @@ une touche en dehors le ferme. Une action désactivée reste listée avec
 
 | Page | Action |
 |------|--------|
+| Applications › Galerie | Recevoir des photos par le réseau |
 | Médias | Recevoir par serveur web interne |
 | Un album de la médiathèque | Recevoir par serveur web interne |
 
