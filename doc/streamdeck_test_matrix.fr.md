@@ -73,6 +73,13 @@ Plus, Neo.
       qui joue (sinon un exemple) et chaque point tactile brille de la
       couleur de sa lumière ; sur un Plus, l'écran et les quatre molettes
       s'affichent.
+- [ ] Touches et pages, deck branché : « En direct » montre la page où
+      est le deck et ses touches comme sur le deck (à l'endroit, aussi sur
+      un Neo) ; presser une touche de page sur le deck, puis lancer une
+      chanson : la vue en direct suit en moins d'une seconde (touches,
+      bandeau ou LCD). Débrancher le deck : l'aperçu revient et « En
+      direct » dit qu'aucun deck n'est branché. Le rebrancher : l'aperçu
+      reste jusqu'à ce qu'on choisisse de nouveau « En direct ».
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

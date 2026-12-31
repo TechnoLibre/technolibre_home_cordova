@@ -30,6 +30,7 @@ import { Events } from "../constants/events";
 import { emptySnapshot, type PlayerSnapshot } from "../services/media/mediaPlayerService";
 import type { NowPlaying } from "../plugins/mediaPlayerPlugin";
 import { NEO_LED_DEFAULTS } from "../services/streamdeck/neoLeds";
+import { DeckMirror } from "../services/streamdeck/deckMirror";
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -634,6 +635,120 @@ describe("OptionsStreamDeckKeysComponent — the deck drawn as it is", () => {
     });
 });
 
+describe("OptionsStreamDeckKeysComponent — live view", () => {
+    const viewButtons = () => qa<HTMLButtonElement>(".deck-keys__view");
+    const liveKeys = () => qa("#deck-keys-live-grid .deck-keys__live-key");
+
+    it("« En direct » shows what the plugged deck shows now, and follows its changes", async () => {
+        plugin.decks = [deck("mk2")];
+        const mirror = new DeckMirror();
+        mirror.keyWritten("D-mk2", 0, "jpeg", "AAAA");
+        mirror.keyCleared("D-mk2", 1);
+        const currentPage = vi.fn(() => 1);
+        await mountPage(storeOver(db), true, { deckMirror: mirror, streamDeckController: { showPage, currentPage } });
+        expect(viewButtons().map((b) => b.textContent)).toEqual([t("streamdeck.keys.view_preview"), t("streamdeck.keys.view_live")]);
+        expect(viewButtons().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+        viewButtons()[1].click();
+        await settle();
+        expect(viewButtons().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+        expect(qa(".deck-keys__stack")).toHaveLength(0);
+        expect(q("#deck-keys-live-title")?.textContent).toBe(t("streamdeck.keys.live_title", { page: 2 }));
+        expect(currentPage).toHaveBeenCalledWith("D-mk2");
+        expect(liveKeys()).toHaveLength(15);
+        expect(liveKeys()[0].querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AAAA");
+        expect(liveKeys()[0].getAttribute("aria-label")).toBe(t("streamdeck.keys.live_key", {
+            key: 1, row: 1, col: 1, state: t("streamdeck.keys.live_key_shown"),
+        }));
+        expect(liveKeys()[1].querySelector("img")).toBeNull();
+        expect(liveKeys()[1].getAttribute("aria-label")).toContain(t("streamdeck.keys.live_key_black"));
+        expect(liveKeys()[2].classList.contains("deck-keys__live-key--unknown")).toBe(true);
+        mirror.keyWritten("D-mk2", 2, "jpeg", "BBBB");
+        await settle();
+        expect(liveKeys()[2].querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,BBBB");
+        // Another deck's change draws nothing new.
+        mirror.keyWritten("D-other", 0, "jpeg", "CCCC");
+        await settle();
+        expect(liveKeys()[0].querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AAAA");
+        viewButtons()[0].click();
+        await settle();
+        expect(qa(".deck-keys__stack")).toHaveLength(1);
+    });
+
+    it("turns a key back from the deck's pre-rotation, and shows the Neo's strip as written", async () => {
+        const neo: DeckInfo = { ...deck("neo"), keyImage: { w: 96, h: 96, format: "jpeg", rotation: 180 }, infoBars: { w: 248, h: 58, count: 1 } };
+        plugin.decks = [neo];
+        const mirror = new DeckMirror();
+        mirror.keyWritten("D-neo", 0, "jpeg", "AAAA");
+        mirror.infoBarWritten("D-neo", 0, "SSSS");
+        await mountPage(storeOver(db), true, { deckMirror: mirror });
+        viewButtons()[1].click();
+        await settle();
+        expect(liveKeys()[0].querySelector("img")?.getAttribute("style")).toBe("transform: rotate(-180deg)");
+        expect(q(".deck-keys__live .deck-keys__strip")?.getAttribute("src")).toBe("data:image/jpeg;base64,SSSS");
+        expect(q("#deck-keys-live-title")?.textContent).toBe(t("streamdeck.keys.live_title_unknown"));
+    });
+
+    it("without a deck of the model plugged in, « En direct » says so and the preview stays", async () => {
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror() });
+        expect(viewButtons()[1].disabled).toBe(true);
+        expect(host.textContent).toContain(t("streamdeck.keys.live_unplugged", { name: DECK_MODEL_NAMES.mk2 }));
+        viewButtons()[1].click();
+        await settle();
+        expect(q(".deck-keys__live")).toBeNull();
+        expect(qa(".deck-keys__stack")).toHaveLength(1);
+    });
+
+    it("the deck unplugged while shown live, the preview comes back", async () => {
+        plugin.decks = [deck("mk2")];
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror() });
+        viewButtons()[1].click();
+        await settle();
+        expect(q(".deck-keys__live")).not.toBeNull();
+        plugin.decks = [];
+        plugin.listeners.get("deckDisconnected")?.({ deckId: "D-mk2" } as DeckLifecycleEvent);
+        await settle();
+        expect(q(".deck-keys__live")).toBeNull();
+        expect(qa(".deck-keys__stack")).toHaveLength(1);
+        expect(host.textContent).toContain(t("streamdeck.keys.live_unplugged", { name: DECK_MODEL_NAMES.mk2 }));
+    });
+
+    it("in the preview, the plugged deck's writes draw nothing again; shown live, they do", async () => {
+        plugin.decks = [deck("mk2")];
+        const mirror = new DeckMirror();
+        const pages = vi.spyOn(OptionsStreamDeckKeysComponent.prototype, "pageViews");
+        const live = vi.spyOn(OptionsStreamDeckKeysComponent.prototype, "liveView");
+        await mountPage(storeOver(db), true, { deckMirror: mirror });
+        const drawn = pages.mock.calls.length;
+        for (let i = 0; i < 5; i++) mirror.keyWritten("D-mk2", i, "jpeg", "AAAA");
+        await settle();
+        expect(pages.mock.calls.length).toBe(drawn);
+        expect(live).not.toHaveBeenCalled();
+        viewButtons()[1].click();
+        await settle();
+        const liveDrawn = live.mock.calls.length;
+        mirror.keyWritten("D-mk2", 0, "jpeg", "BBBB");
+        await settle();
+        expect(live.mock.calls.length).toBeGreaterThan(liveDrawn);
+    });
+
+    it("the deck plugged in again after an unplug leaves the preview shown: « En direct » is chosen again", async () => {
+        plugin.decks = [deck("mk2")];
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror() });
+        viewButtons()[1].click();
+        await settle();
+        plugin.decks = [];
+        plugin.listeners.get("deckDisconnected")?.({ deckId: "D-mk2" } as DeckLifecycleEvent);
+        await settle();
+        plugin.decks = [deck("mk2")];
+        plugin.listeners.get("deckConnected")?.({ deckId: "D-mk2" } as DeckLifecycleEvent);
+        await settle();
+        expect(viewButtons()[1].disabled).toBe(false);
+        expect(q(".deck-keys__live")).toBeNull();
+        expect(qa(".deck-keys__stack")).toHaveLength(1);
+        expect(viewButtons().map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    });
+});
+
 /** Mounts the page, then picks model in the model picker. */
 async function pickModelAfterMount(model: DeckModel, extra: Record<string, unknown> = {}): Promise<void> {
     await mountPage(storeOver(db), true, extra);
@@ -715,7 +830,7 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
     const CSS = sheet("components/options/streamdeck/keys/options_streamdeck_keys_component.scss");
 
     it("controls are at least 48 px", () => {
-        for (const sel of [".deck-keys__key", ".deck-keys__page-head", ".deck-keys__action", ".deck-keys__select", ".deck-keys__profile", ".deck-keys__name"]) {
+        for (const sel of [".deck-keys__key", ".deck-keys__page-head", ".deck-keys__view", ".deck-keys__action", ".deck-keys__select", ".deck-keys__profile", ".deck-keys__name"]) {
             const d = declsOf(CSS, sel);
             expect(d["min-width"], sel).toBe("3rem");
             expect(d["min-height"], sel).toBe("3rem");
@@ -724,7 +839,7 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
 
     it("colours come from theme variables except the deck previews", () => {
         const COLOUR_PROPS = ["color", "background", "background-color", "border", "border-color", "outline", "outline-color"];
-        const faces = /^\.deck-keys__(key|glyph|label|badge|cover|deck|tile|touch|strip|lcd|dial)\b/;
+        const faces = /^\.deck-keys__(key|glyph|label|badge|cover|deck|tile|touch|strip|lcd|dial|live-key)\b/;
         const fixed: string[] = [];
         for (const r of rules(CSS)) {
             if (faces.test(r.selector) && !r.selector.includes(":focus")) continue;

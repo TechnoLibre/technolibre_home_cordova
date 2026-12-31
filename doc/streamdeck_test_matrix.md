@@ -64,6 +64,12 @@ Plus, Neo.
       the deck shows it. On a Neo, the strip between « Prev. » and « Next »
       shows the song playing (else a sample) and each touch point glows in
       its light's colour; on a Plus, the screen and four dials show.
+- [ ] Keys and pages, the deck plugged in: « Live » shows the page the
+      deck is on and its keys as on the deck (upright, also on a Neo);
+      press a page key on the deck, then play a song: the live view
+      follows within a second (keys, strip or LCD). Unplug the deck: the
+      preview comes back and « Live » says no deck is plugged in. Plug
+      it in again: the preview stays until « Live » is chosen again.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while

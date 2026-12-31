@@ -164,6 +164,44 @@
 	text-align: center;
 }
 
+// « Aperçu » / « En direct »: two buttons, the one shown pressed.
+.deck-keys__views {
+	display: grid;
+	gap: 0.5rem;
+	grid-template-columns: 1fr 1fr;
+}
+
+.deck-keys__view {
+	background: var(--surface-btn);
+	border: 1px solid var(--section-border-color);
+	border-radius: 0.5rem;
+	color: var(--text);
+	cursor: pointer;
+	min-height: 3rem;
+	min-width: 3rem;
+	padding: 0.25rem 0.75rem;
+}
+
+.deck-keys__view[aria-pressed=true] {
+	border: 2px solid var(--accent-color);
+	font-weight: 700;
+}
+
+.deck-keys__view:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+// A key of the live view: the deck's last image, black when cleared; a key
+// nothing was written on since the app opened is dashed.
+.deck-keys__live-key {
+	background: #000000;
+}
+
+.deck-keys__live-key--unknown {
+	border: 2px dashed #6b7280;
+}
+
 // The deck's body: its own dark frame, whatever the theme.
 .deck-keys__deck {
 	background: #111111;

@@ -2606,6 +2606,30 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: ["src/services/streamdeck/deckMirror.ts"],
                 tests: ["src/__tests__/deckMirror.test.ts", "src/__tests__/streamDeckControllerLayout.test.ts", "src/__tests__/deckNowPlaying.test.ts"],
             },
+            {
+                id: "streamdeck.keys-live",
+                label: { en: "Key editor live view", fr: "Vue en direct de l'éditeur" },
+                description: {
+                    en: "« Live » in the key editor shows what the plugged deck of the model shows now, and follows it.",
+                    fr: "« En direct » dans l'éditeur montre ce qu'affiche maintenant le deck branché du modèle, et le suit.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.mirror", "streamdeck.keys-preview"],
+                howItWorks: {
+                    en: "The editor reads DeckMirror.view for the first plugged deck of the model, turns each key image "
+                        + "back from the deck's rotation, shows the strip or LCD and the page currentPage gives, and draws "
+                        + "again at each change event of that deck, only while the live view shows. No deck plugged: "
+                        + "the toggle is disabled and says so, and the view goes back to the preview until chosen again.",
+                    fr: "L'éditeur lit DeckMirror.view pour le premier deck branché du modèle, retourne chaque image de "
+                        + "touche selon la rotation du deck, montre le bandeau ou le LCD et la page que donne "
+                        + "currentPage, et redessine à chaque événement de ce deck, seulement quand la vue en direct "
+                        + "s'affiche. Sans deck branché, le bouton est désactivé et le dit, et la vue revient à "
+                        + "l'aperçu jusqu'à un nouveau choix.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: ["src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts"],
+                tests: ["src/__tests__/optionsStreamDeckKeys.test.ts"],
+            },
         ],
     },
     {

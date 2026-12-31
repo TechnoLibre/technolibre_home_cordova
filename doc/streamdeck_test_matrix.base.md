@@ -69,6 +69,12 @@ Plus, Neo.
       the deck shows it. On a Neo, the strip between « Prev. » and « Next »
       shows the song playing (else a sample) and each touch point glows in
       its light's colour; on a Plus, the screen and four dials show.
+- [ ] Keys and pages, the deck plugged in: « Live » shows the page the
+      deck is on and its keys as on the deck (upright, also on a Neo);
+      press a page key on the deck, then play a song: the live view
+      follows within a second (keys, strip or LCD). Unplug the deck: the
+      preview comes back and « Live » says no deck is plugged in. Plug
+      it in again: the preview stays until « Live » is chosen again.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while
@@ -400,6 +406,13 @@ Plus, Neo.
       qui joue (sinon un exemple) et chaque point tactile brille de la
       couleur de sa lumière ; sur un Plus, l'écran et les quatre molettes
       s'affichent.
+- [ ] Touches et pages, deck branché : « En direct » montre la page où
+      est le deck et ses touches comme sur le deck (à l'endroit, aussi sur
+      un Neo) ; presser une touche de page sur le deck, puis lancer une
+      chanson : la vue en direct suit en moins d'une seconde (touches,
+      bandeau ou LCD). Débrancher le deck : l'aperçu revient et « En
+      direct » dit qu'aucun deck n'est branché. Le rebrancher : l'aperçu
+      reste jusqu'à ce qu'on choisisse de nouveau « En direct ».
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

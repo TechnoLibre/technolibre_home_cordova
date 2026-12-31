@@ -14,6 +14,7 @@ import { keyFace, playerFaceState, type KeyFace, type PlayerFaceState } from "..
 import { nowPlayingView } from "../../../../services/streamdeck/deckNowPlaying";
 import { DECK_SCREENS, type DeckScreens, neoTouchGlow, sampleNowPlaying, screenImage, TileCache } from "../../../../services/streamdeck/deckPreview";
 import { storedNeoLedSettings, type NeoLedSettings } from "../../../../services/streamdeck/neoLeds";
+import type { DeckMirror } from "../../../../services/streamdeck/deckMirror";
 import { loadImage } from "../../../../services/streamdeck/deckTileRenderer";
 import { Events } from "../../../../constants/events";
 import type { MediaPlayerService } from "../../../../services/media/mediaPlayerService";
@@ -52,8 +53,10 @@ import { DeckAlbumPickerComponent } from "./deck_album_picker_component";
 
 /** What the page reads and writes of the stored layouts. */
 type EditorLayouts = Pick<DeckLayoutStore, "ready" | "layoutFor" | "stored" | "invalid" | "save" | "reset">;
-/** What the page asks of the deck controller: show a page on the plugged decks of a model. */
-type EditorDecks = Pick<StreamDeckController, "showPage">;
+/** What the page asks of the deck controller: show a page on the plugged decks of a model, and read a deck's page. */
+type EditorDecks = Pick<StreamDeckController, "showPage"> & Partial<Pick<StreamDeckController, "currentPage">>;
+/** What the live view reads of the record of what each deck shows. */
+type EditorMirror = Pick<DeckMirror, "view" | "subscribe">;
 /** What the key previews read of the media library. */
 type EditorLibrary = Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
 /** What the previews read of the player: the music the screens and the media keys show. */
@@ -142,6 +145,12 @@ interface KeysState {
     pasteText: string;
     /** Grows when a cover the tiles wait for loads, or the music shown changes: the previews draw again. */
     drawn: number;
+    /** The plugged decks, as listDecks last answered. */
+    decks: DeckInfo[];
+    /** The preview of every page, or what the plugged deck shows now. */
+    view: "preview" | "live";
+    /** Grows at each change the record of the deck shown live tells. */
+    mirrored: number;
 }
 
 interface KeyView {
@@ -165,6 +174,28 @@ interface PageView {
     focused: boolean;
     gridLabel: string;
     keys: KeyView[];
+}
+
+/** A key of the live view: the image the deck last received, rotated back by the view. */
+interface LiveKeyView {
+    index: number;
+    /** The image's data URL; null for a key cleared (black) or never written. */
+    src: string | null;
+    /** Nothing was written on this key since the app started. */
+    unknown: boolean;
+    aria: string;
+}
+
+/** What the live view shows of the plugged deck of the model. */
+interface LiveView {
+    title: string;
+    gridLabel: string;
+    keys: LiveKeyView[];
+    /** The info strip's or the LCD's image, null until written. */
+    screen: string | null;
+    /** Turns a key image back from the deck's pre-rotation. */
+    keyStyle: string;
+    version: number;
 }
 
 /** A Neo touch point as the preview draws it. */
@@ -225,6 +256,19 @@ function noDecks(): Record<DeckModel, number> {
  * the LED settings give it at rest); the Plus its LCD and four dials. Both
  * screens show the music playing, else a sample song, drawn by the
  * now-playing renderers, and follow the player's changes.
+ *
+ * « Aperçu » / « En direct » above the pages switches to the live view:
+ * what the first plugged deck of the model shows now, read from the
+ * record of the images the app last wrote there (deckMirror), each key
+ * turned back from the deck's pre-rotation, its strip or LCD below, and
+ * the page the controller says it shows; it follows each change the
+ * record tells for that deck. A key nothing was written on since the app
+ * opened is marked as unknown. The record holds what the gallery remote
+ * writes too: the page is inside the app, the phone unlocked, and the
+ * controller writes neutral faces on a locked phone. With no deck of the
+ * model plugged in, « En direct » is disabled and says so, and the view
+ * falls back to the preview when the deck goes, and stays there when a
+ * deck comes back; nothing is edited live.
  *
  * Every change goes through deckLayoutEdit, so it is checked before it is
  * kept, and is saved at once: there is no draft. The page then calls
@@ -315,8 +359,45 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
 
         <section class="deck-keys__section" aria-labelledby="deck-keys-pages">
           <h2 id="deck-keys-pages" class="deck-keys__heading" t-esc="t('streamdeck.keys.pages')"/>
-          <p t-if="!state.loading" class="deck-keys__hint" t-esc="t('streamdeck.keys.pages_hint')"/>
-          <div t-if="!state.loading" class="deck-keys__stack">
+          <div t-if="!state.loading" class="deck-keys__views" role="group" t-att-aria-label="t('streamdeck.keys.view')">
+            <button type="button" class="deck-keys__view" t-att-aria-pressed="liveShown() ? 'false' : 'true'"
+                    t-on-click="() => this.setView('preview')" t-esc="t('streamdeck.keys.view_preview')"/>
+            <button type="button" class="deck-keys__view" t-att-aria-pressed="liveShown() ? 'true' : 'false'"
+                    t-att-disabled="!liveDeck()" t-on-click="() => this.setView('live')" t-esc="t('streamdeck.keys.view_live')"/>
+          </div>
+          <p t-if="!state.loading and !liveDeck()" class="deck-keys__hint" t-esc="liveUnavailable()"/>
+          <section t-if="!state.loading and liveShown()" class="deck-keys__page deck-keys__live" aria-labelledby="deck-keys-live-title"
+                   t-att-data-version="liveView().version">
+            <h3 id="deck-keys-live-title" class="deck-keys__page-title" t-esc="liveView().title"/>
+            <p class="deck-keys__hint" t-esc="t('streamdeck.keys.live_hint')"/>
+            <div class="deck-keys__deck" t-att-class="'deck-keys__deck--' + state.model">
+              <div class="deck-keys__grid-scroll">
+                <div id="deck-keys-live-grid" class="deck-keys__grid" role="group" t-att-aria-label="liveView().gridLabel"
+                     t-att-style="gridStyle()">
+                  <span t-foreach="liveView().keys" t-as="lk" t-key="lk.index" class="deck-keys__key deck-keys__key--tile deck-keys__live-key"
+                        t-att-class="{ 'deck-keys__live-key--unknown': lk.unknown }" role="img" t-att-aria-label="lk.aria" t-att-data-key="lk.index">
+                    <img t-if="lk.src" class="deck-keys__tile" t-att-src="lk.src" t-att-style="liveView().keyStyle" alt=""/>
+                  </span>
+                </div>
+              </div>
+              <div t-if="screens().infoBar" class="deck-keys__neo">
+                <span t-foreach="touchViews()" t-as="touch" t-key="touch.side" class="deck-keys__touch"
+                      t-att-class="'deck-keys__touch--' + touch.side" role="img" t-att-aria-label="touch.label">
+                  <span class="deck-keys__touch-dot deck-keys__touch-dot--dark" aria-hidden="true"/>
+                  <span class="deck-keys__touch-label" aria-hidden="true" t-esc="touch.label"/>
+                </span>
+                <img t-if="liveView().screen" class="deck-keys__strip" t-att-src="liveView().screen" t-att-alt="t('streamdeck.keys.live_screen')"/>
+              </div>
+              <div t-if="screens().lcd" class="deck-keys__plus">
+                <img t-if="liveView().screen" class="deck-keys__lcd" t-att-src="liveView().screen" t-att-alt="t('streamdeck.keys.live_screen')"/>
+                <div class="deck-keys__dials" role="img" t-att-aria-label="t('streamdeck.keys.dials', { count: screens().dials })">
+                  <span t-foreach="dials()" t-as="dial" t-key="dial" class="deck-keys__dial" aria-hidden="true"/>
+                </div>
+              </div>
+            </div>
+          </section>
+          <p t-if="!state.loading and !liveShown()" class="deck-keys__hint" t-esc="t('streamdeck.keys.pages_hint')"/>
+          <div t-if="!state.loading and !liveShown()" class="deck-keys__stack">
             <section t-foreach="pageViews()" t-as="pv" t-key="pv.index" class="deck-keys__page"
                      t-att-class="{ 'deck-keys__page--focused': pv.focused }" t-att-data-page="pv.index"
                      t-att-aria-labelledby="'deck-keys-page-' + pv.index">
@@ -420,9 +501,11 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
               </t>
             </section>
           </div>
-          <button type="button" class="deck-keys__action" t-att-disabled="state.loading or atMaxPages()"
-                  t-on-click="() => this.addPage()" t-esc="t('streamdeck.keys.page_add')"/>
-          <p t-if="!state.loading and atMaxPages()" class="deck-keys__hint" t-esc="t('streamdeck.keys.page_max', { max: maxPages })"/>
+          <t t-if="!liveShown()">
+            <button type="button" class="deck-keys__action" t-att-disabled="state.loading or atMaxPages()"
+                    t-on-click="() => this.addPage()" t-esc="t('streamdeck.keys.page_add')"/>
+            <p t-if="!state.loading and atMaxPages()" class="deck-keys__hint" t-esc="t('streamdeck.keys.page_max', { max: maxPages })"/>
+          </t>
         </section>
 
         <section class="deck-keys__section deck-keys__io" aria-labelledby="deck-keys-io">
@@ -478,6 +561,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     /** The Neo LED settings the touch points glow by, read at mount and on STREAMDECK_NEO_LEDS. */
     private neoLeds: NeoLedSettings = storedNeoLedSettings();
     private playerUnsubscribe?: () => void;
+    private mirrorUnsubscribe?: () => void;
     /**
      * The screen image last drawn, under the model and the view it shows.
      * Changed in place, never replaced: a template calls screenSrc on a
@@ -515,11 +599,18 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             pasting: false,
             pasteText: "",
             drawn: 0,
+            decks: [],
+            view: "preview",
+            mirrored: 0,
         });
         onMounted(() => {
             document.addEventListener("keydown", this.onKey);
             this.env.eventBus?.addEventListener?.(Events.STREAMDECK_NEO_LEDS, this.onNeoLeds);
             this.playerUnsubscribe = this.player?.subscribe(() => this.redraw());
+            // Only the live view reads the record: in the preview, a write on the deck draws nothing again.
+            this.mirrorUnsubscribe = this.mirror?.subscribe((deckId) => {
+                if (!this.unmounted && this.liveShown() && deckId === this.liveDeck()?.deckId) this.state.mirrored++;
+            });
             void this.wireListeners();
             void this.start();
         });
@@ -529,6 +620,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             this.env.eventBus?.removeEventListener?.(Events.STREAMDECK_NEO_LEDS, this.onNeoLeds);
             this.playerUnsubscribe?.();
             this.playerUnsubscribe = undefined;
+            this.mirrorUnsubscribe?.();
+            this.mirrorUnsubscribe = undefined;
             for (const h of this.listeners) void h.remove().catch(() => {});
             this.listeners = [];
         });
@@ -550,6 +643,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return this.env.mediaPlayer;
     }
 
+    private get mirror(): EditorMirror | undefined {
+        return this.env.deckMirror;
+    }
+
     /** The previews draw again: a cover loaded, the music or the LED settings changed. */
     private redraw(): void {
         if (!this.unmounted) this.state.drawn++;
@@ -567,6 +664,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         const [decks] = await Promise.all([this.listDecks(), this.readUsb(), this.layouts.ready()]);
         if (this.unmounted) return;
         this.state.plugged = this.countPlugged(decks);
+        this.state.decks = decks;
         const firstPlugged = decks.map((d) => d.model).find((m) => isDeckModel(m));
         const model = firstPlugged ?? EDITOR_MODEL_ORDER.find((m) => this.layouts.stored(m)) ?? "mk2";
         this.state.model = model;
@@ -620,7 +718,19 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     /** The plugged decks and the USB permission line, read again. */
     private async readDevices(): Promise<void> {
         const [decks] = await Promise.all([this.listDecks(), this.readUsb()]);
-        if (!this.unmounted) this.state.plugged = this.countPlugged(decks);
+        if (this.unmounted) return;
+        this.state.plugged = this.countPlugged(decks);
+        this.state.decks = decks;
+        this.keepView();
+    }
+
+    /**
+     * With no deck of the model shown plugged in, the view goes back to the
+     * preview: a deck plugged in again, or restarted, leaves it there, and
+     * « En direct » stays a choice made again.
+     */
+    private keepView(): void {
+        if (this.state.view === "live" && this.liveDeck() === null) this.state.view = "preview";
     }
 
     /** The library the album keys resolve against; a failed read leaves them « unknown ». */
@@ -663,6 +773,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.state.model = value;
         this.state.layout = this.layouts.layoutFor(value);
         this.state.pageIndex = 0;
+        this.keepView();
         this.unselect();
         this.pendingPaste = null;
         this.state.status = "";
@@ -1427,6 +1538,67 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 : this.t("streamdeck.keys.page_head_named", { page: p + 1, name: page.name });
             return { index: p, number: String(p + 1), label: entries[p].label, aria, focused, gridLabel: this.gridLabel(p), keys };
         });
+    }
+
+    // ── The live view ───────────────────────────────────────────────────────
+
+    /** The plugged deck of the model shown that the live view mirrors: the first one listed; null with none, or without a record. */
+    liveDeck(): DeckInfo | null {
+        if (!this.mirror) return null;
+        return this.state.decks.find((d) => d.model === this.state.model) ?? null;
+    }
+
+    /** Whether the live view shows: chosen, with a deck of the model plugged in. */
+    liveShown(): boolean {
+        return this.state.view === "live" && this.liveDeck() !== null;
+    }
+
+    /** Why « En direct » cannot be chosen: no deck of the model plugged in. */
+    liveUnavailable(): string {
+        return this.t("streamdeck.keys.live_unplugged", { name: DECK_MODEL_NAMES[this.state.model] });
+    }
+
+    /** Shows the preview of every page, or what the plugged deck shows now; the key panel closes. */
+    setView(view: "preview" | "live"): void {
+        if (this.state.loading || (view === "live" && !this.liveDeck())) return;
+        if (view !== this.state.view) this.unselect();
+        this.state.view = view;
+    }
+
+    /**
+     * What the plugged deck of the model shows now, as the record of its
+     * writes holds it: each key's last image, turned back from the deck's
+     * pre-rotation, and its strip or LCD; the page the controller says it
+     * shows.
+     */
+    liveView(): LiveView {
+        void this.state.mirrored;
+        const deck = this.liveDeck();
+        const grid = DECK_GRIDS[this.state.model];
+        const record = deck ? this.mirror?.view(deck.deckId) ?? null : null;
+        const page = deck && this.decks?.currentPage ? this.decks.currentPage(deck.deckId) : null;
+        const count = deck?.keyCount ?? grid.rows * grid.cols;
+        const keys = Array.from({ length: count }, (_, index): LiveKeyView => {
+            const known = record?.keys.has(index) ?? false;
+            const src = record?.keys.get(index) ?? null;
+            const state = !known
+                ? this.t("streamdeck.keys.live_key_unknown")
+                : src === null ? this.t("streamdeck.keys.live_key_black") : this.t("streamdeck.keys.live_key_shown");
+            const row = Math.floor(index / grid.cols) + 1;
+            const col = (index % grid.cols) + 1;
+            return { index, src, unknown: !known, aria: this.t("streamdeck.keys.live_key", { key: index + 1, row, col, state }) };
+        });
+        const rotation = deck?.keyImage.rotation ?? 0;
+        return {
+            title: page === null
+                ? this.t("streamdeck.keys.live_title_unknown")
+                : this.t("streamdeck.keys.live_title", { page: page + 1 }),
+            gridLabel: this.t("streamdeck.keys.live_grid", { rows: grid.rows, cols: grid.cols }),
+            keys,
+            screen: record?.infoBars.get(0) ?? record?.lcd ?? null,
+            keyStyle: rotation === 0 ? "" : `transform: rotate(${-rotation}deg)`,
+            version: record?.version ?? 0,
+        };
     }
 
     // ── The screens beside the keys ─────────────────────────────────────────

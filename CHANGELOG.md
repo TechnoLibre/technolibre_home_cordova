@@ -943,6 +943,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with its screen and four dials, both showing the music playing or a
   sample song. Tapping a page's name chooses it for the page buttons;
   the page tabs are gone
+- **Live view of the Stream Deck in the key editor** — « Live », beside
+  « Preview » in Options › Stream Deck › Keys and pages, shows what the
+  plugged deck of the model shows right now, the page it is on, each key
+  and its screen, and follows every change. With no deck of that model
+  plugged in, it says so and the preview stays, also once the deck is
+  plugged in again
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

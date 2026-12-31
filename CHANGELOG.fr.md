@@ -1068,6 +1068,12 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   quatre molettes, tous deux montrant la musique qui joue ou une chanson
   d'exemple. Toucher le nom d'une page la choisit pour les boutons de
   page ; les onglets de page disparaissent
+- **Vue en direct du Stream Deck dans l'éditeur des touches** — « En
+  direct », à côté d'« Aperçu » dans Options › Stream Deck › Touches et
+  pages, montre ce qu'affiche en ce moment le deck branché du modèle, la
+  page où il est, chaque touche et son écran, et suit chaque changement.
+  Sans deck de ce modèle branché, il le dit et l'aperçu reste, même une
+  fois le deck rebranché
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement
