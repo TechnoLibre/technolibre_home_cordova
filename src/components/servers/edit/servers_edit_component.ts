@@ -6,6 +6,7 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { defaultOfferDeps, offerPwnedCheck } from "../../../services/security/pwnedOffer";
 import { ErrorMessages } from "../../../constants/errorMessages";
 import { HeadingComponent } from "../../heading/heading_component";
+import { PasswordFieldComponent } from "../../password_field/password_field_component";
 
 export class ServersEditComponent extends EnhancedComponent {
     static template = xml`
@@ -52,21 +53,21 @@ export class ServersEditComponent extends EnhancedComponent {
                 <input type="radio" name="authType" value="password"
                        t-att-checked="state.server.authType === 'password'"
                        t-on-change="() => this.onAuthTypeChange('password')" />
-                Mot de passe
+                <t t-esc="t('label.password')"/>
               </label>
               <label class="server-edit__radio-label">
                 <input type="radio" name="authType" value="key"
                        t-att-checked="state.server.authType === 'key'"
                        t-on-change="() => this.onAuthTypeChange('key')" />
-                Clé privée SSH
+                <t t-esc="t('label.auth_private_key')"/>
               </label>
             </div>
           </div>
 
           <div class="server-edit__form-group">
             <label class="server-edit__toggle">
-              <input type="checkbox" t-model="state.ignoreCredential" />
-              Conserver les identifiants actuels
+              <input type="checkbox" id="server-edit__keep-credentials" t-model="state.ignoreCredential" />
+              <t t-esc="t('label.keep_current_credentials')"/>
             </label>
           </div>
 
@@ -74,8 +75,8 @@ export class ServersEditComponent extends EnhancedComponent {
             <t t-if="state.server.authType === 'password'">
               <div class="server-edit__form-group">
                 <label for="server-edit__password"><t t-esc="t('label.ssh_password')"/></label>
-                <input type="password" id="server-edit__password" autocomplete="off"
-                       t-model="state.server.password" />
+                <PasswordFieldComponent id="'server-edit__password'" value="state.server.password"
+                                        onInput.bind="onPasswordInput"/>
               </div>
             </t>
             <t t-if="state.server.authType === 'key'">
@@ -86,14 +87,14 @@ export class ServersEditComponent extends EnhancedComponent {
               </div>
               <div class="server-edit__form-group">
                 <label for="server-edit__passphrase"><t t-esc="t('label.passphrase_optional')"/></label>
-                <input type="password" id="server-edit__passphrase" autocomplete="off"
-                       t-model="state.server.passphrase" />
+                <PasswordFieldComponent id="'server-edit__passphrase'" value="state.server.passphrase"
+                                        onInput.bind="onPassphraseInput"/>
               </div>
             </t>
           </t>
 
           <div class="server-edit__form-group server-edit__form-actions">
-            <input type="submit" id="server-edit__submit" value="Enregistrer" />
+            <input type="submit" id="server-edit__submit" t-att-value="t('button.save')" />
             <button type="button" id="server-edit__cancel" t-on-click="onCancelClick"><t t-esc="t('button.cancel')"/></button>
           </div>
 
@@ -101,7 +102,7 @@ export class ServersEditComponent extends EnhancedComponent {
       </div>
     `;
 
-    static components = { HeadingComponent };
+    static components = { HeadingComponent, PasswordFieldComponent };
 
     async setup() {
         const params   = new URLSearchParams(window.location.search);
@@ -127,7 +128,11 @@ export class ServersEditComponent extends EnhancedComponent {
 
         try {
             const server = await this.serverService.getMatch({ host, username });
-            Object.assign(this.state.server, server);
+            // The stored secrets stay out of the form: the fields shown once
+            // « Conserver » is unchecked take NEW credentials, and the eye only
+            // ever reveals what was typed. Kept, they are restored by
+            // ServerService.edit from the database (ignoreCredential).
+            Object.assign(this.state.server, server, { password: "", privateKey: "", passphrase: "" });
         } catch (error: unknown) {
             Dialog.alert({ message: error instanceof Error ? error.message : ErrorMessages.NO_SERVER_MATCH });
         }
@@ -137,12 +142,28 @@ export class ServersEditComponent extends EnhancedComponent {
         this.state.server.authType = type;
     }
 
+    onPasswordInput(value: string): void {
+        this.state.server.password = value;
+    }
+
+    onPassphraseInput(value: string): void {
+        this.state.server.passphrase = value;
+    }
+
     async onSubmit(event: Event): Promise<void> {
         event.preventDefault();
 
         const s = this.state.server;
 
         if (!s.host || !s.username) {
+            Dialog.alert({ message: ErrorMessages.EMPTY_FIELDS });
+            return;
+        }
+
+        // New credentials replace the stored ones whole: an empty one would
+        // wipe them, as the add form refuses.
+        if (!this.state.ignoreCredential
+            && (s.authType === "password" ? !s.password : !s.privateKey)) {
             Dialog.alert({ message: ErrorMessages.EMPTY_FIELDS });
             return;
         }

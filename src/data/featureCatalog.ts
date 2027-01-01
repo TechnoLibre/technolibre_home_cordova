@@ -7664,10 +7664,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "deployment.servers",
                 label: { en: "Server CRUD", fr: "CRUD serveurs" },
                 status: "stable",
-                tests: ["src/__tests__/serverService.test.ts"],
+                tests: ["src/__tests__/serverService.test.ts", "src/__tests__/serversPasswordField.test.ts"],
                 description: {
-                    en: "Create/edit/delete servers and their workspaces.",
-                    fr: "Créer/éditer/supprimer serveurs et workspaces.",
+                    en: "Create/edit/delete servers and their workspaces; the SSH password and key passphrase have an eye that shows what is typed. On edit, unchecking « Keep current credentials » opens empty fields: the stored credentials are never loaded into the form.",
+                    fr: "Créer/éditer/supprimer serveurs et workspaces ; le mot de passe SSH et la phrase de passe de la clé ont un œil qui affiche ce qui est tapé. En modification, décocher « Conserver les identifiants actuels » ouvre des champs vides : les identifiants enregistrés ne sont jamais chargés dans le formulaire.",
                 },
                 howItWorks: {
                     en: "Each Server has its own workspaces (db_url + ssh creds + odoo "
@@ -7686,6 +7686,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/components/servers/add/servers_add_component.ts",
                     "src/components/servers/edit/servers_edit_component.ts",
+                    "src/components/password_field/password_field_component.ts",
                     "src/components/servers/item/servers_item_component.ts",
                     "src/components/servers/settings/servers_settings_component.ts",
                     "src/components/servers/workspace/servers_workspace_component.ts",

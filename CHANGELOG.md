@@ -1706,6 +1706,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   upload to check that it resumes where it stopped
 
 ### Changed
+- **An eye on the server forms' passwords** — Applications › server, add
+  and edit: the SSH password and the key passphrase have an eye, as the
+  Odoo account forms do, that shows what is typed and masks it again; on
+  the edit page it comes with the field once « Keep current credentials »
+  is unchecked. The Odoo account edit page gets the same eye. A touch on
+  the eye leaves the keyboard open and the caret in place; the field is
+  masked again on save and when it is shown anew. Unchecking « Keep
+  current credentials » now opens empty fields for new credentials, the
+  stored password, key and passphrase no longer loaded into the form, and
+  an empty password or key is refused. The form's « Keep current
+  credentials », « Password » and « SSH private key » labels and its
+  buttons follow the app's language
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
   again** — it installs the JDK the project compiles with (21) and the
   platform and build-tools of `compileSdkVersion` (36) instead of Java 17

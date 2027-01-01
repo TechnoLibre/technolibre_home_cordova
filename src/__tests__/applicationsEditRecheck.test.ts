@@ -159,3 +159,28 @@ describe("Applications › form: « Revérifier le serveur »", () => {
         expect(host.querySelector(".app-edit__recheck")).toBeNull();
     });
 });
+
+describe("Applications › form: password eye", () => {
+    it("the new password, shown once « ignore » is unchecked, has an eye that keeps its value", async () => {
+        await mountForm();
+        expect(host.querySelector("#app-edit__password")).toBeNull();
+        const ignore = host.querySelector<HTMLInputElement>("#app-edit__ignore_password")!;
+        ignore.checked = false;
+        ignore.dispatchEvent(new Event("input"));
+        await settle();
+        const input = host.querySelector<HTMLInputElement>("#app-edit__password")!;
+        const eye = input.parentElement!.querySelector<HTMLButtonElement>("button.password-field__eye")!;
+        expect(input.getAttribute("type")).toBe("password");
+        expect(eye.getAttribute("aria-pressed")).toBe("false");
+        expect(eye.getAttribute("aria-label")).toBe(fr["app_form.show_password"]);
+        input.value = "n3w";
+        input.dispatchEvent(new Event("input"));
+        await settle();
+        eye.click();
+        await settle();
+        expect(input.getAttribute("type")).toBe("text");
+        expect(eye.getAttribute("aria-pressed")).toBe("true");
+        expect(eye.getAttribute("aria-label")).toBe(fr["app_form.hide_password"]);
+        expect(input.value).toBe("n3w");
+    });
+});
