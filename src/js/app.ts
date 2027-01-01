@@ -10,6 +10,10 @@ import { IntentService } from "../services/intentService";
 import { NoteService } from "../services/note/noteService";
 import { releaseUnusedGrants } from "../services/note/noteFileGrants";
 import { MediaLibraryStore } from "../services/media/mediaLibraryStore";
+import { MediaRemoteStore } from "../services/media/odoo/mediaRemoteStore";
+import { MediaOdooService } from "../services/media/odoo/mediaOdooService";
+import { MediaOdooApi } from "../services/media/odoo/mediaOdooApi";
+import { MediaSync, mediaSyncAvailable } from "../plugins/mediaSyncPlugin";
 import { MediaLibraryService } from "../services/media/mediaLibraryService";
 import { MediaLibrary } from "../plugins/mediaLibraryPlugin";
 import { MediaPlayer, mediaPlayerAvailable } from "../plugins/mediaPlayerPlugin";
@@ -383,16 +387,45 @@ async function startApp() {
 	const mediaLibrary = new MediaLibraryService(mediaLibraryStore, MediaLibrary);
 	// The player's snapshot: start() reads the native state and plays nothing.
 	const mediaPlayer = new MediaPlayerService(MediaPlayer, mediaLibraryStore);
-	if (isNative && mediaPlayerAvailable()) {
-		// A removed root (or the phone source turned off) stops its album and
-		// takes its native positions and last queue.
-		mediaLibrary.onRootRemoved = (id) => mediaPlayer.forgetRoot(id);
+	const mediaRemoteStore = new MediaRemoteStore(db);
+	const playerOn = isNative && mediaPlayerAvailable();
+	// A removed root (or the phone source turned off) stops its album and
+	// takes its native positions and last queue; its albums keep their links
+	// to Odoo but lose their local side, and its files' hashes go.
+	mediaLibrary.onRootRemoved = async (id) => {
+		try {
+			if (playerOn) await mediaPlayer.forgetRoot(id);
+		} finally {
+			await mediaRemoteStore.forgetRoot(id);
+		}
+	};
+	if (playerOn) {
 		// Each run and each removal copies the library natively, for the
 		// media tags read with the app closed.
 		mediaLibrary.onIndexChanged = () => mediaPlayer.mirrorLibrary();
 		void mediaPlayer.start().catch((e) => console.warn("[boot] media player not started:", e));
 	}
 	const mediaImport = new MediaImportService(MediaImport, mediaLibrary, mediaLibraryStore);
+	// Albums sent to and downloaded from Odoo: the control plane here, the bytes in the native service
+	const mediaOdoo = new MediaOdooService({
+		apps: appService,
+		api: new MediaOdooApi(syncService.rpc),
+		capabilities: syncService.capabilities,
+		keys: keyRenewalService,
+		store: mediaRemoteStore,
+		library: mediaLibraryStore,
+		rescan: (rootId) => mediaLibrary.rescanRoot(rootId),
+		plugin: MediaSync,
+		available: () => isNative && mediaSyncAvailable(),
+		online: () => typeof navigator === "undefined" || navigator.onLine,
+	});
+	// A renewal replaces the key on the server: native memory gets the new one; a revocation drops it
+	keyRenewalService.onKeyRenewed = (id) => {
+		mediaOdoo.keyRenewed(id).catch((e) => console.warn("[media] key not handed again:", e instanceof Error ? e.name : typeof e));
+	};
+	keyRenewalService.onRevoked = (id) => {
+		mediaOdoo.revoked(id).catch((e) => console.warn("[media] key not dropped:", e instanceof Error ? e.name : typeof e));
+	};
 
 	// The transcription service fires SET_ENTRY_TRANSCRIPTION when a job
 	// ends; this listener lives as long as the app, so the text of an
@@ -510,6 +543,16 @@ async function startApp() {
 	if (CALL_BUILD.voice) calls();
 	const chatLifecycle = new ChatLifecycle(syncService.chat);
 	chatLifecycle.followApplications(appService);
+	// A deleted application's media transfers are cancelled, after the chat lets its push go
+	const chatBeforeDelete = appService.beforeDelete;
+	appService.beforeDelete = async (configId) => {
+		try {
+			await chatBeforeDelete?.(configId);
+		} finally {
+			await mediaOdoo.serverRemoved(configId).catch((e) =>
+				console.warn("[media] transfers of a deleted application not cancelled:", e instanceof Error ? e.name : typeof e));
+		}
+	};
 	void chatLifecycle.start();
 	if (import.meta.env.MODE === "development") {
 		// The device tests read each account's bus diagnostics through it; absent from a production build
@@ -556,6 +599,8 @@ async function startApp() {
 		}
 		noteService.crud.onBeforeDelete((note) => discardNoteTracks(note, trackDeps));
 		App.addListener("resume", () => {
+			// Native memory may have lost the media transfers' keys with the process
+			mediaOdoo.resumeAtStart().catch((e) => console.warn("[media] transfers not resumed:", e instanceof Error ? e.name : typeof e));
 			// A service started by a headset or the media card while the app
 			// was in the background shows in the player on return.
 			if (mediaPlayerAvailable()) {
@@ -570,7 +615,7 @@ async function startApp() {
 		}).catch(() => {});
 	}
 
-	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, deckLayouts, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport };
+	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, deckLayouts, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport, mediaOdoo, mediaRemoteStore };
 
 	if (import.meta.env.MODE === "development") {
 		// ERPLibre's device tests set the app up through it; absent from a production build
@@ -626,6 +671,10 @@ async function startApp() {
 	void keyRenewalService.checkAll({ interactive: true }).catch((e) =>
 		console.warn("[boot] key renewal check failed:", e instanceof Error ? e.name : typeof e),
 	);
+	// The media transfers a killed process left: their keys handed again, then resumed
+	mediaOdoo.attach()
+		.then(() => mediaOdoo.resumeAtStart())
+		.catch((e) => console.warn("[boot] media transfers not resumed:", e instanceof Error ? e.name : typeof e));
 }
 
 startApp().catch((error) => {

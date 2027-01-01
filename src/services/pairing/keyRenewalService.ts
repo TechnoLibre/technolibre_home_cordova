@@ -66,6 +66,14 @@ export class KeyRenewalService implements KeyGuard {
   onSyncDefaultsChanged: (() => void) | null = null;
   /** Told of each key renewed and of a revocation, for the security log; set by the app. */
   events: SecurityEventSink | null = null;
+  /**
+   * Called with the record after each key stored: a renewal removes the
+   * previous key on the server, so a copy held elsewhere (the media
+   * transfers' native memory) must be handed the new one.
+   */
+  onKeyRenewed: ((app: ApplicationID) => void) | null = null;
+  /** Called with the record when it is newly revoked, so a copy held elsewhere is dropped. */
+  onRevoked: ((app: ApplicationID) => void) | null = null;
 
   constructor(
     private readonly client: PairingClient,
@@ -246,13 +254,26 @@ export class KeyRenewalService implements KeyGuard {
       keyState: "",
     });
     this.events?.keyRenewed(idOf(app), via);
+    this.tell(this.onKeyRenewed, app);
     return "renewed";
   }
 
   /** Stores the record's key state; a revocation the record did not hold yet is told to `events`. */
   private async mark(app: Application, state: Exclude<KeyState, "">): Promise<RenewOutcome> {
     await this.apps.setPairing(idOf(app), { ...pairingOf(app), keyState: state });
-    if (state === "revoked" && app.keyState !== "revoked") this.events?.revoked(idOf(app));
+    if (state === "revoked" && app.keyState !== "revoked") {
+      this.events?.revoked(idOf(app));
+      this.tell(this.onRevoked, app);
+    }
     return state;
+  }
+
+  /** Calls hook with the record's id; a hook that throws is logged and changes no outcome. */
+  private tell(hook: ((app: ApplicationID) => void) | null, app: Application): void {
+    try {
+      hook?.(idOf(app));
+    } catch (e) {
+      console.warn("[pairing] key hook failed:", e instanceof Error ? e.name : typeof e);
+    }
   }
 }

@@ -209,6 +209,31 @@ dit alors « Retiré de cette version ». La « Copie interne » depuis le
 téléphone, le menu Partager d'Android et l'entrée adb de TODO › Mobile
 restent. Aucune permission ne change : `INTERNET` reste pour Odoo et ntfy.
 
+## Ce que `-PnoMediaOdoo` retire
+
+`MediaTransferService`, un service de premier plan `dataSync`, n'est
+démarré que par « Envoyer dans Odoo » ou « Télécharger » de la personne, et
+par l'appli qui reprend ses propres transferts inachevés quand elle
+s'ouvre. Il déplace les fichiers de la personne entre le téléphone et son
+propre Odoo (le serveur appairé qui a `erplibre_mobile_media`) : il continue
+écran éteint, ne tourne que sur le Wi-Fi sauf si les données mobiles sont
+permises pour ce serveur, ne tient son verrou de réveil que pendant qu'un
+fichier passe, et s'arrête à la limite de 6 h par 24 h d'Android avec un
+avis ; ouvrir l'appli reprend. Google recommande les tâches de transfert
+lancées par l'utilisateur à partir d'Android 14 ; elles exigent une
+nouvelle permission (`RUN_USER_INITIATED_JOBS`), que l'appli n'ajoute pas,
+si bien que `dataSync` reste et est le risque qu'un examen Play peut nommer.
+
+`-PnoMediaOdoo` compile `src/nomediaodoo/java` au lieu de
+`src/mediaodoo/java` : son `MediaTransfers` refuse tout appel et ne nomme
+aucune classe réseau, si bien que l'APK ne porte ni le client RPC natif,
+ni l'envoi par morceaux, ni le téléchargement par plages, ni le service,
+dont `src/nomediaodoo/AndroidManifest.xml` retire l'entrée du manifeste ;
+`BuildConfig.MEDIA_ODOO` vaut false. Les pages Odoo de la bibliothèque
+média disent alors « Retiré de cette version ». Aucune permission ne
+change : `FOREGROUND_SERVICE_DATA_SYNC` reste pour le téléchargement du
+modèle de parole, `INTERNET` pour Odoo et ntfy.
+
 ## Si une construction Play garde les niveaux 1 et 2
 
 Ces deux justifications ne valent que pour une construction qui garde les
@@ -268,13 +293,13 @@ ajoutée à l'app ou à un plugin a sa place dans ce tableau.
 
 | Permission | Ce qui s'en sert | Dans une construction Play |
 |---|---|---|
-| `INTERNET` | Odoo, ntfy, bundles ; la vérification des mots de passe divulgués (5 caractères d'un SHA-1, voir `-PnoHibp`) ; la page de dépôt média (réseau local, pendant qu'elle est ouverte, voir `-PnoMediaDrop`) | gardée |
+| `INTERNET` | Odoo, ntfy, bundles ; la vérification des mots de passe divulgués (5 caractères d'un SHA-1, voir `-PnoHibp`) ; la page de dépôt média (réseau local, pendant qu'elle est ouverte, voir `-PnoMediaDrop`) ; les transferts média avec Odoo (voir `-PnoMediaOdoo`) | gardée |
 | `ACCESS_NETWORK_STATE` | plugin réseau ; niveau 2 (Wi-Fi) ; reprise de la passerelle SMS ; le réseau Wi-Fi des balayages de sécurité ; la page de dépôt média (réseau local, pendant qu'elle est ouverte) | gardée |
 | `WAKE_LOCK` | les tâches des notifications et l'attente ; notifications locales ; le service des balayages de sécurité | gardée |
 | `POST_NOTIFICATIONS` | toute notification de l'app | gardée |
 | `RECEIVE_BOOT_COMPLETED` | `ChatPushBootReceiver` ; `SmsBootReceiver` ; les tâches persistantes, dont `SecurityWatchJob` | gardée (clavardage, bilan de sécurité quotidien) |
 | `FOREGROUND_SERVICE` | services de premier plan | gardée |
-| `FOREGROUND_SERVICE_DATA_SYNC` | téléchargement du modèle de parole | gardée |
+| `FOREGROUND_SERVICE_DATA_SYNC` | téléchargement du modèle de parole ; transferts avec Odoo de la bibliothèque média (`MediaTransferService`, voir `-PnoMediaOdoo`) | gardée |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | `SmsGatewayService` ; `SecurityScanService` (balayage de sécurité lancé par l'utilisateur) ; `ChatPushService` dans une construction temps réel | gardée pour `SecurityScanService`, avec sa justification ; dans une construction `-PnoScanService`, retirée sauf si les niveaux 1 et 2 restent |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | `SmsGatewayService` ; `ChatPushService` dans une construction temps réel | retirée sauf si les niveaux 1 et 2 restent |
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | le lecteur de la bibliothèque média (`MediaPlaybackService`) | gardée |

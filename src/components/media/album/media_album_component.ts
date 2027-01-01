@@ -9,6 +9,7 @@ import { Events } from "../../../constants/events";
 import { errorText, failureShown } from "../player/media_player_component";
 import { mediaLibraryAvailable } from "../../../plugins/mediaLibraryPlugin";
 import { nfcTransferAvailable } from "../../../plugins/nfcTransferPlugin";
+import { mediaSyncAvailable } from "../../../plugins/mediaSyncPlugin";
 import { putSendRequest } from "../../../services/nfcTransfer/sendRequest";
 import { OptionsIconComponent } from "../../options/optionsIcons";
 import { albumMeta, durationText, trackLabel } from "../../../services/media/mediaFormat";
@@ -122,7 +123,8 @@ function warn(what: string, e: unknown): void {
  * « Copie interne » and « Par serveur web interne », shown when the
  * album's root is a chosen folder held with write, open the import screen
  * and the drop page's screen on this album; `#media-album-import-help`
- * explains each under the buttons.
+ * explains each under the buttons. « Odoo », on Android, opens the
+ * album's Odoo page.
  *
  * « Code QR » and, on a native platform, « Tag NFC » hand a media draft
  * bound to the album (its first track, mode « continue ») to the
@@ -171,6 +173,8 @@ export class MediaAlbumComponent extends EnhancedComponent {
                     t-on-click="onAddFiles" t-esc="t('media.import.title')"/>
             <button t-if="state.writable" type="button" id="media-album-drop" class="media-album__btn"
                     t-on-click="onDrop" t-esc="t('media.drop.title')"/>
+            <button t-if="odoo" type="button" id="media-album-odoo" data-testid="media-album-odoo" class="media-album__btn"
+                    t-on-click="onOdoo" t-esc="t('media.album.odoo')"/>
           </div>
           <dl t-if="state.writable" id="media-album-import-help" class="media-album__help">
             <dt t-esc="t('media.import.title')"/>
@@ -217,6 +221,8 @@ export class MediaAlbumComponent extends EnhancedComponent {
     readonly native = Capacitor.isNativePlatform();
     /** Whether a track can go to the NFC send screen. */
     readonly sendable = nfcTransferAvailable();
+    /** Whether the album's Odoo page exists here: Android, where the transfers run. */
+    readonly odoo = mediaSyncAvailable();
     private unsubscribe: (() => void) | null = null;
     private lastPhase: ScanState["phase"] = "idle";
     /** False once the page leaves, so a start that resolves later neither navigates nor writes. */
@@ -309,6 +315,12 @@ export class MediaAlbumComponent extends EnhancedComponent {
     onAddFiles(): void {
         const album = this.state.album;
         if (album) this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/import/album/${album.id}` });
+    }
+
+    /** Opens the album's Odoo page: its state on a paired server, sending and sharing. */
+    onOdoo(): void {
+        const album = this.state.album;
+        if (album) this.eventBus.trigger(Events.ROUTER_NAVIGATION, { url: `/media/album/${album.id}/odoo` });
     }
 
     /** Opens the drop page's screen with this album chosen and locked. */

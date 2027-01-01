@@ -25,6 +25,7 @@ from . import (
     media_import,
     media_library,
     media_nfc,
+    media_odoo,
     media_player,
     migration_history,
     nfc_card,
@@ -75,6 +76,7 @@ SCENARIOS = {
         media_player,
         media_nfc,
         media_import,
+        media_odoo,
         security,
         graphic,
     )

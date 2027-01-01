@@ -1675,6 +1675,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   certificate is the one whose fingerprint the phone shows, a file is
   received, a same name keeps both, a non-media file is refused, five
   wrong codes close the page, and leaving the screen closes it
+- **Media transfers with Odoo in the background** — sending and
+  downloading albums runs in a foreground service that continues with the
+  screen off, waits for Wi-Fi unless mobile data is allowed, and resumes
+  where it stopped after a cut, a renewed pairing key, a restart of the
+  app or Android's daily limit
+- **Send an album to Odoo** — an album's « Odoo » page shows its state on
+  a paired server (up to date, added here, new on Odoo, removed in Odoo,
+  in conflict), the space used and the quota, and sends it with the
+  sharing chosen at that moment: my devices, chosen users or the whole
+  company, listen only or also add files, on demand or kept in sync
+  (followed in a later version); a password-mode server says to pair the
+  device
+- **Download an album from Odoo** — Media › « Albums sur Odoo » lists the
+  albums kept in Odoo, one's own and those shared with one, and downloads
+  one into a folder of the library, a new one or the album already there,
+  fetching only the files it lacks; each file is checked against its
+  SHA-256 before it appears, and a cut download resumes where it stopped
+- **Media transfers page and Odoo space** — Media › « Transferts » follows
+  each album sent or downloaded (files, bytes, why it waits: Wi-Fi,
+  pairing key, full space, folder access, Android's daily limit) with
+  pause, resume, retry and cancel; Options › Media library shows each
+  paired server's space and quota and lets mobile data be used for its
+  transfers
+- **UI check of the media transfers with Odoo** — the `media_odoo`
+  scenario of `test-uiautomator` sends an album to a paired Odoo,
+  downloads it back into a new folder, and kills the app during a large
+  upload to check that it resumes where it stopped
 
 ### Changed
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs

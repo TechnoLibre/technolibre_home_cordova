@@ -276,6 +276,22 @@ describe("KeyRenewalService", () => {
     });
   });
 
+  it("tells onKeyRenewed of each stored key and onRevoked of a new revocation", async () => {
+    const apps = new MemoryApps([keyApp({ keyExpiry: "2027-01-05T12:00:00Z" })]);
+    client.renew.mockResolvedValue(NEW_CREDS);
+    const svc = service(apps);
+    const renewed: unknown[] = [];
+    const revoked: unknown[] = [];
+    svc.onKeyRenewed = (id) => renewed.push(id);
+    svc.onRevoked = (id) => revoked.push(id);
+    expect(await svc.renew(apps.get(), { interactive: false })).toBe("renewed");
+    expect(renewed).toEqual([{ url: apps.get().url, username: apps.get().username }]);
+    client.renew.mockRejectedValue(new PairingError("device_revoked", 403));
+    expect(await svc.renew(apps.get(), { interactive: false, force: true })).toBe("revoked");
+    expect(await svc.renew(apps.get(), { interactive: false, force: true })).toBe("revoked");
+    expect(revoked).toEqual([{ url: apps.get().url, username: apps.get().username }]);
+  });
+
   it("revoked is final without a new pairing", async () => {
     const apps = new MemoryApps([keyApp({ keyExpiry: "2027-01-05T12:00:00Z" })]);
     client.renew.mockRejectedValue(new PairingError("device_revoked", 403));

@@ -189,6 +189,29 @@ server » then reads « Removed from this build ». « Internal copy » from
 the phone, Android's share menu and the adb entry of TODO › Mobile stay.
 No permission changes: `INTERNET` stays for Odoo and ntfy.
 
+## What `-PnoMediaOdoo` removes
+
+`MediaTransferService`, a `dataSync` foreground service, is started only by
+the person's « Envoyer dans Odoo » or « Télécharger », and by the app
+resuming its own unfinished transfers when it opens. It moves the person's
+own files between the phone and the person's own Odoo (the paired server
+with `erplibre_mobile_media`): it continues with the screen off, runs on
+Wi-Fi only unless mobile data is allowed for that server, holds its wake
+lock only while a file moves, and stops at Android's 6 h per 24 h limit
+with a notice; opening the app resumes. Google recommends user-initiated
+data transfer jobs on Android 14 and later; they need a new permission
+(`RUN_USER_INITIATED_JOBS`), which the app does not add, so `dataSync`
+stays and is the risk a Play review may name.
+
+`-PnoMediaOdoo` compiles `src/nomediaodoo/java` instead of
+`src/mediaodoo/java`: its `MediaTransfers` refuses every call and names no
+network class, so the APK holds neither the native RPC client, the chunked
+upload, the range download nor the service, whose manifest entry
+`src/nomediaodoo/AndroidManifest.xml` removes; `BuildConfig.MEDIA_ODOO` is
+false. The Odoo pages of the media library then read « Removed from this
+build ». No permission changes: `FOREGROUND_SERVICE_DATA_SYNC` stays for
+the speech model download, `INTERNET` for Odoo and ntfy.
+
 ## If a Play build keeps levels 1 and 2
 
 These two justifications apply only to a build that keeps levels 1 and 2.
@@ -241,13 +264,13 @@ added to the app or to a plugin belongs in this table.
 
 | Permission | What uses it | In a Play build |
 |---|---|---|
-| `INTERNET` | Odoo, ntfy, bundles; the leaked password check (5 characters of a SHA-1, see `-PnoHibp`); the media drop page (local network, while open, see `-PnoMediaDrop`) | kept |
+| `INTERNET` | Odoo, ntfy, bundles; the leaked password check (5 characters of a SHA-1, see `-PnoHibp`); the media drop page (local network, while open, see `-PnoMediaDrop`); the media transfers with Odoo (see `-PnoMediaOdoo`) | kept |
 | `ACCESS_NETWORK_STATE` | network plugin; level 2 (Wi-Fi); the SMS gateway's retry; the security scans' Wi-Fi network; the media drop page (local network, while open) | kept |
 | `WAKE_LOCK` | the notification jobs and the hold; local notifications; the security scan service | kept |
 | `POST_NOTIFICATIONS` | every notification of the app | kept |
 | `RECEIVE_BOOT_COMPLETED` | `ChatPushBootReceiver`; `SmsBootReceiver`; the persisted jobs, `SecurityWatchJob` included | kept (chat, daily security check) |
 | `FOREGROUND_SERVICE` | foreground services | kept |
-| `FOREGROUND_SERVICE_DATA_SYNC` | speech model download | kept |
+| `FOREGROUND_SERVICE_DATA_SYNC` | speech model download; transfers with Odoo of the media library (`MediaTransferService`, see `-PnoMediaOdoo`) | kept |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | `SmsGatewayService`; `SecurityScanService` (user-started security scan); `ChatPushService` in a realtime build | kept for `SecurityScanService`, with its justification; in a `-PnoScanService` build, removed unless levels 1 and 2 stay |
 | `FOREGROUND_SERVICE_SPECIAL_USE` | `SmsGatewayService`; `ChatPushService` in a realtime build | removed unless levels 1 and 2 stay |
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | the media library's player (`MediaPlaybackService`) | kept |

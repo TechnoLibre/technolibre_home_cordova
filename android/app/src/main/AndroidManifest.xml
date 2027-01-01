@@ -249,6 +249,14 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- Media library transfers with Odoo: started only by the person's
+             send or download (or the app resuming its own unfinished jobs),
+             dataSync, not exported. A -PnoMediaOdoo build removes it
+             (src/nomediaodoo/AndroidManifest.xml). -->
+        <service
+            android:name=".media.MediaTransferService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
         <!-- A headset's Play with the app closed: Media3's media button
              receiver starts the player, which resumes the last queue; this
              subclass says a foreground start Android refuses. -->

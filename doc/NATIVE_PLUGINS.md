@@ -1558,6 +1558,73 @@ then stop being listed.
 |--------|-------------|
 | `list()` | Resolves `{ photos: [{ id, uri, name, mimeType, size, addedAt, modifiedAt, width, height }] }`, newest first, at most 2000: `uri` the row's `content://` URI, dates in ms, `size`, `width` and `height` `null` when unknown. A provider that refuses the query answers an empty list. |
 
+## MediaSyncPlugin
+
+**Files:**
+- TS bridge: `src/plugins/mediaSyncPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/MediaSyncPlugin.java`,
+  its argument checks in `MediaSyncArgs.java`, the queue and the key in
+  `TransferQueue.java`, `TransferJob.java`, `TransferKeys.java`
+- Engines and service, absent from a `-PnoMediaOdoo` build:
+  `android/app/src/mediaodoo/java/ca/erplibre/home/media/`
+  (`MediaTransfers`, `MediaTransferService`, `TransferRunner`,
+  `ChunkUploader`, `RangeDownloader`, `MediaRpc`, `SafTransferEnv`); that
+  build compiles the stub `src/nomediaodoo/java/ca/erplibre/home/media/MediaTransfers.java`
+
+**Registration name:** `MediaSync`.
+
+Sends library albums to the paired Odoo (`erplibre_mobile_media`) and
+downloads Odoo albums into a library folder, one file at a time, in the
+`dataSync` foreground service `MediaTransferService`. The queue of
+per-file jobs (`media_transfers.json` in the app's files) survives a kill
+and holds no secret.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `available()` | Resolves `{ available }`: `false` in a `-PnoMediaOdoo` build. |
+| `setStrings({ strings })` | The service's texts (`TransferStrings` keys), kept for a service running without the WebView. |
+| `setServer({ server, url, username, db, uid, key, deviceUuid, allowHttp, allowMetered })` | Hands a server's pairing key, in memory only, and lifts its `key_needed` stop. `server` must be the sync configuration id `url|username|db`, its URL as the app stored it and normalizing to `url`, `url` normalized (a scheme, no trailing slash) and `uid > 0`, else `invalid_arguments` and nothing is kept. |
+| `forgetServer({ server })` | Drops that key from memory. |
+| `enqueueUpload({ batchId, server, albumId, albumName, localAlbumId, files })` | One job per `{ uri, name, size, mtime, sha256, meta }`; each `uri` must be one the library may read now (`uri_not_allowed`). `size` `null` is measured and `sha256` `null` computed natively. Resolves `{ jobIds, started }`, `started` `false` when Android refused the service now. |
+| `enqueueDownload({ batchId, server, albumId, albumName, rootUri, folder, files })` | `rootUri` a tree held with write, `folder` `{ relPath }` or `{ newAlbum }` (checked as an import's, `folder_invalid`), each file `{ trackId, name, size, sha256 }` checked natively: a plain media name the import keeps as it is, not hidden, not `.erplibre-…`, a size up to 4 GiB − 1 and a SHA-256 in lower hex (`invalid_arguments`). |
+| `jobs({ batchId? })` | Resolves `{ jobs }`, each `{ id, batchId, direction, server, albumId, albumName, localAlbumId, name, uri, size, mtime, confirmed, state, reason, trackId, savedName, relPath, sha256, upload, processed, extra, updatedAt }`. |
+| `pause({ batchId? })`, `resume({ server?, batchId?, automatic? })`, `cancel({ batchId?, jobId? })`, `retry({ batchId })`, `clearFinished({ batchId })` | Controls; a cancel queues the `mobile_abort` of an open upload and deletes the part of a download not done, and so does `clearFinished` for a finished one. A part stays as long as its job is in the queue, a failed one included, so a retry resumes it. A control starts the service only when a job can then run, a verifying file is due within 10 min or an abort waits; returning to the app with only stopped jobs starts nothing. An automatic resume requeues `interrupted`, `time_limit`, `waiting_network`, and `key_needed` of a server whose key is in memory; a resume by hand also `paused`, `no_space`, `denied`; a retry also the failures a retry may cure. |
+| `markProcessed({ jobIds })` | Finished jobs JavaScript has reconciled. |
+| `hashFiles({ hashId, files })`, `cancelHash({ hashId })` | The SHA-256 of library files, read natively in 64 KiB buffers on a thread of its own: `{ hashes: [{ uri, sha256, error }] }`, `error` `gone`, `denied`, `uri_not_allowed`, `cancelled` or `failed`. |
+| `deleteLocal({ uri })` | Deletes one media document of a tree held with write, never the tree, never a folder, after the person confirmed it. |
+| Events | `transferProgress { jobId, batchId, server, albumId, state, name, confirmed, size, done, total }` (at most every 250 ms per job), `transferState { jobId, batchId, albumId, localAlbumId, direction, state, reason, trackId, savedName, relPath, extra }`, `keyNeeded { server, reason }` (`missing` or `refused`, kept until a listener takes it), `batchDone { batchId, direction, server, albumId, done, skipped, failed }`, `hashed { localAlbumId, name, uri, size, mtime, sha256 }`, `hashProgress { hashId, index, bytes, size }`. |
+
+Rejections: `removed` (every method but `available` in a `-PnoMediaOdoo`
+build), `invalid_arguments`, `uri_not_allowed`, `folder_invalid`,
+`queue_full` (5000 jobs), `failed`.
+
+Job states: `queued`, `running`, `interrupted`, `paused`,
+`waiting_network`, `key_needed`, `no_space`, `quota_exceeded`,
+`server_full`, `denied`, `time_limit`, `verifying`, `done`, `skipped`,
+`failed`. `key_needed`, `quota_exceeded`, `server_full` and a `failed`
+`no_route`, `database_mismatch` or `http_refused` stop every job of that
+server; the others go on. A key handed again lifts only a stop by the key;
+the other stops last until a retry. The service posts a notice for a stop
+a job reaches while it runs, not for one already held when it started.
+
+### Security choices
+
+- The pairing key lives in native memory only: never in a file, a
+  preference, a log, an exception message or a job. A killed process loses
+  it, and the app hands it again at its next start.
+- Every call to Odoo uses the key (`Authorization: Bearer` on the
+  `erplibre_mobile_media/api/` routes, `/jsonrpc execute_kw` for the
+  methods): no session cookie, no redirect followed, `http://` refused
+  unless `allowHttp`.
+- A status means a contract code only when its body is JSON with an
+  `error` string: a 404 or 409 that is not JSON is `no_route` and keeps a
+  download's part.
+- A download is renamed into the album only once its SHA-256 matches and
+  its first bytes are of its kind, under its exact name: a taken name is a
+  conflict, never a suffix.
+
 
 ## NfcTransferPlugin
 

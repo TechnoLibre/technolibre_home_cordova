@@ -28,6 +28,8 @@ import { MediaLibraryService } from "../services/media/mediaLibraryService";
 import { MediaLibraryStore } from "../services/media/mediaLibraryStore";
 import { MediaPlayerService } from "../services/media/mediaPlayerService";
 import type { MediaImportService } from "../services/media/mediaImportService";
+import type { MediaOdooService } from "../services/media/odoo/mediaOdooService";
+import type { MediaRemoteStore } from "../services/media/odoo/mediaRemoteStore";
 import { Events } from "../constants/events";
 
 export abstract class EnhancedComponent extends Component {
@@ -150,6 +152,14 @@ export abstract class EnhancedComponent extends Component {
 
 	public get mediaImport(): MediaImportService {
 		return this.env.mediaImport;
+	}
+
+	public get mediaOdoo(): MediaOdooService {
+		return this.env.mediaOdoo;
+	}
+
+	public get mediaRemoteStore(): MediaRemoteStore {
+		return this.env.mediaRemoteStore;
 	}
 
 	/** Translation function — call as `t("key")` in templates and code. */

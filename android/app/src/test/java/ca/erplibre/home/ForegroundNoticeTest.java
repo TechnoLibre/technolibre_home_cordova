@@ -113,4 +113,14 @@ public class ForegroundNoticeTest {
             throw new SecurityException("missing permission");
         }, null);
     }
+
+    @Test
+    public void start_uses_the_type_given() throws java.io.IOException {
+        String src = new String(java.nio.file.Files.readAllBytes(
+            java.nio.file.Paths.get("src/main/java/ca/erplibre/home/ForegroundNotice.java")),
+            java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(src.contains("service.startForeground(id, n, type);"));
+        assertTrue(src.contains("this(service, id, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);"));
+        assertTrue(src.contains("Build.VERSION_CODES.UPSIDE_DOWN_CAKE : Build.VERSION_CODES.Q"));
+    }
 }

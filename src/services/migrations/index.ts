@@ -57,6 +57,8 @@ import { addSecurityTlsSeenTable } from "./addSecurityTlsSeenTable";
 import { addMediaLibraryTables } from "./addMediaLibraryTables";
 import { addNfcTransferHistoryTable } from "./addNfcTransferHistoryTable";
 import { addStreamDeckLayoutsTable } from "./addStreamDeckLayoutsTable";
+import { addMediaOdooTables } from "./addMediaOdooTables";
+import { addMediaOdooRefusalTable } from "./addMediaOdooRefusalTable";
 
 /**
  * The app's database migrations, in version order: runMigrations runs at
@@ -357,5 +359,15 @@ export const APP_MIGRATIONS: Migration[] = [
 		version: 2026122503,
 		description: "Table streamdeck_layouts : touches et pages du Stream Deck par modèle",
 		run: addStreamDeckLayoutsTable,
+	},
+	{
+		version: 2026122601,
+		description: "Bibliothèque média : correspondance des albums Odoo et hachages des fichiers",
+		run: addMediaOdooTables,
+	},
+	{
+		version: 2026122602,
+		description: "Bibliothèque média : fichiers qu'Odoo a refusés à l'envoi",
+		run: addMediaOdooRefusalTable,
 	},
 ];

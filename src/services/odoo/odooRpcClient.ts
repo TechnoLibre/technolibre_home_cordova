@@ -199,9 +199,24 @@ export class SessionExpiredError extends Error {}
 
 /** A JSON-RPC error, with the Odoo exception class name when sent. */
 export class OdooRpcError extends Error {
-  constructor(message: string, readonly odooName: string | null) {
+  /**
+   * context is the error's `data.context` when the server sent an object
+   * there, else null: a module may put a machine-readable code in it (the
+   * media module's `code`, with its figures beside it).
+   */
+  constructor(
+    message: string,
+    readonly odooName: string | null,
+    readonly context: Record<string, unknown> | null = null
+  ) {
     super(message);
   }
+}
+
+/** The `data.context` object of a JSON-RPC error, or null when it is absent or not an object. */
+function errorContextOf(error: { data?: { context?: unknown } } | undefined): Record<string, unknown> | null {
+  const ctx = error?.data?.context;
+  return ctx && typeof ctx === "object" && !Array.isArray(ctx) ? (ctx as Record<string, unknown>) : null;
 }
 
 /**
@@ -718,7 +733,8 @@ export class OdooRpcClient {
       const errCode = json.error.code ?? "?";
       throw new OdooRpcError(
         mask(`RPC ${model}.${method} (HTTP ${status}, code ${errCode}): ${errMsg}`),
-        json.error.data?.name ?? null
+        json.error.data?.name ?? null,
+        errorContextOf(json.error)
       );
     }
     return json.result;
@@ -755,7 +771,8 @@ export class OdooRpcClient {
       if (json.error.code === 100) throw new SessionExpiredError(`session_expired (code ${errCode}): ${errMsg}`);
       throw new OdooRpcError(
         `RPC ${model}.${method} (HTTP ${resp.status}, code ${errCode}): ${errMsg}`,
-        json.error.data?.name ?? null
+        json.error.data?.name ?? null,
+        errorContextOf(json.error)
       );
     }
     return json.result;

@@ -1884,6 +1884,37 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   le certificat servi est celui dont le téléphone montre l'empreinte, un
   fichier est reçu, un même nom garde les deux, un fichier non média est
   refusé, cinq codes erronés ferment la page, et quitter l'écran la ferme
+- **Transferts média avec Odoo en arrière-plan** — l'envoi et le
+  téléchargement d'albums tournent dans un service de premier plan qui
+  continue écran éteint, attend le Wi-Fi sauf si les données mobiles sont
+  permises, et reprennent là où ils s'étaient arrêtés après une coupure,
+  une clé d'appairage renouvelée, un redémarrage de l'appli ou la limite
+  quotidienne d'Android
+- **Envoyer un album dans Odoo** — la page « Odoo » d'un album montre son
+  état sur un serveur appairé (à jour, ajoutés ici, nouveaux sur Odoo,
+  retirés dans Odoo, en conflit), l'espace utilisé et le quota, et
+  l'envoie avec le partage choisi à ce moment : mes appareils, des
+  utilisateurs choisis ou toute la société, écoute seule ou aussi ajout de
+  fichiers, à la demande ou gardé synchronisé (suivi dans une prochaine
+  version) ; un serveur en mode mot de passe dit d'appairer l'appareil
+- **Télécharger un album depuis Odoo** — Médias › « Albums sur Odoo »
+  liste les albums gardés dans Odoo, les siens et ceux qu'on partage avec
+  soi, et en télécharge un dans un dossier de la bibliothèque, nouveau ou
+  l'album déjà là, en ne prenant que les fichiers qui manquent ; chaque
+  fichier est vérifié par son SHA-256 avant d'apparaître, et un
+  téléchargement coupé reprend là où il s'était arrêté
+- **Page des transferts et espace Odoo** — Médias › « Transferts » suit
+  chaque album envoyé ou téléchargé (fichiers, octets, ce qu'il attend :
+  Wi-Fi, clé d'appairage, espace plein, accès au dossier, limite
+  quotidienne d'Android) avec pause, reprise, nouvel essai et annulation ;
+  Options › Bibliothèque média montre l'espace et le quota de chaque
+  serveur appairé et permet d'utiliser les données mobiles pour ses
+  transferts
+- **Vérification UI des transferts média avec Odoo** — le scénario
+  `media_odoo` de `test-uiautomator` envoie un album dans un Odoo appairé,
+  le télécharge de nouveau dans un nouveau dossier, et tue l'appli
+  pendant un gros envoi pour vérifier qu'il reprend là où il s'était
+  arrêté
 
 ### Modifié
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se

@@ -58,6 +58,9 @@ import { addSecurityLogTable } from "../services/migrations/addSecurityLogTable"
 import { addSecurityTlsSeenTable } from "../services/migrations/addSecurityTlsSeenTable";
 import { addMediaLibraryTables } from "../services/migrations/addMediaLibraryTables";
 import { addNfcTransferHistoryTable } from "../services/migrations/addNfcTransferHistoryTable";
+import { addMediaOdooTables } from "../services/migrations/addMediaOdooTables";
+import { addMediaOdooRefusalTable } from "../services/migrations/addMediaOdooRefusalTable";
+import { MEDIA_ODOO_REFUSAL_TABLES, MEDIA_ODOO_TABLES } from "../services/databaseService";
 import { addStreamDeckLayoutsTable } from "../services/migrations/addStreamDeckLayoutsTable";
 import { encryptExistingCredentials } from "../services/migrations/encryptExistingCredentials";
 import { runMigrations } from "../services/migrationService";
@@ -121,6 +124,8 @@ const cases: Array<{
     { name: "addMediaLibraryTables",      migration: addMediaLibraryTables,      method: "createMediaLibraryTables" },
     { name: "addNfcTransferHistoryTable", migration: addNfcTransferHistoryTable, method: "createNfcTransferHistoryTable" },
     { name: "addStreamDeckLayoutsTable",  migration: addStreamDeckLayoutsTable,  method: "createStreamDeckLayoutsTable" },
+    { name: "addMediaOdooTables",         migration: addMediaOdooTables,         method: "createMediaOdooTables" },
+    { name: "addMediaOdooRefusalTable",   migration: addMediaOdooRefusalTable,   method: "createMediaOdooRefusalTable" },
 ];
 
 describe("schema migrations (one-method wrappers)", () => {
@@ -231,10 +236,66 @@ describe("2026122203 media library", () => {
     });
 });
 
-describe("2026122503 Stream Deck layouts", () => {
-    it("is the last migration, above every other, and runs twice without loss", async () => {
+describe("2026122602 files Odoo refused", () => {
+    it("is the last migration, follows the Odoo tables, and runs twice without loss", async () => {
         const versions = APP_MIGRATIONS.map((m) => m.version);
-        expect(versions[versions.length - 1]).toBe(2026122503);
+        expect(versions[versions.length - 1]).toBe(2026122602);
+        expect(versions[versions.length - 2]).toBe(2026122601);
+        const migration = APP_MIGRATIONS.find((m) => m.version === 2026122602);
+        expect(migration?.description).toBe("Bibliothèque média : fichiers qu'Odoo a refusés à l'envoi");
+        expect(migration?.run).toBe(addMediaOdooRefusalTable);
+        for (const sql of MEDIA_ODOO_REFUSAL_TABLES) expect(sql).toMatch(/^CREATE (TABLE|INDEX) IF NOT EXISTS /);
+        SecureStoragePlugin._store.clear();
+        const db = new DatabaseService();
+        await db.initialize();
+        await addMediaOdooRefusalTable(db);
+        await db.rawRun(
+            "INSERT INTO media_odoo_refusal (server, album_id, remote_id, file_name, root_id, size, mtime, reason, refused_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ["https://odoo.example.test|alice|db1", "a1", 12, "01.mp3", "r1", 3, 4, "name_taken", "2026-12-26T00:00:00.000Z"]);
+        await addMediaOdooRefusalTable(db);
+        expect(await db.rawQuery("SELECT file_name, reason FROM media_odoo_refusal")).toEqual([{ file_name: "01.mp3", reason: "name_taken" }]);
+        const cols = (await db.rawQuery("PRAGMA table_info(media_odoo_refusal)")).map((c: { name: string }) => c.name);
+        expect(cols).toEqual(["server", "album_id", "remote_id", "file_name", "root_id", "size", "mtime", "reason", "refused_at"]);
+    });
+});
+
+describe("2026122601 media Odoo tables", () => {
+    it("runs twice without loss", async () => {
+        const versions = APP_MIGRATIONS.map((m) => m.version);
+        expect(new Set(versions).size).toBe(versions.length);
+        expect([...versions].sort((a, b) => a - b)).toEqual(versions);
+        const migration = APP_MIGRATIONS.find((m) => m.version === 2026122601);
+        expect(migration?.description).toBe("Bibliothèque média : correspondance des albums Odoo et hachages des fichiers");
+        expect(migration?.run).toBe(addMediaOdooTables);
+        expect(MEDIA_ODOO_TABLES).toHaveLength(5);
+        for (const sql of MEDIA_ODOO_TABLES) expect(sql).toMatch(/^CREATE (TABLE|INDEX|UNIQUE INDEX) IF NOT EXISTS /);
+        SecureStoragePlugin._store.clear();
+        const db = new DatabaseService();
+        await db.initialize();
+        await addMediaOdooTables(db);
+        await db.rawRun(
+            "INSERT INTO media_remote_album (id, server, name, share_scope, recipient_right, sync_mode, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["l1", "https://odoo.example.test|alice|db1", "Live", "devices", "read", "on_demand", "2026-12-26T00:00:00.000Z"]);
+        await db.rawRun(
+            "INSERT INTO media_file_hash (album_id, file_name, root_id, size, mtime, sha256, hashed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ["a1", "01.mp3", "r1", 3, 4, "s", "2026-12-26T00:00:00.000Z"]);
+        await addMediaOdooTables(db);
+        expect(await db.rawQuery("SELECT id, name FROM media_remote_album")).toEqual([{ id: "l1", name: "Live" }]);
+        expect(await db.rawQuery("SELECT file_name FROM media_file_hash")).toEqual([{ file_name: "01.mp3" }]);
+        const cols = async (t: string) => (await db.rawQuery(`PRAGMA table_info(${t})`)).map((c: { name: string }) => c.name);
+        expect(await cols("media_remote_album")).toEqual([
+            "id", "server", "remote_id", "remote_uuid", "album_id", "root_id", "rel_path", "name", "is_owner",
+            "share_scope", "share_user_ids", "recipient_right", "sync_mode", "last_state", "remote_write_date",
+            "last_removal_id", "gone", "sharing_unconfirmed", "updated_at",
+        ]);
+        expect(await cols("media_file_hash")).toEqual(["album_id", "file_name", "root_id", "size", "mtime", "sha256", "hashed_at"]);
+    });
+});
+
+describe("2026122503 Stream Deck layouts", () => {
+    it("comes after the NFC history, and runs twice without loss", async () => {
+        const versions = APP_MIGRATIONS.map((m) => m.version);
+        expect(versions.indexOf(2026122503)).toBeLessThan(versions.indexOf(2026122601));
         expect(versions.indexOf(2026122503)).toBeGreaterThan(versions.indexOf(2026122502));
         expect(new Set(versions).size).toBe(versions.length);
         expect([...versions].sort((a, b) => a - b)).toEqual(versions);

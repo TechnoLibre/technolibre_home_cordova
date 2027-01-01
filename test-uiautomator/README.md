@@ -1121,6 +1121,31 @@ fichiers, partage depuis une autre appli, espace libre, annulation,
 fermeture après 10 minutes ou en arrière-plan, autre appareil, page du
 navigateur) se vérifie à la main.
 
+### `media_odoo` — Média et Odoo : envoi, téléchargement, reprise
+
+Demande le téléphone appairé avec `UIA_SYNC_SERVER`, un serveur qui a
+`erplibre_mobile_media`, et `/sdcard/Music` dans la bibliothèque avec
+l'écriture ; sinon chaque vérification est ignorée, en le disant. La
+reprise lit la file des transferts par `run-as` : un APK de débogage.
+Chaque vérification peut échouer seule.
+
+| Vérification | Ce qui est prouvé |
+|--------------|-------------------|
+| `envoyer` | deux WAV uniques de deux secondes poussés dans `Music/UIA media odoo <horodatage>`, indexés ; la page « Odoo » de l'album, « Envoyer dans Odoo », « Mes appareils seulement », confirmé : l'étiquette dit « À jour » en moins de 60 s |
+| `telecharger` | « Albums sur Odoo », cet album, « Un nouveau dossier » sous `Music`, « Télécharger » ; « Transferts » montre le lot « Terminé » ; après « Rebalayer », l'album « … (2) » liste les deux pistes |
+| `reprise` | un WAV unique de 1200 s (environ 200 Mio, jamais dédoublonné) poussé dans un troisième album `… -r` et envoyé ; dès que la file montre des octets confirmés, l'appli est tuée (`am force-stop`) puis relancée : la file ne redescend jamais sous les octets lus avant l'arrêt, et le fichier finit « done » en moins de 15 minutes |
+
+Chaque fichier poussé porte l'horodatage et son rang dans ses premiers
+échantillons : Odoo ne le reconnaît jamais comme déjà reçu, et chaque
+passage envoie de vrais morceaux. Écrit : les trois dossiers de
+l'horodatage sous `/sdcard/Music`, retirés à la fin, la copie « (2) »
+comprise ; sur le serveur, les albums nommés par l'horodatage restent,
+comme les tâches de `create_and_sync` : le scénario n'efface jamais rien
+dans Odoo. Le reste (écran éteint, Wi-Fi coupé, clé révoquée, quota, carte
+SD pleine, dossier retiré, mandataire, deux téléphones, limite d'Android
+15, mode mot de passe, construction `-PnoMediaOdoo`, TalkBack) se vérifie
+à la main.
+
 ### Ce que les tests ne touchent jamais
 
 Supprimer, archiver, désinstaller, `pm clear`, « Réinitialiser
@@ -1809,6 +1834,12 @@ Python standard library only, nothing installed on the phone.
   codes give 401 four times then 429 and close the page, and Back closes
   it within 3 s; the folder is removed. Plays nothing, never guesses the
   real code.
+- `media_odoo` (`UIA_SYNC_SERVER` paired, `erplibre_mobile_media` on it,
+  `/sdcard/Music` writable in the library, a debug APK): an album of two
+  unique WAV files sent to Odoo reads « À jour », is downloaded back into
+  a new « … (2) » folder, and a 200 MiB upload killed midway resumes from
+  the bytes the server confirmed; the local folders are removed, the
+  server albums kept.
 - `nfc_read_actions` (semi-automatic, `UIA_NFC_CARD`, nfc_card's prompts
   and waits): writes a Wi-Fi network `UIA-NFC-<stamp>` with an invented
   password on a test card (the secret warning accepted only when it names
