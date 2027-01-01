@@ -63,6 +63,8 @@ export interface KeyEvent {
     held?: boolean;
     /** Already run by the plugin itself: the page never runs it again. */
     handledNatively?: boolean;
+    /** Sent by the key editor's live view (deckScreenInput), never by the plugin. */
+    onScreen?: boolean;
 }
 
 export interface DialRotateEvent {
@@ -71,6 +73,8 @@ export interface DialRotateEvent {
     delta: number;
     /** When the plugin's reader saw it, Unix ms. */
     atMs?: number;
+    /** Sent by the key editor's live view (deckScreenInput), never by the plugin. */
+    onScreen?: boolean;
 }
 
 export interface DialPressEvent {
@@ -79,6 +83,8 @@ export interface DialPressEvent {
     pressed: boolean;
     /** When the plugin's reader saw it, Unix ms. */
     atMs?: number;
+    /** Sent by the key editor's live view (deckScreenInput), never by the plugin. */
+    onScreen?: boolean;
 }
 
 export interface LcdTouchEvent {
@@ -90,6 +96,8 @@ export interface LcdTouchEvent {
     yEnd?: number;
     /** When the plugin's reader saw it, Unix ms. */
     atMs?: number;
+    /** Sent by the key editor's live view (deckScreenInput), never by the plugin. */
+    onScreen?: boolean;
 }
 
 export interface NeoTouchEvent {
@@ -100,6 +108,8 @@ export interface NeoTouchEvent {
     atMs?: number;
     /** Already run by the plugin itself: the page never runs it again. */
     handledNatively?: boolean;
+    /** Sent by the key editor's live view (deckScreenInput), never by the plugin. */
+    onScreen?: boolean;
 }
 
 /** What the Neo touch point LEDs show (setNeoLeds). Index 0 of each pair

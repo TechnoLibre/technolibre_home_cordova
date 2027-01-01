@@ -39,6 +39,7 @@ import { StreamDeckCameraStreamer } from "../services/streamDeckCameraStreamer";
 import { StreamDeckLcdTextRenderer } from "../services/streamDeckLcdTextRenderer";
 import { DeckNowPlaying } from "../services/streamdeck/deckNowPlaying";
 import { deckMirror } from "../services/streamdeck/deckMirror";
+import { deckScreenInput, listenDeckInput } from "../services/streamdeck/deckScreenInput";
 import { loadImage } from "../services/streamdeck/deckTileRenderer";
 import {
 	streamDeckEventLog,
@@ -511,23 +512,26 @@ async function startApp() {
 	StreamDeckPlugin.addListener("permissionDenied", (ev) =>
 		streamDeckEventLog.add(permissionDeniedText(ev)),
 	).catch(() => {});
-	StreamDeckPlugin.addListener("keyChanged", (ev) => {
+	// The deck's input, from the deck or from the key editor's live view
+	// (listenDeckInput), the latter marked « on screen ».
+	const onScreen = (ev: { onScreen?: boolean }) => (ev.onScreen ? " on screen" : "");
+	listenDeckInput(StreamDeckPlugin, "keyChanged", (ev) => {
 		if (!ev.pressed) return;
-		streamDeckEventLog.add(`keyChanged: deck=${ev.deckId} key=${ev.key} pressed=true`);
+		streamDeckEventLog.add(`keyChanged: deck=${ev.deckId} key=${ev.key} pressed=true${onScreen(ev)}`);
 	}).catch(() => {});
-	StreamDeckPlugin.addListener("dialRotated", (ev) =>
-		streamDeckEventLog.add(`dialRotated: dial=${ev.dial} delta=${ev.delta}`),
+	listenDeckInput(StreamDeckPlugin, "dialRotated", (ev) =>
+		streamDeckEventLog.add(`dialRotated: dial=${ev.dial} delta=${ev.delta}${onScreen(ev)}`),
 	).catch(() => {});
-	StreamDeckPlugin.addListener("dialPressed", (ev) => {
+	listenDeckInput(StreamDeckPlugin, "dialPressed", (ev) => {
 		if (!ev.pressed) return;
-		streamDeckEventLog.add(`dialPressed: dial=${ev.dial}`);
+		streamDeckEventLog.add(`dialPressed: dial=${ev.dial}${onScreen(ev)}`);
 	}).catch(() => {});
-	StreamDeckPlugin.addListener("lcdTouched", (ev) =>
-		streamDeckEventLog.add(`lcdTouched: type=${ev.type} x=${ev.x} y=${ev.y}`),
+	listenDeckInput(StreamDeckPlugin, "lcdTouched", (ev) =>
+		streamDeckEventLog.add(`lcdTouched: type=${ev.type} x=${ev.x} y=${ev.y}${onScreen(ev)}`),
 	).catch(() => {});
-	StreamDeckPlugin.addListener("neoTouched", (ev) => {
+	listenDeckInput(StreamDeckPlugin, "neoTouched", (ev) => {
 		if (!ev.pressed) return;
-		streamDeckEventLog.add(`neoTouched: index=${ev.index}`);
+		streamDeckEventLog.add(`neoTouched: index=${ev.index}${onScreen(ev)}`);
 	}).catch(() => {});
 	StreamDeckPlugin.addListener("writeFailed", (ev) =>
 		streamDeckEventLog.add(`writeFailed: deck=${ev.deckId} key=${ev.key} (${ev.reason})`),
@@ -616,7 +620,7 @@ async function startApp() {
 		}).catch(() => {});
 	}
 
-	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, deckLayouts, deckMirror, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport, mediaOdoo, mediaRemoteStore };
+	const env = { eventBus, router, appService, tagService, noteService, intentService, databaseService: db, syncService, notificationService, serverService, deploymentService, transcriptionService, translationService, marianService, processService, promptService, pairingClient, keyRenewalService, pairingService, repoExtractorService, repoEditService, codeStyleService, streamDeckController, deckLayouts, deckMirror, deckScreenInput, streamDeckCameraStreamer, streamDeckLcdTextRenderer, trackStore, mapStore, securityLog, scanJournal, securityEvents, mediaLibrary, mediaLibraryStore, mediaPlayer, mediaImport, mediaOdoo, mediaRemoteStore };
 
 	if (import.meta.env.MODE === "development") {
 		// ERPLibre's device tests set the app up through it; absent from a production build

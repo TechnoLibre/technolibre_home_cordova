@@ -1091,6 +1091,19 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   et une flèche (ou Page préc. / Page suiv.) font de même ; chaque
   déplacement fait glisser les touches comme un glisser-déposer, avec
   « Annuler »
+- **Stream Deck actionné depuis sa vue en direct** — dans « En direct »,
+  toucher le deck dessiné à l'écran agit comme le deck : un toucher
+  appuie sur une touche, un doigt tenu la maintient, et l'action de la
+  touche s'exécute sur la page où est le deck, une touche de page tournant
+  la page que la vue suit, une touche de note ou de galerie ouvrant son
+  écran, d'où Retour ramène à la vue en direct. « Préc. » et « Suiv. » du
+  Neo touchent ses points tactiles ; sur le Plus, glisser sur une molette
+  la tourne, la toucher l'enfonce, et l'écran tactile prend touchers,
+  maintiens et balayages. La partie touchée s'enfonce et le téléphone
+  vibre ; au clavier, Entrée appuie, Maj+Entrée maintient et les flèches
+  tournent une molette. Quand le téléphone exécute lui-même les touches du
+  deck (verrouillé, le deck gardé allumé), une touche ou un point tactile
+  appuyé là n'exécute rien, ne s'enfonce pas, et la page dit pourquoi
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

@@ -17,6 +17,7 @@ import { validateLayout, type DeckLayout } from "../services/streamdeck/deckLayo
 import type { DeckLayoutSource } from "../services/streamdeck/deckLayoutStore";
 import { DECK_GRIDS } from "../services/streamdeck/deckModels";
 import { buildProfile, defaultLayout } from "../services/streamdeck/deckProfiles";
+import { DeckScreenInput } from "../services/streamdeck/deckScreenInput";
 
 interface KeyWrite {
     deckId: string;
@@ -274,7 +275,9 @@ function make(opts: { boot?: DeckInfo[]; player?: PlayerSnapshot; albums?: Media
         for (const fn of handlers.get(name) ?? []) fn({ detail });
     };
     const log = vi.fn<(text: string) => void>();
-    const ctrl = new StreamDeckController(bus, { getNewId: () => "n1" }, { layouts: layouts.src, media: media.deps, log });
+    // A screen input of its own per controller: the app's one outlives each test.
+    const screen = new DeckScreenInput();
+    const ctrl = new StreamDeckController(bus, { getNewId: () => "n1" }, { layouts: layouts.src, media: media.deps, log, screenInput: screen });
     const press = (deckId: string, key: number) => {
         clock += 1000;
         vi.setSystemTime(clock);
@@ -301,7 +304,14 @@ function make(opts: { boot?: DeckInfo[]; player?: PlayerSnapshot; albums?: Media
         vi.setSystemTime(clock);
         listeners["neoTouched"]({ deckId, index, pressed });
     };
-    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake, sleepMode, touch, emit };
+    /** A press of key from the key editor's live view, a second after the last press. */
+    const screenPress = (deckId: string, key: number) => {
+        clock += 1000;
+        vi.setSystemTime(clock);
+        screen.emit("keyChanged", { deckId, key, pressed: true, atMs: clock });
+        screen.emit("keyChanged", { deckId, key, pressed: false, atMs: clock });
+    };
+    return { ctrl, layouts, media, log, press, connect, setVisibility, keepAwake, sleepMode, touch, emit, bus, screen, screenPress };
 }
 
 /** The music profile of model with albums in its slots, stored for model. */
@@ -1399,3 +1409,146 @@ describe("StreamDeckController Neo touch points", () => {
     });
 });
 
+describe("StreamDeckController presses from the key editor's live view", () => {
+    beforeEach(() => {
+        for (const m of Object.values(mockPlugin)) m.mockReset();
+        mockPlugin.setBrightness.mockResolvedValue(undefined);
+        mockPlugin.setKeyImage.mockResolvedValue(undefined);
+        mockPlugin.restartSessions.mockResolvedValue(undefined);
+        mockPlugin.getSessionHealth.mockResolvedValue({ decks: [] });
+        mockPlugin.keyListenerReady.mockResolvedValue({ delivered: 0, dropped: 0 });
+        mockPlugin.screenState.mockResolvedValue({ on: true, locked: false });
+        mockPlugin.watchLock.mockResolvedValue(undefined);
+        mockPlugin.setNativeMediaKeys.mockResolvedValue({ keys: 0, pages: 0, page: 0 });
+        mockPlugin.setNativePage.mockImplementation(async (o) => ({ page: o.page }));
+        mockPlugin.nativeKeysState.mockResolvedValue({ active: false, pages: {} });
+        mockPlugin.setNeoLeds.mockResolvedValue(undefined);
+        mockPlugin.flashNeoLed.mockResolvedValue(undefined);
+        mockPlugin.addListener.mockImplementation(async (name, fn) => {
+            listeners[name] = fn;
+            return { remove: async () => {} };
+        });
+        for (const k of Object.keys(listeners)) delete listeners[k];
+        visibility = "visible";
+        visibilityCb = undefined;
+        images.loads = [];
+        images.failing.clear();
+        images.hold = false;
+        images.pending = [];
+        vi.useFakeTimers({ toFake: ["Date"] });
+        clock = 100_000;
+        vi.setSystemTime(clock);
+        stubDocument();
+        vi.stubGlobal("Image", FakeImage);
+    });
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it("the screen's keyChanged and neoTouched reach the very handlers the plugin calls", async () => {
+        const c = make({ boot: [NEO] });
+        const add = vi.spyOn(c.screen, "addListener");
+        await c.ctrl.start();
+        await settle();
+        const byName = new Map(add.mock.calls.map(([name, fn]) => [name, fn]));
+        expect(byName.get("keyChanged")).toBe(listeners["keyChanged"]);
+        expect(byName.get("neoTouched")).toBe(listeners["neoTouched"]);
+        await c.ctrl.stop();
+    });
+
+    it("a key pressed on screen runs the key of the deck's current page, as a press on the deck", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        await c.ctrl.start();
+        await settle();
+        c.screenPress("NE01", 0);
+        expect(c.media.player.toggle).toHaveBeenCalledTimes(1);
+        c.press("NE01", 0);
+        expect(c.media.player.toggle).toHaveBeenCalledTimes(2);
+        // Only the press runs: the release that follows it runs nothing.
+        expect(COMMANDS.filter((k) => k !== "toggle").every((k) => c.media.player[k].mock.calls.length === 0)).toBe(true);
+        await c.ctrl.stop();
+    });
+
+    it("a page key pressed on screen turns the deck's page, and the next press runs on that page", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        await c.ctrl.start();
+        await settle();
+        mockPlugin.setKeyImage.mockClear();
+        c.screenPress("NE01", 2);
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(1);
+        // The deck is painted on its new page: what the live view follows.
+        expect(keysWritten("NE01")).toEqual(expect.arrayContaining(range(8)));
+        c.screenPress("NE01", 1);
+        expect(c.media.player.setShuffle).toHaveBeenCalledTimes(1);
+        c.screenPress("NE01", 0);
+        await settle();
+        expect(c.ctrl.currentPage("NE01")).toBe(0);
+        await c.ctrl.stop();
+    });
+
+    it("a note key pressed on screen opens the note, as the deck does", async () => {
+        const c = make({ boot: [NEO] });
+        neoPages(c);
+        await c.ctrl.start();
+        await settle();
+        c.screenPress("NE01", 1);
+        expect(c.bus.trigger).toHaveBeenCalledWith(Events.ROUTER_NAVIGATION, { url: "/note/n1" });
+        await c.ctrl.stop();
+    });
+
+    it("a touch point tapped on screen plays the next track and flashes its LED", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true, index: 1 }) });
+        await c.ctrl.start();
+        await settle();
+        clock += 1000;
+        vi.setSystemTime(clock);
+        c.screen.emit("neoTouched", { deckId: "NE01", index: 1, pressed: true, atMs: clock });
+        c.screen.emit("neoTouched", { deckId: "NE01", index: 1, pressed: false, atMs: clock });
+        expect(c.media.player.next).toHaveBeenCalledTimes(1);
+        expect(mockPlugin.flashNeoLed).toHaveBeenLastCalledWith({ index: 1 });
+        await c.ctrl.stop();
+    });
+
+    it("while the plugin runs the keys, a press or a tap on screen runs nothing, logged", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("lit");
+        await c.ctrl.start();
+        await settle();
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        c.screenPress("NE01", 2);
+        clock += 1000;
+        vi.setSystemTime(clock);
+        c.screen.emit("neoTouched", { deckId: "NE01", index: 1, pressed: true, atMs: clock });
+        expect(c.ctrl.currentPage("NE01")).toBe(0);
+        expect(c.media.player.next).not.toHaveBeenCalled();
+        expect(c.log).toHaveBeenCalledWith("streamdeck key 2: on-screen press dropped, the plugin runs the keys");
+        expect(c.log).toHaveBeenCalledWith("streamdeck touch 1: on-screen press dropped, the plugin runs the keys");
+        await c.ctrl.stop();
+    });
+
+    it("says it refuses the presses from the screen exactly while the plugin runs the keys", async () => {
+        const c = make({ boot: [NEO], player: snap({ playing: true }) });
+        neoPages(c);
+        c.sleepMode("lit");
+        await c.ctrl.start();
+        await settle();
+        expect(c.ctrl.screenPressesRefused()).toBe(false);
+        listeners["nativeKeys"]({ active: true, pages: { NE01: 0 } });
+        await settle();
+        expect(c.ctrl.screenPressesRefused()).toBe(false);
+        listeners["screenChanged"]({ on: false, locked: true });
+        await settle();
+        expect(c.ctrl.screenPressesRefused()).toBe(true);
+        listeners["screenChanged"]({ on: true, locked: false });
+        await settle();
+        expect(c.ctrl.screenPressesRefused()).toBe(false);
+        await c.ctrl.stop();
+    });
+});

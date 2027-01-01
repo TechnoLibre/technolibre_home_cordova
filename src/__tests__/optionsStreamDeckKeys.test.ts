@@ -31,6 +31,8 @@ import { emptySnapshot, type PlayerSnapshot } from "../services/media/mediaPlaye
 import type { NowPlaying } from "../plugins/mediaPlayerPlugin";
 import { NEO_LED_DEFAULTS } from "../services/streamdeck/neoLeds";
 import { DeckMirror } from "../services/streamdeck/deckMirror";
+import { DeckScreenInput, type DeckInputName } from "../services/streamdeck/deckScreenInput";
+import { LIVE_HOLD_MS } from "../services/streamdeck/deckLivePad";
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -657,8 +659,10 @@ describe("OptionsStreamDeckKeysComponent — live view", () => {
         expect(currentPage).toHaveBeenCalledWith("D-mk2");
         expect(liveKeys()).toHaveLength(15);
         expect(liveKeys()[0].querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AAAA");
-        expect(liveKeys()[0].getAttribute("aria-label")).toBe(t("streamdeck.keys.live_key", {
-            key: 1, row: 1, col: 1, state: t("streamdeck.keys.live_key_shown"),
+        // The layout shown has no page 2: the key names no action, only what it shows.
+        expect(liveKeys()[0].getAttribute("aria-label")).toBe(t("streamdeck.keys.live_press", {
+            action: t("streamdeck.keys.live_action_unknown"),
+            where: t("streamdeck.keys.live_key", { key: 1, row: 1, col: 1, state: t("streamdeck.keys.live_key_shown") }),
         }));
         expect(liveKeys()[1].querySelector("img")).toBeNull();
         expect(liveKeys()[1].getAttribute("aria-label")).toContain(t("streamdeck.keys.live_key_black"));
@@ -750,6 +754,251 @@ describe("OptionsStreamDeckKeysComponent — live view", () => {
     });
 });
 
+describe("OptionsStreamDeckKeysComponent — pressing the live deck", () => {
+    const viewButtons = () => qa<HTMLButtonElement>(".deck-keys__view");
+    const liveKeys = () => qa<HTMLButtonElement>("#deck-keys-live-grid .deck-keys__live-key");
+    const waitHold = () => new Promise((r) => setTimeout(r, LIVE_HOLD_MS + 60));
+    let vibrate: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        vibrate = vi.fn(() => true);
+        Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true, writable: true });
+    });
+
+    afterEach(() => {
+        delete (navigator as { vibrate?: unknown }).vibrate;
+    });
+
+    /** A screen input whose every event of the deck's five inputs is recorded, as « name field=value ». */
+    function recordingInput() {
+        const input = new DeckScreenInput();
+        const seen: Array<[DeckInputName, Record<string, unknown>]> = [];
+        for (const name of ["keyChanged", "neoTouched", "dialRotated", "dialPressed", "lcdTouched"] as const) {
+            input.addListener(name, (ev) => {
+                const { atMs: _a, ...rest } = ev as unknown as Record<string, unknown>;
+                seen.push([name, rest]);
+            });
+        }
+        return { input, seen };
+    }
+
+    async function mountLive(decks: DeckInfo[], model?: DeckModel, extra: Record<string, unknown> = {}) {
+        plugin.decks = decks;
+        const { input, seen } = recordingInput();
+        const mirror = new DeckMirror();
+        await mountPage(storeOver(db), true, { deckMirror: mirror, deckScreenInput: input, streamDeckController: { showPage, currentPage: () => 0 }, ...extra });
+        if (model) await pickModel(model);
+        viewButtons()[1].click();
+        await settle();
+        return { input, seen, mirror };
+    }
+
+    /** The page unmounted, as the way to another screen does. */
+    function unmountPage(): void {
+        app?.destroy();
+        app = null;
+        host.innerHTML = "";
+    }
+
+    const key = (index: number, pressed: boolean, deckId = "D-mk2") => ["keyChanged", { deckId, key: index, pressed, onScreen: true }];
+
+    it("a tap on a key sends its press and its release through the deck's input; the key sinks and the phone ticks", async () => {
+        const { seen } = await mountLive([deck("mk2")]);
+        const k = liveKeys()[0];
+        expect(k.tagName).toBe("BUTTON");
+        // The Notes profile's first key: a new note.
+        expect(k.getAttribute("aria-label")).toBe(t("streamdeck.keys.live_press", {
+            action: t("streamdeck.keys.action.note_new"),
+            where: t("streamdeck.keys.live_key", { key: 1, row: 1, col: 1, state: t("streamdeck.keys.live_key_unknown") }),
+        }));
+        pointer("pointerdown", 10, 10, k);
+        await settle();
+        expect(liveKeys()[0].classList.contains("deck-keys__live--pressed")).toBe(true);
+        expect(seen).toEqual([]);
+        pointer("pointerup", 11, 10);
+        // The click the lift brings is not a second press.
+        k.click();
+        await settle();
+        expect(seen).toEqual([key(0, true), key(0, false)]);
+        expect(vibrate).toHaveBeenCalledTimes(1);
+        expect(liveKeys()[0].classList.contains("deck-keys__live--pressed")).toBe(false);
+    });
+
+    it("a key held LIVE_HOLD_MS is pressed while held and released at the lift; a finger that moves sooner scrolls", async () => {
+        const { seen } = await mountLive([deck("mk2")]);
+        pointer("pointerdown", 10, 10, liveKeys()[4]);
+        await waitHold();
+        expect(seen).toEqual([key(4, true)]);
+        pointer("pointerup", 10, 10);
+        expect(seen).toEqual([key(4, true), key(4, false)]);
+        pointer("pointerdown", 10, 10, liveKeys()[2]);
+        pointer("pointermove", 10, 40);
+        await waitHold();
+        pointer("pointerup", 10, 40);
+        expect(seen).toHaveLength(2);
+    });
+
+    it("Enter or Space presses a key, Shift+Enter holds it; a screen reader's click presses it", async () => {
+        const { seen } = await mountLive([deck("mk2")]);
+        const k = liveKeys()[1];
+        k.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        k.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+        await settle();
+        expect(seen).toEqual([key(1, true), key(1, false), key(1, true), key(1, false)]);
+        seen.length = 0;
+        k.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, cancelable: true }));
+        expect(seen).toEqual([key(1, true)]);
+        await waitHold();
+        expect(seen).toEqual([key(1, true), key(1, false)]);
+        seen.length = 0;
+        await new Promise((r) => setTimeout(r, 450));
+        liveKeys()[3].click();
+        expect(seen).toEqual([key(3, true), key(3, false)]);
+    });
+
+    it("in the preview, a tap on a key presses nothing on the deck", async () => {
+        plugin.decks = [deck("mk2")];
+        const { input, seen } = recordingInput();
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror(), deckScreenInput: input });
+        const k = pageKeys(0)[0];
+        pointer("pointerdown", 10, 10, k);
+        pointer("pointerup", 10, 10);
+        k.click();
+        k.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        await settle();
+        expect(seen).toEqual([]);
+        expect(qa("#deck-keys-live-grid")).toHaveLength(0);
+    });
+
+    it("the Neo's touch points are buttons that tap the touch points", async () => {
+        const { seen } = await mountLive([deck("neo")], "neo");
+        const touches = qa<HTMLButtonElement>(".deck-keys__live .deck-keys__live-touch");
+        expect(touches.map((b) => b.getAttribute("aria-label"))).toEqual([
+            t("streamdeck.keys.live_touch_left", { action: t("streamdeck.keys.touch_previous") }),
+            t("streamdeck.keys.live_touch_right", { action: t("streamdeck.keys.touch_next") }),
+        ]);
+        touches[1].click();
+        await settle();
+        expect(seen).toEqual([
+            ["neoTouched", { deckId: "D-neo", index: 1, pressed: true, onScreen: true }],
+            ["neoTouched", { deckId: "D-neo", index: 1, pressed: false, onScreen: true }],
+        ]);
+        expect(vibrate).toHaveBeenCalledTimes(1);
+    });
+
+    it("while the controller refuses presses from the screen, a key or a touch point sends nothing, neither sinks nor ticks, and the page says why", async () => {
+        let refusing = true;
+        const controller = { showPage, currentPage: () => 0, screenPressesRefused: () => refusing };
+        const { seen } = await mountLive([deck("neo")], "neo", { streamDeckController: controller });
+        const k = liveKeys()[0];
+        pointer("pointerdown", 10, 10, k);
+        await settle();
+        expect(liveKeys()[0].classList.contains("deck-keys__live--pressed")).toBe(false);
+        pointer("pointerup", 10, 10);
+        k.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        qa<HTMLButtonElement>(".deck-keys__live .deck-keys__live-touch")[1].click();
+        await settle();
+        expect(seen).toEqual([]);
+        expect(vibrate).not.toHaveBeenCalled();
+        expect(qa(".deck-keys__live--pressed")).toHaveLength(0);
+        expect(savedText()).toBe(t("streamdeck.keys.live_refused"));
+        // Refused no longer: the next tap goes out and the word goes.
+        refusing = false;
+        qa<HTMLButtonElement>(".deck-keys__live .deck-keys__live-touch")[1].click();
+        await settle();
+        expect(seen).toHaveLength(2);
+        expect(savedText()).toBe("");
+    });
+
+    it("a Plus dial turns by a drag or the arrows, and is pressed by a tap or Enter", async () => {
+        const plus: DeckInfo = { ...deck("plus"), dialCount: 4, lcd: { w: 800, h: 100 } };
+        const { seen } = await mountLive([plus], "plus");
+        const dials = qa<HTMLButtonElement>(".deck-keys__live .deck-keys__live-dial");
+        expect(dials).toHaveLength(4);
+        expect(dials[2].getAttribute("aria-label")).toBe(t("streamdeck.keys.live_dial", { dial: 3 }));
+        vi.spyOn(dials[2], "getBoundingClientRect").mockReturnValue(fakeRect(100, 100, 48, 48));
+        pointer("pointerdown", 124, 124, dials[2]);
+        pointer("pointermove", 124 + 60, 126);
+        pointer("pointerup", 124 + 60, 126);
+        dials[2].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+        dials[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        pointer("pointerdown", 124, 124, dials[2]);
+        pointer("pointerup", 125, 124);
+        await settle();
+        const on = { deckId: "D-plus", onScreen: true };
+        expect(seen).toEqual([
+            ["dialRotated", { ...on, dial: 2, delta: 2 }],
+            ["dialRotated", { ...on, dial: 2, delta: -1 }],
+            ["dialPressed", { ...on, dial: 0, pressed: true }],
+            ["dialPressed", { ...on, dial: 0, pressed: false }],
+            ["dialPressed", { ...on, dial: 2, pressed: true }],
+            ["dialPressed", { ...on, dial: 2, pressed: false }],
+        ]);
+    });
+
+    it("the Plus strip takes a tap, a hold and a swipe, in the strip's pixels, and the side arrows", async () => {
+        const plus: DeckInfo = { ...deck("plus"), dialCount: 4, lcd: { w: 800, h: 100 } };
+        const { seen } = await mountLive([plus], "plus");
+        const lcd = q<HTMLButtonElement>(".deck-keys__live .deck-keys__live-lcd")!;
+        expect(lcd.getAttribute("aria-label")).toBe(t("streamdeck.keys.live_lcd"));
+        vi.spyOn(lcd, "getBoundingClientRect").mockReturnValue(fakeRect(0, 200, 400, 50));
+        pointer("pointerdown", 200, 225, lcd);
+        pointer("pointerup", 200, 225);
+        pointer("pointerdown", 100, 210, lcd);
+        await waitHold();
+        pointer("pointerup", 100, 210);
+        pointer("pointerdown", 50, 225, lcd);
+        pointer("pointermove", 200, 225);
+        pointer("pointerup", 350, 225);
+        lcd.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
+        await settle();
+        const on = { deckId: "D-plus", onScreen: true };
+        expect(seen).toEqual([
+            ["lcdTouched", { ...on, type: "short", x: 400, y: 50 }],
+            ["lcdTouched", { ...on, type: "long", x: 200, y: 20 }],
+            ["lcdTouched", { ...on, type: "drag", x: 100, y: 50, xEnd: 700, yEnd: 50 }],
+            ["lcdTouched", { ...on, type: "drag", x: 500, y: 50, xEnd: 300, yEnd: 50 }],
+        ]);
+    });
+
+    it("back on the editor's entry after a screen a key opened, the live view shows again; a fresh entry opens the preview", async () => {
+        await mountLive([deck("mini"), deck("neo")], "neo");
+        expect(window.history.state).toMatchObject({ deckKeysView: { view: "live", model: "neo" } });
+        // A key that opens a screen pushes its entry; the way back unmounts it and mounts the editor again.
+        unmountPage();
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror(), deckScreenInput: new DeckScreenInput() });
+        expect(modelSelect().value).toBe("neo");
+        expect(q(".deck-keys__live")).not.toBeNull();
+        expect(viewButtons().map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+        unmountPage();
+        window.history.replaceState({}, "");
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror(), deckScreenInput: new DeckScreenInput() });
+        expect(modelSelect().value).toBe("mini");
+        expect(q(".deck-keys__live")).toBeNull();
+    });
+
+    it("back on the entry with the deck gone, the preview shows", async () => {
+        await mountLive([deck("mk2")]);
+        unmountPage();
+        plugin.decks = [];
+        await mountPage(storeOver(db), true, { deckMirror: new DeckMirror(), deckScreenInput: new DeckScreenInput() });
+        expect(q(".deck-keys__live")).toBeNull();
+        expect(qa(".deck-keys__stack")).toHaveLength(1);
+        expect(window.history.state).toMatchObject({ deckKeysView: { view: "preview", model: "mk2" } });
+    });
+
+    it("a key held when the view goes back to the preview gets its release", async () => {
+        const { seen } = await mountLive([deck("mk2")]);
+        pointer("pointerdown", 10, 10, liveKeys()[0]);
+        await waitHold();
+        viewButtons()[0].click();
+        await settle();
+        expect(seen).toEqual([key(0, true), key(0, false)]);
+        pointer("pointerup", 10, 10);
+        expect(seen).toHaveLength(2);
+    });
+});
+
 /** Mounts the page, then picks model in the model picker. */
 async function pickModelAfterMount(model: DeckModel, extra: Record<string, unknown> = {}): Promise<void> {
     await mountPage(storeOver(db), true, extra);
@@ -831,7 +1080,7 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
     const CSS = sheet("components/options/streamdeck/keys/options_streamdeck_keys_component.scss");
 
     it("controls are at least 48 px", () => {
-        for (const sel of [".deck-keys__key", ".deck-keys__page-head", ".deck-keys__view", ".deck-keys__action", ".deck-keys__select", ".deck-keys__profile", ".deck-keys__name"]) {
+        for (const sel of [".deck-keys__key", ".deck-keys__page-head", ".deck-keys__view", ".deck-keys__action", ".deck-keys__select", ".deck-keys__profile", ".deck-keys__name", ".deck-keys__live-touch", ".deck-keys__live-dial"]) {
             const d = declsOf(CSS, sel);
             expect(d["min-width"], sel).toBe("3rem");
             expect(d["min-height"], sel).toBe("3rem");
@@ -840,7 +1089,7 @@ describe("OptionsStreamDeckKeysComponent — template and sheet", () => {
 
     it("colours come from theme variables except the deck previews", () => {
         const COLOUR_PROPS = ["color", "background", "background-color", "border", "border-color", "outline", "outline-color"];
-        const faces = /^\.deck-keys__(key|glyph|label|badge|cover|deck|tile|touch|strip|lcd|dial|live-key)\b/;
+        const faces = /^\.deck-keys__(key|glyph|label|badge|cover|deck|tile|touch|strip|lcd|dial|live-key|live-lcd)\b/;
         const fixed: string[] = [];
         for (const r of rules(CSS)) {
             if (faces.test(r.selector) && !r.selector.includes(":focus")) continue;

@@ -2636,6 +2636,54 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: ["src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts"],
                 tests: ["src/__tests__/optionsStreamDeckKeys.test.ts"],
             },
+            {
+                id: "streamdeck.keys-live-press",
+                label: { en: "Deck pressed from the live view", fr: "Deck actionné depuis la vue en direct" },
+                description: {
+                    en: "In « Live », touching the deck drawn on screen presses keys, taps the Neo's touch points, turns and presses the Plus's dials and touches its strip, as the deck does.",
+                    fr: "Dans « En direct », toucher le deck dessiné à l'écran appuie sur les touches, touche les points tactiles du Neo, tourne et enfonce les molettes du Plus et touche son écran, comme le deck.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.keys-live"],
+                howItWorks: {
+                    en: "DeckLivePad turns taps, holds and drags into the plugin's own events (keyChanged, neoTouched, "
+                        + "dialRotated, dialPressed, lcdTouched), marked onScreen, and sends them through deckScreenInput. "
+                        + "listenDeckInput subscribes each handler of those events to the plugin and to deckScreenInput "
+                        + "together, so the controller, the now-playing screens, the camera streamer and the event log run "
+                        + "the same code for both. A tap sends a key's press and release at the lift, a finger held "
+                        + "LIVE_HOLD_MS sends the press while held, a move first is a scroll. While the plugin runs the "
+                        + "keys, an on-screen press runs nothing, logged; the live view asks first (screenPressesRefused), "
+                        + "so the key or touch point neither sinks nor ticks and the status line says why. The view and "
+                        + "the model are kept in the history "
+                        + "state of the editor's entry, so Back from a screen a key opened shows the live view again.",
+                    fr: "DeckLivePad change touchers, maintiens et glissements en événements du plugin (keyChanged, "
+                        + "neoTouched, dialRotated, dialPressed, lcdTouched), marqués onScreen, envoyés par "
+                        + "deckScreenInput. listenDeckInput abonne chaque gestionnaire de ces événements au plugin et à "
+                        + "deckScreenInput ensemble : le contrôleur, les écrans de lecture, la caméra et le journal "
+                        + "exécutent le même code pour les deux. Un toucher envoie l'appui et le relâchement d'une touche "
+                        + "au lever du doigt, un doigt tenu LIVE_HOLD_MS envoie l'appui pendant le maintien, un "
+                        + "déplacement d'abord est un défilement. Quand le plugin exécute les touches, un appui à l'écran "
+                        + "n'exécute rien et est journalisé ; la vue en direct le demande d'abord (screenPressesRefused), "
+                        + "si bien que la touche ou le point tactile ne s'enfonce ni ne vibre et que la ligne d'état dit "
+                        + "pourquoi. La vue et le modèle sont gardés dans l'état d'historique de "
+                        + "l'entrée de l'éditeur : Retour depuis un écran ouvert par une touche remontre la vue en direct.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: [
+                    "src/services/streamdeck/deckLivePad.ts",
+                    "src/services/streamdeck/deckScreenInput.ts",
+                    "src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts",
+                    "src/services/streamDeckController.ts",
+                    "src/services/streamdeck/deckNowPlaying.ts",
+                ],
+                tests: [
+                    "src/__tests__/deckLivePad.test.ts",
+                    "src/__tests__/deckScreenInput.test.ts",
+                    "src/__tests__/optionsStreamDeckKeys.test.ts",
+                    "src/__tests__/streamDeckControllerMedia.test.ts",
+                    "src/__tests__/deckNowPlaying.test.ts",
+                ],
+            },
         ],
     },
     {

@@ -70,6 +70,23 @@ Plus, Neo.
       follows within a second (keys, strip or LCD). Unplug the deck: the
       preview comes back and « Live » says no deck is plugged in. Plug
       it in again: the preview stays until « Live » is chosen again.
+- [ ] Keys and pages, « Live », the deck plugged in: tap a play/pause
+      key on screen: the music plays or pauses as with the deck, the key
+      sinks and the phone vibrates; hold a key: it acts once, as a key
+      held on the deck. Tap a page key: the deck and the view turn to the
+      next page. Tap the « Note » key: a new note opens; Back returns to
+      the editor in « Live ». A scroll started on a key presses nothing.
+- [ ] Neo, « Live »: tap « Next » on screen: the next track plays and the
+      right LED flashes, as the touch point does. Plus, « Live »: drag a
+      dial sideways: the volume steps; tap the dial: the event log shows
+      « dialPressed: dial=… on screen »; tap the strip: play or pause.
+      TalkBack reads « Press: » and the key's action; with a keyboard,
+      Enter presses, Shift+Enter holds, the arrows turn a dial.
+- [ ] « Live » over the lock screen, the phone locked and the deck kept
+      lit (the plugin runs the keys): tap a key on screen: it neither
+      sinks nor vibrates, nothing runs, and the status line says the phone
+      runs the deck's keys; unlocked, the next tap presses and the line
+      clears.
 - [ ] Keys and pages, deck plugged in: hold a key about a third of a
       second, it lifts (and the phone ticks); drag it over another key:
       a bar marks where it lands and the keys in its way slide; drop it:

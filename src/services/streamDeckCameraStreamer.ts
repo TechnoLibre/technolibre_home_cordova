@@ -4,6 +4,7 @@ import { StreamDeckPlugin, DeckInfo, DeckModel } from "../plugins/streamDeckPlug
 import { FaceDetectionPlugin } from "../plugins/faceDetectionPlugin";
 import type { StreamDeckController } from "./streamDeckController";
 import { deckMirror } from "./streamdeck/deckMirror";
+import { deckScreenInput, listenDeckInput, type DeckScreenInput } from "./streamdeck/deckScreenInput";
 
 interface ListenerLike {
     (active: boolean): void;
@@ -155,7 +156,11 @@ export class StreamDeckCameraStreamer {
     private resumeOnVisible = false;
     private visibilityHandler: (() => void) | null = null;
 
-    constructor(private readonly controller: StreamDeckController) {
+    /** screenInput: where the key editor's live view sends its presses; a press there stops the stream too. */
+    constructor(
+        private readonly controller: StreamDeckController,
+        private readonly screenInput: Pick<DeckScreenInput, "addListener"> = deckScreenInput,
+    ) {
         // Self-managed visibility handling. The MediaStream tracks die
         // when the WebView pauses (Android browser policy), and the
         // tick interval keeps firing into a dead video element until
@@ -414,12 +419,13 @@ export class StreamDeckCameraStreamer {
             }),
         );
         // Pressing any key while streaming behaves as a stop — saves
-        // the user from walking back to the phone.
+        // the user from walking back to the phone. A key pressed in the
+        // key editor's live view stops it too.
         this.listeners.push(
-            await StreamDeckPlugin.addListener("keyChanged", (ev) => {
+            await listenDeckInput(StreamDeckPlugin, "keyChanged", (ev) => {
                 if (!ev.pressed) return;
                 this.stop().catch((e) => console.warn("[camera-streamer] stop on key:", e));
-            }),
+            }, this.screenInput),
         );
     }
 
