@@ -832,19 +832,22 @@ les barres qui reviennent après retour, TalkBack qui lit chaque étape,
 les bords en navigation par gestes et la rangée du haut sous une encoche
 sortent en lignes `À LA MAIN :`. N'écrit rien.
 
-### `gallery_viewer` — la galerie en plein écran, par le bouton à deux flèches
+### `gallery_viewer` — la galerie en plein écran, par le bouton à deux flèches, et ↻
 
 | Vérification | Ce qui est prouvé |
 |--------------|-------------------|
-| `menu_page` | Services › « 🖼️ Galerie » : le ⋮ de l'en-tête liste « Recevoir des photos par le réseau » au-dessus de « 🐛 Debug », toujours le dernier ; l'action ouvre l'écran de dépôt sur l'album photo (aucune page ouverte), retour ramène la galerie |
+| `menu_page` | Services › « 🖼️ Galerie » : le ⋮ de l'en-tête liste « Recevoir des photos par le réseau » puis « Rotation automatique » au-dessus de « 🐛 Debug », toujours le dernier ; « Rotation automatique » doit se lire comme une case à cocher (menuitemcheckbox), son état coché, le réglage du téléphone, est journalisé ; « Recevoir » ouvre l'écran de dépôt sur l'album photo (aucune page ouverte), retour ramène la galerie |
 | `plein_ecran` | Services › « 🖼️ Galerie », la première image ouverte : le bouton ⤢ (« Plein écran ») cache l'en-tête « Services › Galerie » et devient ⤡ (« Quitter le plein écran ») ; ⤡ rend l'en-tête et redevient ⤢, la visionneuse toujours ouverte |
 | `retour_quitte_le_plein_ecran` | En plein écran, la touche retour d'Android quitte le plein écran seulement : la visionneuse reste ouverte, son bouton ⤢ revenu |
+| `tourner_90` | ↻ (« Tourner de 90° ») touché deux fois : la visionneuse reste ouverte sur la même image (son compteur inchangé) et le bouton garde son nom, qui ne dit aucun état |
 
-Une galerie sans image met les deux vérifications de la visionneuse de côté : le scénario
+Une galerie sans image met les trois vérifications de la visionneuse de côté : le scénario
 n'en ajoute aucune. Chaque vérification ferme la visionneuse dans son
 propre `finally` (⤡ d'abord si le plein écran est encore là, puis
 « Retour à la mosaïque »). Les barres système cachées en plein écran, puis
-revenues, sortent en ligne `À LA MAIN :`. N'écrit rien.
+revenues, et l'image qui tourne d'un quart de tour par ↻, droite de
+nouveau sur l'image suivante, sortent en lignes `À LA MAIN :`. N'écrit
+rien.
 
 ### `charger_test` — le testeur de chargeur, une mesure sans enregistrer
 
@@ -1670,12 +1673,17 @@ Python standard library only, nothing installed on the phone.
   after back, TalkBack, the edges in gesture navigation and the top row
   under a notch are MANUAL lines. Writes nothing.
 - `gallery_viewer`: Services › « 🖼️ Galerie », its first image opened.
+  The ⋮ menu lists « Recevoir des photos par le réseau » then « Rotation
+  automatique » above « 🐛 Debug »; « Rotation automatique » must read
+  as checkable (menuitemcheckbox), its checked state is logged.
   The ⤢ button (« Plein écran ») hides the heading « Services › Galerie »
   and turns into ⤡ (« Quitter le plein écran »), which gives the heading
   back, the viewer still open; in full screen, Android's back leaves the
-  full screen only. A gallery with no image skips both checks. Each check
-  closes the viewer in its own `finally`. The system bars hidden in full
-  screen, then back, are a MANUAL line. Writes nothing.
+  full screen only; ↻ (« Tourner de 90° ») pressed twice keeps the viewer
+  on the same image and keeps its name. A gallery with no image skips the
+  three viewer checks. Each check closes the viewer in its own `finally`.
+  The system bars hidden in full screen, then back, and the image turning
+  a quarter per ↻ are MANUAL lines. Writes nothing.
 - `charger_test`: the « Testeur de chargeur et de câble » card of Options
   › System resources › USB port, the section opened when folded.
   « Mesurer 30 s » runs one measure, and the card, read without swiping

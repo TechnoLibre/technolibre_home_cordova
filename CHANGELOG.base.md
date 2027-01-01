@@ -1886,6 +1886,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4.5:1 in the eight themes with each accent
 
 ### Fixed
+- **Gallery: ↻ turns the image** — in Applications › Gallery, the viewer's
+  ↻ button (« Rotate 90° ») turns the shown image a quarter clockwise per
+  press, on screen only: the file is not changed, and the next image, or
+  the viewer opened again, starts from its own orientation. Zoom, pan,
+  swipe, double tap and full screen work on the turned image. It used to
+  switch auto-rotation, so on an image already matching the screen it only
+  changed colour. Auto-rotation stays on by default and moves to ⋮ ›
+  « Auto-rotate », a checked item; ↻'s turns add to it.
 - **Stream Deck presses no longer replay at unlock** — with the screen
   off for about a minute, Android's WebView suspends the app's page, and
   the deck presses made meanwhile all ran at once when the phone was
@@ -4702,6 +4710,16 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4,5:1 dans les huit thèmes avec chaque accent
 
 ### Corrigé
+- **Galerie : ↻ tourne l'image** — dans Applications › Galerie, le bouton
+  ↻ de la visionneuse (« Tourner de 90° ») tourne l'image affichée d'un
+  quart de tour horaire à chaque appui, à l'écran seulement : le fichier
+  n'est pas modifié, et l'image suivante, ou la visionneuse rouverte,
+  repart de sa propre orientation. Zoom, déplacement, balayage, double tap
+  et plein écran fonctionnent sur l'image tournée. Il basculait la
+  rotation automatique, si bien que sur une image déjà dans le sens de
+  l'écran il ne changeait que de couleur. La rotation automatique reste
+  activée par défaut et passe dans ⋮ › « Rotation automatique », un
+  élément coché ; les quarts de tour de ↻ s'y ajoutent.
 - **Les appuis du Stream Deck ne rejouent plus au déverrouillage** —
   écran éteint depuis environ une minute, la WebView d'Android suspend la
   page de l'application, et les appuis sur le deck faits entre-temps

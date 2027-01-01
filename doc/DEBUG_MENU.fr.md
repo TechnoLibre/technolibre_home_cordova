@@ -46,7 +46,7 @@ une touche en dehors le ferme. Une action désactivée reste listée avec
 
 | Page | Action |
 |------|--------|
-| Applications › Galerie | Recevoir des photos par le réseau |
+| Applications › Galerie | Recevoir des photos par le réseau (Android) ; Rotation automatique, un réglage coché |
 | Médias | Recevoir par serveur web interne |
 | Un album de la médiathèque | Recevoir par serveur web interne |
 

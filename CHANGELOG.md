@@ -1880,6 +1880,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4.5:1 in the eight themes with each accent
 
 ### Fixed
+- **Gallery: ↻ turns the image** — in Applications › Gallery, the viewer's
+  ↻ button (« Rotate 90° ») turns the shown image a quarter clockwise per
+  press, on screen only: the file is not changed, and the next image, or
+  the viewer opened again, starts from its own orientation. Zoom, pan,
+  swipe, double tap and full screen work on the turned image. It used to
+  switch auto-rotation, so on an image already matching the screen it only
+  changed colour. Auto-rotation stays on by default and moves to ⋮ ›
+  « Auto-rotate », a checked item; ↻'s turns add to it.
 - **Stream Deck presses no longer replay at unlock** — with the screen
   off for about a minute, Android's WebView suspends the app's page, and
   the deck presses made meanwhile all ran at once when the phone was

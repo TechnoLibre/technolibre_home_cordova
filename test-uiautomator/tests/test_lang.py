@@ -115,6 +115,7 @@ class NoPairLeftTest(unittest.TestCase):
         ("uia/note_share.py", "Imprimer / PDF"),
         ("scenarios/hardware.py", "Capteur de profondeur (ToF / lidar)"),
         ("scenarios/hardware.py", r"^\d+ / \d+$"),
+        ("scenarios/gallery_viewer.py", r"^\d+ / \d+$"),
         ("uia/streamdeck_keys.py", "Lecture / pause"),
         ("uia/streamdeck_keys.py", "Play / pause"),
     }

@@ -22,6 +22,14 @@ import {
 import type { NoteTarget } from "../../../services/gallery/receivedPhotos";
 import { formatDateTime } from "../../../services/note/noteFileEntry";
 import { DROP_PHOTOS_ROUTE } from "../../../services/media/mediaDrop";
+import {
+    autoRotation,
+    imageBox,
+    nextQuarterTurn,
+    totalRotation,
+    turnPan,
+} from "../../../services/gallery/viewerRotation";
+import type { QuarterTurn } from "../../../services/gallery/viewerRotation";
 
 import { BackEntry } from "../../chat/chatBackEntry";
 import { HeadingComponent } from "../../heading/heading_component";
@@ -90,12 +98,16 @@ interface State {
     chrome:        boolean;
     /** When true, the viewer auto-rotates landscape photos in a
      *  portrait viewport (and vice versa) so the image fills the
-     *  screen without being letterboxed. User-toggleable, persisted
-     *  in localStorage. */
+     *  screen without being letterboxed. The ⋮ menu's « Rotation
+     *  automatique » toggles it, persisted in localStorage. */
     autoRotate:    boolean;
-    /** Rotation applied to the current image (0 or 90 degrees).
-     *  Recomputed every time a new image loads or the toggle flips. */
-    imageRotation: number;
+    /** The current image's automatic rotation (autoRotation), 0 while
+     *  auto-rotation is off; recomputed when an image loads, the
+     *  viewer is measured again or the setting flips. */
+    autoTurn:      QuarterTurn;
+    /** The quarter turns ↻ added to the current image, on screen only;
+     *  0 again for each image shown and when the viewer closes. */
+    manualTurn:    QuarterTurn;
     /** Pixel size of the viewer area minus the caption strip — used
      *  to size the rotated image's box so its rotated bounding box
      *  fills the available area. Updated on each image load. */
@@ -125,9 +137,15 @@ interface State {
  * then the note opens; a failure is said in the dialog and changes no
  * note. Escape or « Annuler » closes it and gives the focus back.
  *
- * The ⋮ menu offers « Recevoir des photos par le réseau » on Android: the
- * drop page on the photo album. The album's files are never deleted from
- * here.
+ * The viewer's ↻ turns the shown image a quarter clockwise, on screen
+ * only: the file is never changed, and each image shown starts again from
+ * its own orientation. Auto-rotation turns a landscape image in a portrait
+ * viewer, and the reverse, so it fills the screen; ↻'s turns add to it.
+ *
+ * The ⋮ menu offers « Recevoir des photos par le réseau » on Android (the
+ * drop page on the photo album), then « Rotation automatique », a setting
+ * on by default and kept in localStorage. The album's files are never
+ * deleted from here.
  */
 export class ApplicationsGalleryComponent extends EnhancedComponent {
     static template = xml`
@@ -209,9 +227,8 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
                         t-esc="state.fullscreen ? '⤡' : '⤢'"/>
                 <button t-if="state.chrome"
                         class="gallery__viewer__btn gallery__viewer__btn--rotate"
-                        t-att-class="{ 'gallery__viewer__btn--rotate-on': state.autoRotate }"
-                        t-att-aria-label="state.autoRotate ? t('aria.autorotate_on') : t('aria.autorotate_off')"
-                        t-on-click="toggleAutoRotate">↻</button>
+                        t-att-aria-label="t('aria.gallery_rotate')"
+                        t-on-click="rotateQuarter">↻</button>
                 <button t-if="state.chrome"
                         class="gallery__viewer__btn gallery__viewer__btn--close"
                         t-att-aria-label="t('aria.back_to_grid')"
@@ -359,7 +376,8 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
             ty: 0,
             chrome: true,
             autoRotate,
-            imageRotation: 0,
+            autoTurn: 0,
+            manualTurn: 0,
             viewerW: 0,
             viewerH: 0,
             fullscreen: false,
@@ -438,10 +456,28 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         });
     }
 
-    /** The ⋮ menu's page actions: receiving photos from a computer, on Android. */
+    /**
+     * The ⋮ menu's page actions: receiving photos from a computer, on
+     * Android, then the « Rotation automatique » setting, checked while on.
+     */
     get headingActions(): HeadingAction[] {
-        if (!mediaDropAvailable()) return [];
-        return [{ id: "gallery-receive", label: this.t("media.drop.photos_title"), onSelect: () => this.navigate(DROP_PHOTOS_ROUTE) }];
+        const actions: HeadingAction[] = [];
+        if (mediaDropAvailable()) {
+            actions.push({
+                id: "gallery-receive",
+                label: this.t("media.drop.photos_title"),
+                icon: "receive",
+                onSelect: () => this.navigate(DROP_PHOTOS_ROUTE),
+            });
+        }
+        actions.push({
+            id: "gallery-auto-rotate",
+            label: this.t("gallery.auto_rotate"),
+            icon: "autoRotate",
+            checked: this.state.autoRotate,
+            onSelect: () => this.toggleAutoRotate(),
+        });
+        return actions;
     }
 
     private _emitDeckPageActive(active: boolean) {
@@ -735,7 +771,7 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         if (idx < 0 || idx >= this.itemCount) return;
         this.state.fullscreenIdx = idx;
         this._viewing();
-        this._resetZoom();
+        this._resetView();
         // Each new viewing session starts with the chrome visible —
         // the user opted in to fullscreen by tapping a tile, they
         // need the close button at hand. Within a session, prev/next
@@ -749,7 +785,7 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
             this._fullscreenEntry.dispose({ goBack: true });
         }
         this.state.fullscreenIdx = -1;
-        this._resetZoom();
+        this._resetView();
     }
 
     /** The ⤢ button: the viewer covers the whole window and the system
@@ -781,7 +817,7 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     prev() {
         if (this.state.fullscreenIdx > 0) {
             this.state.fullscreenIdx--;
-            this._resetZoom();
+            this._resetView();
             this._viewing();
         }
     }
@@ -789,7 +825,7 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
     next() {
         if (this.state.fullscreenIdx < this.itemCount - 1) {
             this.state.fullscreenIdx++;
-            this._resetZoom();
+            this._resetView();
             this._viewing();
         }
     }
@@ -803,37 +839,37 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         }
     }
 
+    /** The rotation the viewer shows: the automatic one plus ↻'s. */
+    get shownRotation(): QuarterTurn {
+        return totalRotation(this.state.autoTurn, this.state.manualTurn);
+    }
+
     /** Inline style for the fullscreen <img>. Drives both the box
-     *  dimensions (so a rotated image's bounding box matches the
-     *  viewer area, no overflow) and the transform stack (translate
-     *  first → rotation → scale, applied right-to-left so pan stays
-     *  in screen pixels and zoom centres on the rotated content). */
+     *  dimensions (imageBox: swapped at 90 and 270 so the turned box
+     *  fits the viewer area, no overflow) and the transform stack
+     *  (translate first → rotation → scale, applied right-to-left so
+     *  pan stays in screen pixels and zoom centres on the rotated
+     *  content, whatever the rotation). */
     get imageTransform(): string {
-        const rot = this.state.imageRotation;
+        const rot = this.shownRotation;
         const tf = `translate(${this.state.tx}px, ${this.state.ty}px) `
                  + `rotate(${rot}deg) `
                  + `scale(${this.state.scale})`;
-        const captionPx = ApplicationsGalleryComponent.CAPTION_PX;
-        let boxW: string;
-        let boxH: string;
-        if (rot === 0) {
-            boxW = `100%`;
-            boxH = `calc(100% - ${captionPx}px)`;
-        } else {
-            // Swap so the rotated bounding box matches the viewer
-            // area. We need pixel values here because percentages
-            // refer to parent width/height respectively — there's no
-            // way to say "width = parent's height" in pure CSS.
-            // Falls back to 100%/calc on first paint before the
-            // first measurement lands.
-            const w = this.state.viewerH || 0;
-            const h = this.state.viewerW || 0;
-            boxW = w > 0 ? `${w - captionPx}px` : `calc(100% - ${captionPx}px)`;
-            boxH = h > 0 ? `${h}px` : `100%`;
-        }
-        return `width: ${boxW}; height: ${boxH}; `
+        const box = imageBox(
+            rot, this.state.viewerW, this.state.viewerH, ApplicationsGalleryComponent.CAPTION_PX,
+        );
+        return `width: ${box.width}; height: ${box.height}; `
              + `transform: ${tf}; `
              + `transition: transform 0ms;`;
+    }
+
+    /** The ↻ button: the shown image turns a quarter clockwise, on
+     *  screen only. The zoom stays and the pan turns with the image. */
+    rotateQuarter(): void {
+        this.state.manualTurn = nextQuarterTurn(this.state.manualTurn);
+        const pan = turnPan(this.state.tx, this.state.ty);
+        this.state.tx = pan.tx;
+        this.state.ty = pan.ty;
     }
 
     /** Fired by the <img> on every successful load (each navigation
@@ -846,6 +882,8 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         this._updateRotationFor(img);
     }
 
+    /** The ⋮ menu's « Rotation automatique »: flips and persists the
+     *  setting, then re-evaluates the open image; ↻'s turns stay. */
     toggleAutoRotate(): void {
         this.state.autoRotate = !this.state.autoRotate;
         try {
@@ -876,30 +914,12 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         this.state.viewerH = el.clientHeight;
     }
 
+    /** Sets the automatic rotation of img from its natural size and the
+     *  measured viewer; 0 while auto-rotation is off. */
     private _updateRotationFor(img: HTMLImageElement): void {
-        if (!this.state.autoRotate) {
-            this.state.imageRotation = 0;
-            return;
-        }
-        const iw = img.naturalWidth;
-        const ih = img.naturalHeight;
-        if (!iw || !ih) {
-            this.state.imageRotation = 0;
-            return;
-        }
-        const vw = this.state.viewerW;
-        const vh = this.state.viewerH;
-        // Both areas have an orientation. Mismatch = rotate 90 to
-        // align them; equal = no rotation. Square images (ratio ≈ 1)
-        // are left unrotated since there is nothing to gain.
-        const imgLandscape = iw > ih;
-        const viewerLandscape = vw > vh;
-        const square = Math.abs(iw - ih) / Math.max(iw, ih) < 0.05;
-        if (square || imgLandscape === viewerLandscape) {
-            this.state.imageRotation = 0;
-        } else {
-            this.state.imageRotation = 90;
-        }
+        this.state.autoTurn = this.state.autoRotate
+            ? autoRotation(img.naturalWidth, img.naturalHeight, this.state.viewerW, this.state.viewerH)
+            : 0;
     }
 
     onTouchStart(ev: TouchEvent) {
@@ -914,6 +934,14 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         }
         const t = ev.touches[0];
         if (!t) return;
+        // A finger on one of the viewer's buttons (↻, ‹, ›, ×, ⤢) leaves
+        // the gestures to its click: ↻ pressed several times in a row
+        // neither zooms as a double tap nor counts as a first tap.
+        if ((ev.target as Element | null)?.closest?.("button")) {
+            this._lastTapAt = 0;
+            this._gesture = "idle";
+            return;
+        }
         // Double-tap → toggle 1× ↔ 2×. Detected on the *second*
         // touchstart whose timestamp + position fall inside the
         // double-tap window. We bail early so the swipe machine
@@ -1025,16 +1053,21 @@ export class ApplicationsGalleryComponent extends EnhancedComponent {
         }
     }
 
+    /** Back to 1×, centred; the rotation stays (a double tap). */
     private _resetZoom() {
         this.state.scale = 1;
         this.state.tx = 0;
         this.state.ty = 0;
-        // Each new image starts unrotated; onImageLoad recomputes
-        // immediately after the natural size lands. Clearing here
-        // (instead of leaving the previous image's rotation) avoids
-        // a brief flash where a portrait shot inherits a rotation
-        // from a landscape predecessor.
-        this.state.imageRotation = 0;
+    }
+
+    /** A new image, or the viewer closed: 1×, centred and unrotated.
+     *  onImageLoad sets the automatic rotation once the natural size
+     *  lands; clearing it here keeps a portrait image from showing
+     *  a moment with the rotation of a landscape one before it. */
+    private _resetView() {
+        this._resetZoom();
+        this.state.autoTurn = 0;
+        this.state.manualTurn = 0;
     }
 
 }
