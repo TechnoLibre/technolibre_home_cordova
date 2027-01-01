@@ -1980,6 +1980,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   vide est refusé. Les libellés « Conserver les identifiants actuels »,
   « Mot de passe » et « Clé privée SSH » et les boutons du formulaire
   suivent la langue de l'app
+- **Le profil Mixte du Stream Deck sépare les notes de la musique** — sur
+  le Neo, le Plus et le Mini, la page 1 porte les touches de note, la
+  page 2 la lecture et le volume, la page 3 aléatoire et répéter devant
+  les albums, la touche de page de la dernière ramenant à la première ;
+  sur les decks de 15 et de 32 touches (Stream Deck v1 et v2, MK.2, XL et
+  XL v2), chaque groupe prend une rangée de la page unique. Les
+  dispositions déjà enregistrées restent telles quelles, et un deck qui
+  n'en a aucune montre toujours le profil Notes
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
   relance** — il installe le JDK avec lequel le projet compile (21) et la
   plateforme et les build-tools de `compileSdkVersion` (36) au lieu de

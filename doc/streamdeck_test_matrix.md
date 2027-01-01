@@ -109,6 +109,12 @@ Plus, Neo.
       « Undo » puts it back, still chosen. With a keyboard, hold Alt and
       → on the first key of a row: it steps one slot per repeat up to
       the row's end, never back, and stays chosen.
+- [ ] (Neo, Plus, Mini) Apply Mixed: page 1 holds only the note keys,
+      page 2 the transport and the volume, page 3 shuffle and repeat
+      before the albums; the page key of page 3 leads back to page 1.
+      On the 15- and 32-key decks (v1, v2, MK.2, XL, XL v2), one page:
+      the notes, the transport, then shuffle and repeat ahead of the
+      albums, each on its own row.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while

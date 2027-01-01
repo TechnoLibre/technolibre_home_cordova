@@ -1764,6 +1764,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   an empty password or key is refused. The form's « Keep current
   credentials », « Password » and « SSH private key » labels and its
   buttons follow the app's language
+- **Stream Deck Mixed profile keeps notes and music apart** — on the Neo,
+  the Plus and the Mini, page 1 holds the note keys, page 2 the transport
+  and the volume, page 3 shuffle and repeat before the albums, the page
+  key of the last page leading back to the first; on the 15- and 32-key
+  decks (Stream Deck v1 and v2, MK.2, XL and XL v2) each group takes a
+  row of the single page. Layouts already saved stay as they are, and a
+  deck with none still shows the Notes profile
 - **`install-android.sh` installs on apt, dnf, pacman and zypper, and runs
   again** — it installs the JDK the project compiles with (21) and the
   platform and build-tools of `compileSdkVersion` (36) instead of Java 17
@@ -4623,6 +4630,14 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   vide est refusé. Les libellés « Conserver les identifiants actuels »,
   « Mot de passe » et « Clé privée SSH » et les boutons du formulaire
   suivent la langue de l'app
+- **Le profil Mixte du Stream Deck sépare les notes de la musique** — sur
+  le Neo, le Plus et le Mini, la page 1 porte les touches de note, la
+  page 2 la lecture et le volume, la page 3 aléatoire et répéter devant
+  les albums, la touche de page de la dernière ramenant à la première ;
+  sur les decks de 15 et de 32 touches (Stream Deck v1 et v2, MK.2, XL et
+  XL v2), chaque groupe prend une rangée de la page unique. Les
+  dispositions déjà enregistrées restent telles quelles, et un deck qui
+  n'en a aucune montre toujours le profil Notes
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
   relance** — il installe le JDK avec lequel le projet compile (21) et la
   plateforme et les build-tools de `compileSdkVersion` (36) au lieu de

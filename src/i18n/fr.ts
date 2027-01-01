@@ -2116,7 +2116,7 @@ export const translations: Record<string, string> = {
   "streamdeck.keys.profile.mixed": "Mixte",
   "streamdeck.keys.profile_hint.notes": "Nouvelle note et galerie ; vidéo, audio et lieu dans une note",
   "streamdeck.keys.profile_hint.music": "Lecture, volume, aléatoire, répéter et les premiers albums",
-  "streamdeck.keys.profile_hint.mixed": "Notes et lecture sur le même deck",
+  "streamdeck.keys.profile_hint.mixed": "Les notes d'abord, puis la lecture et les albums ; aléatoire et répéter à part",
   "streamdeck.keys.apply_title": "Appliquer le profil {profile} ?",
   "streamdeck.keys.apply_text": "Remplace toutes les pages du {name}. Les albums sont pris dans l'ordre de la bibliothèque.",
   "streamdeck.keys.apply": "Appliquer",
