@@ -62,6 +62,35 @@
 		gap: 0.5rem;
 	}
 
+	&__dest {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		margin: 0;
+		padding: 0.75rem;
+		border: 1px solid var(--section-border-color);
+		border-radius: 0.75rem;
+	}
+
+	&__dest-choice {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 48px;
+		cursor: pointer;
+
+		input {
+			width: 1.5rem;
+			height: 1.5rem;
+			accent-color: var(--accent-color);
+		}
+	}
+
+	&__dest &__hint {
+		margin-left: 2.25rem;
+		font-size: 0.9rem;
+	}
+
 	&__label {
 		margin: 0.5rem 0 0;
 		font-size: 0.95rem;

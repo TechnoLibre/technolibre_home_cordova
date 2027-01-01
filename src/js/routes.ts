@@ -142,6 +142,7 @@ export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/media/import/share", component: MediaImportComponent },
 	{ pathname: "/media/import/album/:id", component: MediaImportComponent },
 	{ pathname: "/media/import", component: MediaImportComponent },
+	{ pathname: "/media/drop/photos", component: MediaDropComponent },
 	{ pathname: "/media/drop/album/:id", component: MediaDropComponent },
 	{ pathname: "/media/drop", component: MediaDropComponent },
 	{ pathname: "/media/album/:id", component: MediaAlbumComponent },

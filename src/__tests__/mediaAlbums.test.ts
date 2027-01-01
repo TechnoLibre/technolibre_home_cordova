@@ -6,15 +6,20 @@ import { fileURLToPath } from "node:url";
 
 // The suite's Owl stub renders nothing: this file mounts the media pages on the real Owl
 vi.mock("@odoo/owl", async () => await import("../testing/realOwl"));
+const heading = vi.hoisted(() => ({ last: null as { props: { actions?: HeadingAction[] } } | null }));
 vi.mock("../components/heading/heading_component", async () => {
     const { Component, xml } = await import("@odoo/owl");
     class HeadingComponent extends Component {
         static template = xml`<div class="heading-stub"/>`;
+        setup() {
+            heading.last = this as unknown as { props: { actions?: HeadingAction[] } };
+        }
     }
     return { HeadingComponent };
 });
 
 import { EventBus, mount } from "@odoo/owl";
+import type { HeadingAction } from "../components/heading/heading_actions";
 import { Capacitor } from "@capacitor/core";
 import { MediaAlbumsComponent } from "../components/media/albums/media_albums_component";
 import { MediaAlbumComponent } from "../components/media/album/media_album_component";
@@ -319,6 +324,18 @@ describe("media albums page", () => {
         expect(navigations).toEqual(["/media/drop"]);
     });
 
+    it("the ⋮ menu offers « Recevoir par serveur web interne », a writable root or not: the photo album needs none", async () => {
+        await mountAlbums(fakeLibrary([PHONE, { ...R, writable: false }], [DISC_2]));
+        expect((heading.last!.props.actions ?? []).map((a) => a.id)).toEqual(["media-drop"]);
+        unmount();
+        await mountAlbums(fakeLibrary([PHONE, R], [DISC_2]));
+        const actions = heading.last!.props.actions ?? [];
+        expect(actions.map((a) => [a.id, a.label])).toEqual([["media-drop", t("media.drop.receive_action")]]);
+        actions[0].onSelect();
+        expect(navigations).toEqual(["/media/drop"]);
+        expect(fr["media.drop.receive_action"]).toBe("Recevoir par serveur web interne");
+    });
+
     it("the drop entry reads « Par serveur web interne »: the computer sends through the phone's own server", () => {
         expect(fr["media.drop.title"]).toBe("Par serveur web interne");
         expect(en["media.drop.title"]).toBe("Through the internal web server");
@@ -588,6 +605,18 @@ describe("media album page", () => {
         const button = host.querySelector<HTMLButtonElement>("#media-album-drop")!;
         expect(button.textContent).toBe(t("media.drop.title"));
         button.click();
+        expect(navigations).toEqual([`/media/drop/album/${DISC}`]);
+    });
+
+    it("album page: the ⋮ menu offers the drop page on this album", async () => {
+        window.history.pushState({}, "", `/media/album/${DISC}`);
+        await mountAlbum(fakeLibrary([{ ...R, writable: false }], [DISC_2], [track("2 b.flac")]));
+        expect(heading.last!.props.actions ?? []).toEqual([]);
+        unmount();
+        await mountAlbum(fakeLibrary([R], [DISC_2], [track("2 b.flac")]));
+        const actions = heading.last!.props.actions ?? [];
+        expect(actions.map((a) => a.label)).toEqual([t("media.drop.receive_action")]);
+        actions[0].onSelect();
         expect(navigations).toEqual([`/media/drop/album/${DISC}`]);
     });
 

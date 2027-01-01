@@ -20,9 +20,12 @@ import java.util.Map;
  * sessionStorage (gone with the tab, never sent by the browser on its own,
  * unlike a cookie), then sends the files one PUT at a time from a queue,
  * with each file's percentage and an abort for the current one. Before each
- * PUT it refuses, without sending it, a file whose extension is no media of
- * EXTENSIONS, or whose size passes the limits the login answered or the
- * free space less RESERVE; the server checks the same again.
+ * PUT it refuses, without sending it, a file whose extension is not one
+ * the login answered (EXTENSIONS before a login: music and video), or
+ * whose size passes the limits the login answered or the free space less
+ * RESERVE; the server checks the same again. The login's kind, « media » or
+ * « photos », sets the album's label, the file picker's types and the
+ * choice text, so the page says which album receives and what it accepts.
  *
  * Only a 401 ends the session in the page. A state poll or a login that
  * gets no answer (the computer's Wi-Fi dropping for a moment) keeps the
@@ -63,6 +66,7 @@ final class DropPage {
                 "Connection to the phone lost: trying again every 5 seconds. "
                         + "If the page was closed on the phone, open it again.");
         both(fr, en, "album", "Album :", "Album:");
+        both(fr, en, "album_photos", "Album photo du téléphone :", "Phone photo album:");
         both(fr, en, "limits", "Au plus {file} par fichier, {batch} et {files} fichiers en tout.",
                 "At most {file} per file, {batch} and {files} files in all.");
         both(fr, en, "free", "Libre sur le téléphone : {free}", "Free on the phone: {free}");
@@ -72,6 +76,8 @@ final class DropPage {
                 "Without an upload, the page closes in {min} min.");
         both(fr, en, "choose", "Choisir des fichiers audio ou vidéo, ou les déposer ici",
                 "Choose audio or video files, or drop them here");
+        both(fr, en, "choose_photos", "Choisir des photos (JPEG, PNG, WebP, HEIC, GIF), ou les déposer ici",
+                "Choose photos (JPEG, PNG, WebP, HEIC, GIF), or drop them here");
         both(fr, en, "cancel_one", "Annuler", "Cancel");
         both(fr, en, "cancel_all", "Tout annuler", "Cancel all");
         both(fr, en, "finish", "Terminer", "Finish");
@@ -83,6 +89,8 @@ final class DropPage {
         both(fr, en, "state_saved", "Enregistré : {name}", "Saved: {name}");
         both(fr, en, "reason_not_media", "Refusé : ce n'est pas un fichier audio ou vidéo.",
                 "Refused: not an audio or video file.");
+        both(fr, en, "reason_not_image", "Refusé : ce n'est pas une photo JPEG, PNG, WebP, HEIC ou GIF.",
+                "Refused: not a JPEG, PNG, WebP, HEIC or GIF photo.");
         both(fr, en, "reason_type_mismatch", "Refusé : l'extension ne correspond pas au contenu.",
                 "Refused: the extension does not match the content.");
         both(fr, en, "reason_name_taken", "Refusé : ce nom est déjà pris trop de fois.",
@@ -143,13 +151,13 @@ final class DropPage {
                 + "<p id=\"login-msg\" class=\"msg\" role=\"alert\"></p>\n"
                 + "</section>\n"
                 + "<section id=\"drop\" hidden>\n"
-                + "<p><span data-t=\"album\"></span> <strong id=\"album\"></strong></p>\n"
+                + "<p><span id=\"album-label\" data-t=\"album\"></span> <strong id=\"album\"></strong></p>\n"
                 + "<p id=\"limits\"></p>\n"
                 + "<p id=\"free\"></p>\n"
                 + "<p id=\"sent\"></p>\n"
                 + "<p id=\"closes\"></p>\n"
                 + "<p id=\"lost\" class=\"msg\" role=\"status\"></p>\n"
-                + "<label id=\"zone\" class=\"zone\"><span data-t=\"choose\"></span>"
+                + "<label id=\"zone\" class=\"zone\"><span id=\"choose\" data-t=\"choose\"></span>"
                 + "<input id=\"files\" type=\"file\" multiple accept=\"audio/*,video/*\"></label>\n"
                 + "<ul id=\"queue\" aria-live=\"polite\"></ul>\n"
                 + "<div class=\"actions\">\n"
@@ -234,6 +242,10 @@ final class DropPage {
             + "  function showDrop() {\n"
             + "    $(\"login\").hidden = true;\n"
             + "    $(\"drop\").hidden = false;\n"
+            + "    var photos = info.kind === \"photos\";\n"
+            + "    show($(\"album-label\"), tr(photos ? \"album_photos\" : \"album\"));\n"
+            + "    show($(\"choose\"), tr(photos ? \"choose_photos\" : \"choose\"));\n"
+            + "    $(\"files\").accept = photos ? \"image/*,.heic,.heif\" : \"audio/*,video/*\";\n"
             + "    show($(\"album\"), info.album);\n"
             + "    show($(\"limits\"), tr(\"limits\", {file: size(info.maxFileBytes), batch: size(info.maxBatchBytes),\n"
             + "      files: MAX_FILES}));\n"
@@ -266,8 +278,8 @@ final class DropPage {
             + "    api(\"POST\", \"/api/login\", {code: code}, function (status, json) {\n"
             + "      if (status === 200) {\n"
             + "        token = json.token;\n"
-            + "        info = {album: json.album, maxFileBytes: json.maxFileBytes, maxBatchBytes: json.maxBatchBytes,\n"
-            + "          freeBytes: json.freeBytes};\n"
+            + "        info = {album: json.album, kind: json.kind, extensions: json.extensions,\n"
+            + "          maxFileBytes: json.maxFileBytes, maxBatchBytes: json.maxBatchBytes, freeBytes: json.freeBytes};\n"
             + "        try { sessionStorage.setItem(KEY, JSON.stringify({token: token, info: info})); } catch (x) { /* storage off */ }\n"
             + "        show(msg, \"\");\n"
             + "        showDrop();\n"
@@ -285,16 +297,17 @@ final class DropPage {
             + "    });\n"
             + "  });\n"
             + "\n"
-            + "  function mediaOrBare(name) {\n"
+            + "  function takenOrBare(name) {\n"
             + "    var dot = name.lastIndexOf(\".\");\n"
             + "    if (dot <= 0) return true;\n"
             + "    var ext = name.slice(dot + 1);\n"
             + "    if (!/^[A-Za-z0-9]{1,16}$/.test(ext) || !/[A-Za-z]/.test(ext)) return true;\n"
-            + "    return EXT.indexOf(ext.toLowerCase()) >= 0;\n"
+            + "    var taken = info.extensions && info.extensions.length ? info.extensions : EXT;\n"
+            + "    return taken.indexOf(ext.toLowerCase()) >= 0;\n"
             + "  }\n"
             + "\n"
             + "  function check(file) {\n"
-            + "    if (!mediaOrBare(file.name)) return \"not_media\";\n"
+            + "    if (!takenOrBare(file.name)) return info.kind === \"photos\" ? \"not_image\" : \"not_media\";\n"
             + "    if (file.size > info.maxFileBytes) return \"too_large\";\n"
             + "    if (files >= MAX_FILES || sent + file.size > info.maxBatchBytes) return \"batch_full\";\n"
             + "    if (free !== null && file.size > free - RESERVE) return \"no_space\";\n"

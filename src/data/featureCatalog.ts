@@ -2725,6 +2725,33 @@ export const FEATURE_TREE: FeatureNode[] = [
                 ],
             },
             {
+                id: "gallery.received",
+                label: { en: "Received photos", fr: "Photos reçues" },
+                description: {
+                    en: "The photos received by the drop page show first in the gallery, and go into a new or existing note.",
+                    fr: "Les photos reçues par la page de dépôt s'affichent en tête de la galerie et vont dans une note nouvelle ou existante.",
+                },
+                status: "experimental",
+                howItWorks: {
+                    en: "ReceivedPhotos.list reads MediaStore for the rows of Pictures/ERPLibre/ owned by the app (no permission from Android 10, never READ_MEDIA_IMAGES; below Android 10, with no owner recorded, every image in the folder, through the storage grant), newest first. Thumbnails are made natively (NoteFile.thumbnail, 384 px) once a tile nears the screen, two at a time; the viewer shows JPEG, PNG, WebP and GIF from the album's content URI and HEIC/HEIF through a 2048 px JPEG. « Ajouter à une note » (viewer, or multi-select in the mosaic) copies each photo with NoteFile.copyIn into notes/<noteId>/ and adds a photo entry exactly as a picked picture without a lasting permission (getNewLinkedEntry + copyPickedIntoApp), then opens the note.",
+                    fr: "ReceivedPhotos.list lit dans MediaStore les lignes de Pictures/ERPLibre/ qui appartiennent à l'appli (aucune autorisation dès Android 10, jamais READ_MEDIA_IMAGES ; sous Android 10, faute de propriétaire retenu, toute image du dossier, par l'autorisation de stockage), les plus récentes d'abord. Les miniatures sont faites en natif (NoteFile.thumbnail, 384 px) quand une tuile approche de l'écran, deux à la fois ; la visionneuse montre JPEG, PNG, WebP et GIF depuis l'URI content de l'album et HEIC/HEIF par un JPEG de 2048 px. « Ajouter à une note » (visionneuse, ou sélection multiple dans la mosaïque) copie chaque photo par NoteFile.copyIn dans notes/<noteId>/ et ajoute une entrée photo exactement comme une image choisie sans autorisation durable (getNewLinkedEntry + copyPickedIntoApp), puis ouvre la note.",
+                },
+                dependsOn: ["gallery.page", "media.drop-photos"],
+                demo: { kind: "route", url: "/applications/gallery" },
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosQuery.java",
+                    "src/plugins/receivedPhotosPlugin.ts",
+                    "src/services/gallery/receivedPhotos.ts",
+                    "src/components/applications/gallery/applications_gallery_component.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/ReceivedPhotosQueryTest.java",
+                    "src/__tests__/receivedPhotos.test.ts",
+                    "src/__tests__/galleryReceived.test.ts",
+                ],
+            },
+            {
                 id: "gallery.streamdeck-remote",
                 label: {
                     en: "Stream Deck remote",
@@ -8347,6 +8374,32 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/utils/webViewUtils.ts",
                 ],
                 tests: ["src/__tests__/webViewUtils.test.ts"],
+            },
+            {
+                id: "ui.heading-actions",
+                label: { en: "Page actions in the ⋮ menu", fr: "Actions de la page dans le menu ⋮" },
+                description: {
+                    en: "A page lists its own actions in the heading's ⋮ menu, above Debug.",
+                    fr: "Une page liste ses propres actions dans le menu ⋮ de l'en-tête, au-dessus de Debug.",
+                },
+                status: "stable",
+                howItWorks: {
+                    en: "HeadingComponent takes an `actions` prop (HeadingAction: id, label, onSelect, "
+                        + "disabled) and lists it above « Debug », always last. The menu focuses its first "
+                        + "item on opening; arrows, Home and End move, Escape closes and refocuses ⋮, a "
+                        + "touch outside closes it.",
+                    fr: "HeadingComponent prend une propriété `actions` (HeadingAction : id, label, "
+                        + "onSelect, disabled) et la liste au-dessus de « Debug », toujours le dernier. Le "
+                        + "menu met le focus sur son premier élément à l'ouverture ; les flèches, Début et "
+                        + "Fin le déplacent, Échap ferme et rend le focus à ⋮, une touche en dehors le ferme.",
+                },
+                demo: { kind: "route", url: "/media" },
+                files: [
+                    "src/components/heading/heading_component.ts",
+                    "src/components/heading/heading_actions.ts",
+                    "src/components/heading/heading_component.scss",
+                ],
+                tests: ["src/__tests__/headingActions.test.ts"],
             },
             {
                 id: "ui.keyboard-inset",
@@ -15582,8 +15635,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "media.drop",
                 label: { en: "Drop through the internal web server", fr: "Dépôt par serveur web interne" },
                 description: {
-                    en: "« Through the internal web server »: a temporary HTTPS page on the phone's Wi-Fi address, through which a computer's browser sends audio and video files to an album; its certificate is made at each opening, its key held in memory only, and a -PnoMediaDrop build carries no server.",
-                    fr: "« Par serveur web interne » : une page HTTPS temporaire sur l'adresse Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des fichiers audio et vidéo dans un album ; son certificat est fait à chaque ouverture, sa clé tenue en mémoire seulement, et une construction -PnoMediaDrop ne porte aucun serveur.",
+                    en: "« Through the internal web server »: a temporary HTTPS page on the phone's Wi-Fi address, through which a computer's browser sends audio and video files to an album, or photos to the photo album; its certificate is made at each opening, its key held in memory only, and a -PnoMediaDrop build carries no server.",
+                    fr: "« Par serveur web interne » : une page HTTPS temporaire sur l'adresse Wi-Fi du téléphone, par laquelle le navigateur d'un ordinateur envoie des fichiers audio et vidéo dans un album, ou des photos dans l'album photo ; son certificat est fait à chaque ouverture, sa clé tenue en mémoire seulement, et une construction -PnoMediaDrop ne porte aucun serveur.",
                 },
                 howItWorks: {
                     en: "DropServers.open makes an EC P-256 certificate for the phone's Wi-Fi IPv4 address, its key held in memory only, and listens on that address alone, port 8743 or a free one. DropServer answers one HTTP/1.1 request per connection: the Host header must name that address and port, and under /api/ an Origin or Sec-Fetch-Site naming another site is refused. The 6-digit code is spent by the first login (POST /api/login, JSON only), which opens the only session: a 43-character token kept in the browser tab's sessionStorage; from then on, connections from any other address are closed at accept. Five wrong codes, each answered after 1 s, close the page. Each PUT /api/files/<name> is checked before its body (token, name, media extension, size limits, free space, one upload at a time), then streamed in 64 KiB buffers to the album through the import's checks (type by its bytes, unique name, bounds during the copy); a cut upload deletes its part file. At most 16 connections, 4 per address, 8 handlers, 10 s for a TLS handshake and a request head. The page closes after 10 minutes without a login or an upload byte, on « Finish », or from the phone; nothing is kept but the saved files. MediaDropPlugin opens the page only on a tap of « Open the drop page », on a Wi-Fi network with an IPv4 address (WifiLink.read); a VPN opens it all the same, with a warning that the computer may not reach it. A ConnectivityManager callback stops it when that network is lost or loses the address, and it also stops when the app leaves the foreground, when its screen is left and when the plugin is destroyed; openings and stops run on one worker thread. The screen shows the address, its QR code (the address only, never the code), the code in two groups of three, the fingerprint in 4 lines of 8, the countdown and the files received, and keeps the phone's screen on while the page is open, leaving the person's own keep-awake setting as it was.",
@@ -15629,6 +15682,41 @@ export const FEATURE_TREE: FeatureNode[] = [
                 demo: { kind: "route", url: "/media/drop" },
                 permissions: ["internet", "wifi_state"],
                 dependsOn: ["media.import"],
+            },
+            {
+                id: "media.drop-photos",
+                label: { en: "Receive photos over the network", fr: "Recevoir des photos par le réseau" },
+                description: {
+                    en: "The drop page writes photos into the phone's photo album « Pictures/ERPLibre », opened from the gallery's ⋮ menu or chosen on the drop screen and in Options › Media library.",
+                    fr: "La page de dépôt écrit des photos dans l'album photo du téléphone « Pictures/ERPLibre », ouverte depuis le menu ⋮ de la galerie ou choisie sur l'écran de dépôt et dans Options › Bibliothèque média.",
+                },
+                howItWorks: {
+                    en: "start({target: {photos: true}}) opens the page on a PhotoSink: the login answers kind « photos » and the extensions the page checks and offers (image/*). MediaSniff.image recognises JPEG, PNG, WebP, HEIC/HEIF and GIF by their first bytes; of(), which the music albums read, never answers an image, so each album refuses the other's files. PhotoWriter checks the head, PhotoKinds.typed the name and ImportNames.unique a free one, then MediaStorePhotos inserts a MediaStore row of the app's own (RELATIVE_PATH Pictures/ERPLibre/, IS_PENDING 1), writes and syncs it, and publishes it; any failure deletes the row. Android 7 to 9 write a file of the public Pictures folder after the WRITE_EXTERNAL_STORAGE grant asked by start.",
+                    fr: "start({target: {photos: true}}) ouvre la page sur un PhotoSink : la connexion répond le genre « photos » et les extensions que la page vérifie et offre (image/*). MediaSniff.image reconnaît JPEG, PNG, WebP, HEIC/HEIF et GIF à leurs premiers octets ; of(), que lisent les albums de musique, ne répond jamais une image, si bien que chaque album refuse les fichiers de l'autre. PhotoWriter vérifie l'en-tête, PhotoKinds.typed le nom et ImportNames.unique un nom libre, puis MediaStorePhotos insère une ligne MediaStore de l'appli (RELATIVE_PATH Pictures/ERPLibre/, IS_PENDING 1), l'écrit, la synchronise et la publie ; tout échec efface la ligne. Android 7 à 9 écrivent un fichier du dossier public Pictures après l'autorisation WRITE_EXTERNAL_STORAGE demandée par start.",
+                },
+                status: "experimental",
+                files: [
+                    "android/app/src/main/java/ca/erplibre/home/media/PhotoKinds.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/PhotoWriter.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/PhotoSink.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaStorePhotos.java",
+                    "android/app/src/main/java/ca/erplibre/home/media/MediaSniff.java",
+                    "src/components/media/drop/media_drop_component.ts",
+                    "src/components/media/roots/media_roots_component.ts",
+                    "src/components/applications/gallery/applications_gallery_component.ts",
+                ],
+                tests: [
+                    "android/app/src/test/java/ca/erplibre/home/media/PhotoSniffTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/PhotoKindsTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/PhotoWriterTest.java",
+                    "android/app/src/test/java/ca/erplibre/home/media/DropServerTest.java",
+                    "src/__tests__/mediaDropScreen.test.ts",
+                    "src/__tests__/mediaRoots.test.ts",
+                    "src/__tests__/galleryActions.test.ts",
+                ],
+                demo: { kind: "route", url: "/media/drop/photos" },
+                permissions: ["internet", "wifi_state"],
+                dependsOn: ["media.drop"],
             },
         ],
     },

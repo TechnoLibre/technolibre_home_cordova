@@ -25,6 +25,23 @@ Route     : /options/transcription
 only, because the component file is always `heading_component.ts` there — the
 sub-page identity is captured by the route and breadcrumb trail.
 
+## Page actions
+
+A page that uses `HeadingComponent` hands its own actions to the ⋮ menu
+through the `actions` prop: a list of `HeadingAction` (`id`, `label`,
+`onSelect`, optional `disabled`) from `heading_actions.ts`. They are listed
+in order above **🐛 Debug**, which stays last; each item's DOM id is
+`heading-action-<id>`. The menu is a real menu: opening focuses its first
+item, the arrows, Home and End move between the items, Escape closes it and
+gives the focus back to ⋮, and a touch outside closes it. A disabled action
+stays listed with `aria-disabled` and does nothing.
+
+| Page | Action |
+|------|--------|
+| Applications › Gallery | Receive photos over the network |
+| Media | Receive through the internal web server |
+| An album of the media library | Receive through the internal web server |
+
 ## Create a debug note
 
 The overlay also contains a **📝 Ajouter une note** button. Tapping it creates a
@@ -37,6 +54,7 @@ the context directly into a conversation with Claude Code.
 |------|------|
 | `src/utils/debugUtils.ts` | Pure `buildViewPath(crumbs, title)` helper |
 | `src/components/heading/heading_component.ts` | ⋮ menu + debug dialog for all HeadingComponent pages |
+| `src/components/heading/heading_actions.ts` | `HeadingAction` and the menu's arrow-key rule |
 | `src/components/note/note_component.ts` | ⋮ menu + debug dialog for the note editor |
 | `src/components/note_list/note_list_component.ts` | ⋮ menu + debug dialog for the note list |
 | `src/components/tags/tag_notes_component.ts` | ⋮ menu + debug dialog for the tag view |

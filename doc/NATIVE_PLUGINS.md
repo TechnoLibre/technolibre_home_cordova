@@ -1448,6 +1448,8 @@ passes a file's URI:
   `Der`, `DropTls`); that build compiles the stub
   `src/nomediadrop/java/ca/erplibre/home/media/DropServers.java`, which
   opens nothing
+- Photo album: `PhotoSink`, `PhotoWriter`, `PhotoKinds` (pure) and
+  `MediaStorePhotos` in `android/app/src/main/java/ca/erplibre/home/media/`
 - Screen: `src/components/media/drop/media_drop_component.ts`, its texts
   in `src/services/media/mediaDrop.ts`
 
@@ -1455,17 +1457,28 @@ passes a file's URI:
 
 Opens, by hand and for one album, a temporary HTTPS page on the phone's
 Wi-Fi address, through which a computer's browser sends audio and video
-files. Each upload goes through the checks of a phone import
-(`AlbumWriter`); nothing else is stored.
+files to a music or video album, or photos to the phone's photo album
+« Pictures/ERPLibre ». Each upload goes through the checks of a phone
+import (`AlbumWriter`, or `PhotoWriter` for photos); nothing else is
+stored.
+
+The photo album takes JPEG, PNG, WebP, HEIC/HEIF and GIF, recognised by
+their first bytes (`MediaSniff.image`), never by the name; a music album
+refuses a photo and the photo album refuses audio and video. From Android
+10 a photo is a MediaStore row of the app's own (`RELATIVE_PATH`
+`Pictures/ERPLibre/`), written while pending and published once synced: no
+permission. On Android 7 to 9 it is a file of the public Pictures folder,
+which needs `WRITE_EXTERNAL_STORAGE`, asked by `start` before the page
+opens.
 
 ### API
 
 | Method | Description |
 |--------|-------------|
 | `available()` | Resolves `{ available }`: `false` in a `-PnoMediaDrop` build, whose screen then says « Removed from this build ». |
-| `start({ target, lang })` | Opens the page for `target`, checked as for `importFiles` (`{ rootUri, relPath }` or `{ rootUri, newAlbum }`), its texts in `lang` (`fr` or `en`). Resolves `{ url, code, fingerprint, ssid, album, relPath, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }`: `url` is `https://<Wi-Fi IPv4>:<port>/`, `code` the 6 digits, `fingerprint` the SHA-256 of the served certificate in colon hex, `ssid` `null` when Android hides it, `relPath` the album folder (a new album's as created or reused), `closesAt` the wall-clock ms of the closing without an upload, `freeBytes` `null` when unknown, `vpn` `true` when a VPN runs. Rejects `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (a page is open), `invalid_arguments`, `failed`. |
+| `start({ target, lang })` | Opens the page for `target`: `{ photos: true }` for the photo album, else a music or video album checked as for `importFiles` (`{ rootUri, relPath }` or `{ rootUri, newAlbum }`); its texts in `lang` (`fr` or `en`). Resolves `{ url, code, fingerprint, ssid, album, relPath, kind, closesAt, maxFileBytes, maxBatchBytes, freeBytes, vpn }`: `url` is `https://<Wi-Fi IPv4>:<port>/`, `code` the 6 digits, `fingerprint` the SHA-256 of the served certificate in colon hex, `ssid` `null` when Android hides it, `relPath` the album folder (a new album's as created or reused, `Pictures/ERPLibre` for photos), `kind` `media` or `photos`, `closesAt` the wall-clock ms of the closing without an upload, `freeBytes` `null` when unknown, `vpn` `true` when a VPN runs. Rejects `removed`, `not_wifi`, `uri_not_allowed`, `folder_invalid`, `denied`, `gone`, `busy` (a page is open), `storage_denied` (photos, Android 9 or older), `invalid_arguments`, `failed`. |
 | `stop()` | Closes the page (`closed_by_phone`); none open is no error. |
-| Event `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` counting the files saved: `waiting`, `connected` (the code was typed), `receiving` (at most every 250 ms), `saved`, `refused` (`reason`: a skip reason of `importFiles`, `name_invalid` or `cut`), then `stopped` once, last, with its reason. |
+| Event `dropState` | `{ state, name?, savedAs?, bytes?, size?, reason?, received, closesAt }`, `received` counting the files saved: `waiting`, `connected` (the code was typed), `receiving` (at most every 250 ms), `saved`, `refused` (`reason`: a skip reason of `importFiles`, `not_image`, `name_invalid` or `cut`), then `stopped` once, last, with its reason. |
 
 Stop reasons: `closed_by_phone` (« Stop » or the screen left),
 `closed_by_page` (« Finish » on the computer), `left_app` (the app left the
@@ -1478,9 +1491,9 @@ network is lost or loses the address), `failed`.
 | Route | Answers |
 |-------|---------|
 | `GET /`, `/drop.js`, `/drop.css` | The page, its script and its style: no inline script or style, no external resource. |
-| `POST /api/login` `{ "code" }` | `200 { token, album, maxFileBytes, maxBatchBytes, freeBytes }`; `401 wrong_code` with `left`, after 1 s; `429 locked` at the fifth wrong code, which closes the page; `409 busy` once the code is spent; `415 unsupported_media_type` without a JSON content type, before any attempt is counted. |
+| `POST /api/login` `{ "code" }` | `200 { token, album, kind, extensions, maxFileBytes, maxBatchBytes, freeBytes }`, `kind` and `extensions` setting what the page offers and checks; `401 wrong_code` with `left`, after 1 s; `429 locked` at the fifth wrong code, which closes the page; `409 busy` once the code is spent; `415 unsupported_media_type` without a JSON content type, before any attempt is counted. |
 | `GET /api/state` | `200 { album, freeBytes, receivedBytes, files, closesInMs }`. |
-| `PUT /api/files/<name>` | `201 { name, size }`, the name saved. Before the body: `411 length_required` (no `Content-Length`, or `Transfer-Encoding`), `400 name_invalid`, `415 not_media` (extension), `413 too_large`, `batch_full` or `no_space`, `409 busy` (one upload at a time). While it streams: `415 not_media` (first bytes); a body cut short deletes its part and answers nothing. |
+| `PUT /api/files/<name>` | `201 { name, size }`, the name saved. Before the body: `411 length_required` (no `Content-Length`, or `Transfer-Encoding`), `400 name_invalid`, `415 not_media` or `not_image` (extension), `413 too_large`, `batch_full` or `no_space`, `409 busy` (one upload at a time). While it streams: `415 not_media`, `not_image` or `type_mismatch` (first bytes); a body cut short deletes its part and answers nothing. |
 | `POST /api/close` | `200 {}`, then the page closes. |
 
 Any other path answers `404 not_found`, another method `405
@@ -1518,6 +1531,32 @@ always left free.
   its screen or the app is left, when the Wi-Fi is lost, and when the
   plugin is destroyed. The phone's screen stays on while it is open; a
   keep-awake set by the person is left as it was.
+
+## ReceivedPhotosPlugin
+
+**Files:**
+- TS bridge: `src/plugins/receivedPhotosPlugin.ts`
+- Java implementation: `android/app/src/main/java/ca/erplibre/home/media/ReceivedPhotosPlugin.java`,
+  its query in `ReceivedPhotosQuery.java` (pure)
+- Screen: `src/components/applications/gallery/applications_gallery_component.ts`,
+  « Ajouter à une note » in `src/services/gallery/receivedPhotos.ts`
+
+**Registration name:** `ReceivedPhotos`.
+
+Lists the photos of the phone's photo album « Pictures/ERPLibre » (the
+drop page's photo target), for the gallery's « Received photos ». From
+Android 10 it selects the rows the app wrote itself, by `RELATIVE_PATH`
+and `OWNER_PACKAGE_NAME`: MediaStore shows an app its own rows without
+any permission, and `READ_MEDIA_IMAGES` is neither declared nor asked.
+Below Android 10, MediaStore records no owner: it reads the folder by
+path, which the storage grant the photos were written with allows, and
+lists every image in it, whoever put it there; without the grant the list
+is empty. A reinstalled app no longer owns the rows it wrote before, which
+then stop being listed.
+
+| Method | Description |
+|--------|-------------|
+| `list()` | Resolves `{ photos: [{ id, uri, name, mimeType, size, addedAt, modifiedAt, width, height }] }`, newest first, at most 2000: `uri` the row's `content://` URI, dates in ms, `size`, `width` and `height` `null` when unknown. A provider that refuses the query answers an empty list. |
 
 
 ## NfcTransferPlugin

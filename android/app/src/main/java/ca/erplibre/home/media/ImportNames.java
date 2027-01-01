@@ -107,6 +107,27 @@ final class ImportNames {
         return null;
     }
 
+    /** name with « .ext » appended, its base cut by whole code points to hold in MAX_NAME_BYTES. */
+    static String withExtension(String name, String ext) {
+        if (name == null || ext == null) return null;
+        return fit(name, "." + ext, MAX_NAME_BYTES);
+    }
+
+    /**
+     * The lower-cased extension of name, or null when it has none: an
+     * extension is 1 to 16 ASCII letters or digits, one of them a letter,
+     * after the last dot that is not the first character, so
+     * « Track 1.5 remix » has none.
+     */
+    static String extensionOf(String name) {
+        if (name == null) return null;
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0) return null;
+        String ext = name.substring(dot + 1);
+        if (!ext.matches("[A-Za-z0-9]{1,16}") || !ext.matches(".*[A-Za-z].*")) return null;
+        return ext.toLowerCase(Locale.ROOT);
+    }
+
     /** s as the storage compares it: NFC, then lower case. */
     static String fold(String s) {
         if (s == null) return null;

@@ -1,5 +1,6 @@
 package ca.erplibre.home.media;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -15,6 +16,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -63,11 +65,13 @@ import javax.net.ssl.SSLSocket;
  * may have another site open. The login requires a JSON content type (415
  * otherwise, before any attempt is counted), which a cross-site form or a
  * no-cors request cannot send. Every other /api/ route requires the session
- * token (DropAuth).
+ * token (DropAuth). The login answers the sink's kind and extensions, so
+ * the page checks and offers the files the sink takes.
  *
  * Uploads. A PUT is checked before any body byte is read: token, a name
- * that decodes and passes ImportNames.clean, an extension that is media or
- * absent, ImportLimits.refuse on its Content-Length, one upload at a time,
+ * that decodes and passes ImportNames.clean, a name the sink takes
+ * (DropSink.refuseName: an extension of the sink's kind, media or photo,
+ * or none), ImportLimits.refuse on its Content-Length, one upload at a time,
  * MAX_FILES. Its body is then exactly Content-Length bytes streamed to the
  * sink, which applies the import's checks (type by the head, unique name,
  * bounds during the copy) and deletes its part on any failure. A body cut
@@ -488,6 +492,8 @@ final class DropServer implements DropHost {
                 emit(() -> events.connected(closesAt));
                 DropHttp.json(out, 200, obj("token", l.token,
                         "album", sink.album(),
+                        "kind", sink.kind(),
+                        "extensions", new JSONArray(Arrays.asList(sink.extensions())),
                         "maxFileBytes", ImportLimits.MAX_FILE_BYTES,
                         "maxBatchBytes", ImportLimits.MAX_BATCH_BYTES,
                         "freeBytes", sink.freeBytes()));
@@ -504,19 +510,6 @@ final class DropServer implements DropHost {
         }
     }
 
-    /**
-     * Whether name has no extension, or one MediaKinds reads as media. An
-     * extension is 1 to 16 ASCII letters or digits, one of them a letter,
-     * after the last dot: « Track 1.5 remix » has none.
-     */
-    static boolean mediaOrBare(String name) {
-        int dot = name.lastIndexOf('.');
-        if (dot <= 0) return true;
-        String ext = name.substring(dot + 1);
-        if (!ext.matches("[A-Za-z0-9]{1,16}") || !ext.matches(".*[A-Za-z].*")) return true;
-        return MediaKinds.kindOf(name, null) != null;
-    }
-
     private void upload(Socket s, DropHttp.Request r, InputStream in, OutputStream out) throws IOException {
         if (r.contentLength < 0) {
             early(s, r, in, out, 411, "length_required");
@@ -529,8 +522,9 @@ final class DropServer implements DropHost {
             refusedEarly(s, r, in, out, decoded != null ? decoded : encoded, 400, REFUSED_NAME_INVALID);
             return;
         }
-        if (!mediaOrBare(name)) {
-            refusedEarly(s, r, in, out, name, 415, AlbumWriter.SKIP_NOT_MEDIA);
+        String wrongName = sink.refuseName(name);
+        if (wrongName != null) {
+            refusedEarly(s, r, in, out, name, 415, wrongName);
             return;
         }
         Long free = sink.freeBytes();
@@ -597,6 +591,7 @@ final class DropServer implements DropHost {
     private static int statusOf(String code) {
         switch (code) {
             case AlbumWriter.SKIP_NOT_MEDIA:
+            case PhotoWriter.SKIP_NOT_IMAGE:
             case AlbumWriter.SKIP_TYPE_MISMATCH:
                 return 415;
             case ImportLimits.TOO_LARGE:

@@ -175,7 +175,8 @@ option « See every installed app » governs what it shows, but
 
 The media drop page, Media › « Through the internal web server », receives
 audio and video files from a computer on the same Wi-Fi, into an album
-chosen on the phone. It exists only while its screen is open, after a tap
+chosen on the phone, or photos into the phone's photo album
+(Applications › Gallery › ⋮ › « Receive photos over the network »). It exists only while its screen is open, after a tap
 on « Open the drop page »: it listens on the phone's Wi-Fi address only,
 never on cellular, and closes after 10 minutes without an upload, when the
 person leaves its screen or the app, or when the Wi-Fi is lost. It is
@@ -481,7 +482,8 @@ l'option « Voir toutes les applis installées » règle ce qu'il montre, mais
 
 La page de dépôt média, Médias › « Par serveur web interne », reçoit des
 fichiers audio et vidéo d'un ordinateur sur le même Wi-Fi, dans un album
-choisi sur le téléphone. Elle n'existe que pendant que son écran est
+choisi sur le téléphone, ou des photos dans l'album photo du téléphone
+(Applications › Galerie › ⋮ › « Recevoir des photos par le réseau »). Elle n'existe que pendant que son écran est
 ouvert, après un toucher sur « Ouvrir la page de dépôt » : elle n'écoute
 que sur l'adresse Wi-Fi du téléphone, jamais sur le réseau cellulaire, et
 se ferme après 10 minutes sans envoi, quand la personne quitte son écran

@@ -489,6 +489,62 @@ public class DropServerTest {
         assertEquals(9_000_000_000L, j.getLong("freeBytes"));
     }
 
+    /** Stops the setUp server and starts one on a new socket that writes into s. */
+    private void restartWith(DropSink s) throws IOException {
+        server.stop("closed_by_phone");
+        listening = new ServerSocket(0, 50, loopback);
+        port = listening.getLocalPort();
+        host = "127.0.0.1:" + port;
+        server = new DropServer(listening, host, "https://" + host + "/", "AB:CD", auth, s, events,
+                now::get, "fr", DEADLINE_MS);
+        server.start();
+    }
+
+    @Test
+    public void the_login_answers_the_kind_and_the_extensions() throws Exception {
+        JSONObject j = req("POST", "/api/login").json("{\"code\":\"" + auth.code + "\"}").send().json();
+        assertEquals(DropSink.KIND_MEDIA, j.getString("kind"));
+        assertEquals(MediaKinds.mediaExtensions().length, j.getJSONArray("extensions").length());
+        assertEquals("3gp", j.getJSONArray("extensions").getString(0));
+    }
+
+    @Test
+    public void the_photo_album_takes_photos_and_refuses_audio() throws Exception {
+        MemoryPhotoStore photos = new MemoryPhotoStore();
+        restartWith(new PhotoSink(new PhotoWriter(photos), "Pictures/ERPLibre"));
+        Answer a = req("POST", "/api/login").json("{\"code\":\"" + auth.code + "\"}").send();
+        JSONObject j = a.json();
+        assertEquals("Pictures/ERPLibre", j.getString("album"));
+        assertEquals(DropSink.KIND_PHOTOS, j.getString("kind"));
+        assertEquals("gif", j.getJSONArray("extensions").getString(0));
+        String token = j.getString("token");
+
+        byte[] jpeg = new byte[70_000];
+        jpeg[0] = (byte) 0xFF;
+        jpeg[1] = (byte) 0xD8;
+        jpeg[2] = (byte) 0xFF;
+        Answer saved = put(token, "IMG_0001.jpg").body(jpeg).send();
+        assertEquals(saved.text(), 201, saved.status);
+        assertEquals("IMG_0001.jpg", saved.json().getString("name"));
+        assertFalse(photos.published.get("IMG_0001.jpg").pending);
+
+        assertError(put(token, "01 Intro.mp3").body(mp3(4_000)).send(), 415, PhotoWriter.SKIP_NOT_IMAGE);
+        assertError(put(token, "song").body(mp3(4_000)).send(), 415, PhotoWriter.SKIP_NOT_IMAGE);
+        assertError(put(token, "photo.png").body(jpeg).send(), 415, AlbumWriter.SKIP_TYPE_MISMATCH);
+        assertEquals(1, photos.published.size());
+        assertEquals(0, photos.leftovers());
+        List<String> log = events.snapshot();
+        assertTrue(log.toString(), log.contains("refused:01 Intro.mp3:not_image"));
+        assertTrue(log.toString(), log.contains("refused:song:not_image"));
+    }
+
+    @Test
+    public void a_music_album_refuses_a_photo() throws Exception {
+        String token = login();
+        assertError(put(token, "IMG_0001.jpg").body(mp3(4_000)).send(), 415, AlbumWriter.SKIP_NOT_MEDIA);
+        assertEquals(0, sink.calls.get());
+    }
+
     @Test
     public void same_name_twice_keeps_both() throws Exception {
         String token = login();

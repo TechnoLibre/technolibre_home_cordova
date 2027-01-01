@@ -150,6 +150,28 @@ public class MediaDropPluginSourceTest {
     }
 
     @Test
+    public void the_photo_album_asks_storage_below_android_10_only() throws IOException {
+        String src = read(PLUGIN);
+        assertTrue(src.contains("@Permission(alias = MediaDropPlugin.STORAGE, strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })"));
+        String start = body("public void start(PluginCall call)");
+        assertTrue(start.indexOf("target.optBoolean(\"photos\", false)") > start.indexOf("DropServers.AVAILABLE"));
+        String photos = body("private void startPhotos(PluginCall call)");
+        assertTrue(photos.contains("Build.VERSION.SDK_INT < MediaStorePhotos.SCOPED_SDK"));
+        assertTrue(photos.contains("requestPermissionForAlias(STORAGE, call, \"storageAnswered\")"));
+        assertTrue(body("private void storageAnswered(PluginCall call)").contains("\"storage_denied\""));
+        assertTrue(body("private void openPhotos(PluginCall call)").contains("current.compareAndSet(null, opening)"));
+        String open = body("private void open(");
+        assertTrue(open.contains("new PhotoSink(new PhotoWriter(new MediaStorePhotos("));
+        assertTrue(src.contains("answer.put(\"kind\", sink.kind());"));
+        String store = read(Paths.get("src/main/java/ca/erplibre/home/media/MediaStorePhotos.java"));
+        assertTrue(store.contains("RELATIVE_PATH = \"Pictures/ERPLibre/\""));
+        assertTrue("hidden until written", store.contains("values.put(MediaStore.MediaColumns.IS_PENDING, 1);"));
+        assertTrue("then published", store.contains("published.put(MediaStore.MediaColumns.IS_PENDING, 0);"));
+        assertTrue(store.contains("getFD().sync()"));
+        assertFalse("never the broad photo permission", store.contains("READ_MEDIA_IMAGES"));
+    }
+
+    @Test
     public void every_plugin_method_is_in_the_bridge() throws IOException {
         String bridge = read(BRIDGE);
         Matcher m = Pattern.compile("@PluginMethod\\s+public void (\\w+)\\(").matcher(read(PLUGIN));
@@ -160,7 +182,7 @@ public class MediaDropPluginSourceTest {
         }
         assertTrue("available, start and stop", methods == 3);
         assertTrue(bridge.contains("registerPlugin<MediaDropPluginApi>(\"MediaDrop\")"));
-        assertTrue(read(PLUGIN).contains("@CapacitorPlugin(name = \"MediaDrop\")"));
+        assertTrue(read(PLUGIN).contains("@CapacitorPlugin(\n    name = \"MediaDrop\","));
     }
 
     @Test

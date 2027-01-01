@@ -8,6 +8,34 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **Photos reçues dans la galerie** — Applications › Galerie montre en
+  tête, sous « Photos reçues », les photos que la page de dépôt a écrites
+  dans « Pictures/ERPLibre », les plus récentes d'abord, leurs miniatures
+  faites à mesure qu'elles paraissent ; les photos HEIC s'affichent aussi.
+  « Ajouter à une note », dans la visionneuse ou sur plusieurs photos
+  choisies avec « Sélectionner », les met dans une nouvelle note ou une
+  note existante trouvée par son titre : chacune est copiée dans la note,
+  comme une photo jointe à une note, si bien que la note la garde si le
+  fichier de l'album disparaît. Aucune autorisation photo n'est demandée
+  (Android 10 et plus) ; Android 7 à 9 listent toute image du dossier,
+  quel qu'en soit l'auteur. La galerie n'efface pas les fichiers de
+  l'album.
+- **Recevoir des photos par le réseau** — la page de dépôt « Par serveur
+  web interne » peut écrire dans l'album photo du téléphone
+  « Pictures/ERPLibre » : Applications › Galerie › ⋮ › « Recevoir des
+  photos par le réseau » l'y ouvre, et l'écran de dépôt comme Options ›
+  Bibliothèque média (« Recevoir par serveur web interne ») choisissent
+  entre l'album photo et un album de musique ou de vidéo. JPEG, PNG, WebP,
+  HEIC et GIF sont reconnus à leurs octets ; un album de musique refuse les
+  photos et l'album photo refuse l'audio et la vidéo. La page de
+  l'ordinateur et le téléphone disent quel album reçoit et ce qu'il
+  accepte. Aucune autorisation dès Android 10 ; Android 7 à 9 demandent
+  d'abord le stockage.
+- **Actions de la page dans le menu ⋮** — le menu ⋮ de l'en-tête d'une page
+  liste les actions propres à la page au-dessus de « Debug », qui reste le
+  dernier. Médias et la page d'un album y offrent « Recevoir par serveur web
+  interne ». Le menu s'utilise au clavier et au lecteur d'écran : le premier
+  élément prend le focus, les flèches le déplacent, Échap le ferme.
 - **Les appels vocaux sonnent l'app fermée** — une fois l'écran de l'app
   fermé (Retour, ou Android qui le reprend), le côté Android écoute lui-même
   le bus Odoo de chaque compte vocal et fait sonner ses invitations d'appel,

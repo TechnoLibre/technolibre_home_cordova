@@ -1,8 +1,16 @@
-"""The Services › Galerie viewer's two-arrow button: full screen, then back.
+"""The Services › Galerie viewer's two-arrow button, and its ⋮ menu.
 
 Opens Services, then « 🖼️ Galerie », and the first image of the mosaic.
-A gallery without an image skips both checks: the run adds none. Two
-checks, each from the open viewer:
+A gallery without an image skips the two viewer checks: the run adds
+none. The first check needs no image:
+
+- ``menu_page``: the heading's ⋮ (« Options ») lists the page's action
+  « Recevoir des photos par le réseau » (``heading-action-gallery-receive``)
+  above « 🐛 Debug », which stays last; the action opens the drop screen
+  on the photo album (``media-drop-photos-note``, no page opened), and
+  back returns to the gallery.
+
+Two checks, each from the open viewer:
 
 - ``plein_ecran``: the ⤢ button (« Plein écran ») hides the page's
   heading « Services › Galerie » and turns into ⤡ (« Quitter le plein
@@ -35,7 +43,14 @@ TITLE = (
 
 GALLERY_LINK = "Galerie d'images"  # aria.image_gallery, the Services tools row
 HEADING = "Services › Galerie"  # heading.gallery
-EMPTY = "Aucune image dans les notes pour l'instant."  # the gallery template's empty text
+EMPTY = "Aucune photo pour l'instant : celles des notes et celles reçues par le réseau s'affichent ici."  # gallery.empty
+MENU = "Options"  # aria.options, the heading's ⋮
+RECEIVE = "Recevoir des photos par le réseau"  # media.drop.photos_title, the gallery's page action
+RECEIVE_ID = "heading-action-gallery-receive"
+DEBUG = "🐛 Debug"  # button.debug, always the menu's last item
+ACTION_PREFIX = "heading-action-"
+DROP_SCREEN_ID = "media-drop-screen"
+PHOTOS_NOTE_ID = "media-drop-photos-note"  # the drop screen locked on the photo album
 #: aria.open_image « Ouvrir : {title} », the label of a mosaic tile.
 TILE_RE = re.compile(r"^Ouvrir : ")
 FULLSCREEN_ON = "Plein écran"  # aria.gallery_fullscreen_on, the ⤢ button
@@ -75,6 +90,13 @@ def heading_shown(nodes: list[Node]) -> bool:
     return any(HEADING in (n.text, n.content_desc) for n in nodes)
 
 
+def menu_labels(nodes: list[Node]) -> list[str]:
+    """The open ⋮ menu's items top to bottom: the page actions (heading-action-*) and « 🐛 Debug »."""
+    items = [n for n in nodes if n.resource_id.startswith(ACTION_PREFIX) or DEBUG in (n.text, n.content_desc)]
+    items.sort(key=lambda n: n.bounds[1])
+    return [n.text or n.content_desc for n in items]
+
+
 def wait_state(d, wanted: set[str], timeout: float = 10) -> list[Node]:
     """Dumps until state() is one of wanted; UiError naming the last state otherwise."""
     deadline = time.monotonic() + timeout
@@ -101,6 +123,24 @@ def open_viewer(d) -> list[Node]:
         raise ScenarioSkipped(tr(*NO_IMAGE))
     d.tap(find_all(nodes, regex=TILE_RE)[0])
     return wait_state(d, {"viewer"})
+
+
+def check_menu(ctx) -> None:
+    """The ⋮ menu lists « Recevoir des photos par le réseau » above Debug; it opens the drop screen on the photo album."""
+    d = ctx.device
+    applications.open_applications(d)
+    d.tap(d.wait_for(timeout=10, desc=GALLERY_LINK))
+    wait_state(d, {"mosaic", "empty"})
+    d.tap(d.wait_for(timeout=10, desc=MENU))
+    nodes = d.wait_dump(timeout=10, resource_id=RECEIVE_ID)
+    labels = menu_labels(nodes)
+    if labels != [RECEIVE, DEBUG]:
+        raise UiError(tr(f"menu ⋮ : {labels}", f"⋮ menu: {labels}"))
+    d.tap(find_all(nodes, resource_id=RECEIVE_ID)[0])
+    d.wait_dump(timeout=10, resource_id=PHOTOS_NOTE_ID)
+    ctx.log(tr("⋮ › Recevoir des photos : écran de dépôt sur l'album photo", "⋮ › Receive photos: drop screen on the photo album"))
+    d.back()
+    wait_state(d, {"mosaic", "empty"})
 
 
 def close_viewer(d) -> None:
@@ -156,6 +196,7 @@ def check_back(ctx) -> None:
 
 
 def run(ctx) -> None:
+    ctx.check("menu_page", lambda: check_menu(ctx))
     ctx.check("plein_ecran", lambda: check_fullscreen(ctx))
     ctx.check("retour_quitte_le_plein_ecran", lambda: check_back(ctx))
     for item in MANUAL:

@@ -189,7 +189,8 @@ l'option « Voir toutes les applis installées » règle ce qu'il montre, mais
 
 La page de dépôt média, Médias › « Par serveur web interne », reçoit des
 fichiers audio et vidéo d'un ordinateur sur le même Wi-Fi, dans un album
-choisi sur le téléphone. Elle n'existe que pendant que son écran est
+choisi sur le téléphone, ou des photos dans l'album photo du téléphone
+(Applications › Galerie › ⋮ › « Recevoir des photos par le réseau »). Elle n'existe que pendant que son écran est
 ouvert, après un toucher sur « Ouvrir la page de dépôt » : elle n'écoute
 que sur l'adresse Wi-Fi du téléphone, jamais sur le réseau cellulaire, et
 se ferme après 10 minutes sans envoi, quand la personne quitte son écran

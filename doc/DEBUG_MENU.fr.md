@@ -27,6 +27,24 @@ n'affichent que `Vue` + `Route`, car le fichier du composant y est toujours
 `heading_component.ts` — l'identité de la sous-page est portée par la route et le
 fil d'Ariane.
 
+## Actions de la page
+
+Une page qui utilise `HeadingComponent` donne ses propres actions au menu ⋮
+par la propriété `actions` : une liste de `HeadingAction` (`id`, `label`,
+`onSelect`, `disabled` facultatif) de `heading_actions.ts`. Elles sont
+listées dans l'ordre au-dessus de **🐛 Debug**, qui reste le dernier ;
+l'id DOM de chaque élément est `heading-action-<id>`. Le menu est un vrai
+menu : l'ouvrir met le focus sur son premier élément, les flèches, Début et
+Fin passent d'un élément à l'autre, Échap le ferme et rend le focus à ⋮, et
+une touche en dehors le ferme. Une action désactivée reste listée avec
+`aria-disabled` et ne fait rien.
+
+| Page | Action |
+|------|--------|
+| Applications › Galerie | Recevoir des photos par le réseau |
+| Médias | Recevoir par serveur web interne |
+| Un album de la médiathèque | Recevoir par serveur web interne |
+
 ## Créer une note de débogage
 
 La surcouche contient aussi un bouton **📝 Ajouter une note**. Le toucher crée une
@@ -39,6 +57,7 @@ contexte directement dans une conversation avec Claude Code.
 |---------|------|
 | `src/utils/debugUtils.ts` | Fonction pure `buildViewPath(crumbs, title)` |
 | `src/components/heading/heading_component.ts` | Menu ⋮ + dialogue de débogage pour toutes les pages HeadingComponent |
+| `src/components/heading/heading_actions.ts` | `HeadingAction` et la règle des flèches du menu |
 | `src/components/note/note_component.ts` | Menu ⋮ + dialogue de débogage pour l'éditeur de note |
 | `src/components/note_list/note_list_component.ts` | Menu ⋮ + dialogue de débogage pour la liste de notes |
 | `src/components/tags/tag_notes_component.ts` | Menu ⋮ + dialogue de débogage pour la vue par tag |

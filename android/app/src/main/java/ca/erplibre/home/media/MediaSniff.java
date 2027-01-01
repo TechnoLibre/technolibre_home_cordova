@@ -18,14 +18,21 @@ import java.nio.charset.StandardCharsets;
  * header → aac, mp3.
  * Anything else, too short a head included, is null. Every extension it
  * answers is one MediaKinds indexes, so the scan lists what an import saves.
+ *
+ * image(head, len) is the photo album's own table, never consulted by
+ * of(): FF D8 FF → jpg; the PNG signature → png; GIF87a or GIF89a → gif;
+ * RIFF + WEBP → webp; ftyp whose major brand is an HEVC image brand → heic,
+ * or the generic HEIF brands mif1 and msf1 → heif. So a music or video
+ * album, which reads of() only, refuses a photo, and the photo album,
+ * which reads image() only, refuses audio and video.
  */
 final class MediaSniff {
 
     /** Bytes read from the start of a file before deciding. */
     static final int HEAD_BYTES = 512;
 
-    /** What a format may carry: a container such as MP4 holds either. */
-    enum Family { AUDIO, VIDEO, EITHER }
+    /** What a format may carry: a container such as MP4 holds either; IMAGE comes from image() only. */
+    enum Family { AUDIO, VIDEO, EITHER, IMAGE }
 
     /** The extension a file of this format is saved under, and its family. */
     static final class Type {
@@ -57,6 +64,17 @@ final class MediaSniff {
     private static final byte[] FTYP = ascii("ftyp");
     private static final byte[] EBML = {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3};
 
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF};
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    private static final byte[] GIF87 = ascii("GIF87a");
+    private static final byte[] GIF89 = ascii("GIF89a");
+    private static final byte[] WEBP = ascii("WEBP");
+
+    /** Major brands of an HEVC-coded HEIF image or sequence (ISO/IEC 23008-12). */
+    private static final String[] HEIC_BRANDS = {"heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs"};
+    /** Generic HEIF major brands: an image (mif1) or an image sequence (msf1). */
+    private static final String[] HEIF_BRANDS = {"mif1", "msf1"};
+
     private static final String[] MP4_BRANDS = {
         "isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "dash", "MSNV", "f4v "};
 
@@ -81,6 +99,26 @@ final class MediaSniff {
             return new Type("ts", Family.VIDEO);
         }
         return mpegAudio(head, n);
+    }
+
+    /** The image type of the file whose first len bytes are head, or null when it is no photo format. */
+    static Type image(byte[] head, int len) {
+        if (head == null || len <= 0) return null;
+        int n = Math.min(len, head.length);
+        if (at(head, n, 0, JPEG)) return new Type("jpg", Family.IMAGE);
+        if (at(head, n, 0, PNG)) return new Type("png", Family.IMAGE);
+        if (at(head, n, 0, GIF87) || at(head, n, 0, GIF89)) return new Type("gif", Family.IMAGE);
+        if (at(head, n, 0, RIFF) && at(head, n, 8, WEBP)) return new Type("webp", Family.IMAGE);
+        if (at(head, n, 4, FTYP) && n >= 12) {
+            String brand = new String(head, 8, 4, StandardCharsets.ISO_8859_1);
+            for (String b : HEIC_BRANDS) {
+                if (b.equals(brand)) return new Type("heic", Family.IMAGE);
+            }
+            for (String b : HEIF_BRANDS) {
+                if (b.equals(brand)) return new Type("heif", Family.IMAGE);
+            }
+        }
+        return null;
     }
 
     /**

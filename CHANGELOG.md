@@ -8,6 +8,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Received photos in the gallery** — Applications › Gallery shows first,
+  under « Received photos », the photos the drop page wrote into
+  « Pictures/ERPLibre », newest first, their thumbnails made as they come
+  into view; HEIC photos show too. « Add to a note », in the viewer or on
+  several photos chosen with « Select », puts them into a new note or an
+  existing one found by its title: each is copied into the note, like a
+  photo attached in a note, so the note keeps it if the album's file goes.
+  No photo permission is asked (Android 10 and later); Android 7 to 9
+  list every image in the folder, whoever put it there. The album's files
+  are not deleted from the gallery.
+- **Receive photos over the network** — the drop page « Through the
+  internal web server » can write into the phone's photo album
+  « Pictures/ERPLibre »: Applications › Gallery › ⋮ › « Receive photos over
+  the network » opens it there, and the drop screen and Options › Media
+  library (« Receive through the internal web server ») choose between the
+  photo album and a music or video album. JPEG, PNG, WebP, HEIC and GIF are
+  recognised by their bytes; a music album refuses photos and the photo
+  album refuses audio and video. The computer's page and the phone say
+  which album receives and what it accepts. No permission from Android 10;
+  Android 7 to 9 ask for storage first.
+- **Page actions in the ⋮ menu** — the ⋮ menu of a page's heading lists
+  the page's own actions above « Debug », which stays last. Media and an
+  album's page offer « Receive through the internal web server » there.
+  The menu works from the keyboard and with a screen reader: the first item
+  takes the focus, the arrows move, Escape closes it.
 - **Voice calls ring with the app closed** — once the app's screen is
   closed (Back, or Android reclaiming it), Android's side listens to each
   voice account's Odoo bus itself and rings its call invitations, silent

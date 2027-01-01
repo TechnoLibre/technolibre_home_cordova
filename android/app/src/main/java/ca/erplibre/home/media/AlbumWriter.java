@@ -310,14 +310,14 @@ final class AlbumWriter {
     }
 
     /** A read of the source that failed, told apart from a failed write. */
-    private static final class SourceFailed extends IOException {
+    static final class SourceFailed extends IOException {
         SourceFailed(IOException cause) {
             super(cause.getMessage(), cause);
         }
     }
 
-    /** The source stream, whose read failures throw SourceFailed. */
-    private static final class Source extends FilterInputStream {
+    /** The source stream, whose read failures throw SourceFailed; PhotoWriter reads through it too. */
+    static final class Source extends FilterInputStream {
         Source(InputStream in) {
             super(in);
         }
