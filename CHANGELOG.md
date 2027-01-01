@@ -32,7 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the page's own actions above « Debug », which stays last. Media and an
   album's page offer « Receive through the internal web server » there.
   The menu works from the keyboard and with a screen reader: the first item
-  takes the focus, the arrows move, Escape closes it.
+  takes the focus, the arrows move, Escape closes it. An action can show an
+  icon before its label, and a setting a check mark while it is on, read as
+  a checkbox by a screen reader.
 - **Voice calls ring with the app closed** — once the app's screen is
   closed (Back, or Android reclaiming it), Android's side listens to each
   voice account's Odoo bus itself and rings its call invitations, silent

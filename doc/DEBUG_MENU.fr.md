@@ -31,9 +31,14 @@ fil d'Ariane.
 
 Une page qui utilise `HeadingComponent` donne ses propres actions au menu ⋮
 par la propriété `actions` : une liste de `HeadingAction` (`id`, `label`,
-`onSelect`, `disabled` facultatif) de `heading_actions.ts`. Elles sont
-listées dans l'ordre au-dessus de **🐛 Debug**, qui reste le dernier ;
-l'id DOM de chaque élément est `heading-action-<id>`. Le menu est un vrai
+`onSelect`, `disabled`, `icon` et `checked` facultatifs) de
+`heading_actions.ts`. Elles sont listées dans l'ordre au-dessus de
+**🐛 Debug**, qui reste le dernier et garde son allure ; l'id DOM de chaque
+élément est `heading-action-<id>`. `icon` nomme un pictogramme au trait de
+`HEADING_ICONS`, dessiné avant le libellé et caché aux lecteurs d'écran.
+Une action avec `checked` est un réglage : son élément est un
+`menuitemcheckbox` dont `aria-checked` suit `checked`, avec une coche après
+le libellé tant qu'il est actif. Le menu est un vrai
 menu : l'ouvrir met le focus sur son premier élément, les flèches, Début et
 Fin passent d'un élément à l'autre, Échap le ferme et rend le focus à ⋮, et
 une touche en dehors le ferme. Une action désactivée reste listée avec
@@ -57,7 +62,7 @@ contexte directement dans une conversation avec Claude Code.
 |---------|------|
 | `src/utils/debugUtils.ts` | Fonction pure `buildViewPath(crumbs, title)` |
 | `src/components/heading/heading_component.ts` | Menu ⋮ + dialogue de débogage pour toutes les pages HeadingComponent |
-| `src/components/heading/heading_actions.ts` | `HeadingAction` et la règle des flèches du menu |
+| `src/components/heading/heading_actions.ts` | `HeadingAction`, ses pictogrammes et la règle des flèches du menu |
 | `src/components/note/note_component.ts` | Menu ⋮ + dialogue de débogage pour l'éditeur de note |
 | `src/components/note_list/note_list_component.ts` | Menu ⋮ + dialogue de débogage pour la liste de notes |
 | `src/components/tags/tag_notes_component.ts` | Menu ⋮ + dialogue de débogage pour la vue par tag |

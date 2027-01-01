@@ -2,7 +2,7 @@ import { onPatched, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 
 import { EnhancedComponent } from "../../js/enhancedComponent";
 import { buildViewPath } from "../../utils/debugUtils";
-import { menuIndex } from "./heading_actions";
+import { HEADING_CHECK, HEADING_ICONS, menuIndex } from "./heading_actions";
 import type { HeadingAction, MenuKey } from "./heading_actions";
 
 const MENU_KEYS: ReadonlySet<string> = new Set<MenuKey>(["ArrowDown", "ArrowUp", "Home", "End"]);
@@ -12,8 +12,9 @@ const MENU_KEYS: ReadonlySet<string> = new Set<MenuKey>(["ArrowDown", "ArrowUp",
  *
  * Props: title; breadcrumbs, [{label, url}] shown before the title;
  * actions, the page's HeadingAction list, which the ⋮ menu lists in order
- * above « Debug », always last. « Debug » shows the view's path and route
- * in a dialog that can become a note.
+ * above « Debug », always last: an action's icon before its label, a check
+ * mark after it for a setting that is on (menuitemcheckbox). « Debug »
+ * shows the view's path and route in a dialog that can become a note.
  *
  * The menu follows the menu button pattern: the button has
  * aria-haspopup="menu" and aria-expanded; opening focuses the first item;
@@ -68,13 +69,19 @@ export class HeadingComponent extends EnhancedComponent {
             type="button"
             class="breadcrumb__options-item"
             t-att-class="{ 'breadcrumb__options-item--disabled': action.disabled }"
-            role="menuitem"
+            t-att-role="isCheckbox(action) ? 'menuitemcheckbox' : 'menuitem'"
             tabindex="-1"
             t-att-id="'heading-action-' + action.id"
             t-att-aria-disabled="action.disabled ? 'true' : 'false'"
+            t-att-aria-checked="isCheckbox(action) ? (action.checked ? 'true' : 'false') : undefined"
             t-on-click.stop.prevent="() => this.onAction(action)"
-            t-esc="action.label"
-          />
+          ><svg t-if="action.icon" class="breadcrumb__options-icon" viewBox="0 0 24 24" width="20" height="20"
+                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                aria-hidden="true" focusable="false"><path t-att-d="iconPath(action)"/></svg><span
+                class="breadcrumb__options-label" t-esc="action.label"/><svg t-if="action.checked"
+                class="breadcrumb__options-check" viewBox="0 0 24 24" width="20" height="20"
+                fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                aria-hidden="true" focusable="false"><path t-att-d="checkPath"/></svg></button>
           <button
             type="button"
             class="breadcrumb__options-item"
@@ -127,6 +134,18 @@ export class HeadingComponent extends EnhancedComponent {
 		onWillUnmount(() => document.removeEventListener("click", this.onOutside, true));
 	}
 
+	readonly checkPath = HEADING_CHECK;
+
+	/** Whether action is an on/off setting, shown as a menuitemcheckbox. */
+	isCheckbox(action: HeadingAction): boolean {
+		return typeof action.checked === "boolean";
+	}
+
+	/** The `d` of action's icon, "" for a name HEADING_ICONS does not know. */
+	iconPath(action: HeadingAction): string {
+		return action.icon ? HEADING_ICONS[action.icon] ?? "" : "";
+	}
+
 	/** The page's actions, [] when it gives none. */
 	get actions(): HeadingAction[] {
 		const given = this.props.actions as HeadingAction[] | undefined;
@@ -152,7 +171,9 @@ export class HeadingComponent extends EnhancedComponent {
 
 	private menuItems(): HTMLElement[] {
 		const menu = this.menuRef.el as HTMLElement | null;
-		return menu ? Array.from(menu.querySelectorAll<HTMLElement>("[role='menuitem']")) : [];
+		return menu
+			? Array.from(menu.querySelectorAll<HTMLElement>("[role='menuitem'], [role='menuitemcheckbox']"))
+			: [];
 	}
 
 	private focusItem(index: number): void {

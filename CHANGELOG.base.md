@@ -38,7 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the page's own actions above « Debug », which stays last. Media and an
   album's page offer « Receive through the internal web server » there.
   The menu works from the keyboard and with a screen reader: the first item
-  takes the focus, the arrows move, Escape closes it.
+  takes the focus, the arrows move, Escape closes it. An action can show an
+  icon before its label, and a setting a check mark while it is on, read as
+  a checkbox by a screen reader.
 - **Voice calls ring with the app closed** — once the app's screen is
   closed (Back, or Android reclaiming it), Android's side listens to each
   voice account's Odoo bus itself and rings its call invitations, silent
@@ -2616,7 +2618,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   liste les actions propres à la page au-dessus de « Debug », qui reste le
   dernier. Médias et la page d'un album y offrent « Recevoir par serveur web
   interne ». Le menu s'utilise au clavier et au lecteur d'écran : le premier
-  élément prend le focus, les flèches le déplacent, Échap le ferme.
+  élément prend le focus, les flèches le déplacent, Échap le ferme. Une
+  action peut montrer un pictogramme avant son libellé, et un réglage une
+  coche tant qu'il est actif, lue comme une case à cocher par le lecteur
+  d'écran.
 - **Les appels vocaux sonnent l'app fermée** — une fois l'écran de l'app
   fermé (Retour, ou Android qui le reprend), le côté Android écoute lui-même
   le bus Odoo de chaque compte vocal et fait sonner ses invitations d'appel,

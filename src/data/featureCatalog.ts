@@ -8385,11 +8385,18 @@ export const FEATURE_TREE: FeatureNode[] = [
                 status: "stable",
                 howItWorks: {
                     en: "HeadingComponent takes an `actions` prop (HeadingAction: id, label, onSelect, "
-                        + "disabled) and lists it above « Debug », always last. The menu focuses its first "
+                        + "disabled, icon, checked) and lists it above « Debug », always last. icon names a "
+                        + "stroke glyph of HEADING_ICONS drawn before the label, hidden from screen readers; "
+                        + "an action with checked is a setting: a menuitemcheckbox whose aria-checked "
+                        + "follows it, a check mark after the label while on. The menu focuses its first "
                         + "item on opening; arrows, Home and End move, Escape closes and refocuses ⋮, a "
                         + "touch outside closes it.",
                     fr: "HeadingComponent prend une propriété `actions` (HeadingAction : id, label, "
-                        + "onSelect, disabled) et la liste au-dessus de « Debug », toujours le dernier. Le "
+                        + "onSelect, disabled, icon, checked) et la liste au-dessus de « Debug », toujours le "
+                        + "dernier. icon nomme un pictogramme au trait de HEADING_ICONS dessiné avant le "
+                        + "libellé, caché aux lecteurs d'écran ; une action avec checked est un réglage : un "
+                        + "menuitemcheckbox dont aria-checked le suit, une coche après le libellé tant qu'il "
+                        + "est actif. Le "
                         + "menu met le focus sur son premier élément à l'ouverture ; les flèches, Début et "
                         + "Fin le déplacent, Échap ferme et rend le focus à ⋮, une touche en dehors le ferme.",
                 },
