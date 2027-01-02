@@ -1,4 +1,4 @@
-import { onWillUnmount, useState, xml } from "@odoo/owl";
+import { onMounted, onPatched, onWillUnmount, useRef, useState, xml } from "@odoo/owl";
 
 import { EnhancedComponent } from "../../../js/enhancedComponent";
 import type { Application } from "../../../models/application";
@@ -21,9 +21,28 @@ import { defaultOfferDeps, offerPwnedCheck } from "../../../services/security/pw
 
 import { HeadingComponent } from "../../heading/heading_component";
 import { PasswordFieldComponent } from "../../password_field/password_field_component";
+import { BackEntry } from "../../chat/chatBackEntry";
 
-/** `scan` and `login` are entered from the route; the others follow a scan. */
-type PairStep = "scan" | "claiming" | "chat_password" | "login";
+/**
+ * `scanning` (or `choices`, see SCAN_OPENED, or `paste`, see PASTE_ENTRY)
+ * and `login` are entered from the route; the others follow a scan, a
+ * cancel or a choice.
+ */
+type PairStep = "scanning" | "choices" | "paste" | "claiming" | "chat_password" | "login";
+
+/**
+ * Mark of the history entry whose scan screen has already opened the
+ * camera: a Back that lands on it again shows the choices instead of
+ * opening the camera a second time.
+ */
+const SCAN_OPENED = "pairScanOpened";
+
+/**
+ * Mark of the history entry the paste step pushes, so Back returns to the
+ * choices. The entry outlives a page left through the navbar: a Back that
+ * lands on it again reopens the paste step over it (BackEntry.resume).
+ */
+const PASTE_ENTRY = "pairPaste";
 
 /**
  * The text of a failed scan: a refused camera asks to scan again and allow
@@ -45,7 +64,17 @@ const SHORT_ROUTE = "/applications/pair/:mode";
 /**
  * Pairs the phone with an Odoo server, by QR code (`/applications/pair/scan`)
  * or by login (`/applications/pair/login`, whose long form pre-fills the URL
- * and the username). After a scan, the record holds a key but no password:
+ * and the username). The QR route opens the scanner as soon as it mounts
+ * (`scanning`). A cancelled scan, a refused or missing camera, and a read
+ * that the pairing refuses (an invalid QR, an unreachable server) all end on
+ * `choices`: the reason, the settings button when Android no longer asks for
+ * the camera, then paste a pairing link (`paste`), scan again, or go back to
+ * the previous page, as Android's Back does there. Back from `paste`
+ * returns to `choices` (a history entry of its own, BackEntry), with the
+ * reason and the settings button they showed; a failed pasted link stays
+ * on `paste` with its error. The focus moves to the
+ * reason on `choices` and to the field on `paste`, where TalkBack reads it.
+ * After a scan, the record holds a key but no password:
  * the `chat_password` step offers to store one, checked by Odoo first, or to
  * skip. That step names the server the QR pointed to (parsed host, database,
  * login) before anything is typed. An http:// server refused by the app-wide
@@ -61,28 +90,55 @@ export class ApplicationsPairComponent extends EnhancedComponent {
     <div id="applications-pair-component">
       <HeadingComponent title="state.mode === 'login' ? t('pairing.login.title') : t('pairing.scan.title')" />
 
-      <t t-if="state.step === 'scan'">
-        <form id="app-pair__form" t-on-submit.prevent="onPasteSubmit">
+      <t t-if="state.step === 'scanning'">
+        <div id="app-pair__form">
           <p class="app-pair__hint" t-esc="t('pairing.scan.hint')"/>
-          <div class="app-pair__form-group">
-            <button type="button" id="app-pair__scan" t-att-disabled="state.busy" t-on-click="onScanClick">
-              <t t-esc="t('pairing.scan.button')"/>
-            </button>
+          <p id="app-pair__scanning" class="app-pair__status" role="status" t-esc="t('pairing.scan.opening')"/>
+        </div>
+      </t>
+
+      <t t-elif="state.step === 'choices'">
+        <div id="app-pair__form">
+          <div id="app-pair__choices" role="group" aria-labelledby="app-pair__choices-message">
+            <p id="app-pair__choices-message" tabindex="-1" t-ref="choicesMessage"
+               t-att-class="state.error ? 'app-pair__error' : 'app-pair__status'"
+               t-att-role="state.error ? 'alert' : undefined"
+               t-esc="state.error or t('pairing.scan.stopped')"/>
+            <div t-if="state.cameraBlocked" class="app-pair__form-group">
+              <button type="button" id="app-pair__camera-settings" class="app-pair__choice" t-on-click="onCameraSettingsClick">
+                <t t-esc="t('pairing.scan.open_settings')"/>
+              </button>
+            </div>
+            <div class="app-pair__form-group app-pair__choice-list">
+              <button type="button" id="app-pair__choice-paste" class="app-pair__choice" t-on-click="onChoosePaste">
+                <t t-esc="t('pairing.choice.paste')"/>
+              </button>
+              <button type="button" id="app-pair__choice-rescan" class="app-pair__choice" t-on-click="startScan">
+                <t t-esc="t('pairing.choice.rescan')"/>
+              </button>
+              <button type="button" id="app-pair__choice-back" class="app-pair__choice" t-on-click="onChoiceBack">
+                <t t-esc="t('pairing.choice.back')"/>
+              </button>
+            </div>
+            <p class="app-pair__hint" t-esc="t('pairing.scan.hint')"/>
           </div>
+        </div>
+      </t>
+
+      <t t-elif="state.step === 'paste'">
+        <form id="app-pair__form" t-on-submit.prevent="onPasteSubmit">
           <div class="app-pair__form-group">
             <label for="app-pair__paste"><t t-esc="t('pairing.scan.paste_label')"/></label>
-            <input type="text" id="app-pair__paste" autocomplete="off" autocapitalize="off"
+            <input type="text" id="app-pair__paste" autocomplete="off" autocapitalize="off" t-ref="pasteInput"
                    t-model="state.pasted"/>
           </div>
           <p t-if="state.error" class="app-pair__error" role="alert" t-esc="state.error"/>
-          <div t-if="state.cameraBlocked" class="app-pair__form-group">
-            <button type="button" id="app-pair__camera-settings" t-on-click="onCameraSettingsClick">
-              <t t-esc="t('pairing.scan.open_settings')"/>
-            </button>
-          </div>
           <div class="app-pair__form-group app-pair__form-actions">
             <input type="submit" id="app-pair__submit" t-att-value="t('pairing.scan.paste_submit')"
                    t-att-disabled="state.busy || !state.pasted.trim()"/>
+            <button type="button" id="app-pair__cancel" t-att-disabled="state.busy" t-on-click="onPasteBack">
+              <t t-esc="t('pairing.choice.back')"/>
+            </button>
           </div>
         </form>
       </t>
@@ -200,6 +256,21 @@ export class ApplicationsPairComponent extends EnhancedComponent {
 	/** The record the scan created; kept out of the reactive state. */
 	private claimed: Application | null = null;
 
+	/** False once the screen is unmounted: a scan that ends later changes nothing. */
+	private alive = true;
+
+	/** The paste step's history entry, while that step shows. */
+	private pasteEntry: BackEntry | null = null;
+
+	/** What the choices last showed, shown again when the paste step goes back to them. */
+	private choicesReason = { error: "", cameraBlocked: false };
+
+	/** The next render moves the focus (applyFocus). */
+	private focusPending = false;
+
+	private choicesMessage = useRef("choicesMessage");
+	private pasteInput = useRef("pasteInput");
+
 	setup() {
 		const path = window.location.pathname;
 		const params = this.router.getRouteParams(
@@ -207,9 +278,16 @@ export class ApplicationsPairComponent extends EnhancedComponent {
 			this.router.doRoutesMatch(path, LONG_ROUTE) ? LONG_ROUTE : SHORT_ROUTE
 		);
 		const mode = params.get("mode") === "login" ? "login" : "scan";
+		const scanOpened = window.history.state?.[SCAN_OPENED] === true;
+		if (mode === "scan") {
+			const entry = this.newPasteEntry();
+			if (entry.resume()) this.pasteEntry = entry;
+		}
+		const step: PairStep = mode === "login" ? "login"
+			: this.pasteEntry ? "paste" : scanOpened ? "choices" : "scanning";
 		this.state = useState({
 			mode,
-			step: mode as PairStep,
+			step,
 			error: "",
 			busy: false,
 			/** The camera permission is refused for good: the settings button shows. */
@@ -230,32 +308,73 @@ export class ApplicationsPairComponent extends EnhancedComponent {
 			},
 		});
 		if (mode === "login") this.prefillDeviceName();
-		onWillUnmount(() => this.clearSecrets());
+		if (step === "choices" || step === "paste") this.focusPending = true;
+		onMounted(() => {
+			if (this.state.step === "scanning") void this.startScan();
+			else this.applyFocus();
+		});
+		onPatched(() => this.applyFocus());
+		onWillUnmount(() => {
+			this.alive = false;
+			this.closePasteEntry();
+			this.clearSecrets();
+		});
 	}
 
 	/**
-	 * Opens the scanner and claims what it reads. `busy` covers the scanner
-	 * and the claim, so a second tap while the scanner opens starts neither a
-	 * second scanner nor a second claim of the same one-time code.
+	 * Opens the scanner and claims what it reads; a cancel or a failure shows
+	 * the choices with its reason. `busy` covers the scanner and the claim,
+	 * so a second tap while the scanner opens starts neither a second scanner
+	 * nor a second claim of the same one-time code. Marks the history entry
+	 * (SCAN_OPENED) before the camera opens.
 	 */
-	async onScanClick(): Promise<void> {
+	async startScan(): Promise<void> {
 		if (this.state.busy) return;
 		this.state.busy = true;
 		this.state.error = "";
+		this.state.cameraBlocked = false;
+		this.state.step = "scanning";
+		window.history.replaceState({ ...(window.history.state ?? {}), [SCAN_OPENED]: true }, "");
 		try {
 			let text: string | null;
 			try {
 				text = await scanQrCode();
 			} catch (e: unknown) {
-				this.state.error = scanErrorText(e);
-				this.state.cameraBlocked = e instanceof QrScanPermissionError && e.blocked;
+				if (this.alive) {
+					this.showChoices(scanErrorText(e), e instanceof QrScanPermissionError && e.blocked);
+				}
 				return;
 			}
-			this.state.cameraBlocked = false;
-			if (text !== null) await this.claim(text);
+			if (!this.alive) return;
+			if (text === null) this.showChoices();
+			else await this.claim(text, "scan");
 		} finally {
 			this.state.busy = false;
 		}
+	}
+
+	/** Leaves for the previous page, as Android's Back does on the choices. */
+	onChoiceBack(): void {
+		window.history.back();
+	}
+
+	/** Shows the pasted-link form, over a history entry that Back closes. */
+	onChoosePaste(): void {
+		if (this.state.busy) return;
+		this.closePasteEntry();
+		this.pasteEntry = this.newPasteEntry();
+		this.pasteEntry.open();
+		this.state.error = "";
+		this.state.cameraBlocked = false;
+		this.state.step = "paste";
+		this.focusPending = true;
+	}
+
+	/** The paste step's « Back »: returns to the choices, through the history entry. */
+	onPasteBack(): void {
+		if (this.state.busy) return;
+		if (this.pasteEntry) this.pasteEntry.close();
+		else this.backToChoices();
 	}
 
 	/** Opens the app's system settings, where a camera refused for good is allowed again. */
@@ -272,7 +391,7 @@ export class ApplicationsPairComponent extends EnhancedComponent {
 		if (!text || this.state.busy) return;
 		this.state.busy = true;
 		try {
-			await this.claim(text);
+			await this.claim(text, "paste");
 		} finally {
 			this.state.busy = false;
 		}
@@ -422,10 +541,11 @@ export class ApplicationsPairComponent extends EnhancedComponent {
 
 	/**
 	 * Trades a scanned or pasted pairing link for a key. On success the link
-	 * is emptied and the `chat_password` step opens; on failure the `scan`
-	 * step comes back with the error.
+	 * is emptied, the paste step's history entry is gone back over, and the
+	 * `chat_password` step opens; on failure a scanned link shows the choices
+	 * with the error, a pasted one its own step with the error.
 	 */
-	private async claim(text: string): Promise<void> {
+	private async claim(text: string, source: "scan" | "paste"): Promise<void> {
 		this.state.step = "claiming";
 		this.state.error = "";
 		try {
@@ -435,11 +555,56 @@ export class ApplicationsPairComponent extends EnhancedComponent {
 			this.state.pasted = "";
 			this.state.server = serverIdentity(this.claimed.url, this.claimed.database, this.claimed.username);
 			this.state.cleartextHost = "";
+			this.closePasteEntry({ goBack: true });
 			this.state.step = "chat_password";
 		} catch (e: unknown) {
-			this.state.error = pairingErrorText(e);
-			this.state.step = "scan";
+			if (!this.alive) return;
+			if (source === "scan") {
+				this.showChoices(pairingErrorText(e));
+			} else {
+				this.state.error = pairingErrorText(e);
+				this.state.step = "paste";
+				this.focusPending = true;
+			}
 		}
+	}
+
+	/** The paste step's history entry, whose Back returns to the choices. */
+	private newPasteEntry(): BackEntry {
+		return new BackEntry(PASTE_ENTRY, () => {
+			this.pasteEntry = null;
+			if (this.alive && this.state.step === "paste") this.backToChoices();
+		});
+	}
+
+	/** Shows the choices with `error` as their reason, or the plain « stopped » line. */
+	private showChoices(error = "", cameraBlocked = false): void {
+		this.choicesReason = { error, cameraBlocked };
+		this.state.error = error;
+		this.state.cameraBlocked = cameraBlocked;
+		this.state.step = "choices";
+		this.focusPending = true;
+	}
+
+	/** Back from the paste step: the choices as they last showed. */
+	private backToChoices(): void {
+		this.showChoices(this.choicesReason.error, this.choicesReason.cameraBlocked);
+	}
+
+	/** Moves the focus to the reason on `choices`, to the field on `paste`, once per change of step. */
+	private applyFocus(): void {
+		if (!this.focusPending) return;
+		const target = this.state.step === "choices" ? this.choicesMessage.el
+			: this.state.step === "paste" ? this.pasteInput.el : null;
+		if (!target) return;
+		this.focusPending = false;
+		(target as HTMLElement).focus();
+	}
+
+	/** Drops the paste step's history entry; `goBack` goes back over it when it is still the current one. */
+	private closePasteEntry(opts: { goBack?: boolean } = {}): void {
+		this.pasteEntry?.dispose(opts);
+		this.pasteEntry = null;
 	}
 
 	private async prefillDeviceName(): Promise<void> {

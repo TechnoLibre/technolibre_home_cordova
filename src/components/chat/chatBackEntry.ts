@@ -9,6 +9,11 @@
  * above went back, and this one stays, unless its own close() made that
  * back (the layer above was still open), which then goes back once more.
  *
+ * resume() takes over the current entry instead of pushing one, when it
+ * already carries the mark: a screen left with its layer open, and landed
+ * on again by a Back, shows the layer over that entry, so the next Back
+ * closes it as before.
+ *
  * dispose() is for a layer removed without a back. While its entry is
  * still the current one, it goes back over it (goBack: the layer closed
  * itself, as the picker on a send) or strips the mark from it (the screen
@@ -68,8 +73,19 @@ export class BackEntry {
     constructor(private readonly mark: string, private readonly onBack: () => void) {}
 
     open(): void {
-        this.closing = false;
         window.history.pushState({ ...(window.history.state ?? {}), [this.mark]: true }, "");
+        this.listen();
+    }
+
+    /** Takes over the current entry when it carries the mark; false, and nothing done, when it does not. */
+    resume(): boolean {
+        if (!window.history.state?.[this.mark]) return false;
+        this.listen();
+        return true;
+    }
+
+    private listen(): void {
+        this.closing = false;
         this.inHistory = true;
         BackEntry.opened.add(this);
         window.addEventListener("popstate", this.onPop);

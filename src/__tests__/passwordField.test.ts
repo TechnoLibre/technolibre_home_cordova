@@ -213,6 +213,8 @@ describe("pairing by login", () => {
 describe("pairing by QR, chat password step", () => {
     async function openChatStep() {
         const env = await mountPair("scan");
+        // The scanner cannot run in the suite: the choices show, and the pasted link is one of them
+        await click($("#app-pair__choice-paste")!);
         await type("app-pair__paste", "erplibre://pair?code=test");
         await submit($<HTMLFormElement>("#app-pair__form")!);
         expect($("#app-pair__chat_password")).not.toBeNull();

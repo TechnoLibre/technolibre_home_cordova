@@ -1767,6 +1767,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   upload to check that it resumes where it stopped
 
 ### Changed
+- **Pairing by QR opens the camera at once** — Applications › « Add an
+  application » › « Scan a QR code », and « Scan a new QR code » on an
+  account's pairing block, open the scanner straight away, without a
+  button to press first. A read code pairs as before. A cancelled scan,
+  a refused or missing camera, and a QR the pairing refuses show their
+  reason with three choices: « Paste a pairing link », « Scan again »
+  and « Back » to the previous page, as Android's Back does there; Back
+  from the pasted link returns to the choices. When Android no longer
+  asks for the camera, a button opens the app settings. A Back that
+  lands on the page again shows the choices rather than reopening the
+  camera
 - **An eye on the server forms' passwords** — Applications › server, add
   and edit: the SSH password and the key passphrase have an eye, as the
   Odoo account forms do, that shows what is typed and masks it again; on
