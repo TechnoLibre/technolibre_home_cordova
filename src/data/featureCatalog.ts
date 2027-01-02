@@ -7891,7 +7891,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "backfills the version column. Each Application signs in with its "
                         + "password or, once paired, with a per-device API key stored encrypted "
                         + "(addApplicationPairingColumns adds the pairing columns). The add "
-                        + "page offers pairing first (scan a QR, log in), then the manual form "
+                        + "page offers pairing first (scan a QR, which opens the camera at once, "
+                        + "log in), then the manual form "
                         + "folded under « or enter manually », whose Cancel / Add bar stays "
                         + "above the keyboard. Touching an application's address opens a "
                         + "choice: open it in the system browser (never the app's WebView; a "
@@ -7934,8 +7935,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "Application se connecte par son mot de passe ou, une fois appariée, par "
                         + "une clé API propre à l'appareil, stockée chiffrée "
                         + "(addApplicationPairingColumns ajoute les colonnes d'appariement). La "
-                        + "page d'ajout propose d'abord l'appariement (scanner un QR, se "
-                        + "connecter), puis le formulaire manuel replié sous « ou saisir "
+                        + "page d'ajout propose d'abord l'appariement (scanner un QR, qui "
+                        + "ouvre la caméra tout de suite, se connecter), puis le formulaire manuel replié sous « ou saisir "
                         + "manuellement », dont la barre Annuler / Ajouter reste au-dessus du "
                         + "clavier. Toucher l'adresse d'une application ouvre un choix : "
                         + "l'ouvrir dans le navigateur du système (jamais la WebView de l'app ; "
@@ -8111,6 +8112,10 @@ export const FEATURE_TREE: FeatureNode[] = [
                             en: "Pair screen, pairing block of a record and the code prompt; each password field has an eye that shows it.",
                             fr: "Écran d'appariement, bloc d'appariement d'une fiche et invite de code ; chaque mot de passe a un œil qui l'affiche.",
                         },
+                        howItWorks: {
+                            en: "The QR route (/applications/pair/scan) opens the scanner as soon as it mounts and marks its history entry, so a Back that lands on it again shows the choices instead of the camera. A read code is claimed and opens the chat password step. A cancelled scan, a refused or missing camera and a code the claim refuses (invalid QR, unreachable server) show their reason, focused and read as an alert when it is an error, with three choices: paste a pairing link, scan again, or go back to the previous page as Android's Back does; a camera Android no longer asks for adds the app settings button. The paste step takes a history entry of its own (BackEntry), so Back and its « Back » button return to the choices; a refused pasted link stays on the field with its error.",
+                            fr: "La route QR (/applications/pair/scan) ouvre le lecteur dès qu'elle se monte et marque son entrée d'historique : un Retour qui y ramène affiche les choix au lieu de la caméra. Un code lu est réclamé et ouvre l'étape du mot de passe du clavardage. Une lecture annulée, une caméra refusée ou absente et un code que la réclamation refuse (QR invalide, serveur injoignable) affichent leur raison, qui reçoit le focus et se lit comme une alerte quand c'est une erreur, avec trois choix : coller un lien d'appairage, scanner de nouveau, ou revenir à la page précédente comme le fait le Retour d'Android ; une caméra qu'Android ne demande plus ajoute le bouton des réglages de l'application. L'étape du lien collé prend sa propre entrée d'historique (BackEntry) : Retour et son bouton « Retour » reviennent aux choix ; un lien collé refusé reste dans le champ avec son erreur.",
+                        },
                         files: [
                             "src/services/pairing/pairingService.ts",
                             "src/services/pairing/webPasswordCheck.ts",
@@ -8126,6 +8131,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                             "src/__tests__/promptService.test.ts",
                             "src/__tests__/applicationsPairingSection.test.ts",
                             "src/__tests__/applicationsPair.test.ts",
+                            "src/__tests__/applicationsPairScanFirst.test.ts",
                             "src/__tests__/passwordField.test.ts",
                         ],
                     },
@@ -8137,8 +8143,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                             fr: "Écran de lecture QR propre à l'app : aperçu caméra et décodeur ML Kit inclus dans l'APK, hors ligne, rien de téléchargé de Google Play.",
                         },
                         howItWorks: {
-                            en: "QrScanPlugin asks for the camera permission at the first scan, then starts QrScanActivity: a CameraX preview and an analysis keeping the latest frame, decoded by ML Kit barcode-scanning limited to QR codes. The first non-empty value wins once (QrScanGate) and closes the screen. Cancel or Back gives null; a refused permission says to scan again, or, once Android no longer asks, to allow it in the app settings; no camera reads as unavailable and offers the pasted link. The torch shows when the camera has a flash. decodeImage reads a QR code from an image file (path, file: or content: URI) with the same ML Kit model bundled in the APK, on the plugin's own worker, without the camera and without Google Play services; the chat's QR photo goes through it (decodeQrImage). A failure rejects « decodeImage failed », never with the cause.",
-                            fr: "QrScanPlugin demande la permission caméra au premier scan, puis lance QrScanActivity : un aperçu CameraX et une analyse qui garde la dernière image, décodée par ML Kit barcode-scanning limité aux codes QR. La première valeur non vide l'emporte une seule fois (QrScanGate) et ferme l'écran. Annuler ou Retour donne null ; une permission refusée invite à scanner de nouveau ou, quand Android ne la demande plus, à l'autoriser dans les réglages de l'app ; sans caméra, le scan est indisponible et propose le lien collé. La lampe s'affiche quand la caméra a un flash. decodeImage lit un code QR dans un fichier image (chemin, URI file: ou content:) avec le même modèle ML Kit inclus dans l'APK, sur le fil de travail propre au plugin, sans la caméra et sans les services Google Play ; la photo de QR du clavardage passe par lui (decodeQrImage). Un échec rejette « decodeImage failed », jamais avec la cause.",
+                            en: "QrScanPlugin asks for the camera permission at the first scan, then starts QrScanActivity: a CameraX preview and an analysis keeping the latest frame, decoded by ML Kit barcode-scanning limited to QR codes. The first non-empty value wins once (QrScanGate) and closes the screen. Cancel or Back gives null; a refused permission says to scan again, or, once Android no longer asks, to allow it in the app settings; no camera reads as unavailable and offers the pasted link. The pair screen opens it at once and offers, after a cancel or a failure, to paste a link, scan again or go back. The torch shows when the camera has a flash. decodeImage reads a QR code from an image file (path, file: or content: URI) with the same ML Kit model bundled in the APK, on the plugin's own worker, without the camera and without Google Play services; the chat's QR photo goes through it (decodeQrImage). A failure rejects « decodeImage failed », never with the cause.",
+                            fr: "QrScanPlugin demande la permission caméra au premier scan, puis lance QrScanActivity : un aperçu CameraX et une analyse qui garde la dernière image, décodée par ML Kit barcode-scanning limité aux codes QR. La première valeur non vide l'emporte une seule fois (QrScanGate) et ferme l'écran. Annuler ou Retour donne null ; une permission refusée invite à scanner de nouveau ou, quand Android ne la demande plus, à l'autoriser dans les réglages de l'app ; sans caméra, le scan est indisponible et propose le lien collé. L'écran d'appariement l'ouvre tout de suite et propose, après une annulation ou un échec, de coller un lien, de scanner de nouveau ou de revenir. La lampe s'affiche quand la caméra a un flash. decodeImage lit un code QR dans un fichier image (chemin, URI file: ou content:) avec le même modèle ML Kit inclus dans l'APK, sur le fil de travail propre au plugin, sans la caméra et sans les services Google Play ; la photo de QR du clavardage passe par lui (decodeQrImage). Un échec rejette « decodeImage failed », jamais avec la cause.",
                         },
                         permissions: ["camera"],
                         files: [

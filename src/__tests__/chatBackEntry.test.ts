@@ -119,6 +119,26 @@ describe("BackEntry", () => {
         vi.useRealTimers();
     });
 
+    it("resume takes over the current marked entry without pushing; an unmarked one is left alone", () => {
+        const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+        window.history.replaceState({ kept: 1 }, "");
+        const none = new BackEntry("chatTest", vi.fn());
+        expect(none.resume()).toBe(false);
+        none.close();
+        expect(back).not.toHaveBeenCalled();
+        const length = window.history.length;
+        window.history.replaceState({ kept: 1, chatTest: true }, "");
+        const onBack = vi.fn();
+        const e = new BackEntry("chatTest", onBack);
+        expect(e.resume()).toBe(true);
+        expect(window.history.length).toBe(length);
+        e.close();
+        expect(back).toHaveBeenCalledTimes(1);
+        landOn({ kept: 1 });
+        expect(onBack).toHaveBeenCalledTimes(1);
+        e.dispose();
+    });
+
     it("closed without its entry (never opened), close calls onBack at once", () => {
         const onBack = vi.fn();
         new BackEntry("chatTest", onBack).close();

@@ -59,20 +59,28 @@
 		font-size: 0.9em;
 	}
 
-	#app-pair__scan {
-		background-color: var(--accent-color);
+	// The choices after a cancelled or failed scan: one full-width 48 px button each, stacked.
+	.app-pair__choice-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75em;
+	}
+
+	.app-pair__choice {
+		background-color: var(--surface-btn);
 		border: none;
 		border-radius: 0.25em;
 		box-shadow: var(--shadow-raised);
-		color: var(--on-accent);
+		color: var(--text);
 		cursor: pointer;
 		font-size: 1em;
-		font-weight: 600;
 		min-height: 3rem;
 		padding: 0.75em 1em;
+		text-align: start;
 		width: 100%;
+		&:hover,
 		&:active {
-			box-shadow: none;
+			background-color: var(--surface-btn-active);
 		}
 	}
 

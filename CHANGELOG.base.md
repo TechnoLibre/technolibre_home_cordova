@@ -1773,6 +1773,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   upload to check that it resumes where it stopped
 
 ### Changed
+- **Pairing by QR opens the camera at once** — Applications › « Add an
+  application » › « Scan a QR code », and « Scan a new QR code » on an
+  account's pairing block, open the scanner straight away, without a
+  button to press first. A read code pairs as before. A cancelled scan,
+  a refused or missing camera, and a QR the pairing refuses show their
+  reason with three choices: « Paste a pairing link », « Scan again »
+  and « Back » to the previous page, as Android's Back does there; Back
+  from the pasted link returns to the choices. When Android no longer
+  asks for the camera, a button opens the app settings. A Back that
+  lands on the page again shows the choices rather than reopening the
+  camera
 - **An eye on the server forms' passwords** — Applications › server, add
   and edit: the SSH password and the key passphrase have an eye, as the
   Odoo account forms do, that shows what is typed and masks it again; on
@@ -4662,6 +4673,18 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   arrêté
 
 ### Modifié
+- **L'appairage par code QR ouvre la caméra tout de suite** —
+  Applications › « Ajouter une application » › « Scanner un code QR »,
+  et « Scanner un nouveau code QR » du bloc d'appairage d'un compte,
+  ouvrent le lecteur sans bouton à toucher d'abord. Un code lu appaire
+  comme avant. Une lecture annulée, une caméra refusée ou absente et un
+  code QR que l'appairage refuse affichent leur raison avec trois
+  choix : « Coller un lien d'appairage », « Scanner de nouveau » et
+  « Retour » à la page précédente, comme le fait le Retour d'Android ;
+  Retour depuis le lien collé revient aux choix. Quand Android ne
+  demande plus la caméra, un bouton ouvre les réglages de
+  l'application. Un Retour qui ramène à la page affiche les choix au
+  lieu de rouvrir la caméra
 - **Un œil sur les mots de passe des formulaires de serveur** —
   Applications › serveur, ajout et modification : le mot de passe SSH et
   la phrase de passe de la clé ont un œil, comme les formulaires de compte
