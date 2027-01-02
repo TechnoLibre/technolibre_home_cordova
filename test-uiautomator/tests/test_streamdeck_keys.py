@@ -241,11 +241,11 @@ class ControlTest(unittest.TestCase):
             dump(
                 node("Notes Nouvelle note ; vidéo", cls="android.widget.Button"),
                 node("Musique Lecture, volume", cls="android.widget.Button"),
-                node("Mixte Notes et lecture", cls="android.widget.Button"),
+                node("Mixte Les notes d'abord", cls="android.widget.Button"),
             )
         )
         self.assertEqual(streamdeck_keys.profile_button(nodes, "music").text, "Musique Lecture, volume")
-        self.assertEqual(streamdeck_keys.profile_button(nodes, "mixed").text, "Mixte Notes et lecture")
+        self.assertEqual(streamdeck_keys.profile_button(nodes, "mixed").text, "Mixte Les notes d'abord")
 
     def test_sheet_row_is_the_last_match(self):
         remove = value("fr", "streamdeck.keys.page_remove")

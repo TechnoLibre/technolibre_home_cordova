@@ -130,6 +130,12 @@ Plus, Neo.
       première touche d'une ligne : elle avance d'une case à chaque
       répétition jusqu'au bout de la ligne, sans jamais revenir, et reste
       choisie.
+- [ ] (Neo, Plus, Mini) Appliquer Mixte : la page 1 ne porte que les
+      touches de note, la page 2 la lecture et le volume, la page 3
+      aléatoire et répéter devant les albums ; la touche de page de la
+      page 3 ramène à la page 1. Sur les decks de 15 et de 32 touches
+      (v1, v2, MK.2, XL, XL v2), une seule page : les notes, la lecture,
+      puis aléatoire et répéter devant les albums, chacun sur sa rangée.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

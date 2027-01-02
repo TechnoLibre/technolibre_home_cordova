@@ -114,6 +114,12 @@ Plus, Neo.
       « Undo » puts it back, still chosen. With a keyboard, hold Alt and
       → on the first key of a row: it steps one slot per repeat up to
       the row's end, never back, and stays chosen.
+- [ ] (Neo, Plus, Mini) Apply Mixed: page 1 holds only the note keys,
+      page 2 the transport and the volume, page 3 shuffle and repeat
+      before the albums; the page key of page 3 leads back to page 1.
+      On the 15- and 32-key decks (v1, v2, MK.2, XL, XL v2), one page:
+      the notes, the transport, then shuffle and repeat ahead of the
+      albums, each on its own row.
 - [ ] Remove the album's library root: its key shows a question mark and
       plays nothing.
 - [ ] Options › Sleep: under « Prevent sleep », the « Stream Deck while
@@ -502,6 +508,12 @@ Plus, Neo.
       première touche d'une ligne : elle avance d'une case à chaque
       répétition jusqu'au bout de la ligne, sans jamais revenir, et reste
       choisie.
+- [ ] (Neo, Plus, Mini) Appliquer Mixte : la page 1 ne porte que les
+      touches de note, la page 2 la lecture et le volume, la page 3
+      aléatoire et répéter devant les albums ; la touche de page de la
+      page 3 ramène à la page 1. Sur les decks de 15 et de 32 touches
+      (v1, v2, MK.2, XL, XL v2), une seule page : les notes, la lecture,
+      puis aléatoire et répéter devant les albums, chacun sur sa rangée.
 - [ ] Retirer la racine de l'album : sa touche montre un point
       d'interrogation et ne joue rien.
 - [ ] Options › Mise en veille : sous « Empêcher la mise en veille », le

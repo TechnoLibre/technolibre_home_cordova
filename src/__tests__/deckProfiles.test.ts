@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DeckModel } from "../plugins/streamDeckPlugin";
 import { cutMediaName } from "../services/media/mediaTag";
 import { galleryKeyFor as controllerGalleryKeyFor } from "../services/streamDeckController";
-import { albumRefFits, type DeckKey, type DeckLayout, validateLayout } from "../services/streamdeck/deckLayout";
+import { albumRefFits, type DeckKey, type DeckLayout, pageTargets, validateLayout } from "../services/streamdeck/deckLayout";
 import { DECK_GRIDS, DECK_MODELS, keyCountOf } from "../services/streamdeck/deckModels";
 import {
     albumRefOf,
@@ -60,6 +60,7 @@ const EXPECTED: Record<string, Record<ProfileId, Slot[][]>> = {
         mixed: [
             [...NOTES_HEAD, "page_next"],
             [...TRANSPORT, "media_volume_down", "media_volume_up", "page_next"],
+            ["media_shuffle", "media_repeat", "A1", "A2", "A3", "page_next"],
         ],
     },
     "2x4": {
@@ -69,8 +70,9 @@ const EXPECTED: Record<string, Record<ProfileId, Slot[][]>> = {
             [...albumSlots(1, 7), "page_next"],
         ],
         mixed: [
-            ["note_new", "open_gallery", "note_add_video", "note_add_audio", ...TRANSPORT, "page_next"],
-            ["note_add_location", "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "A1", "A2", "page_next"],
+            [...NOTES_HEAD, null, null, "page_next"],
+            [...TRANSPORT, "media_volume_down", "media_volume_up", "A1", "A2", "page_next"],
+            ["media_shuffle", "media_repeat", ...albumSlots(3, 7), "page_next"],
         ],
     },
     "3x5": {
@@ -82,8 +84,8 @@ const EXPECTED: Record<string, Record<ProfileId, Slot[][]>> = {
         ]],
         mixed: [[
             ...NOTES_HEAD,
-            "open_media", ...TRANSPORT, "media_shuffle",
-            "media_volume_down", "media_volume_up", "media_repeat", "A1", "A2",
+            ...TRANSPORT, "media_volume_down", "media_volume_up",
+            "media_shuffle", "media_repeat", "A1", "A2", "A3",
         ]],
     },
     "4x8": {
@@ -93,9 +95,10 @@ const EXPECTED: Record<string, Record<ProfileId, Slot[][]>> = {
             ...albumSlots(1, 24),
         ]],
         mixed: [[
-            ...NOTES_HEAD, null, null, "open_media",
-            ...TRANSPORT, "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", null,
-            ...albumSlots(1, 16),
+            ...NOTES_HEAD, null, null, null,
+            ...TRANSPORT, "media_volume_down", "media_volume_up", "A1", "A2", "open_media",
+            "media_shuffle", "media_repeat", ...albumSlots(3, 8),
+            ...albumSlots(9, 16),
         ]],
     },
 };
@@ -223,6 +226,34 @@ describe("deckProfiles", () => {
             }
         }
         expect(multi).toBe(6);
+    });
+
+    it("Mixed keeps the note keys off the music pages and its last page leads back to the first", () => {
+        const notes = new Set<string | null>(NOTES_HEAD);
+        for (const model of DECK_MODELS) {
+            const layout = buildProfile("mixed", model, albums(30));
+            const pages = slots(layout);
+            expect(pages[0].slice(0, NOTES_HEAD.length), model).toEqual(NOTES_HEAD);
+            if (pages.length === 1) continue;
+            // Every page after the first holds music keys only.
+            for (const page of pages.slice(1)) expect(page.some((s) => notes.has(s)), model).toBe(false);
+            const last = layout.pages.length - 1;
+            const exit = layout.pages[last].keys.findIndex((k) => k?.action === "page_next");
+            expect(pageTargets(layout.pages[last].keys[exit], last, layout.pages.length), model).toBe(0);
+        }
+    });
+
+    it("Mixed leaves no music key empty while albums remain", () => {
+        for (const model of DECK_MODELS) {
+            const { cols } = DECK_GRIDS[model];
+            const pages = slots(buildProfile("mixed", model, albums(30)));
+            // The groups after the notes: the pages after the first, or the
+            // rows after the first on a one-page grid.
+            const groups = pages.length > 1
+                ? pages.slice(1)
+                : Array.from({ length: pages[0].length / cols - 1 }, (_, r) => pages[0].slice((r + 1) * cols, (r + 2) * cols));
+            for (const group of groups) expect(group.includes(null), model).toBe(false);
+        }
     });
 
     it("each call builds a fresh layout", () => {

@@ -2,7 +2,16 @@
  * The ready profiles of the key editor: Notes, Music and Mixed, one table
  * per grid shape. The Notes profile is key 0 Note, the gallery shortcut
  * right of it (galleryKeyFor), then the three note-page keys; it is the
- * layout of a model with no stored one. Mixed starts with the same keys.
+ * layout of a model with no stored one.
+ *
+ * Mixed keeps the notes apart from the music: the Notes keys first, then
+ * the transport and the volume, then shuffle and repeat ahead of the
+ * albums. Each group takes a page of the 2x3 and 2x4 grids and a row of
+ * the 3x5 and 4x8 grids; album keys fill what the music leaves free,
+ * and the keys the notes leave free stay empty. Only the 4x8 grid has a
+ * key to spare for the media page (open_media), at the end of the
+ * transport row; on the smaller grids every key past the notes goes to
+ * the music or to an album.
  *
  * Music and Mixed hold album slots. buildProfile fills them once, when the
  * profile is applied, with the albums it is given, in their order; the
@@ -76,9 +85,12 @@ const PROFILE_TABLES: Readonly<Record<string, ProfileTable>> = {
             [...TRANSPORT, "media_volume_down", "media_volume_up", "page_next"],
             ["A", "A", "A", "media_shuffle", "media_repeat", "page_next"],
         ],
+        // A page for the notes, one for the transport, one for shuffle,
+        // repeat and the albums.
         mixed: [
             [...NOTES, "page_next"],
             [...TRANSPORT, "media_volume_down", "media_volume_up", "page_next"],
+            ["media_shuffle", "media_repeat", "A", "A", "A", "page_next"],
         ],
     },
     "2x4": {
@@ -87,11 +99,13 @@ const PROFILE_TABLES: Readonly<Record<string, ProfileTable>> = {
             [...TRANSPORT, "media_volume_up", "media_shuffle", "media_repeat", "media_volume_down", "page_next"],
             [...repeat("A", 7), "page_next"],
         ],
-        // The first row holds Note, the gallery, Video and Audio, the
-        // second the transport; Location opens the second page.
+        // The notes alone on the first page, the transport and the volume
+        // on the second, shuffle and repeat on the third; albums fill the
+        // keys left on the music pages.
         mixed: [
-            ["note_new", "open_gallery", "note_add_video", "note_add_audio", ...TRANSPORT, "page_next"],
-            ["note_add_location", "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "A", "A", "page_next"],
+            [...NOTES, null, null, "page_next"],
+            [...TRANSPORT, "media_volume_down", "media_volume_up", "A", "A", "page_next"],
+            ["media_shuffle", "media_repeat", ...repeat("A", 5), "page_next"],
         ],
     },
     "3x5": {
@@ -101,10 +115,12 @@ const PROFILE_TABLES: Readonly<Record<string, ProfileTable>> = {
             "media_shuffle", "media_repeat", "open_media", "A", "A",
             ...repeat("A", 5),
         ]],
+        // One row per group: the notes, the transport, shuffle and repeat
+        // ahead of the albums.
         mixed: [[
             ...NOTES,
-            "open_media", ...TRANSPORT, "media_shuffle",
-            "media_volume_down", "media_volume_up", "media_repeat", "A", "A",
+            ...TRANSPORT, "media_volume_down", "media_volume_up",
+            "media_shuffle", "media_repeat", "A", "A", "A",
         ]],
     },
     "4x8": {
@@ -113,10 +129,14 @@ const PROFILE_TABLES: Readonly<Record<string, ProfileTable>> = {
             ...TRANSPORT, "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", "open_media",
             ...repeat("A", 24),
         ]],
+        // The rows of the 2x4 pages: the notes, the transport with two
+        // albums and the media page at its end, shuffle and repeat ahead
+        // of the albums, then a row of albums.
         mixed: [[
-            ...NOTES, null, null, "open_media",
-            ...TRANSPORT, "media_volume_down", "media_volume_up", "media_shuffle", "media_repeat", null,
-            ...repeat("A", 16),
+            ...NOTES, null, null, null,
+            ...TRANSPORT, "media_volume_down", "media_volume_up", "A", "A", "open_media",
+            "media_shuffle", "media_repeat", ...repeat("A", 6),
+            ...repeat("A", 8),
         ]],
     },
 };
