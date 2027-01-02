@@ -935,6 +935,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   left one goes dark on the first track, the right one on the last), run
   by Android's side of the app with no wait for the unlock. The colours
   of the music keep following the song
+- **Every page of the Stream Deck key editor at once, drawn as on the
+  deck** — Options › Stream Deck › Keys and pages shows the pages one
+  under the other, each key the very image the deck shows (page keys
+  read « 2/3 » or their page's name), the Neo with its info strip
+  between its two touch points glowing in their light's colour, the Plus
+  with its screen and four dials, both showing the music playing or a
+  sample song. Tapping a page's name chooses it for the page buttons;
+  the page tabs are gone
+- **Live view of the Stream Deck in the key editor** — « Live », beside
+  « Preview » in Options › Stream Deck › Keys and pages, shows what the
+  plugged deck of the model shows right now, the page it is on, each key
+  and its screen, and follows every change. With no deck of that model
+  plugged in, it says so and the preview stays, also once the deck is
+  plugged in again
+- **Stream Deck keys moved by drag and drop** — in the key editor, hold a
+  key until it lifts, then drag it onto another key, of its page or of
+  another: it takes that slot and the following keys shift by one, as
+  phone icons do, sliding while it hovers. Page keys stay in place; a key
+  pushed off a full page goes to the next free slot, on a page added at
+  the end if needed, and a drop that would pass ten pages is refused and
+  said. The page scrolls by itself near its edges, a grid wider than the
+  screen near its sides, and « Undo » puts the layout back as it was,
+  until another change is kept
+- **Stream Deck keys moved without dragging** — the key panel's « Move… »
+  steps the chosen key left, right, up or down, or sends it to another
+  page's first free slot, and with a keyboard Alt and an arrow (or Page
+  Up / Page Down) do the same; each move shifts the keys as a drag does,
+  with « Undo »
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

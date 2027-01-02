@@ -12,6 +12,7 @@ import { validateLayout, type DeckKey, type DeckLayout } from "../services/strea
 import type { DeckLayoutSource } from "../services/streamdeck/deckLayoutStore";
 import { DECK_GRIDS, keyCountOf } from "../services/streamdeck/deckModels";
 import { buildProfile, defaultLayout } from "../services/streamdeck/deckProfiles";
+import { DeckMirror } from "../services/streamdeck/deckMirror";
 
 interface KeyWrite {
     deckId: string;
@@ -201,7 +202,8 @@ function make(opts: { boot?: DeckInfo[]; ready?: boolean } = {}) {
     const layouts = fakeLayouts(opts.ready ?? true);
     const { bus, trigger, emit } = makeBus();
     const log = vi.fn<(text: string) => void>();
-    const ctrl = new StreamDeckController(bus, { getNewId: () => "n1" }, { layouts: layouts.src, log });
+    const mirror = new DeckMirror();
+    const ctrl = new StreamDeckController(bus, { getNewId: () => "n1" }, { layouts: layouts.src, log, mirror });
     /** A press of key on deckId, one second after the last one, past the debounce. */
     const press = (deckId: string, key: number) => {
         clock += 1000;
@@ -224,7 +226,7 @@ function make(opts: { boot?: DeckInfo[]; ready?: boolean } = {}) {
     const keepAwake = (enabled: boolean) => emit(Events.STREAMDECK_KEEP_AWAKE, { mode: enabled ? "lit" : "off" });
     /** What the deck does while the phone sleeps. */
     const sleepMode = (mode: "off" | "lit" | "media" | "neo") => emit(Events.STREAMDECK_KEEP_AWAKE, { mode });
-    return { ctrl, layouts, trigger, emit, log, press, connect, disconnect, setVisibility, keepAwake, sleepMode };
+    return { ctrl, layouts, trigger, emit, log, mirror, press, connect, disconnect, setVisibility, keepAwake, sleepMode };
 }
 
 function navigations(trigger: ReturnType<typeof makeBus>["trigger"]): string[] {
@@ -264,6 +266,28 @@ describe("StreamDeckController layouts", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
         vi.useRealTimers();
+    });
+
+    describe("mirror", () => {
+        it("records each key image written, as sent, and forgets the deck on disconnect", async () => {
+            const c = make({ boot: [MK2] });
+            await c.ctrl.start();
+            await settle();
+            const view = c.mirror.view("MK01");
+            expect([...(view?.keys.keys() ?? [])].sort((a, b) => a - b)).toEqual(range(keyCountOf("mk2")));
+            const last = mockPlugin.setKeyImage.mock.calls.filter(([o]) => o.key === 0).at(-1)?.[0];
+            expect(view?.keys.get(0)).toBe(`data:image/jpeg;base64,${last?.bytes}`);
+            c.disconnect("MK01");
+            expect(c.mirror.view("MK01")).toBeNull();
+        });
+
+        it("a dropped write is not recorded", async () => {
+            mockPlugin.setKeyImage.mockResolvedValue({ dropped: true });
+            const c = make({ boot: [MK2] });
+            await c.ctrl.start();
+            await settle();
+            expect(c.mirror.view("MK01")).toBeNull();
+        });
     });
 
     describe("presses", () => {

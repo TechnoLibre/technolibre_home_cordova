@@ -3,6 +3,7 @@ import { Camera } from "@capacitor/camera";
 import { StreamDeckPlugin, DeckInfo, DeckModel } from "../plugins/streamDeckPlugin";
 import { FaceDetectionPlugin } from "../plugins/faceDetectionPlugin";
 import type { StreamDeckController } from "./streamDeckController";
+import { deckMirror } from "./streamdeck/deckMirror";
 
 interface ListenerLike {
     (active: boolean): void;
@@ -755,7 +756,7 @@ export class StreamDeckCameraStreamer {
             deckId: deck.deckId,
             format,
             entries,
-        }).catch((e) => {
+        }).then(() => deckMirror.keysWritten(deck.deckId, format, entries)).catch((e) => {
             if (this.active) console.warn(`[camera-streamer] batch deck=${deck.deckId}:`, e);
         });
     }

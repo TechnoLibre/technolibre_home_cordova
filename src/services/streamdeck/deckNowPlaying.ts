@@ -25,6 +25,7 @@ import type { DeckInfo, StreamDeckPlugin } from "../../plugins/streamDeckPlugin"
 import { codeOf, positionAt, type MediaPlayerService, type PlayerSnapshot } from "../media/mediaPlayerService";
 import type { Translate } from "./deckKeyFaces";
 import { staleBy } from "./deckPressAge";
+import { deckMirror, recordWrite, type DeckMirror } from "./deckMirror";
 import { encodeCanvas } from "./deckTileRenderer";
 
 /** At most this many volume steps for one dialRotated event. */
@@ -61,6 +62,8 @@ export interface NowPlayingDeps {
     now?: () => number;
     /** One line of the Stream Deck journal. */
     log?: (text: string) => void;
+    /** Where each frame written is recorded; default: deckMirror. */
+    mirror?: Pick<DeckMirror, "lcdWritten" | "infoBarWritten">;
 }
 
 /** ms as m:ss, or h:mm:ss from an hour; a negative time reads 0:00. */
@@ -314,10 +317,9 @@ export class DeckNowPlaying {
         try {
             if (screen === "lcd" && d.lcd) {
                 const bytes = renderLcd(d.lcd, v, cover);
-                this.deps.plugin.setLcdImage({ deckId: d.deckId, bytes }).catch((e) => this.failed(d, e));
+                this.writeLcd(d, bytes);
             } else if (screen === "infobar" && d.infoBars) {
-                const bytes = renderInfoBar(d.infoBars, v);
-                this.deps.plugin.setInfoBar({ deckId: d.deckId, index: 0, bytes }).catch((e) => this.failed(d, e));
+                this.writeInfoBar(d, renderInfoBar(d.infoBars, v));
             }
         } catch (e) {
             this.failed(d, e);
@@ -333,11 +335,26 @@ export class DeckNowPlaying {
         }
         if (!d.infoBars || this.nativeOwns(d)) return;
         try {
-            const bytes = renderInfoBar(d.infoBars, null);
-            this.deps.plugin.setInfoBar({ deckId: d.deckId, index: 0, bytes }).catch((e) => this.failed(d, e));
+            this.writeInfoBar(d, renderInfoBar(d.infoBars, null));
         } catch (e) {
             this.failed(d, e);
         }
+    }
+
+    private get mirror(): Pick<DeckMirror, "lcdWritten" | "infoBarWritten"> {
+        return this.deps.mirror ?? deckMirror;
+    }
+
+    /** Writes the LCD's frame, recorded in the mirror once it went through. */
+    private writeLcd(d: DeckInfo, bytes: string): void {
+        recordWrite(this.deps.plugin.setLcdImage({ deckId: d.deckId, bytes }), () => this.mirror.lcdWritten(d.deckId, bytes))
+            .catch((e) => this.failed(d, e));
+    }
+
+    /** Writes the info strip's frame, recorded in the mirror once it went through. */
+    private writeInfoBar(d: DeckInfo, bytes: string): void {
+        recordWrite(this.deps.plugin.setInfoBar({ deckId: d.deckId, index: 0, bytes }), () => this.mirror.infoBarWritten(d.deckId, 0, bytes))
+            .catch((e) => this.failed(d, e));
     }
 
     /** A failed write is written again at the next tick. */

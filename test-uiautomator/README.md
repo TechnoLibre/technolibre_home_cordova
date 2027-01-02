@@ -900,7 +900,9 @@ Aucun deck n'est nécessaire : chaque vérification part de l'accueil
 (Options, la recherche « touches », la ligne Stream Deck ouverte,
 « Touches et pages ») et choisit le modèle « Stream Deck XL », non branché.
 Les touches se lisent par leur nom accessible (« Touche 6, ligne 1,
-colonne 6 : Aléatoire »), une touche hors de l'écran comprise ; les lignes
+colonne 6 : Aléatoire »), une touche hors de l'écran comprise, celles
+d'une page entre sa grille (`deck-keys-grid-<page>`) et l'en-tête de la
+page suivante ; les lignes
 d'état, par leur texte, dans les deux langues. Les touches touchées (2 et
 6) sont dans les six premières colonnes de la grille, qui tiennent sur un
 écran de 360 dp ou plus avec le zoom du texte à 100 % ; la grille ne
@@ -911,8 +913,10 @@ défile pas de côté, et une touche dont le centre sort de l'écran fait
 |--------------|-------------------|
 | `grille_xl` | avant toute écriture, la ligne de disposition dit « Profil Notes par défaut » : sinon (une disposition XL déjà enregistrée, lisible ou non) tout le scénario est ignoré et rien n'est touché. Puis 32 touches, lignes 1 à 4 et colonnes 1 à 8 dans l'ordre du deck, et la ligne du deck dit qu'aucun XL n'est branché. Un XL branché fait échouer la vérification, et les suivantes sont ignorées : les changements s'afficheraient sur ce deck |
 | `profil_musique` | « Musique », confirmé par « Appliquer » : la disposition se lit enregistrée, et la touche 2 (indice 1) nomme « Lecture / pause » |
-| `page_et_retour` | « Ajouter une page » donne deux onglets, la nouvelle page choisie, sa dernière touche « Page suivante » ; « Supprimer la page », confirmé, n'en laisse qu'un. Ignorée quand la page 1 n'a plus de touche vide (24 albums ou plus) : la nouvelle page serait refusée |
+| `page_et_retour` | « Ajouter une page » donne deux pages l'une sous l'autre, la nouvelle choisie (le champ du nom de page sous son en-tête), sa dernière touche « Page suivante » ; « Supprimer la page », confirmé, n'en laisse qu'une. Ignorée quand la page 1 n'a plus de touche vide (24 albums ou plus) : la nouvelle page serait refusée |
 | `touche_choisie` | la touche 6 (indice 5) prend « Monter le volume » dans la feuille des actions, puis l'icône « Étoile » ; son nom accessible nomme encore l'action, et la case de l'icône se lit cochée quand le dump en donne l'état |
+| `glisser_deposer` | la touche 6, réglée par `touche_choisie`, tenue jusqu'à ce qu'elle se soulève puis déposée sur la touche 1 (`input draganddrop`, Android 7 ou plus) : la touche 1 nomme « Monter le volume » et la touche 2 l'action qu'avait la touche 1 ; « Annuler » les remet. Ignorée quand `touche_choisie` n'a pas abouti |
+| `annuler_retire` | la touche 6 de nouveau déposée sur la touche 1, puis « Ajouter une page » pendant que « Annuler » s'affiche : « Annuler » disparaît, puisqu'il reprendrait la page ajoutée ; la page est ensuite supprimée. Ignorée quand `glisser_deposer` n'a pas remis le volume en touche 6, quand la page 1 n'a plus de touche vide, ou quand la page a mis 8 s ou plus à paraître (« Annuler » part alors seul, ce qui ne prouve rien) |
 
 À la fin, si une vérification a écrit, « Revenir au profil Notes par
 défaut » puis « Effacer » remettent le XL sans disposition, ce qui est sûr
@@ -1717,7 +1721,9 @@ Python standard library only, nothing installed on the phone.
   unplugged deck line (a plugged XL fails, and the rest skip); « Musique »
   applied, key 1 « Lecture / pause »; a page added (two tabs, its last key
   « Page suivante ») then removed; key 5 set to « Monter le volume » with
-  the icon « Étoile ». Writes the XL row of `streamdeck_layouts` only
+  the icon « Étoile »; that key dropped on key 1, then « Annuler »; dropped
+  again, then a page added: « Annuler » goes, and the page is removed.
+  Writes the XL row of `streamdeck_layouts` only
   when there was none, erased at the end. No sound, no note.
 - `home_custom`: Options, the search « accueil », the row
   « Personnaliser l'accueil ». The page lists the eight shortcuts with

@@ -1059,6 +1059,38 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   piste, la droite à la dernière), exécutés par le côté Android de
   l'application sans attendre le déverrouillage. Les couleurs de la
   musique continuent de suivre la chanson
+- **Toutes les pages de l'éditeur des touches du Stream Deck à la fois,
+  dessinées comme sur le deck** — Options › Stream Deck › Touches et pages
+  montre les pages l'une sous l'autre, chaque touche étant l'image même
+  qu'affiche le deck (les touches de page lisent « 2/3 » ou le nom de leur
+  page), le Neo avec son bandeau entre ses deux points tactiles qui
+  brillent de la couleur de leur lumière, le Plus avec son écran et ses
+  quatre molettes, tous deux montrant la musique qui joue ou une chanson
+  d'exemple. Toucher le nom d'une page la choisit pour les boutons de
+  page ; les onglets de page disparaissent
+- **Vue en direct du Stream Deck dans l'éditeur des touches** — « En
+  direct », à côté d'« Aperçu » dans Options › Stream Deck › Touches et
+  pages, montre ce qu'affiche en ce moment le deck branché du modèle, la
+  page où il est, chaque touche et son écran, et suit chaque changement.
+  Sans deck de ce modèle branché, il le dit et l'aperçu reste, même une
+  fois le deck rebranché
+- **Touches du Stream Deck déplacées par glisser-déposer** — dans
+  l'éditeur des touches, tenir une touche jusqu'à ce qu'elle se soulève,
+  puis la glisser sur une autre touche, de sa page ou d'une autre : elle
+  prend cette case et les touches suivantes glissent d'une case, comme les
+  icônes d'un téléphone, en bougeant pendant le survol. Les touches de
+  page restent en place ; une touche poussée hors d'une page pleine va à
+  la case libre suivante, sur une page ajoutée à la fin au besoin, et un
+  dépôt qui dépasserait dix pages est refusé et dit. La page défile seule
+  près de ses bords, une grille plus large que l'écran près de ses côtés,
+  et « Annuler » remet la disposition comme avant, jusqu'à ce qu'un autre
+  changement soit enregistré
+- **Touches du Stream Deck déplacées sans glisser** — « Déplacer… » du
+  panneau de la touche la décale à gauche, à droite, en haut ou en bas, ou
+  l'envoie dans la première case libre d'une autre page, et au clavier Alt
+  et une flèche (ou Page préc. / Page suiv.) font de même ; chaque
+  déplacement fait glisser les touches comme un glisser-déposer, avec
+  « Annuler »
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

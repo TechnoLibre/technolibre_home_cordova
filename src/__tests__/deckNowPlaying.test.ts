@@ -9,6 +9,7 @@ import type { DeckInfo } from "../plugins/streamDeckPlugin";
 import type { AlbumRef, NowPlaying } from "../plugins/mediaPlayerPlugin";
 import { emptySnapshot, type PlayerSnapshot } from "../services/media/mediaPlayerService";
 import { DeckNowPlaying, formatClock, nowPlayingView, type NowPlayingDeps } from "../services/streamdeck/deckNowPlaying";
+import { DeckMirror } from "../services/streamdeck/deckMirror";
 
 const echo = (key: string, params?: Record<string, string | number>) =>
     params ? `${key}${JSON.stringify(params)}` : key;
@@ -211,6 +212,19 @@ describe("DeckNowPlaying", () => {
         clock += 1_000;
         await vi.advanceTimersByTimeAsync(1_000);
         expect(plugin.setInfoBar).toHaveBeenCalled();
+        await np.stop();
+    });
+
+    it("records the frames written in the mirror, the strip and the LCD apart", async () => {
+        snap = live();
+        const mirror = new DeckMirror();
+        const { np, plugin } = make([PLUS, NEO], { mirror });
+        await np.start();
+        await vi.advanceTimersByTimeAsync(0);
+        const lcd = plugin.setLcdImage.mock.calls.at(-1)?.[0].bytes;
+        const bar = plugin.setInfoBar.mock.calls.at(-1)?.[0].bytes;
+        expect(mirror.view("PL01")?.lcd).toBe(`data:image/jpeg;base64,${lcd}`);
+        expect(mirror.view("NE01")?.infoBars.get(0)).toBe(`data:image/jpeg;base64,${bar}`);
         await np.stop();
     });
 

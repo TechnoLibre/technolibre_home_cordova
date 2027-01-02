@@ -2531,6 +2531,111 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "test-uiautomator/uia/streamdeck_keys.py",
                 ],
             },
+            {
+                id: "streamdeck.keys-move",
+                label: { en: "Keys moved by drag and drop", fr: "Touches déplacées par glisser-déposer" },
+                description: {
+                    en: "A key held then dragged, or moved by « Move… » or Alt and the arrows, takes the slot it goes to and the keys in its way shift, page keys staying in place; « Undo » puts it back.",
+                    fr: "Une touche tenue puis glissée, ou déplacée par « Déplacer… » ou Alt et les flèches, prend la case où elle va et les touches sur son chemin glissent, les touches de page restant en place ; « Annuler » la remet.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.keys"],
+                howItWorks: {
+                    en: "moveKey shifts the keys between the old and the new slot toward the slot left on the "
+                        + "same page, forward from the target on another page; an empty slot ends a shift, the "
+                        + "page keys are passed over, and a key pushed off a full page goes to the next free slot "
+                        + "of the pages after it, a page added at the end if needed (refused at ten pages). The "
+                        + "result goes through validateLayout; the layout given is never changed. The editor's "
+                        + "« Undo » saves back the layout before the move, until another layout is kept.",
+                    fr: "moveKey fait glisser les touches entre l'ancienne et la nouvelle case vers la case "
+                        + "libérée sur la même page, vers l'avant depuis la cible sur une autre page ; une case "
+                        + "vide arrête le glissement, les touches de page sont sautées, et une touche poussée "
+                        + "hors d'une page pleine va à la case libre suivante des pages d'après, une page "
+                        + "ajoutée au besoin (refusé à dix pages). Le résultat passe par validateLayout ; la "
+                        + "disposition reçue reste intacte. « Annuler » de l'éditeur réenregistre la disposition "
+                        + "d'avant le déplacement, jusqu'à ce qu'une autre disposition soit enregistrée.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: ["src/services/streamdeck/deckLayoutMove.ts", "src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts"],
+                tests: [
+                    "src/__tests__/deckLayoutMove.test.ts",
+                    "src/__tests__/optionsStreamDeckKeys.test.ts",
+                    "test-uiautomator/tests/test_streamdeck_keys.py",
+                ],
+            },
+            {
+                id: "streamdeck.keys-preview",
+                label: { en: "Every page drawn as on the deck", fr: "Chaque page dessinée comme sur le deck" },
+                description: {
+                    en: "The key editor shows every page one under the other, each key drawn by the deck's renderer, with the Neo's strip and touch points or the Plus's LCD and dials.",
+                    fr: "L'éditeur montre toutes les pages l'une sous l'autre, chaque touche dessinée par le moteur du deck, avec le bandeau et les points tactiles du Neo ou le LCD et les molettes du Plus.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.keys", "streamdeck.neo-leds"],
+                howItWorks: {
+                    en: "deckPreview draws each face with renderFaceTile at the model's key size and format, "
+                        + "upright, cached by look (TileCache, the image used least recently let go first when "
+                        + "full); the Neo's strip and the Plus's LCD come from renderInfoBar and renderLcd with "
+                        + "the music playing, else a sample song, drawn once for every page until it changes; the touch "
+                        + "points glow in the colour the LED settings give them at rest.",
+                    fr: "deckPreview dessine chaque face avec renderFaceTile à la taille et au format de touche "
+                        + "du modèle, à l'endroit, en cache par apparence (TileCache, l'image utilisée le moins "
+                        + "récemment cédée la première quand il est plein) ; le bandeau du Neo et le LCD du Plus "
+                        + "viennent de renderInfoBar et renderLcd avec la musique qui joue, sinon une chanson "
+                        + "d'exemple, dessinés une fois pour toutes les pages jusqu'à ce qu'ils changent ; les points tactiles brillent de la couleur que leur donnent les "
+                        + "réglages des lumières au repos.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: ["src/services/streamdeck/deckPreview.ts"],
+                tests: ["src/__tests__/deckPreview.test.ts", "src/__tests__/optionsStreamDeckKeys.test.ts"],
+            },
+            {
+                id: "streamdeck.mirror",
+                label: { en: "Record of what each deck shows", fr: "Relevé de ce que montre chaque deck" },
+                description: {
+                    en: "The last image written on each key, LCD and info strip, kept in memory for the editor's live view.",
+                    fr: "La dernière image écrite sur chaque touche, LCD et bandeau, gardée en mémoire pour la vue en direct de l'éditeur.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.controller"],
+                howItWorks: {
+                    en: "The controller's keys, the camera streamer, the now-playing screens and the LCD text record "
+                        + "each image once its write went through (recordWrite), as the data URL of the bytes sent. "
+                        + "DeckMirror bounds it (64 keys, one LCD, four strips, 2 MiB an image, eight decks), "
+                        + "releases a deck on disconnect and emits one change event per deck.",
+                    fr: "Les touches du contrôleur, la caméra, les écrans de lecture en cours et le texte du LCD "
+                        + "consignent chaque image une fois l'écriture passée (recordWrite), en data URL des octets "
+                        + "envoyés. DeckMirror le borne (64 touches, un LCD, quatre bandeaux, 2 Mio par image, huit "
+                        + "decks), libère un deck au débranchement et émet un événement par deck.",
+                },
+                demo: { kind: "none", reason: { en: "Read by the key editor's live view.", fr: "Lu par la vue en direct de l'éditeur." } },
+                files: ["src/services/streamdeck/deckMirror.ts"],
+                tests: ["src/__tests__/deckMirror.test.ts", "src/__tests__/streamDeckControllerLayout.test.ts", "src/__tests__/deckNowPlaying.test.ts"],
+            },
+            {
+                id: "streamdeck.keys-live",
+                label: { en: "Key editor live view", fr: "Vue en direct de l'éditeur" },
+                description: {
+                    en: "« Live » in the key editor shows what the plugged deck of the model shows now, and follows it.",
+                    fr: "« En direct » dans l'éditeur montre ce qu'affiche maintenant le deck branché du modèle, et le suit.",
+                },
+                status: "experimental",
+                dependsOn: ["streamdeck.mirror", "streamdeck.keys-preview"],
+                howItWorks: {
+                    en: "The editor reads DeckMirror.view for the first plugged deck of the model, turns each key image "
+                        + "back from the deck's rotation, shows the strip or LCD and the page currentPage gives, and draws "
+                        + "again at each change event of that deck, only while the live view shows. No deck plugged: "
+                        + "the toggle is disabled and says so, and the view goes back to the preview until chosen again.",
+                    fr: "L'éditeur lit DeckMirror.view pour le premier deck branché du modèle, retourne chaque image de "
+                        + "touche selon la rotation du deck, montre le bandeau ou le LCD et la page que donne "
+                        + "currentPage, et redessine à chaque événement de ce deck, seulement quand la vue en direct "
+                        + "s'affiche. Sans deck branché, le bouton est désactivé et le dit, et la vue revient à "
+                        + "l'aperçu jusqu'à un nouveau choix.",
+                },
+                demo: { kind: "route", url: "/options/streamdeck/keys" },
+                files: ["src/components/options/streamdeck/keys/options_streamdeck_keys_component.ts"],
+                tests: ["src/__tests__/optionsStreamDeckKeys.test.ts"],
+            },
         ],
     },
     {

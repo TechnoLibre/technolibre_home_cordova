@@ -574,6 +574,24 @@ class Device:
         x, y = target.center if isinstance(target, Node) else target
         self.shell("input", "swipe", str(x), str(y), str(x), str(y), str(ms))
 
+    def drag(self, start: Node | tuple[int, int], end: Node | tuple[int, int], ms: int = 1000) -> None:
+        """Holds a touch on start for the phone's long-press delay, moves it to end over ms milliseconds, lifts it.
+
+        ``input draganddrop`` holds still before it moves, as a person does
+        to lift an item, where ``input swipe`` moves at once. UiError when
+        the phone's ``input`` does not know it (before Android 7).
+        """
+        x1, y1 = start.center if isinstance(start, Node) else start
+        x2, y2 = end.center if isinstance(end, Node) else end
+        out = self.shell("input", "draganddrop", str(x1), str(y1), str(x2), str(y2), str(ms))
+        if re.search(r"\b(?:Error|Unknown)\b", out):
+            raise UiError(
+                tr(
+                    f"glisser-déposer refusé par input : {out.strip()[:120]}",
+                    f"drag and drop refused by input: {out.strip()[:120]}",
+                )
+            )
+
     def swipe_up(self, ms: int = 300) -> None:
         """Scrolls the content one page down: a swipe from 70 % to 30 % of the height."""
         width, height = self.screen_size()
