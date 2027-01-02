@@ -21,6 +21,7 @@ import { notesPages } from "./streamdeck/deckProfiles";
 import { neoLedUsable, neoLedsConfig, storedNeoLedSettings, type NeoLedSettings } from "./streamdeck/neoLeds";
 import { loadImage, renderCoverTile, renderFaceTile, renderTextTile, tileFormat } from "./streamdeck/deckTileRenderer";
 import { deckMirror, recordWrite, type DeckMirror } from "./streamdeck/deckMirror";
+import { deckScreenInput, listenDeckInput, type DeckScreenInput } from "./streamdeck/deckScreenInput";
 
 export { galleryKeyFor } from "./streamdeck/deckProfiles";
 
@@ -44,6 +45,8 @@ export interface DeckKeyDeps {
     log?: (text: string) => void;
     /** Where each key image written is recorded; default: deckMirror. */
     mirror?: Pick<DeckMirror, "keyWritten" | "forget">;
+    /** Where the key editor's live view sends its presses and taps; default: deckScreenInput. */
+    screenInput?: Pick<DeckScreenInput, "addListener">;
 }
 
 /** The note keys a press can run before its deck is known: they need no grid. */
@@ -248,6 +251,14 @@ interface GalleryImageRef {
  * shows already) and the cover's load ends with a state refresh of the
  * keys waiting for it.
  *
+ * On-screen input. The key editor's live view sends presses and
+ * touch-point taps through deckScreenInput; the keyChanged and neoTouched
+ * handlers take them as they take the plugin's (listenDeckInput), so a
+ * press on the screen meets every rule above: the debounce, the camera
+ * streamer and the gallery remote, the deck's current page, the lock read
+ * before a recording. While the plugin runs the keys (_nativeRuns), an
+ * on-screen press runs nothing, logged: the plugin turns the pages then.
+ *
  * Multi-deck: every connected deck is driven in parallel. The image
  * renderer uses the deck's keyImage.{w,h,format,rotation}, so it works
  * on every model (72/80/96/120 px keys, JPEG or PNG-for-BMP).
@@ -346,6 +357,7 @@ export class StreamDeckController {
     private readonly media: DeckMediaDeps | null;
     private readonly log: (text: string) => void;
     private readonly mirror: Pick<DeckMirror, "keyWritten" | "forget">;
+    private readonly screenInput: Pick<DeckScreenInput, "addListener">;
     private readonly actionDeps: DeckActionDeps;
     private layoutUnsubscribe?: () => void;
     /** The current page of each deck, by deckId, for the app's run: a
@@ -408,6 +420,7 @@ export class StreamDeckController {
         this.media = deps.media ?? null;
         this.log = deps.log ?? ((text) => streamDeckEventLog.add(text));
         this.mirror = deps.mirror ?? deckMirror;
+        this.screenInput = deps.screenInput ?? deckScreenInput;
         this.actionDeps = {
             trigger: (name, payload) => this.eventBus.trigger(name, payload),
             newNoteId: () => this.noteService.getNewId(),
@@ -660,9 +673,13 @@ export class StreamDeckController {
             }),
         );
 
+        // The key and touch-point handlers take the plugin's events and
+        // the live view's (listenDeckInput): a key pressed on the screen
+        // runs the very path a key pressed on the deck runs.
         this.listeners.push(
-            await StreamDeckPlugin.addListener("keyChanged", (ev) => {
+            await listenDeckInput(StreamDeckPlugin, "keyChanged", (ev) => {
                 if (!ev.pressed) return;
+                if (ev.onScreen && this._screenPressRefused(`key ${ev.key}`)) return;
                 // The plugin ran this media key itself: the page only
                 // notes the press, the player's change arriving as usual.
                 if (ev.handledNatively) {
@@ -713,12 +730,13 @@ export class StreamDeckController {
                     return;
                 }
                 this._press(ev.deckId, ev.key, now);
-            }),
+            }, this.screenInput),
         );
 
         this.listeners.push(
-            await StreamDeckPlugin.addListener("neoTouched", (ev) => {
+            await listenDeckInput(StreamDeckPlugin, "neoTouched", (ev) => {
                 if (!ev.pressed) return;
+                if (ev.onScreen && this._screenPressRefused(`touch ${ev.index}`)) return;
                 // The plugin ran this tap itself: the page only notes it.
                 if (ev.handledNatively) {
                     this.lastTouchAt.set(ev.index, Date.now());
@@ -734,7 +752,7 @@ export class StreamDeckController {
                     return;
                 }
                 this._touch(ev.deckId, ev.index);
-            }),
+            }, this.screenInput),
         );
 
         // The handler above is subscribed: the plugin delivers the
@@ -1072,6 +1090,22 @@ export class StreamDeckController {
      *  (nativeOwnsStrip), as read here; either word alone ends it. */
     private _nativeRuns(): boolean {
         return this.nativeRoute && this.nativeOwnsStrip();
+    }
+
+    /** Whether the handlers refuse a key or touch-point press sent from
+     *  the screen now (_screenPressRefused): the live view asks before it
+     *  sends, so a refused press neither sinks nor ticks there. */
+    screenPressesRefused(): boolean {
+        return this._nativeRuns();
+    }
+
+    /** Whether a press sent from the live view is refused: the plugin
+     *  runs the keys now (_nativeRuns), and the pages it turns are not
+     *  this page's to turn, so the press runs nothing, logged. */
+    private _screenPressRefused(what: string): boolean {
+        if (!this._nativeRuns()) return false;
+        this.log(`streamdeck ${what}: on-screen press dropped, the plugin runs the keys`);
+        return true;
     }
 
     /** Whether the plugin writes the home surface of deckId now: it holds

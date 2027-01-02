@@ -11,6 +11,8 @@
  * a live queue, and a dial turned steps the volume, one step per tick,
  * at most MAX_STEPS per event; a touch or a turn delivered late
  * (deckPressAge), as the page resumes from a suspension, runs nothing.
+ * The key editor's live view sends its strip touches and dial turns to
+ * the same two handlers (listenDeckInput).
  *
  * A frame is written only while the deck is lit (deps.lit) and only when
  * it differs from the last one written there; a deck not lit when its
@@ -27,6 +29,7 @@ import type { Translate } from "./deckKeyFaces";
 import { staleBy } from "./deckPressAge";
 import { deckMirror, recordWrite, type DeckMirror } from "./deckMirror";
 import { encodeCanvas } from "./deckTileRenderer";
+import { listenDeckInput, type DeckScreenInput } from "./deckScreenInput";
 
 /** At most this many volume steps for one dialRotated event. */
 export const MAX_STEPS = 5;
@@ -64,6 +67,9 @@ export interface NowPlayingDeps {
     log?: (text: string) => void;
     /** Where each frame written is recorded; default: deckMirror. */
     mirror?: Pick<DeckMirror, "lcdWritten" | "infoBarWritten">;
+    /** Where the key editor's live view sends its strip touches and dial
+     *  turns, taken by the same handlers as the plugin's; default: deckScreenInput. */
+    screenInput?: Pick<DeckScreenInput, "addListener">;
 }
 
 /** ms as m:ss, or h:mm:ss from an hour; a negative time reads 0:00. */
@@ -236,14 +242,14 @@ export class DeckNowPlaying {
             this.decks.delete(ev.deckId);
             this.written.delete(ev.deckId);
         }));
-        this.listeners.push(await p.addListener("lcdTouched", (ev) => {
+        this.listeners.push(await listenDeckInput(p, "lcdTouched", (ev) => {
             if (this.stale(ev, "lcd touch", "touch")) return;
             if (ev.type === "short") this.touch();
-        }));
-        this.listeners.push(await p.addListener("dialRotated", (ev) => {
+        }, this.deps.screenInput));
+        this.listeners.push(await listenDeckInput(p, "dialRotated", (ev) => {
             if (this.stale(ev, `dial ${ev.dial}`, "turn")) return;
             void this.dial(ev.delta);
-        }));
+        }, this.deps.screenInput));
         this.unsubscribe = this.deps.player.subscribe(() => this.update());
         this.update();
     }

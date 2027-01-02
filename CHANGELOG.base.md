@@ -969,6 +969,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page's first free slot, and with a keyboard Alt and an arrow (or Page
   Up / Page Down) do the same; each move shifts the keys as a drag does,
   with « Undo »
+- **Stream Deck pressed from its live view** — in « Live », touching the
+  deck drawn on screen acts as the deck: a tap presses a key, a finger
+  held holds it, and the key's action runs on the deck's current page, a
+  page key turning the page the view follows, a note or gallery key
+  opening its screen, from which Back returns to the live view. The Neo's
+  « Prev. » and « Next » tap the touch points; on the Plus a drag turns a
+  dial, a tap presses it, and the touch strip takes taps, holds and
+  swipes. The part touched sinks and the phone vibrates; with a keyboard,
+  Enter presses, Shift+Enter holds and the arrows turn a dial. While the
+  phone runs the deck's keys itself (locked, the deck kept lit), a key or
+  touch point pressed there runs nothing, does not sink, and the page says
+  why
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown
@@ -3722,6 +3734,19 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   et une flèche (ou Page préc. / Page suiv.) font de même ; chaque
   déplacement fait glisser les touches comme un glisser-déposer, avec
   « Annuler »
+- **Stream Deck actionné depuis sa vue en direct** — dans « En direct »,
+  toucher le deck dessiné à l'écran agit comme le deck : un toucher
+  appuie sur une touche, un doigt tenu la maintient, et l'action de la
+  touche s'exécute sur la page où est le deck, une touche de page tournant
+  la page que la vue suit, une touche de note ou de galerie ouvrant son
+  écran, d'où Retour ramène à la vue en direct. « Préc. » et « Suiv. » du
+  Neo touchent ses points tactiles ; sur le Plus, glisser sur une molette
+  la tourne, la toucher l'enfonce, et l'écran tactile prend touchers,
+  maintiens et balayages. La partie touchée s'enfonce et le téléphone
+  vibre ; au clavier, Entrée appuie, Maj+Entrée maintient et les flèches
+  tournent une molette. Quand le téléphone exécute lui-même les touches du
+  deck (verrouillé, le deck gardé allumé), une touche ou un point tactile
+  appuyé là n'exécute rien, ne s'enfonce pas, et la page dit pourquoi
 - **La passerelle SMS avertit que le RCS cache les messages entrants** — un
   message RCS n'entre jamais dans la pile SMS, et rien ne signale la perte.
   Aucune interface publique ne dit si le RCS est actif : l'avertissement

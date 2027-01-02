@@ -75,6 +75,23 @@ Plus, Neo.
       follows within a second (keys, strip or LCD). Unplug the deck: the
       preview comes back and « Live » says no deck is plugged in. Plug
       it in again: the preview stays until « Live » is chosen again.
+- [ ] Keys and pages, « Live », the deck plugged in: tap a play/pause
+      key on screen: the music plays or pauses as with the deck, the key
+      sinks and the phone vibrates; hold a key: it acts once, as a key
+      held on the deck. Tap a page key: the deck and the view turn to the
+      next page. Tap the « Note » key: a new note opens; Back returns to
+      the editor in « Live ». A scroll started on a key presses nothing.
+- [ ] Neo, « Live »: tap « Next » on screen: the next track plays and the
+      right LED flashes, as the touch point does. Plus, « Live »: drag a
+      dial sideways: the volume steps; tap the dial: the event log shows
+      « dialPressed: dial=… on screen »; tap the strip: play or pause.
+      TalkBack reads « Press: » and the key's action; with a keyboard,
+      Enter presses, Shift+Enter holds, the arrows turn a dial.
+- [ ] « Live » over the lock screen, the phone locked and the deck kept
+      lit (the plugin runs the keys): tap a key on screen: it neither
+      sinks nor vibrates, nothing runs, and the status line says the phone
+      runs the deck's keys; unlocked, the next tap presses and the line
+      clears.
 - [ ] Keys and pages, deck plugged in: hold a key about a third of a
       second, it lifts (and the phone ticks); drag it over another key:
       a bar marks where it lands and the keys in its way slide; drop it:
@@ -435,6 +452,28 @@ Plus, Neo.
       bandeau ou LCD). Débrancher le deck : l'aperçu revient et « En
       direct » dit qu'aucun deck n'est branché. Le rebrancher : l'aperçu
       reste jusqu'à ce qu'on choisisse de nouveau « En direct ».
+- [ ] Touches et pages, « En direct », deck branché : toucher à l'écran
+      une touche lecture/pause : la musique joue ou s'arrête comme avec le
+      deck, la touche s'enfonce et le téléphone vibre ; tenir une touche :
+      elle agit une fois, comme une touche tenue sur le deck. Toucher une
+      touche de page : le deck et la vue passent à la page suivante.
+      Toucher la touche « Note » : une note s'ouvre ; Retour ramène à
+      l'éditeur en « En direct ». Un défilement commencé sur une touche
+      n'appuie sur rien.
+- [ ] Neo, « En direct » : toucher « Suiv. » à l'écran : la piste
+      suivante joue et la lumière droite clignote, comme avec le point
+      tactile. Plus, « En direct » : glisser une molette de côté : le
+      volume change d'un cran à la fois ; toucher la molette : le journal
+      des événements montre « dialPressed: dial=… on screen » ; toucher
+      l'écran tactile : lecture ou pause. TalkBack lit « Appuyer : » et l'action
+      de la touche ; au clavier, Entrée appuie, Maj+Entrée maintient, les
+      flèches tournent une molette.
+- [ ] « En direct » par-dessus l'écran verrouillé, le téléphone verrouillé
+      et le deck gardé allumé (le plugin exécute les touches) : toucher une
+      touche à l'écran : elle ne s'enfonce pas, ne vibre pas, rien ne
+      s'exécute, et la ligne d'état dit que le téléphone exécute les
+      touches du deck ; déverrouillé, le toucher suivant appuie et la ligne
+      s'efface.
 - [ ] Touches et pages, deck branché : tenir une touche un tiers de
       seconde, elle se soulève (et le téléphone vibre brièvement) ; la
       glisser sur une autre touche : une barre marque où elle se pose et

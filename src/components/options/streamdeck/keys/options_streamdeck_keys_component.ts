@@ -15,6 +15,8 @@ import { nowPlayingView } from "../../../../services/streamdeck/deckNowPlaying";
 import { DECK_SCREENS, type DeckScreens, neoTouchGlow, sampleNowPlaying, screenImage, TileCache } from "../../../../services/streamdeck/deckPreview";
 import { storedNeoLedSettings, type NeoLedSettings } from "../../../../services/streamdeck/neoLeds";
 import type { DeckMirror } from "../../../../services/streamdeck/deckMirror";
+import { DeckLivePad, type LivePart } from "../../../../services/streamdeck/deckLivePad";
+import { deckScreenInput, type DeckScreenInput } from "../../../../services/streamdeck/deckScreenInput";
 import { loadImage } from "../../../../services/streamdeck/deckTileRenderer";
 import { Events } from "../../../../constants/events";
 import type { MediaPlayerService } from "../../../../services/media/mediaPlayerService";
@@ -54,10 +56,12 @@ import { DeckAlbumPickerComponent } from "./deck_album_picker_component";
 
 /** What the page reads and writes of the stored layouts. */
 type EditorLayouts = Pick<DeckLayoutStore, "ready" | "layoutFor" | "stored" | "invalid" | "save" | "reset">;
-/** What the page asks of the deck controller: show a page on the plugged decks of a model, and read a deck's page. */
-type EditorDecks = Pick<StreamDeckController, "showPage"> & Partial<Pick<StreamDeckController, "currentPage">>;
+/** What the page asks of the deck controller: show a page on the plugged decks of a model, read a deck's page, and whether it refuses presses from the screen. */
+type EditorDecks = Pick<StreamDeckController, "showPage"> & Partial<Pick<StreamDeckController, "currentPage" | "screenPressesRefused">>;
 /** What the live view reads of the record of what each deck shows. */
 type EditorMirror = Pick<DeckMirror, "view" | "subscribe">;
+/** Where the live view sends the presses made on the deck drawn on screen. */
+type EditorScreenInput = Pick<DeckScreenInput, "emit">;
 /** What the key previews read of the media library. */
 type EditorLibrary = Pick<MediaLibraryStore, "listRoots" | "listAlbums">;
 /** What the previews read of the player: the music the screens and the media keys show. */
@@ -152,6 +156,8 @@ interface KeysState {
     view: "preview" | "live";
     /** Grows at each change the record of the deck shown live tells. */
     mirrored: number;
+    /** The part of the live deck under a press, drawn sunk; null for none. */
+    livePressed: LivePart | null;
     /** The key a drag lifted, null when no drag runs. */
     drag: KeySlot | null;
     /** Where the dragged key would land now, null when it is over neither a key nor a page. */
@@ -228,6 +234,8 @@ interface TouchView {
     side: "left" | "right";
     label: string;
     aria: string;
+    /** The live view's button name: « Appuyer : … ». */
+    press: string;
     /** The colour it glows in at rest, null when it stays dark. */
     glow: string | null;
     style: string;
@@ -281,6 +289,27 @@ const KEYBOARD_MOVES: Readonly<Record<string, StepDirection | "page_before" | "p
     PageUp: "page_before",
     PageDown: "page_after",
 };
+
+/** The dial turn of each arrow key in the live view, in ticks: right and up clockwise. */
+const DIAL_ARROWS: Readonly<Record<string, 1 | -1>> = {
+    ArrowRight: 1,
+    ArrowUp: 1,
+    ArrowLeft: -1,
+    ArrowDown: -1,
+};
+
+/** The history state field that keeps the editor's view and model, so the way back to its entry finds them. */
+const VIEW_MARK = "deckKeysView";
+
+/** The view and model kept in the history state of the editor's entry, null when none or unreadable. */
+function markedView(state: unknown): { view: "preview" | "live"; model: DeckModel } | null {
+    if (!state || typeof state !== "object") return null;
+    const mark = (state as Record<string, unknown>)[VIEW_MARK];
+    if (!mark || typeof mark !== "object") return null;
+    const { view, model } = mark as { view?: unknown; model?: unknown };
+    if ((view !== "preview" && view !== "live") || typeof model !== "string" || !isDeckModel(model)) return null;
+    return { view, model };
+}
 
 /** Whether target is a field that takes text, where the keyboard moves do not apply. */
 function isTextField(target: EventTarget | null): boolean {
@@ -475,6 +504,24 @@ function noDecks(): Record<DeckModel, number> {
  * falls back to the preview when the deck goes, and stays there when a
  * deck comes back; nothing is edited live.
  *
+ * The live deck is pressed as the deck is (deckLivePad): a tap on a key
+ * presses it, a finger held LIVE_HOLD_MS holds it, a move scrolls; a tap
+ * on a Neo touch point taps it; a drag on a Plus dial turns it and a tap
+ * presses it; a tap, a hold or a swipe on the Plus strip touches it. Each
+ * goes out through deckScreenInput to the handlers of the deck's own
+ * events, the controller's among them, so the press runs on the deck's
+ * current page under every rule of a hardware press, and the view
+ * follows what the deck then shows. The part under the finger sinks and
+ * the phone ticks. While the plugin runs the keys, the controller refuses
+ * the keys and touch points pressed here: nothing is sent, nothing sinks
+ * nor ticks, and the status line says why. Each key is a button named « Appuyer : <action> »,
+ * pressed by Enter or Space and held by Shift with either; a dial turns
+ * with the arrows and is pressed by Enter or Space; the strip is touched
+ * by Enter or Space, held by Shift with either, swiped by the side
+ * arrows. The preview's keys are never pressed. A key that opens a screen
+ * leaves the editor; the view and the model are kept in the history
+ * state of the editor's entry, so the way back shows the live view again.
+ *
  * Every change goes through deckLayoutEdit, so it is checked before it is
  * kept, and is saved at once: there is no draft. The page then calls
  * showPage, so the plugged decks of the model show the edited page as it
@@ -574,29 +621,49 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
           <section t-if="!state.loading and liveShown()" class="deck-keys__page deck-keys__live" aria-labelledby="deck-keys-live-title"
                    t-att-data-version="liveView().version">
             <h3 id="deck-keys-live-title" class="deck-keys__page-title" t-esc="liveView().title"/>
-            <p class="deck-keys__hint" t-esc="t('streamdeck.keys.live_hint')"/>
-            <div class="deck-keys__deck" t-att-class="'deck-keys__deck--' + state.model">
+            <p id="deck-keys-live-hint" class="deck-keys__hint" t-esc="t('streamdeck.keys.live_hint')"/>
+            <div class="deck-keys__deck deck-keys__live-deck" t-att-class="'deck-keys__deck--' + state.model">
               <div class="deck-keys__grid-scroll">
                 <div id="deck-keys-live-grid" class="deck-keys__grid" role="group" t-att-aria-label="liveView().gridLabel"
                      t-att-style="gridStyle()">
-                  <span t-foreach="liveView().keys" t-as="lk" t-key="lk.index" class="deck-keys__key deck-keys__key--tile deck-keys__live-key"
-                        t-att-class="{ 'deck-keys__live-key--unknown': lk.unknown }" role="img" t-att-aria-label="lk.aria" t-att-data-key="lk.index">
+                  <button t-foreach="liveView().keys" t-as="lk" t-key="lk.index" type="button"
+                          class="deck-keys__key deck-keys__key--tile deck-keys__live-key"
+                          t-att-class="{ 'deck-keys__live-key--unknown': lk.unknown, 'deck-keys__live--pressed': state.livePressed === 'key:' + lk.index }"
+                          t-att-aria-label="lk.aria" aria-describedby="deck-keys-live-hint" aria-keyshortcuts="Enter Space Shift+Enter Shift+Space"
+                          t-att-data-key="lk.index"
+                          t-on-pointerdown="(ev) => this.onLiveKeyDown(ev, lk.index)"
+                          t-on-keydown="(ev) => this.onLiveKeyKeydown(ev, lk.index)"
+                          t-on-click="() => this.onLiveKeyClick(lk.index)">
                     <img t-if="lk.src" class="deck-keys__tile" t-att-src="lk.src" t-att-style="liveView().keyStyle" alt=""/>
-                  </span>
+                  </button>
                 </div>
               </div>
               <div t-if="screens().infoBar" class="deck-keys__neo">
-                <span t-foreach="touchViews()" t-as="touch" t-key="touch.side" class="deck-keys__touch"
-                      t-att-class="'deck-keys__touch--' + touch.side" role="img" t-att-aria-label="touch.label">
+                <button t-foreach="touchViews()" t-as="touch" t-key="touch.side" type="button" class="deck-keys__touch deck-keys__live-touch"
+                        t-att-class="liveTouchClass(touch.side, touch_index)"
+                        t-att-aria-label="touch.press" t-on-click="() => this.onLiveTouch(touch_index)">
                   <span class="deck-keys__touch-dot deck-keys__touch-dot--dark" aria-hidden="true"/>
                   <span class="deck-keys__touch-label" aria-hidden="true" t-esc="touch.label"/>
-                </span>
+                </button>
                 <img t-if="liveView().screen" class="deck-keys__strip" t-att-src="liveView().screen" t-att-alt="t('streamdeck.keys.live_screen')"/>
               </div>
               <div t-if="screens().lcd" class="deck-keys__plus">
-                <img t-if="liveView().screen" class="deck-keys__lcd" t-att-src="liveView().screen" t-att-alt="t('streamdeck.keys.live_screen')"/>
-                <div class="deck-keys__dials" role="img" t-att-aria-label="t('streamdeck.keys.dials', { count: screens().dials })">
-                  <span t-foreach="dials()" t-as="dial" t-key="dial" class="deck-keys__dial" aria-hidden="true"/>
+                <button type="button" class="deck-keys__live-lcd"
+                        t-att-class="{ 'deck-keys__live--pressed': state.livePressed === 'lcd' }"
+                        t-att-aria-label="t('streamdeck.keys.live_lcd')" aria-keyshortcuts="Enter Space Shift+Enter Shift+Space ArrowLeft ArrowRight"
+                        t-on-pointerdown="(ev) => this.onLiveLcdDown(ev)"
+                        t-on-keydown="(ev) => this.onLiveLcdKeydown(ev)"
+                        t-on-click="() => this.onLiveLcdClick()">
+                  <img t-if="liveView().screen" class="deck-keys__lcd" t-att-src="liveView().screen" t-att-alt="t('streamdeck.keys.live_screen')"/>
+                </button>
+                <div class="deck-keys__dials" role="group" t-att-aria-label="t('streamdeck.keys.dials', { count: screens().dials })">
+                  <button t-foreach="dials()" t-as="dial" t-key="dial" type="button" class="deck-keys__dial deck-keys__live-dial"
+                          t-att-class="{ 'deck-keys__live--pressed': state.livePressed === 'dial:' + dial }"
+                          t-att-aria-label="t('streamdeck.keys.live_dial', { dial: dial + 1 })"
+                          aria-keyshortcuts="Enter Space ArrowLeft ArrowRight ArrowUp ArrowDown" t-att-data-dial="dial"
+                          t-on-pointerdown="(ev) => this.onLiveDialDown(ev, dial)"
+                          t-on-keydown="(ev) => this.onLiveDialKeydown(ev, dial)"
+                          t-on-click="() => this.onLiveDialClick(dial)"/>
                 </div>
               </div>
             </div>
@@ -803,6 +870,25 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     private undoExpired = false;
     /** The key a keyboard move put somewhere: it takes the focus once drawn there. */
     private focusSlot: KeySlot | null = null;
+    /** Turns the gestures on the live deck into the deck's own events (deckLivePad). */
+    private livePad!: DeckLivePad;
+    /** Until when a click on the live deck is the tail of a press already sent, in Unix ms. */
+    private liveClickUntil = 0;
+    /** The view and model the history entry kept, read once at setup. */
+    private restored: { view: "preview" | "live"; model: DeckModel } | null = null;
+    private onLiveMove = (ev: PointerEvent) => this.livePad.move(ev.pointerId, ev.clientX, ev.clientY);
+    private onLiveUp = (ev: PointerEvent) => {
+        this.livePad.up(ev.pointerId, ev.clientX, ev.clientY);
+        this.liveGestureEnded();
+    };
+    private onLiveCancel = (ev: PointerEvent) => {
+        this.livePad.cancel(ev.pointerId);
+        this.liveGestureEnded();
+    };
+    /** No context menu over the live deck while a finger holds it. */
+    private onLiveContextMenu = (ev: Event) => {
+        if (this.livePad.active()) ev.preventDefault();
+    };
     private onDragMove = (ev: PointerEvent) => this.dragMove(ev);
     private onDragUp = (ev: PointerEvent) => this.dragUp(ev);
     private onDragCancel = (ev: PointerEvent) => {
@@ -835,6 +921,17 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
 
     setup(): void {
         this.rootRef = useRef("root");
+        this.restored = markedView(window.history.state);
+        this.livePad = new DeckLivePad({
+            input: { emit: ((name, ev) => this.screenInput.emit(name, ev)) as EditorScreenInput["emit"] },
+            // Only the live view sends: the preview's keys are edited, never pressed.
+            deck: () => (this.liveShown() ? this.liveDeck() : null),
+            pressed: (part) => {
+                if (!this.unmounted) this.state.livePressed = part;
+            },
+            tick: () => this.tick(),
+            refused: () => this.liveRefused(),
+        });
         this.state = useState<KeysState>({
             loading: true,
             model: "mk2",
@@ -857,6 +954,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             decks: [],
             view: "preview",
             mirrored: 0,
+            livePressed: null,
             drag: null,
             drop: null,
             slides: {},
@@ -888,6 +986,8 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             this.mirrorUnsubscribe?.();
             this.mirrorUnsubscribe = undefined;
             this.endDrag();
+            this.livePad.stop();
+            this.detachLive();
             clearTimeout(this.undoTimer);
             for (const h of this.listeners) void h.remove().catch(() => {});
             this.listeners = [];
@@ -914,6 +1014,10 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         return this.env.deckMirror;
     }
 
+    private get screenInput(): EditorScreenInput {
+        return this.env.deckScreenInput ?? deckScreenInput;
+    }
+
     /** The previews draw again: a cover loaded, the music or the LED settings changed. */
     private redraw(): void {
         if (!this.unmounted) this.state.drawn++;
@@ -933,11 +1037,17 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.state.plugged = this.countPlugged(decks);
         this.state.decks = decks;
         const firstPlugged = decks.map((d) => d.model).find((m) => isDeckModel(m));
-        const model = firstPlugged ?? EDITOR_MODEL_ORDER.find((m) => this.layouts.stored(m)) ?? "mk2";
+        // Back on the editor's entry (a key pressed live opened a screen), its view and model come back.
+        const restored = this.restored;
+        const model = restored?.model ?? firstPlugged ?? EDITOR_MODEL_ORDER.find((m) => this.layouts.stored(m)) ?? "mk2";
         this.state.model = model;
         this.state.layout = this.layouts.layoutFor(model);
         this.state.pageIndex = 0;
         this.state.loading = false;
+        if (restored?.view === "live") {
+            this.state.view = "live";
+            this.keepView();
+        }
         void this.readLibrary();
     }
 
@@ -997,7 +1107,26 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
      * « En direct » stays a choice made again.
      */
     private keepView(): void {
-        if (this.state.view === "live" && this.liveDeck() === null) this.state.view = "preview";
+        if (this.state.view !== "live" || this.liveDeck() !== null) return;
+        this.livePad.stop();
+        this.state.view = "preview";
+        this.rememberView();
+    }
+
+    /**
+     * Keeps the view and the model in the history state of the editor's
+     * entry: a screen a live press opens pushes its own entry, and the
+     * way back to this one finds them there (start). An entry pushed
+     * afresh, from Options, has none and opens as before.
+     */
+    private rememberView(): void {
+        try {
+            const state: unknown = window.history.state;
+            const base = state && typeof state === "object" ? state : {};
+            window.history.replaceState({ ...base, [VIEW_MARK]: { view: this.state.view, model: this.state.model } }, "");
+        } catch {
+            // No history to write: the view is simply not kept.
+        }
     }
 
     /** The library the album keys resolve against; a failed read leaves them « unknown ». */
@@ -1040,7 +1169,9 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         this.state.model = value;
         this.state.layout = this.layouts.layoutFor(value);
         this.state.pageIndex = 0;
+        this.livePad.stop();
         this.keepView();
+        this.rememberView();
         this.unselect();
         this.pendingPaste = null;
         this.state.status = "";
@@ -2346,8 +2477,12 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
     /** Shows the preview of every page, or what the plugged deck shows now; the key panel closes. */
     setView(view: "preview" | "live"): void {
         if (this.state.loading || (view === "live" && !this.liveDeck())) return;
-        if (view !== this.state.view) this.unselect();
+        if (view !== this.state.view) {
+            this.unselect();
+            this.livePad.stop();
+        }
         this.state.view = view;
+        this.rememberView();
     }
 
     /**
@@ -2363,6 +2498,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
         const record = deck ? this.mirror?.view(deck.deckId) ?? null : null;
         const page = deck && this.decks?.currentPage ? this.decks.currentPage(deck.deckId) : null;
         const count = deck?.keyCount ?? grid.rows * grid.cols;
+        const shownPage = page === null ? undefined : this.state.layout?.pages[page];
         const keys = Array.from({ length: count }, (_, index): LiveKeyView => {
             const known = record?.keys.has(index) ?? false;
             const src = record?.keys.get(index) ?? null;
@@ -2371,7 +2507,9 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 : src === null ? this.t("streamdeck.keys.live_key_black") : this.t("streamdeck.keys.live_key_shown");
             const row = Math.floor(index / grid.cols) + 1;
             const col = (index % grid.cols) + 1;
-            return { index, src, unknown: !known, aria: this.t("streamdeck.keys.live_key", { key: index + 1, row, col, state }) };
+            const action = shownPage ? this.actionName(shownPage.keys[index] ?? null) : this.t("streamdeck.keys.live_action_unknown");
+            const where = this.t("streamdeck.keys.live_key", { key: index + 1, row, col, state });
+            return { index, src, unknown: !known, aria: this.t("streamdeck.keys.live_press", { action, where }) };
         });
         const rotation = deck?.keyImage.rotation ?? 0;
         return {
@@ -2384,6 +2522,136 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
             keyStyle: rotation === 0 ? "" : `transform: rotate(${-rotation}deg)`,
             version: record?.version ?? 0,
         };
+    }
+
+    // ── Pressing the live deck ──────────────────────────────────────────────
+
+    /** Follows the pointer of a gesture on the live deck until it lifts. */
+    private attachLive(): void {
+        if (!this.livePad.active()) return;
+        document.addEventListener("pointermove", this.onLiveMove);
+        document.addEventListener("pointerup", this.onLiveUp);
+        document.addEventListener("pointercancel", this.onLiveCancel);
+        document.addEventListener("contextmenu", this.onLiveContextMenu);
+    }
+
+    private detachLive(): void {
+        document.removeEventListener("pointermove", this.onLiveMove);
+        document.removeEventListener("pointerup", this.onLiveUp);
+        document.removeEventListener("pointercancel", this.onLiveCancel);
+        document.removeEventListener("contextmenu", this.onLiveContextMenu);
+    }
+
+    /** A gesture ended: the click its lift brings is not a second press. */
+    private liveGestureEnded(): void {
+        if (this.livePad.active()) return;
+        this.liveClickUntil = Date.now() + CLICK_AFTER_DRAG_MS;
+        this.detachLive();
+    }
+
+    /** Whether a click on the live deck follows a press already sent, by a finger or the keyboard. */
+    private liveClickHandled(): boolean {
+        return Date.now() < this.liveClickUntil || this.livePad.active();
+    }
+
+    /** Whether ev is a press the live deck takes: the main pointer, a mouse's main button. */
+    private livePointer(ev: PointerEvent): boolean {
+        return ev.isPrimary !== false && !(ev.pointerType === "mouse" && ev.button !== 0);
+    }
+
+    /**
+     * Whether the controller refuses a key or touch-point press from the
+     * screen now (the plugin runs the keys); the status line says why
+     * while it does, and drops that word at the first press it takes.
+     */
+    private liveRefused(): boolean {
+        const refused = this.decks?.screenPressesRefused?.() ?? false;
+        const why = this.t("streamdeck.keys.live_refused");
+        if (refused) this.state.status = why;
+        else if (this.state.status === why) this.state.status = "";
+        return refused;
+    }
+
+    /** A finger down on a live key: a tap presses it, a hold holds it, a move scrolls (deckLivePad). */
+    onLiveKeyDown(ev: PointerEvent, key: number): void {
+        if (!this.livePointer(ev)) return;
+        this.livePad.keyDown(ev.pointerId, key, ev.clientX, ev.clientY);
+        this.attachLive();
+    }
+
+    /** Enter or Space presses a live key, Shift with either holds it. */
+    onLiveKeyKeydown(ev: KeyboardEvent, key: number): void {
+        if ((ev.key !== "Enter" && ev.key !== " ") || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        ev.preventDefault();
+        this.liveClickUntil = Date.now() + CLICK_AFTER_DRAG_MS;
+        if (!ev.repeat) this.livePad.keyPress(key, ev.shiftKey);
+    }
+
+    /** A click no finger or key sent (a screen reader's activation): a short press. */
+    onLiveKeyClick(key: number): void {
+        if (!this.liveClickHandled()) this.livePad.keyPress(key, false);
+    }
+
+    /** A tap on a live Neo touch point, the keyboard's activation included. */
+    onLiveTouch(index: number): void {
+        this.livePad.touch(index);
+    }
+
+    liveTouchClass(side: "left" | "right", index: number): string {
+        return `deck-keys__touch--${side}` + (this.state.livePressed === `touch:${index}` ? " deck-keys__live--pressed" : "");
+    }
+
+    /** A finger down on a live dial: a drag turns it, a tap presses it. */
+    onLiveDialDown(ev: PointerEvent, dial: number): void {
+        if (!this.livePointer(ev)) return;
+        const box = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+        this.livePad.dialDown(ev.pointerId, dial, ev.clientX, ev.clientY, { x: box.left + box.width / 2, y: box.top + box.height / 2 });
+        this.attachLive();
+    }
+
+    /** The arrows turn a live dial one tick, Enter or Space presses it. */
+    onLiveDialKeydown(ev: KeyboardEvent, dial: number): void {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        const step = DIAL_ARROWS[ev.key];
+        if (step !== undefined) {
+            ev.preventDefault();
+            this.livePad.dialStep(dial, step);
+            return;
+        }
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        this.liveClickUntil = Date.now() + CLICK_AFTER_DRAG_MS;
+        if (!ev.repeat) this.livePad.dialPress(dial);
+    }
+
+    onLiveDialClick(dial: number): void {
+        if (!this.liveClickHandled()) this.livePad.dialPress(dial);
+    }
+
+    /** A finger down on the live strip: a tap, a hold or a swipe, told at the lift. */
+    onLiveLcdDown(ev: PointerEvent): void {
+        if (!this.livePointer(ev)) return;
+        const box = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+        this.livePad.lcdDown(ev.pointerId, ev.clientX, ev.clientY, { left: box.left, top: box.top, width: box.width, height: box.height });
+        this.attachLive();
+    }
+
+    /** Enter or Space touches the live strip, Shift with either holds it; the side arrows swipe it. */
+    onLiveLcdKeydown(ev: KeyboardEvent): void {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+        if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
+            ev.preventDefault();
+            this.livePad.lcdSwipe(ev.key === "ArrowRight" ? 1 : -1);
+            return;
+        }
+        if (ev.key !== "Enter" && ev.key !== " ") return;
+        ev.preventDefault();
+        this.liveClickUntil = Date.now() + CLICK_AFTER_DRAG_MS;
+        if (!ev.repeat) this.livePad.lcdTap(ev.shiftKey);
+    }
+
+    onLiveLcdClick(): void {
+        if (!this.liveClickHandled()) this.livePad.lcdTap(false);
     }
 
     // ── The screens beside the keys ─────────────────────────────────────────
@@ -2437,6 +2705,7 @@ export class OptionsStreamDeckKeysComponent extends EnhancedComponent {
                 side,
                 label: action,
                 aria: this.t(side === "left" ? "streamdeck.keys.touch_left" : "streamdeck.keys.touch_right", { action, light }),
+                press: this.t(side === "left" ? "streamdeck.keys.live_touch_left" : "streamdeck.keys.live_touch_right", { action }),
                 glow: glow[i],
                 style: glow[i] === null ? "" : `background: ${glow[i]}; box-shadow: 0 0 0.6rem ${glow[i]}`,
             };

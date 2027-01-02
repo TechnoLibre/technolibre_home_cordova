@@ -963,6 +963,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   page's first free slot, and with a keyboard Alt and an arrow (or Page
   Up / Page Down) do the same; each move shifts the keys as a drag does,
   with « Undo »
+- **Stream Deck pressed from its live view** — in « Live », touching the
+  deck drawn on screen acts as the deck: a tap presses a key, a finger
+  held holds it, and the key's action runs on the deck's current page, a
+  page key turning the page the view follows, a note or gallery key
+  opening its screen, from which Back returns to the live view. The Neo's
+  « Prev. » and « Next » tap the touch points; on the Plus a drag turns a
+  dial, a tap presses it, and the touch strip takes taps, holds and
+  swipes. The part touched sinks and the phone vibrates; with a keyboard,
+  Enter presses, Shift+Enter holds and the arrows turn a dial. While the
+  phone runs the deck's keys itself (locked, the deck kept lit), a key or
+  touch point pressed there runs nothing, does not sink, and the page says
+  why
 - **SMS gateway warns that RCS hides inbound messages** — a message sent
   over RCS never enters the SMS stack, and nothing reports the loss. No
   public interface says whether RCS is on, so the warning is always shown

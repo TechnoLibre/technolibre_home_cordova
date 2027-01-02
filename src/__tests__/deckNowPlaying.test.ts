@@ -10,6 +10,7 @@ import type { AlbumRef, NowPlaying } from "../plugins/mediaPlayerPlugin";
 import { emptySnapshot, type PlayerSnapshot } from "../services/media/mediaPlayerService";
 import { DeckNowPlaying, formatClock, nowPlayingView, type NowPlayingDeps } from "../services/streamdeck/deckNowPlaying";
 import { DeckMirror } from "../services/streamdeck/deckMirror";
+import { DeckScreenInput } from "../services/streamdeck/deckScreenInput";
 
 const echo = (key: string, params?: Record<string, string | number>) =>
     params ? `${key}${JSON.stringify(params)}` : key;
@@ -339,6 +340,27 @@ describe("DeckNowPlaying", () => {
         listeners["dialRotated"]({ deckId: "PL01", dial: 0, delta: 40 });
         await vi.advanceTimersByTimeAsync(0);
         expect(player.volume).toHaveBeenCalledTimes(3 + 5);
+    });
+
+    it("on the Plus the live view's strip touches and dial turns run the plugin's own handlers", async () => {
+        snap = live();
+        const screen = new DeckScreenInput();
+        const add = vi.spyOn(screen, "addListener");
+        const { np, player } = make([PLUS], { screenInput: screen });
+        await np.start();
+        const byName = new Map(add.mock.calls.map(([name, fn]) => [name, fn]));
+        expect(byName.get("lcdTouched")).toBe(listeners["lcdTouched"]);
+        expect(byName.get("dialRotated")).toBe(listeners["dialRotated"]);
+        screen.emit("lcdTouched", { deckId: "PL01", type: "short", x: 400, y: 50, atMs: clock });
+        screen.emit("lcdTouched", { deckId: "PL01", type: "long", x: 400, y: 50, atMs: clock });
+        screen.emit("dialRotated", { deckId: "PL01", dial: 1, delta: -2, atMs: clock });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(player.toggle).toHaveBeenCalledTimes(1);
+        expect(player.volume.mock.calls).toEqual([["down"], ["down"]]);
+        await np.stop();
+        screen.emit("dialRotated", { deckId: "PL01", dial: 1, delta: 1, atMs: clock });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(player.volume).toHaveBeenCalledTimes(2);
     });
 
     it("on the Plus a touch or a dial turn delivered late is dropped, logged", async () => {
