@@ -6,6 +6,7 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { defaultOfferDeps, offerPwnedCheck } from "../../../services/security/pwnedOffer";
 import { ErrorMessages } from "../../../constants/errorMessages";
 import { HeadingComponent } from "../../heading/heading_component";
+import { PasswordFieldComponent } from "../../password_field/password_field_component";
 
 export class ServersAddComponent extends EnhancedComponent {
     static template = xml`
@@ -53,13 +54,13 @@ export class ServersAddComponent extends EnhancedComponent {
                 <input type="radio" name="authType" value="password"
                        t-att-checked="state.server.authType === 'password'"
                        t-on-change="() => this.onAuthTypeChange('password')" />
-                Mot de passe
+                <t t-esc="t('label.password')"/>
               </label>
               <label class="server-add__radio-label">
                 <input type="radio" name="authType" value="key"
                        t-att-checked="state.server.authType === 'key'"
                        t-on-change="() => this.onAuthTypeChange('key')" />
-                Clé privée SSH
+                <t t-esc="t('label.auth_private_key')"/>
               </label>
             </div>
           </div>
@@ -67,9 +68,9 @@ export class ServersAddComponent extends EnhancedComponent {
           <t t-if="state.server.authType === 'password'">
             <div class="server-add__form-group">
               <label for="server-add__password"><t t-esc="t('label.ssh_password')"/></label>
-              <input type="password" id="server-add__password" autocomplete="off"
-                     t-att-placeholder="t('placeholder.password')" required="true"
-                     t-model="state.server.password" />
+              <PasswordFieldComponent id="'server-add__password'" required="true"
+                                      placeholder="t('placeholder.password')" value="state.server.password"
+                                      onInput.bind="onPasswordInput"/>
             </div>
           </t>
 
@@ -82,14 +83,14 @@ export class ServersAddComponent extends EnhancedComponent {
             </div>
             <div class="server-add__form-group">
               <label for="server-add__passphrase"><t t-esc="t('label.passphrase_optional')"/></label>
-              <input type="password" id="server-add__passphrase" autocomplete="off"
-                     t-att-placeholder="t('placeholder.key_passphrase')"
-                     t-model="state.server.passphrase" />
+              <PasswordFieldComponent id="'server-add__passphrase'"
+                                      placeholder="t('placeholder.key_passphrase')" value="state.server.passphrase"
+                                      onInput.bind="onPassphraseInput"/>
             </div>
           </t>
 
           <div class="server-add__form-group server-add__form-actions">
-            <input type="submit" id="server-add__submit" value="Ajouter" />
+            <input type="submit" id="server-add__submit" t-att-value="t('app_form.add')" />
             <button type="button" id="server-add__cancel" t-on-click="onCancelClick"><t t-esc="t('button.cancel')"/></button>
           </div>
 
@@ -97,7 +98,7 @@ export class ServersAddComponent extends EnhancedComponent {
       </div>
     `;
 
-    static components = { HeadingComponent };
+    static components = { HeadingComponent, PasswordFieldComponent };
 
     setup() {
         this.state = useState({
@@ -117,6 +118,14 @@ export class ServersAddComponent extends EnhancedComponent {
 
     onAuthTypeChange(type: "password" | "key"): void {
         this.state.server.authType = type;
+    }
+
+    onPasswordInput(value: string): void {
+        this.state.server.password = value;
+    }
+
+    onPassphraseInput(value: string): void {
+        this.state.server.passphrase = value;
     }
 
     async onSubmit(event: Event): Promise<void> {

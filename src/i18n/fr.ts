@@ -1302,6 +1302,8 @@ export const translations: Record<string, string> = {
   "label.ssh_password": "Mot de passe SSH",
   "label.private_key_pem": "Clé privée (contenu PEM)",
   "label.passphrase_optional": "Passphrase (optionnel)",
+  "label.auth_private_key": "Clé privée SSH",
+  "label.keep_current_credentials": "Conserver les identifiants actuels",
   "placeholder.server_example": "ex: Serveur Production",
   "placeholder.host_example": "ex: 192.168.1.10 ou mon-serveur.com",
   "placeholder.host_example_short": "ex: 192.168.1.10",

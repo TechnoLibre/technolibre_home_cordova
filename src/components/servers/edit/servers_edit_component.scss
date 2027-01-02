@@ -32,6 +32,16 @@
             width: 100%;
         }
 
+        // A password row: the gap under the label goes to the row, so the
+        // input and its eye stay on one line, centred on each other.
+        & .password-field {
+            margin-top: 0.5em;
+
+            & > input {
+                margin-top: 0;
+            }
+        }
+
         & textarea {
             font-family: monospace;
             font-size: 0.85em;

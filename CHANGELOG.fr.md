@@ -1920,6 +1920,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   arrêté
 
 ### Modifié
+- **Un œil sur les mots de passe des formulaires de serveur** —
+  Applications › serveur, ajout et modification : le mot de passe SSH et
+  la phrase de passe de la clé ont un œil, comme les formulaires de compte
+  Odoo, qui affiche ce qui est tapé et le masque de nouveau ; en
+  modification, il vient avec le champ dès que « Conserver les
+  identifiants actuels » est décoché. La modification d'un compte Odoo
+  reçoit le même œil. Une touche sur l'œil laisse le clavier ouvert et le
+  curseur en place ; le champ est de nouveau masqué à l'enregistrement et
+  quand il s'affiche de nouveau. Décocher « Conserver les identifiants
+  actuels » ouvre désormais des champs vides pour de nouveaux
+  identifiants : le mot de passe, la clé et la phrase de passe enregistrés
+  ne sont plus chargés dans le formulaire, et un mot de passe ou une clé
+  vide est refusé. Les libellés « Conserver les identifiants actuels »,
+  « Mot de passe » et « Clé privée SSH » et les boutons du formulaire
+  suivent la langue de l'app
 - **`install-android.sh` installe sur apt, dnf, pacman et zypper, et se
   relance** — il installe le JDK avec lequel le projet compile (21) et la
   plateforme et les build-tools de `compileSdkVersion` (36) au lieu de

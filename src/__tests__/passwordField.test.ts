@@ -116,6 +116,49 @@ describe("PasswordFieldComponent", () => {
         expect(two.state.a).toBe("");
     });
 
+    class One extends Component {
+        static template = xml`<form><PasswordFieldComponent id="'pw'" value="state.v" onInput.bind="setV"/></form>`;
+        static components = { PasswordFieldComponent };
+        state = useState({ v: "abcdef" });
+        setV(v: string) { this.state.v = v; }
+    }
+
+    it("a touch on the eye keeps the focus and the caret in the input", async () => {
+        await mount(One, host, { props: {}, env: {} });
+        await settle();
+        const input = $<HTMLInputElement>("#pw")!;
+        input.focus();
+        input.setSelectionRange(2, 4);
+        const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        eyeOf("pw").dispatchEvent(press);
+        expect(press.defaultPrevented).toBe(true);
+        // A browser may put the caret at the end when the input changes type
+        eyeOf("pw").click();
+        input.setSelectionRange(6, 6);
+        await settle();
+        expectShown("pw", true);
+        expect(document.activeElement).toBe(input);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4]);
+        await click(eyeOf("pw"));
+        expectShown("pw", false);
+        expect(document.activeElement).toBe(input);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([2, 4]);
+        expect(input.value).toBe("abcdef");
+    });
+
+    it("an eye reached by the keyboard keeps the focus on itself", async () => {
+        await mount(One, host, { props: {}, env: {} });
+        await settle();
+        const eye = eyeOf("pw");
+        eye.focus();
+        const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        eye.dispatchEvent(press);
+        expect(press.defaultPrevented).toBe(false);
+        await click(eye);
+        expectShown("pw", true);
+        expect(document.activeElement).toBe(eye);
+    });
+
     it("the eye is a 48 px square on the button surface", () => {
         const css = sheet(FIELD_SCSS);
         expect(declsOf(css, ".password-field__eye")).toMatchObject({

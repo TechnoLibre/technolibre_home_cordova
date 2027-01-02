@@ -20,6 +20,7 @@ import type { SyncCredentials } from "../../../services/odoo/odooRpcClient";
 import { t } from "../../../i18n";
 
 import { HeadingComponent } from "../../heading/heading_component";
+import { PasswordFieldComponent } from "../../password_field/password_field_component";
 import { ApplicationsPairingSectionComponent } from "../pairing/applications_pairing_section_component";
 import type { AuthMode } from "../../../models/application";
 import { DEFAULT_AUTO_SYNC, DEFAULT_POLL_MINUTES, followedSync, type ServerSyncDefaults } from "../../../models/application";
@@ -53,8 +54,9 @@ export class ApplicationsEditComponent extends EnhancedComponent {
         <t t-if="!state.app.ignore_password">
             <div class="app-edit__form-group">
                 <label for="app-edit__password"><t t-esc="t('label.password')"/></label>
-                <input type="password" name="password" id="app-edit__password" autocomplete="off" t-att-placeholder="t('placeholder.password')"
-                       required="true" t-model="state.app.password"/>
+                <PasswordFieldComponent id="'app-edit__password'" name="'password'" required="true"
+                                        placeholder="t('placeholder.password')" value="state.app.password"
+                                        onInput.bind="onPasswordInput"/>
                 <p class="app-edit__warning" t-esc="t('pairing.password_warning')"/>
             </div>
         </t>
@@ -176,7 +178,7 @@ export class ApplicationsEditComponent extends EnhancedComponent {
 </div>
   `;
 
-    static components = { HeadingComponent, ApplicationsPairingSectionComponent };
+    static components = { HeadingComponent, ApplicationsPairingSectionComponent, PasswordFieldComponent };
 
     setup() {
         this.state = useState({
@@ -381,6 +383,10 @@ export class ApplicationsEditComponent extends EnhancedComponent {
         const unsent = await unsentChat(this.syncService.chat, left);
         if (unsent.posts === 0 && unsent.files === 0) return true;
         return confirm(this.t("dialog.confirm_edit_app_chat") + unsentChatLines(unsent, "dialog.confirm_edit_app_chat_posts"));
+    }
+
+    onPasswordInput(value: string): void {
+        this.state.app.password = value;
     }
 
     onCancelClick(): void {
