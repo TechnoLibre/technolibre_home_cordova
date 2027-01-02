@@ -87,6 +87,49 @@ def mediaDrop = !project.hasProperty('noMediaDrop')
 // is false, so the Odoo pages of the media library say « Retiré de cette
 // version ».
 def mediaOdoo = !project.hasProperty('noMediaOdoo')
+// Identité git de l'APK, lue par BuildInfoPlugin (À propos, depuis l'heure de
+// l'accueil) : les mêmes commandes que readGitOutputs de vite.config.ts, dans
+// le dossier de l'app. Rend la sortie de `git <args>` sans les blancs des
+// bords, ou null quand git échoue ou ne démarre pas. Les variables GIT_DIR &
+// co. qu'exporte un crochet git sont retirées, sans quoi git lirait le dépôt
+// du crochet au lieu de celui-ci.
+def appRootDir = rootProject.projectDir.parentFile
+def gitOutput = { List<String> args ->
+    try {
+        def run = providers.exec {
+            commandLine(["git", "-C", appRootDir.absolutePath] + args)
+            environment.keySet().removeAll(["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+                "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                "GIT_NAMESPACE", "GIT_PREFIX"])
+            ignoreExitValue = true
+        }
+        if (run.result.get().exitValue != 0) return null
+        return run.standardOutput.asText.get().trim()
+    } catch (Exception ignored) {
+        return null
+    }
+}
+// Le commit, la branche et l'état de l'arbre ; "" et false quand git ne peut
+// pas le dire (archive sans .git), ou quand le dossier de l'app n'est pas le
+// haut de son arbre de travail : copiée sans son .git dans un autre dépôt,
+// elle rapporterait le commit de ce dépôt. L'app affiche alors « inconnu ».
+def gitIdentity = {
+    def top = gitOutput(["rev-parse", "--show-toplevel"])
+    if (top == null || new File(top).canonicalPath != appRootDir.canonicalPath) {
+        return [commit: "", branch: "", dirty: false]
+    }
+    def commit = gitOutput(["rev-parse", "HEAD"]) ?: ""
+    if (!(commit ==~ /[0-9a-f]{40}([0-9a-f]{24})?/)) {
+        return [commit: "", branch: "", dirty: false]
+    }
+    def status = gitOutput(["status", "--porcelain", "--untracked-files=no"])
+    return [commit: commit,
+            branch: gitOutput(["symbolic-ref", "--short", "-q", "HEAD"]) ?: "",
+            dirty : status != null && !status.isEmpty()]
+}()
+// Une valeur de texte de BuildConfig : entre guillemets, \ et " échappés (un
+// nom de branche peut porter un guillemet).
+def javaString = { String s -> '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"' }
 
 android {
     namespace = "ca.erplibre.home"
@@ -116,6 +159,9 @@ android {
         buildConfigField "boolean", "SHIZUKU", "${shizuku}"
         buildConfigField "boolean", "MEDIA_DROP", "${mediaDrop}"
         buildConfigField "boolean", "MEDIA_ODOO", "${mediaOdoo}"
+        buildConfigField "String", "GIT_COMMIT", javaString(gitIdentity.commit)
+        buildConfigField "String", "GIT_BRANCH", javaString(gitIdentity.branch)
+        buildConfigField "boolean", "GIT_DIRTY", "${gitIdentity.dirty}"
 
         // `-PlanCleartext` produit un APK de DEMONSTRATION qui tolere le HTTP
         // en clair, pour joindre un Odoo du reseau local en Wi-Fi.
@@ -130,6 +176,8 @@ android {
         if (lanCleartext) {
             logger.warn("lanCleartext : APK de demonstration, HTTP en clair tolere par le systeme")
         }
+        // À propos nomme les commutateurs de la construction (BuildInfoMath).
+        buildConfigField "boolean", "LAN_CLEARTEXT", "${lanCleartext}"
         // `-PtrustUserCa` produit l'APK du banc d'essai mobile d'ERPLibre :
         // network_security_config_bench.xml tolere le clair comme la variante
         // _lan et fait en plus confiance aux autorites que l'utilisateur
@@ -150,6 +198,7 @@ android {
         // (long_test/mobile_sync_device.py) : un autre paquet, donc d'autres
         // donnees, a cote de l'app de l'utilisateur, qu'il ne touche pas.
         def syncTest = project.hasProperty('syncTest')
+        buildConfigField "boolean", "SYNC_TEST", "${syncTest}"
         if (syncTest) {
             applicationIdSuffix ".synctest"
         }

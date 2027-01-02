@@ -157,6 +157,21 @@ describe("home page from its preferences", () => {
 		expect(cards().length).toBeGreaterThan(0);
 	});
 
+	it("the clock is a button named « État du logiciel » that opens /about", async () => {
+		await mountHome(defaultHomePrefs());
+		const clock = host.querySelector<HTMLElement>("#startup-time")!;
+		// A native button: focusable, Enter and Space press it, TalkBack says « bouton » and its name
+		expect(clock.tagName).toBe("BUTTON");
+		expect(clock.getAttribute("type")).toBe("button");
+		expect(clock.getAttribute("aria-label")).toBe(t("about.title"));
+		expect(clock.getAttribute("aria-hidden")).toBeNull();
+		expect(clock.textContent).toContain(t("label.opened_at", { time: "" }).trim());
+		clock.focus();
+		expect(document.activeElement).toBe(clock);
+		clock.click();
+		expect(navigations).toEqual(["/about"]);
+	});
+
 	it("shows the information cards switched on between the shortcuts and the sections, none when all are off", async () => {
 		await mountHome(defaultHomePrefs());
 		await until(() => !host.textContent!.includes(t("home_widget.reading")));

@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Software status from the home page's clock** — tapping the start time
+  and uptime at the bottom of the home page, now a button named « Software
+  status », opens a page with the app's version (name and code), the build
+  type and its Gradle switches (« -PlanCleartext »), the web bundle's mode,
+  the git commit it was built from (a button copies the full hash), its
+  branch or tag, whether the tree had uncommitted changes, the commit and
+  build dates, and the Android, API level, WebView and Capacitor versions.
+  The APK's commit shows too when it differs from the web bundle's. A build
+  without git shows « unknown » instead of failing. Links open the website,
+  the source code and a new issue in the system browser, and lead to
+  Options › Third-party licenses; « Copy the information » copies the page
+  as plain text for a bug report, without the device's model or name.
 - **Received photos in the gallery** — Applications › Gallery shows first,
   under « Received photos », the photos the drop page wrote into
   « Pictures/ERPLibre », newest first, their thumbnails made as they come

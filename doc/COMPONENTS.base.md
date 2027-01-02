@@ -30,6 +30,8 @@ Home screen with a dashboard.
 
 Statistics and quick notes are loaded on mount through `NoteService`, `AppService` and `ServerService`.
 
+The start time and uptime at the bottom are a button named « Software status » that opens `AboutComponent` (`/about`): version, build type and Gradle switches, the git commit (full hash copyable), branch, tree state and dates of the build (`BUILD_IDENTITY`, defined by `vite.config.ts`; the APK's own from `BuildInfoPlugin`), the Android, WebView and Capacitor versions, links to the website, the source code, the licences and a new issue, and « Copy the information ».
+
 ---
 
 ### ApplicationsComponent — `/applications`
@@ -284,6 +286,8 @@ RootComponent
 - **Bande de notes rapides** — jusqu'à 4 notes non archivées, triées par priorité 1 en tête puis chronologie inverse. Chaque bouton porte une bordure gauche colorée selon la priorité : rouge (1), jaune (2), bleu (3), gris (4).
 
 Les statistiques et les notes rapides sont chargées au montage via `NoteService`, `AppService` et `ServerService`.
+
+L'heure d'ouverture et la durée, au bas, forment un bouton nommé « État du logiciel » qui ouvre `AboutComponent` (`/about`) : version, type de construction et commutateurs Gradle, commit git (empreinte complète copiable), branche, état de l'arbre et dates de la construction (`BUILD_IDENTITY`, défini par `vite.config.ts` ; ceux de l'APK par `BuildInfoPlugin`), versions d'Android, de la WebView et de Capacitor, liens vers le site web, le code source, les licences et un nouveau ticket, et « Copier les informations ».
 
 ---
 

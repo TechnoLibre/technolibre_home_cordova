@@ -107,6 +107,19 @@ prend sa propre LICENSE, mention de copyright comprise, dans
 aussi pour un nouvel artefact tant que ce fichier n'est pas copié depuis
 son jar, ou depuis son dépôt à cette version quand le jar n'en porte pas.
 
+### Identité de la construction
+
+`vite.config.ts` lance git une fois par construction dans le dossier de
+l'app et définit `__BUILD_IDENTITY__` : le commit complet et abrégé, la
+branche (ou l'étiquette d'une HEAD détachée), si des fichiers suivis
+différaient du commit, les dates du commit et de la construction et la
+version de `@capacitor/core`. Gradle lance les mêmes commandes vers
+`BuildConfig.GIT_COMMIT`, `GIT_BRANCH` et `GIT_DIRTY`. Sans git (une
+archive, un checkout d'intégration continue sans `.git`), ou dans un
+dossier qui n'est pas le haut de son arbre de travail, les champs restent
+vides et la construction continue : la page « État du logiciel », ouverte
+depuis l'heure de l'accueil, les affiche « inconnu ».
+
 ## Tests
 
 ### Lancer les tests

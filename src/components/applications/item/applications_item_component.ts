@@ -4,6 +4,7 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { SyncService, type SyncCredentials } from "../../../services/syncService";
 import { openInBrowser } from "../../../services/openInBrowser";
 import { browserUrl } from "../../../utils/browserUrl";
+import { NEW_ISSUE_URL } from "../../../constants/projectLinks";
 import { t } from "../../../i18n";
 
 import DeleteIcon from "../../../assets/icon/delete.svg";
@@ -271,7 +272,7 @@ export class ApplicationsItemComponent extends EnhancedComponent {
 		const body = encodeURIComponent(
 			`**URL:** ${this.props.app.url}\n\n**Erreur:**\n\`\`\`\n${this.state.dialog.error}\n\`\`\``
 		);
-		const url = `https://github.com/TechnoLibre/technolibre_home_mobile/issues/new?labels=bug&body=${body}`;
+		const url = `${NEW_ISSUE_URL}?labels=bug&body=${body}`;
 		window.open(url, "_blank");
 	}
 

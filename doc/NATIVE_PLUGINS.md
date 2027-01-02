@@ -1931,3 +1931,15 @@ still reads as running.
 - `-PnoShizuku` compiles the stub instead: the same static methods, no
   Shizuku class, the state `removed`; `src/noshizuku/AndroidManifest.xml`
   removes the provider, the permission and the meta-data.
+
+## BuildInfoPlugin
+
+What the APK knows of its own build, for the « Software status » page
+(`/about`, opened from the home page's clock). Constants only: no
+permission, no I/O.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `get()` | Returns `{ versionName, versionCode, buildType, debug, commit, branch, dirty, switches }`: `buildType` is `"debug"` or `"release"`; `commit`, `branch` and `dirty` are `BuildConfig.GIT_COMMIT`, `GIT_BRANCH` and `GIT_DIRTY`, which `android/app/build.gradle` reads from git (`""` when git could not tell); `switches` lists the Gradle switches of the build as typed (`-PlanCleartext`, `-PnoHibp`, `BUNDLE_SKIP_WHISPER=1`…), from `BuildInfoMath`. |

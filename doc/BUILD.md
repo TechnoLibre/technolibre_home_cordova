@@ -102,6 +102,18 @@ own LICENSE, copyright notice included, from
 for a new one until that file is copied from the artifact's jar, or from
 its repository at that version when the jar carries none.
 
+### Build identity
+
+`vite.config.ts` runs git once per build in the app's directory and defines
+`__BUILD_IDENTITY__`: the full and short commit, the branch (or the tag of
+a detached HEAD), whether tracked files differed from the commit, the
+commit and build dates and the `@capacitor/core` version. Gradle runs the
+same commands into `BuildConfig.GIT_COMMIT`, `GIT_BRANCH` and `GIT_DIRTY`.
+Without git (an archive, a CI checkout without `.git`), or in a directory
+that is not the top of its work tree, the fields stay empty and the build
+goes on: the « Software status » page, opened from the home page's clock,
+shows them as « unknown ».
+
 ## Tests
 
 ### Running the tests

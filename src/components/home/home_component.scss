@@ -422,16 +422,30 @@
 
 /* ── Footer ────────────────────────────────────────────── */
 
+// The start time and uptime, a button that opens « État du logiciel »: it
+// keeps the look of a line of text, over a 44 px tall hit area.
 #startup-time {
+	@include mixins.button-clear;
+	background: none;
 	color: var(--text-greyed-out);
+	cursor: pointer;
+	font: inherit;
 	font-size: 0.68rem;
 	margin-top: auto;
-	margin-bottom: 0.75rem;
+	margin-bottom: 0.25rem;
+	min-height: 2.75rem;
 	display: flex;
 	justify-content: space-between;
-	align-items: baseline;
+	align-items: center;
 	gap: 0.75rem;
 	padding: 0 1rem;
+	text-align: left;
+	width: 100%;
+
+	&:focus-visible {
+		outline: 2px solid var(--accent-color);
+		outline-offset: -2px;
+	}
 
 	.startup-time__uptime {
 		font-variant-numeric: tabular-nums;

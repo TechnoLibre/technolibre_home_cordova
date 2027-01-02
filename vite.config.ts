@@ -6,6 +6,7 @@ import {
     mkdirSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     statSync,
     writeFileSync,
@@ -14,6 +15,7 @@ import { dirname, join, resolve } from "node:path";
 import { execFileSync, spawnSync, spawn } from "node:child_process";
 import { tmpdir, cpus } from "node:os";
 import { createHash, randomBytes } from "node:crypto";
+import { identityFromGit, NO_GIT, type BuildIdentity, type GitOutputs } from "./src/services/about/buildIdentity";
 
 // ── Shared types ──────────────────────────────────────────────────────────────
 
@@ -676,6 +678,59 @@ export function computeBuildId(root: string, now = Date.now()): string {
     return `${head || "unknown"}_${now.toString(36)}`;
 }
 
+/**
+ * The stdout of each git command of GitOutputs, run in root; null for a
+ * command that fails or cannot start. NO_GIT when git does not run there, or
+ * when root is not the top of its work tree: an app copied without its .git
+ * into another repository (the ERPLibre checkout) would otherwise report
+ * that repository's commit.
+ */
+export function readGitOutputs(root: string): GitOutputs {
+    const run = (args: string[]): string | null => {
+        try {
+            return execFileSync("git", args, {
+                cwd: root, env: gitEnvForDirectory(), stdio: ["ignore", "pipe", "ignore"], encoding: "utf-8",
+            });
+        } catch {
+            return null;
+        }
+    };
+    const top = run(["rev-parse", "--show-toplevel"]);
+    try {
+        if (top === null || realpathSync(top.trim()) !== realpathSync(root)) return NO_GIT;
+    } catch {
+        return NO_GIT;
+    }
+    return {
+        revParse: run(["rev-parse", "HEAD"]),
+        revParseShort: run(["rev-parse", "--short", "HEAD"]),
+        symbolicRef: run(["symbolic-ref", "--short", "-q", "HEAD"]),
+        exactTag: run(["describe", "--tags", "--exact-match", "HEAD"]),
+        describe: run(["describe", "--tags", "--always", "--dirty"]),
+        status: run(["status", "--porcelain", "--untracked-files=no"]),
+        commitDate: run(["log", "-1", "--format=%cI"]),
+    };
+}
+
+/** The version field of node_modules/<name>/package.json under root; "" when it cannot be read. */
+export function installedVersion(root: string, name: string): string {
+    try {
+        const version = JSON.parse(readFileSync(join(root, "node_modules", name, "package.json"), "utf-8")).version;
+        return typeof version === "string" ? version : "";
+    } catch {
+        return "";
+    }
+}
+
+/**
+ * The identity of a bundle built now from root, for the define
+ * `__BUILD_IDENTITY__`. Never throws: without git every git field is empty,
+ * and the app shows them as unknown.
+ */
+export function readBuildIdentity(root: string, now = new Date()): BuildIdentity {
+    return identityFromGit(readGitOutputs(root), now.toISOString(), installedVersion(root, "@capacitor/core"));
+}
+
 // ── Bundle-source plugin ──────────────────────────────────────────────────────
 // 1. Copies project source files into src/public/repo/ (the app itself).
 // 2. Reads the ERPLibre manifest XML and bundles each locally-present repo
@@ -1081,61 +1136,69 @@ if (CALL_VOICE) console.log("[call-voice] CALL_VOICE=1: bench build, voice calls
 /** The id of the call probe's node in featureCatalog.ts (CALL_PROBE_FEATURE). */
 const CALL_PROBE_FEATURE_ID = "chat.call-spike";
 
-export default defineConfig(({ mode }) => ({
-    root: "./src",
-    plugins: [precompileOwlTemplatesPlugin(), bundleSourcePlugin(), featureTouchedPlugin({ withCallProbe: CALL_SPIKE })],
-    resolve: {
-        alias: [
-            // Reroute the bare `@odoo/owl` import to our AOT wrapper so
-            // every component picks up the override of `xml`. Subpath
-            // imports (e.g. "@odoo/owl/dist/owl.es.js") bypass this rule.
-            {
-                find: /^@odoo\/owl$/,
-                replacement: resolve(__dirname, "src/js/owl-aot.ts"),
-            },
-            {
-                find: /^@call-probe\/(.+)$/,
-                replacement: resolve(__dirname, CALL_SPIKE ? "src/call_probe" : "src/call_probe_off") + "/$1",
-            },
-        ],
-    },
-    define: {
-        __CALL_SPIKE__: JSON.stringify(CALL_SPIKE),
-        __CALL_VOICE__: JSON.stringify(CALL_VOICE),
-    },
-    build: {
-        outDir: "../dist",
-        minify: "esbuild",
-        emptyOutDir: true,
-        rollupOptions: {
-            output: {
-                // Split vendor bundles so the WebView can parse chunks in
-                // parallel at startup. Heavy libs are isolated; everything
-                // else under node_modules lands in a generic "vendor" chunk.
-                manualChunks(id: string) {
-                    // Owl pre-compiled templates: ~400 KB of inlined function
-                    // expressions. Isolating them lets the WebView parse the
-                    // main entry and this chunk in parallel at boot.
-                    if (id.includes("__owl-precompiled__")) return "owl-templates";
+export default defineConfig(({ mode }) => {
+    const identity = readBuildIdentity(__dirname);
+    console.log(
+        `[build-identity] ${identity.commitShort || "no git"} ${identity.branch || identity.tag || "-"}`
+        + `${identity.dirty ? " dirty" : ""}`,
+    );
+    return {
+        root: "./src",
+        plugins: [precompileOwlTemplatesPlugin(), bundleSourcePlugin(), featureTouchedPlugin({ withCallProbe: CALL_SPIKE })],
+        resolve: {
+            alias: [
+                // Reroute the bare `@odoo/owl` import to our AOT wrapper so
+                // every component picks up the override of `xml`. Subpath
+                // imports (e.g. "@odoo/owl/dist/owl.es.js") bypass this rule.
+                {
+                    find: /^@odoo\/owl$/,
+                    replacement: resolve(__dirname, "src/js/owl-aot.ts"),
+                },
+                {
+                    find: /^@call-probe\/(.+)$/,
+                    replacement: resolve(__dirname, CALL_SPIKE ? "src/call_probe" : "src/call_probe_off") + "/$1",
+                },
+            ],
+        },
+        define: {
+            __CALL_SPIKE__: JSON.stringify(CALL_SPIKE),
+            __CALL_VOICE__: JSON.stringify(CALL_VOICE),
+            __BUILD_IDENTITY__: JSON.stringify(identity),
+        },
+        build: {
+            outDir: "../dist",
+            minify: "esbuild",
+            emptyOutDir: true,
+            rollupOptions: {
+                output: {
+                    // Split vendor bundles so the WebView can parse chunks in
+                    // parallel at startup. Heavy libs are isolated; everything
+                    // else under node_modules lands in a generic "vendor" chunk.
+                    manualChunks(id: string) {
+                        // Owl pre-compiled templates: ~400 KB of inlined function
+                        // expressions. Isolating them lets the WebView parse the
+                        // main entry and this chunk in parallel at boot.
+                        if (id.includes("__owl-precompiled__")) return "owl-templates";
 
-                    if (!id.includes("node_modules")) return undefined;
-                    if (id.includes("@odoo/owl")) return "owl";
-                    if (id.includes("@capacitor-community/sqlite")) return "sqlite";
-                    // Lazy-loaded heavy deps — keep them out of the vendor chunk
-                    // so dynamic import() boundaries are preserved.
-                    if (id.includes("isomorphic-git")) return undefined;
-                    if (id.includes("maplibre-gl")) return undefined;
-                    if (id.includes("@capacitor/") || id.includes("@capacitor-community/") ||
-                        id.includes("capacitor-") || id.includes("@capawesome") ||
-                        id.includes("@capgo")) {
-                        return "capacitor";
-                    }
-                    return "vendor";
+                        if (!id.includes("node_modules")) return undefined;
+                        if (id.includes("@odoo/owl")) return "owl";
+                        if (id.includes("@capacitor-community/sqlite")) return "sqlite";
+                        // Lazy-loaded heavy deps — keep them out of the vendor chunk
+                        // so dynamic import() boundaries are preserved.
+                        if (id.includes("isomorphic-git")) return undefined;
+                        if (id.includes("maplibre-gl")) return undefined;
+                        if (id.includes("@capacitor/") || id.includes("@capacitor-community/") ||
+                            id.includes("capacitor-") || id.includes("@capawesome") ||
+                            id.includes("@capgo")) {
+                            return "capacitor";
+                        }
+                        return "vendor";
+                    },
                 },
             },
         },
-    },
-    esbuild: {
-        drop: mode === "production" ? ["console", "debugger"] : [],
-    },
-}));
+        esbuild: {
+            drop: mode === "production" ? ["console", "debugger"] : [],
+        },
+    };
+});

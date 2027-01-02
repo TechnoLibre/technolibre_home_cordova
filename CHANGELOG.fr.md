@@ -8,6 +8,21 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **État du logiciel depuis l'heure de l'accueil** — toucher l'heure
+  d'ouverture et la durée au bas de l'accueil, devenues un bouton nommé
+  « État du logiciel », ouvre une page avec la version de l'app (nom et
+  code), le type de construction et ses commutateurs Gradle
+  (« -PlanCleartext »), le mode du paquet web, le commit git d'où il est
+  construit (un bouton copie l'empreinte complète), sa branche ou son
+  étiquette, si l'arbre avait des changements non commités, les dates du
+  commit et de la construction, et les versions d'Android, de l'API, de la
+  WebView et de Capacitor. Le commit de l'APK s'affiche aussi quand il
+  diffère de celui du paquet web. Une construction sans git affiche
+  « inconnu » au lieu d'échouer. Des liens ouvrent le site web, le code
+  source et un nouveau ticket dans le navigateur du système, et mènent à
+  Options › Licences tierces ; « Copier les informations » copie la page en
+  texte brut pour un rapport de bogue, sans le modèle ni le nom de
+  l'appareil.
 - **Photos reçues dans la galerie** — Applications › Galerie montre en
   tête, sous « Photos reçues », les photos que la page de dépôt a écrites
   dans « Pictures/ERPLibre », les plus récentes d'abord, leurs miniatures

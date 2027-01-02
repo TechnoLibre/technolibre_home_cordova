@@ -8701,8 +8701,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "meta.home",
                 label: { en: "Home page + uptime", fr: "Accueil + uptime" },
                 description: {
-                    en: "Stats, quick notes, live uptime counter.",
-                    fr: "Stats, accès rapide notes, compteur uptime live.",
+                    en: "Stats, quick notes, live uptime counter, a button that opens the software status.",
+                    fr: "Stats, accès rapide notes, compteur uptime live, un bouton qui ouvre l'état du logiciel.",
                 },
                 howItWorks: {
                     en: "STARTUP_AT is captured at module load. The uptime "
@@ -8722,6 +8722,58 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/components/home/home_component.ts",
                     "src/components/home/home_component.scss",
+                ],
+            },
+            {
+                id: "meta.about",
+                label: { en: "Software status", fr: "État du logiciel" },
+                description: {
+                    en: "Tapping the home page's clock shows the version, the git commit and branch of the build, the platform's versions and links to the website, the source code, the licences and a new issue.",
+                    fr: "Toucher l'heure de l'accueil montre la version, le commit et la branche git de la construction, les versions de la plateforme et des liens vers le site web, le code source, les licences et un nouveau ticket.",
+                },
+                howItWorks: {
+                    en: "vite.config.ts runs git once per build in the app's own directory (rev-parse, symbolic-ref, "
+                        + "describe --tags, status --untracked-files=no, log -1) and defines __BUILD_IDENTITY__; "
+                        + "identityFromGit keeps a full hash only, and without git, or in a directory that is not the "
+                        + "top of its work tree, every git field is empty and reads « inconnu ». BUILD_IDENTITY "
+                        + "normalises the define, absent under Vitest. Gradle runs the same commands into "
+                        + "BuildConfig.GIT_COMMIT, GIT_BRANCH and GIT_DIRTY; BuildInfoPlugin returns them with "
+                        + "versionName, versionCode, the build type and the Gradle switches (BuildInfoMath). /about "
+                        + "shows the web bundle's commit with a copy button for the full hash, the APK's only when it "
+                        + "differs, App.getInfo's version and Device.getInfo's Android, API level and WebView "
+                        + "versions, never the device's model or name. External links go through openInBrowser; "
+                        + "« Copier les informations » copies the rows as plain text, which also pre-fills the new issue.",
+                    fr: "vite.config.ts lance git une fois par construction dans le dossier de l'app (rev-parse, "
+                        + "symbolic-ref, describe --tags, status --untracked-files=no, log -1) et définit "
+                        + "__BUILD_IDENTITY__ ; identityFromGit ne garde qu'une empreinte complète, et sans git, ou "
+                        + "dans un dossier qui n'est pas le haut de son arbre de travail, chaque champ git est vide "
+                        + "et se lit « inconnu ». BUILD_IDENTITY normalise la définition, absente sous Vitest. Gradle "
+                        + "lance les mêmes commandes vers BuildConfig.GIT_COMMIT, GIT_BRANCH et GIT_DIRTY ; "
+                        + "BuildInfoPlugin les rend avec versionName, versionCode, le type de construction et les "
+                        + "commutateurs Gradle (BuildInfoMath). /about montre le commit du paquet web avec un bouton "
+                        + "qui copie l'empreinte complète, celui de l'APK seulement s'il diffère, la version "
+                        + "d'App.getInfo et les versions d'Android, de l'API et de la WebView de Device.getInfo, "
+                        + "jamais le modèle ni le nom de l'appareil. Les liens externes passent par openInBrowser ; "
+                        + "« Copier les informations » copie les lignes en texte brut, qui pré-remplit aussi le nouveau ticket.",
+                },
+                status: "stable",
+                demo: { kind: "route", url: "/about" },
+                tests: [
+                    "src/__tests__/buildIdentity.test.ts",
+                    "src/__tests__/aboutPage.test.ts",
+                    "src/__tests__/homeLayout.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/BuildInfoMathTest.java",
+                ],
+                files: [
+                    "src/services/about/buildIdentity.ts",
+                    "src/services/about/aboutInfo.ts",
+                    "src/components/about/about_component.ts",
+                    "src/components/about/about_component.scss",
+                    "src/constants/projectLinks.ts",
+                    "src/plugins/buildInfoPlugin.ts",
+                    "android/app/src/main/java/ca/erplibre/home/BuildInfoPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/BuildInfoMath.java",
+                    "vite.config.ts",
                 ],
             },
             {

@@ -2045,3 +2045,15 @@ paquet se lit quand même comme lancé.
 - `-PnoShizuku` compile la souche à la place : les mêmes méthodes statiques,
   aucune classe de Shizuku, l'état `removed` ; `src/noshizuku/AndroidManifest.xml`
   retire le fournisseur, la permission et la meta-data.
+
+## BuildInfoPlugin
+
+Ce que l'APK sait de sa propre construction, pour la page « État du
+logiciel » (`/about`, ouverte depuis l'heure de l'accueil). Des constantes
+seulement : aucune permission, aucune entrée-sortie.
+
+### API
+
+| Méthode | Description |
+|---------|-------------|
+| `get()` | Rend `{ versionName, versionCode, buildType, debug, commit, branch, dirty, switches }` : `buildType` vaut `"debug"` ou `"release"` ; `commit`, `branch` et `dirty` sont `BuildConfig.GIT_COMMIT`, `GIT_BRANCH` et `GIT_DIRTY`, que `android/app/build.gradle` lit dans git (`""` quand git ne peut pas le dire) ; `switches` liste les commutateurs Gradle de la construction tels qu'ils se tapent (`-PlanCleartext`, `-PnoHibp`, `BUNDLE_SKIP_WHISPER=1`…), tirés de `BuildInfoMath`. |
