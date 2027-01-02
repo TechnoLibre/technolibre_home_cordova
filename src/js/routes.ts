@@ -35,6 +35,7 @@ import { OptionsSyncDataComponent } from "../components/options/sync_data/option
 import { OptionsDeveloperComponent } from "../components/options/developer/options_developer_component";
 import { OptionsChatBusesComponent } from "../components/options/chat_buses/options_chat_buses_component";
 import { gateDeveloperRoutes } from "../components/options/developer/developer_gate_component";
+import { AboutComponent } from "../components/about/about_component";
 import { OptionsLicenseReaderComponent } from "../components/options/licenses/options_license_reader_component";
 import { OptionsNativeLicenseReaderComponent } from "../components/options/licenses/options_native_license_reader_component";
 import { OptionsStreamDeckLogComponent } from "../components/options/streamdeck/options_streamdeck_log_component";
@@ -104,6 +105,7 @@ export const routeRedirects: Readonly<Record<string, string>> = { ...LEGACY_GUID
 /** The app's routes; a developer tool's route shows its page only in developer mode (gateDeveloperRoutes). */
 export const routes: Route[] = gateDeveloperRoutes([
 	{ pathname: "/", component: HomeComponent },
+	{ pathname: "/about", component: AboutComponent },
 	{ pathname: "/applications/edit/:url/:username", component: ApplicationsEditComponent },
 	{ pathname: "/applications/pair/:mode/:url/:username", component: ApplicationsPairComponent },
 	{ pathname: "/applications/pair/:mode", component: ApplicationsPairComponent },

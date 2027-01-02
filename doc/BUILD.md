@@ -100,7 +100,26 @@ that declares no licence. A Maven artifact under MIT or BSD terms takes its
 own LICENSE, copyright notice included, from
 `src/assets/licenses/maven/<groupId>.<artifactId>.txt`: the test also fails
 for a new one until that file is copied from the artifact's jar, or from
-its repository at that version when the jar carries none.
+its repository at that version when the jar carries none. Each library
+links to its registry page, built from its name alone
+(`src/services/licences/registryLinks.ts`): npm for a Capacitor plugin,
+Maven Central for a Maven artifact, Google's Maven repository for the
+groups only Google publishes, JitPack for the artifacts Gradle takes from
+jitpack.io. A `com.github` group does not say which: each JitPack artifact
+is listed by its coordinate, and a test fails for a new `com.github`
+artifact until its registry is decided.
+
+### Build identity
+
+`vite.config.ts` runs git once per build in the app's directory and defines
+`__BUILD_IDENTITY__`: the full and short commit, the branch (or the tag of
+a detached HEAD), whether tracked files differed from the commit, the
+commit and build dates and the `@capacitor/core` version. Gradle runs the
+same commands into `BuildConfig.GIT_COMMIT`, `GIT_BRANCH` and `GIT_DIRTY`.
+Without git (an archive, a CI checkout without `.git`), or in a directory
+that is not the top of its work tree, the fields stay empty and the build
+goes on: the « Software status » page, opened from the home page's clock,
+shows them as « unknown ».
 
 ## Tests
 

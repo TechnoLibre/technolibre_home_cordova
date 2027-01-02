@@ -25,6 +25,8 @@ RootComponent
 
 Les statistiques et les notes rapides sont chargées au montage via `NoteService`, `AppService` et `ServerService`.
 
+L'heure d'ouverture et la durée, au bas, forment un bouton nommé « État du logiciel » qui ouvre `AboutComponent` (`/about`) : version, type de construction et commutateurs Gradle, commit git (empreinte complète copiable), branche, état de l'arbre et dates de la construction (`BUILD_IDENTITY`, défini par `vite.config.ts` ; ceux de l'APK par `BuildInfoPlugin`), versions d'Android, de la WebView et de Capacitor, liens vers le site web, le code source, les licences et un nouveau ticket, et « Copier les informations ».
+
 ---
 
 ### ApplicationsComponent — `/applications`

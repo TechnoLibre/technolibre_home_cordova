@@ -54,6 +54,13 @@ declare const __CALL_SPIKE__: boolean;
 /** True in a build run with CALL_VOICE=1, the m5 bench build that turns voice calls on (vite.config.ts). */
 declare const __CALL_VOICE__: boolean;
 
+/**
+ * The bundle's git commit, branch, dates and Capacitor version, defined by
+ * vite.config.ts at build time; undefined where nothing defines it (Vitest).
+ * Read it through BUILD_IDENTITY (services/about/buildIdentity.ts), never directly.
+ */
+declare const __BUILD_IDENTITY__: import("./services/about/buildIdentity").BuildIdentity | undefined;
+
 // `@call-probe/<module>`: src/call_probe/<module> with CALL_SPIKE=1,
 // src/call_probe_off/<module> otherwise (vite.config.ts). Both sides export
 // these names.

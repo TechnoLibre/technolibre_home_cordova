@@ -29,6 +29,8 @@ export interface ThirdPartyNotice {
     useKey?: string;
     /** Where the library's source can be read. */
     sourceUrl: string;
+    /** The package's name on npm, whose page the reading page links to; absent for what npm does not publish (data, fonts). */
+    npmPackage?: string;
     /** The notice from the library's authors, as the package ships it. */
     authorsNotice: string;
     /** The i18n key of a notice sentence written for the app, shown in place of authorsNotice when present. */
@@ -106,6 +108,7 @@ export const THIRD_PARTY_NOTICES: ThirdPartyNotice[] = [
         license: "LGPL-3.0",
         purposeKey: "options.licenses_purpose_lamejs",
         sourceUrl: "https://github.com/shijinyu/lamejs",
+        npmPackage: "@breezystack/lamejs",
         authorsNotice: lamejsLicense,
         licenseText: lgplText,
         baseLicenseName: "GPL-3.0",
@@ -132,6 +135,7 @@ export const THIRD_PARTY_NOTICES: ThirdPartyNotice[] = [
         purposeKey: "options.licenses_purpose_qrcode",
         useKey: "options.licenses_use_qrcode",
         sourceUrl: "https://github.com/soldair/node-qrcode",
+        npmPackage: "qrcode",
         authorsNotice: copyrightOf(qrcodeLicense),
         licenseText: qrcodeLicense,
     },
@@ -143,6 +147,7 @@ export const THIRD_PARTY_NOTICES: ThirdPartyNotice[] = [
         purposeKey: "options.licenses_purpose_dijkstrajs",
         useKey: "options.licenses_use_dijkstrajs",
         sourceUrl: "https://github.com/tcort/dijkstrajs",
+        npmPackage: "dijkstrajs",
         authorsNotice: copyrightOf(dijkstrajsLicense),
         licenseText: dijkstrajsLicense,
     },

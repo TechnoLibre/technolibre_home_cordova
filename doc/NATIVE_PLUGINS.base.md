@@ -3996,3 +3996,29 @@ paquet se lit quand même comme lancé.
 - `-PnoShizuku` compile la souche à la place : les mêmes méthodes statiques,
   aucune classe de Shizuku, l'état `removed` ; `src/noshizuku/AndroidManifest.xml`
   retire le fournisseur, la permission et la meta-data.
+
+<!-- [en] -->
+## BuildInfoPlugin
+
+What the APK knows of its own build, for the « Software status » page
+(`/about`, opened from the home page's clock). Constants only: no
+permission, no I/O.
+
+### API
+
+| Method | Description |
+|--------|-------------|
+| `get()` | Returns `{ versionName, versionCode, buildType, debug, commit, branch, dirty, switches }`: `buildType` is `"debug"` or `"release"`; `commit`, `branch` and `dirty` are `BuildConfig.GIT_COMMIT`, `GIT_BRANCH` and `GIT_DIRTY`, which `android/app/build.gradle` reads from git (`""` when git could not tell); `switches` lists the Gradle switches of the build as typed (`-PlanCleartext`, `-PnoHibp`, `BUNDLE_SKIP_WHISPER=1`…), from `BuildInfoMath`. |
+
+<!-- [fr] -->
+## BuildInfoPlugin
+
+Ce que l'APK sait de sa propre construction, pour la page « État du
+logiciel » (`/about`, ouverte depuis l'heure de l'accueil). Des constantes
+seulement : aucune permission, aucune entrée-sortie.
+
+### API
+
+| Méthode | Description |
+|---------|-------------|
+| `get()` | Rend `{ versionName, versionCode, buildType, debug, commit, branch, dirty, switches }` : `buildType` vaut `"debug"` ou `"release"` ; `commit`, `branch` et `dirty` sont `BuildConfig.GIT_COMMIT`, `GIT_BRANCH` et `GIT_DIRTY`, que `android/app/build.gradle` lit dans git (`""` quand git ne peut pas le dire) ; `switches` liste les commutateurs Gradle de la construction tels qu'ils se tapent (`-PlanCleartext`, `-PnoHibp`, `BUNDLE_SKIP_WHISPER=1`…), tirés de `BuildInfoMath`. |

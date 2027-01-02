@@ -25,6 +25,8 @@ Home screen with a dashboard.
 
 Statistics and quick notes are loaded on mount through `NoteService`, `AppService` and `ServerService`.
 
+The start time and uptime at the bottom are a button named « Software status » that opens `AboutComponent` (`/about`): version, build type and Gradle switches, the git commit (full hash copyable), branch, tree state and dates of the build (`BUILD_IDENTITY`, defined by `vite.config.ts`; the APK's own from `BuildInfoPlugin`), the Android, WebView and Capacitor versions, links to the website, the source code, the licences and a new issue, and « Copy the information ».
+
 ---
 
 ### ApplicationsComponent — `/applications`

@@ -8701,8 +8701,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "meta.home",
                 label: { en: "Home page + uptime", fr: "Accueil + uptime" },
                 description: {
-                    en: "Stats, quick notes, live uptime counter.",
-                    fr: "Stats, accès rapide notes, compteur uptime live.",
+                    en: "Stats, quick notes, live uptime counter, a button that opens the software status.",
+                    fr: "Stats, accès rapide notes, compteur uptime live, un bouton qui ouvre l'état du logiciel.",
                 },
                 howItWorks: {
                     en: "STARTUP_AT is captured at module load. The uptime "
@@ -8722,6 +8722,58 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/components/home/home_component.ts",
                     "src/components/home/home_component.scss",
+                ],
+            },
+            {
+                id: "meta.about",
+                label: { en: "Software status", fr: "État du logiciel" },
+                description: {
+                    en: "Tapping the home page's clock shows the version, the git commit and branch of the build, the platform's versions and links to the website, the source code, the licences and a new issue.",
+                    fr: "Toucher l'heure de l'accueil montre la version, le commit et la branche git de la construction, les versions de la plateforme et des liens vers le site web, le code source, les licences et un nouveau ticket.",
+                },
+                howItWorks: {
+                    en: "vite.config.ts runs git once per build in the app's own directory (rev-parse, symbolic-ref, "
+                        + "describe --tags, status --untracked-files=no, log -1) and defines __BUILD_IDENTITY__; "
+                        + "identityFromGit keeps a full hash only, and without git, or in a directory that is not the "
+                        + "top of its work tree, every git field is empty and reads « inconnu ». BUILD_IDENTITY "
+                        + "normalises the define, absent under Vitest. Gradle runs the same commands into "
+                        + "BuildConfig.GIT_COMMIT, GIT_BRANCH and GIT_DIRTY; BuildInfoPlugin returns them with "
+                        + "versionName, versionCode, the build type and the Gradle switches (BuildInfoMath). /about "
+                        + "shows the web bundle's commit with a copy button for the full hash, the APK's only when it "
+                        + "differs, App.getInfo's version and Device.getInfo's Android, API level and WebView "
+                        + "versions, never the device's model or name. External links go through openInBrowser; "
+                        + "« Copier les informations » copies the rows as plain text, which also pre-fills the new issue.",
+                    fr: "vite.config.ts lance git une fois par construction dans le dossier de l'app (rev-parse, "
+                        + "symbolic-ref, describe --tags, status --untracked-files=no, log -1) et définit "
+                        + "__BUILD_IDENTITY__ ; identityFromGit ne garde qu'une empreinte complète, et sans git, ou "
+                        + "dans un dossier qui n'est pas le haut de son arbre de travail, chaque champ git est vide "
+                        + "et se lit « inconnu ». BUILD_IDENTITY normalise la définition, absente sous Vitest. Gradle "
+                        + "lance les mêmes commandes vers BuildConfig.GIT_COMMIT, GIT_BRANCH et GIT_DIRTY ; "
+                        + "BuildInfoPlugin les rend avec versionName, versionCode, le type de construction et les "
+                        + "commutateurs Gradle (BuildInfoMath). /about montre le commit du paquet web avec un bouton "
+                        + "qui copie l'empreinte complète, celui de l'APK seulement s'il diffère, la version "
+                        + "d'App.getInfo et les versions d'Android, de l'API et de la WebView de Device.getInfo, "
+                        + "jamais le modèle ni le nom de l'appareil. Les liens externes passent par openInBrowser ; "
+                        + "« Copier les informations » copie les lignes en texte brut, qui pré-remplit aussi le nouveau ticket.",
+                },
+                status: "stable",
+                demo: { kind: "route", url: "/about" },
+                tests: [
+                    "src/__tests__/buildIdentity.test.ts",
+                    "src/__tests__/aboutPage.test.ts",
+                    "src/__tests__/homeLayout.test.ts",
+                    "android/app/src/test/java/ca/erplibre/home/BuildInfoMathTest.java",
+                ],
+                files: [
+                    "src/services/about/buildIdentity.ts",
+                    "src/services/about/aboutInfo.ts",
+                    "src/components/about/about_component.ts",
+                    "src/components/about/about_component.scss",
+                    "src/constants/projectLinks.ts",
+                    "src/plugins/buildInfoPlugin.ts",
+                    "android/app/src/main/java/ca/erplibre/home/BuildInfoPlugin.java",
+                    "android/app/src/main/java/ca/erplibre/home/BuildInfoMath.java",
+                    "vite.config.ts",
                 ],
             },
             {
@@ -8824,8 +8876,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "meta.licenses",
                 label: { en: "Third-party licenses", fr: "Licences tierces" },
                 description: {
-                    en: "Names the bundled libraries whose license asks for a notice, with the license text and a link to the source.",
-                    fr: "Nomme les bibliothèques embarquées dont la licence exige une mention, avec le texte de la licence et un lien vers le code source.",
+                    en: "Names the bundled libraries whose license asks for a notice, with the license text, a link to the source and one to the library's npm or Maven page.",
+                    fr: "Nomme les bibliothèques embarquées dont la licence exige une mention, avec le texte de la licence, un lien vers le code source et un vers la page npm ou Maven de la bibliothèque.",
                 },
                 status: "stable",
                 howItWorks: {
@@ -8857,7 +8909,12 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "/options/licenses/native/<slug>/<name>, shows its own LICENSE and the license "
                         + "text as tabs. Text tabs reflow, copy and enlarge as on the web libraries' page. "
                         + "A drift test fails when a Gradle dependency, a plugin or a native "
-                        + "tag changes without the list.",
+                        + "tag changes without the list. Each npm package (a web library's npmPackage, a "
+                        + "Capacitor plugin) links to https://www.npmjs.com/package/<name>, the scope kept, "
+                        + "and each Maven artifact to central.sonatype.com/artifact/<group>/<artifact>, or to "
+                        + "Google's Maven index for the groups only Google hosts (androidx, com.google.android, "
+                        + "mlkit, firebase); data, fonts and C++ code have none (registryLinks.ts). These links "
+                        + "go through openInBrowser, never the WebView.",
                     fr: "Une entrée dépliable des Options liste THIRD_PARTY_NOTICES en une ligne › par "
                         + "bibliothèque : l'encodeur MP3 @breezystack/lamejs (LGPL-3.0), les données "
                         + "d'émojis du clavardage (licence Unicode de CLDR, converties depuis le module web "
@@ -8892,7 +8949,12 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "licence en onglets. Les onglets de texte se remettent en paragraphes, se "
                         + "copient et s'agrandissent comme sur la page des bibliothèques web. Un test de "
                         + "dérive échoue quand une dépendance Gradle, un greffon ou une étiquette native "
-                        + "change sans la liste.",
+                        + "change sans la liste. Chaque paquet npm (le npmPackage d'une bibliothèque web, un "
+                        + "greffon Capacitor) renvoie à https://www.npmjs.com/package/<nom>, portée gardée, et "
+                        + "chaque artefact Maven à central.sonatype.com/artifact/<groupe>/<artefact>, ou à "
+                        + "l'index Maven de Google pour les groupes que seul Google héberge (androidx, "
+                        + "com.google.android, mlkit, firebase) ; données, polices et code C++ n'en ont pas "
+                        + "(registryLinks.ts). Ces liens passent par openInBrowser, jamais la WebView.",
                 },
                 demo: { kind: "options", sectionId: "licenses" },
                 files: [
@@ -8910,6 +8972,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/assets/licenses/qrcode.LICENSE.txt",
                     "src/assets/licenses/dijkstrajs.LICENSE.txt",
                     "src/services/licences/nativeLicences.ts",
+                    "src/services/licences/registryLinks.ts",
                     "scripts/native-licences.mjs",
                     "scripts/native-licences.d.mts",
                     "src/assets/licenses/native-android.json",
@@ -8926,6 +8989,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/assets/licenses/lexend.OFL.txt",
                 ],
                 tests: [
+                    "src/__tests__/licenceRegistryLinks.test.ts",
                     "src/__tests__/optionsLicensesComponent.test.ts",
                     "src/__tests__/optionsLicenseReader.test.ts",
                     "src/__tests__/nativeLicencesScript.test.ts",

@@ -183,10 +183,11 @@ export class HomeComponent extends EnhancedComponent {
         </ul>
       </div>
 
-      <p t-if="prefs.sections.startup" id="startup-time" aria-hidden="true">
+      <button t-if="prefs.sections.startup" type="button" id="startup-time"
+              t-att-aria-label="t('about.title')" t-on-click="onClockClick">
         <span t-esc="t('label.opened_at', {time: startupTime})"/>
         <span class="startup-time__uptime" t-esc="state.uptime" />
-      </p>
+      </button>
     </div>
   `;
 
@@ -233,6 +234,11 @@ export class HomeComponent extends EnhancedComponent {
                 this._uptimeTimer = null;
             }
         });
+    }
+
+    /** The clock opens « État du logiciel » (AboutComponent): version, commit, branch, links. */
+    onClockClick(): void {
+        this.navigate("/about");
     }
 
     private _onChatChanged = () => {

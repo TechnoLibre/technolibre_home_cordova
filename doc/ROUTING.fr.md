@@ -18,6 +18,7 @@ Fonctionnalités :
 |-------|-----------|
 
 | `/` | `HomeComponent` |
+| `/about` | `AboutComponent` |
 | `/applications` | `ApplicationsComponent` |
 | `/applications/add` | `ApplicationsAddComponent` |
 | `/applications/edit/:url/:username` | `ApplicationsEditComponent` |
