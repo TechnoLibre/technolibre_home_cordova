@@ -72,3 +72,16 @@
 	outline: 2px solid var(--accent-color);
 	outline-offset: -2px;
 }
+
+// An action's icon before its label, its check mark pushed to the end;
+// both stroke in currentColor, the item's --text: --accent-color falls
+// under 3:1 on the menu's fills in the light theme
+.heading-component .breadcrumb__options-icon,
+.heading-component .breadcrumb__options-check {
+	flex-shrink: 0;
+}
+
+.heading-component .breadcrumb__options-label {
+	flex: 1;
+	min-width: 0;
+}

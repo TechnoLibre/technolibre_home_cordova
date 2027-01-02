@@ -2665,13 +2665,24 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "history entry of its own: ⤡ or Android's back "
                         + "leaves it on the same image, and closing the "
                         + "viewer or the page gives the bars back. "
-                        + "Auto-rotate (default on, ↻ button) measures "
-                        + "the image's natural aspect against the "
-                        + "viewer's bounds on load and rotates the "
-                        + "image 90° when the orientations don't match, "
-                        + "swapping the box dimensions in JS so the "
-                        + "rotated bounding box matches the viewer "
-                        + "area without overflowing; entering or leaving "
+                        + "The ↻ button (« Rotate 90° ») turns the shown "
+                        + "image a quarter clockwise per press (0, 90, "
+                        + "180, 270, 0), on screen only: the file is "
+                        + "never changed, the zoom stays and the pan "
+                        + "turns with the image, and another image or "
+                        + "the viewer closed starts again from the "
+                        + "image's own orientation. Auto-rotate (⋮ › "
+                        + "« Auto-rotate », a checked setting, default "
+                        + "on, kept in localStorage gallery.autoRotate) "
+                        + "measures the image's natural aspect against "
+                        + "the viewer's bounds on load and turns the "
+                        + "image 90° when the orientations don't match; "
+                        + "↻'s turns add to it, and toggling it "
+                        + "re-evaluates the open image. At 90 and 270 "
+                        + "the box swaps its dimensions in JS "
+                        + "(viewerRotation.imageBox) so the turned "
+                        + "bounding box matches the viewer area without "
+                        + "overflowing; entering or leaving "
                         + "the full screen and a window resize (system "
                         + "bars, a turned phone) measure the viewer "
                         + "again. CSS sets "
@@ -2698,15 +2709,26 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "d'historique à elle : ⤡ ou le retour "
                         + "d'Android en sort sur la même image, et fermer "
                         + "la visionneuse ou la page rend les barres. "
-                        + "Auto-rotation "
-                        + "(activée par défaut, bouton ↻) compare "
-                        + "l'aspect naturel de l'image aux dimensions "
-                        + "de la visionneuse au chargement et tourne "
-                        + "l'image de 90° quand les orientations ne "
-                        + "correspondent pas, avec swap des dimensions "
-                        + "du box en JS pour que le bounding box "
-                        + "tourné colle à la zone disponible sans "
-                        + "déborder ; entrer en plein écran ou en sortir "
+                        + "Le bouton ↻ (« Tourner de 90° ») tourne "
+                        + "l'image affichée d'un quart de tour horaire à "
+                        + "chaque appui (0, 90, 180, 270, 0), à l'écran "
+                        + "seulement : le fichier n'est jamais modifié, "
+                        + "le zoom reste et le déplacement tourne avec "
+                        + "l'image, et une autre image ou la visionneuse "
+                        + "fermée repart de l'orientation propre de "
+                        + "l'image. La rotation automatique (⋮ › "
+                        + "« Rotation automatique », un réglage coché, "
+                        + "activé par défaut, gardé dans le localStorage "
+                        + "gallery.autoRotate) compare l'aspect naturel "
+                        + "de l'image aux dimensions de la visionneuse "
+                        + "au chargement et tourne l'image de 90° quand "
+                        + "les orientations ne correspondent pas ; les "
+                        + "quarts de tour de ↻ s'y ajoutent, et la "
+                        + "basculer réévalue l'image ouverte. À 90 et "
+                        + "270, le box échange ses dimensions en JS "
+                        + "(viewerRotation.imageBox) pour que le "
+                        + "bounding box tourné colle à la zone disponible "
+                        + "sans déborder ; entrer en plein écran ou en sortir "
                         + "et un redimensionnement de la fenêtre (barres "
                         + "système, téléphone tourné) mesurent à nouveau "
                         + "la visionneuse. CSS pose touch-action: none sur "
@@ -2721,7 +2743,13 @@ export const FEATURE_TREE: FeatureNode[] = [
                 files: [
                     "src/components/applications/gallery/applications_gallery_component.ts",
                     "src/components/applications/gallery/applications_gallery_component.scss",
+                    "src/services/gallery/viewerRotation.ts",
                     "test-uiautomator/scenarios/gallery_viewer.py",
+                ],
+                tests: [
+                    "src/__tests__/viewerRotation.test.ts",
+                    "src/__tests__/galleryFullscreen.test.ts",
+                    "src/__tests__/galleryActions.test.ts",
                 ],
             },
             {
@@ -8385,11 +8413,18 @@ export const FEATURE_TREE: FeatureNode[] = [
                 status: "stable",
                 howItWorks: {
                     en: "HeadingComponent takes an `actions` prop (HeadingAction: id, label, onSelect, "
-                        + "disabled) and lists it above « Debug », always last. The menu focuses its first "
+                        + "disabled, icon, checked) and lists it above « Debug », always last. icon names a "
+                        + "stroke glyph of HEADING_ICONS drawn before the label, hidden from screen readers; "
+                        + "an action with checked is a setting: a menuitemcheckbox whose aria-checked "
+                        + "follows it, a check mark after the label while on. The menu focuses its first "
                         + "item on opening; arrows, Home and End move, Escape closes and refocuses ⋮, a "
                         + "touch outside closes it.",
                     fr: "HeadingComponent prend une propriété `actions` (HeadingAction : id, label, "
-                        + "onSelect, disabled) et la liste au-dessus de « Debug », toujours le dernier. Le "
+                        + "onSelect, disabled, icon, checked) et la liste au-dessus de « Debug », toujours le "
+                        + "dernier. icon nomme un pictogramme au trait de HEADING_ICONS dessiné avant le "
+                        + "libellé, caché aux lecteurs d'écran ; une action avec checked est un réglage : un "
+                        + "menuitemcheckbox dont aria-checked le suit, une coche après le libellé tant qu'il "
+                        + "est actif. Le "
                         + "menu met le focus sur son premier élément à l'ouverture ; les flèches, Début et "
                         + "Fin le déplacent, Échap ferme et rend le focus à ⋮, une touche en dehors le ferme.",
                 },

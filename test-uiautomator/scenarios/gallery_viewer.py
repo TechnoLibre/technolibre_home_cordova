@@ -1,27 +1,34 @@
-"""The Services › Galerie viewer's two-arrow button, and its ⋮ menu.
+"""The Services › Galerie viewer's two-arrow and ↻ buttons, and its ⋮ menu.
 
 Opens Services, then « 🖼️ Galerie », and the first image of the mosaic.
-A gallery without an image skips the two viewer checks: the run adds
+A gallery without an image skips the three viewer checks: the run adds
 none. The first check needs no image:
 
-- ``menu_page``: the heading's ⋮ (« Options ») lists the page's action
+- ``menu_page``: the heading's ⋮ (« Options ») lists the page's actions
   « Recevoir des photos par le réseau » (``heading-action-gallery-receive``)
-  above « 🐛 Debug », which stays last; the action opens the drop screen
-  on the photo album (``media-drop-photos-note``, no page opened), and
-  back returns to the gallery.
+  then « Rotation automatique » (``heading-action-gallery-auto-rotate``)
+  above « 🐛 Debug », which stays last; « Rotation automatique » must
+  read as checkable (``menuitemcheckbox``), whether it is checked is
+  logged, the phone's own setting; « Recevoir » opens
+  the drop screen on the photo album (``media-drop-photos-note``, no page
+  opened), and back returns to the gallery.
 
-Two checks, each from the open viewer:
+Three checks, each from the open viewer:
 
 - ``plein_ecran``: the ⤢ button (« Plein écran ») hides the page's
   heading « Services › Galerie » and turns into ⤡ (« Quitter le plein
   écran »); ⤡ gives the heading back and turns into ⤢ again, the viewer
   still open on the same image;
 - ``retour_quitte_le_plein_ecran``: in full screen, Android's back leaves
-  the full screen only: the viewer stays open, its ⤢ button back.
+  the full screen only: the viewer stays open, its ⤢ button back;
+- ``tourner_90``: ↻ (« Tourner de 90° ») pressed twice keeps the viewer
+  open on the same image (its counter unchanged) and keeps its name: the
+  button turns the image, it is not a setting whose state its label says.
 
 Each check closes the viewer in its own ``finally`` (⤡ first when the
 full screen is still on, then « Retour à la mosaïque »). Left to a
-person (MANUAL): the system bars hidden in full screen, and back after.
+person (MANUAL): the system bars hidden in full screen, and back after;
+the image turning a quarter per ↻, back upright on the next image.
 Writes: nothing.
 """
 
@@ -37,8 +44,8 @@ from uia.nodes import Node, find_all
 
 NAME = "gallery_viewer"
 TITLE = (
-    "Galerie : le bouton à deux flèches met l'image en plein écran",
-    "Gallery: the two-arrow button puts the image in full screen",
+    "Galerie : le bouton à deux flèches met l'image en plein écran, ↻ la tourne",
+    "Gallery: the two-arrow button puts the image in full screen, ↻ turns it",
 )
 
 GALLERY_LINK = "Galerie d'images"  # aria.image_gallery, the Services tools row
@@ -47,6 +54,8 @@ EMPTY = "Aucune photo pour l'instant : celles des notes et celles reçues par le
 MENU = "Options"  # aria.options, the heading's ⋮
 RECEIVE = "Recevoir des photos par le réseau"  # media.drop.photos_title, the gallery's page action
 RECEIVE_ID = "heading-action-gallery-receive"
+AUTO_ROTATE = "Rotation automatique"  # gallery.auto_rotate, the gallery's setting in the ⋮ menu
+AUTO_ROTATE_ID = "heading-action-gallery-auto-rotate"
 DEBUG = "🐛 Debug"  # button.debug, always the menu's last item
 ACTION_PREFIX = "heading-action-"
 DROP_SCREEN_ID = "media-drop-screen"
@@ -56,6 +65,9 @@ TILE_RE = re.compile(r"^Ouvrir : ")
 FULLSCREEN_ON = "Plein écran"  # aria.gallery_fullscreen_on, the ⤢ button
 FULLSCREEN_OFF = "Quitter le plein écran"  # aria.gallery_fullscreen_off, the ⤡ button
 CLOSE = "Retour à la mosaïque"  # aria.back_to_grid, the × button
+ROTATE = "Tourner de 90°"  # aria.gallery_rotate, the ↻ button
+#: The viewer's counter « 1 / 2 ».
+COUNTER_RE = re.compile(r"^\d+ / \d+$")
 
 NO_IMAGE = (
     "aucune image dans les notes : rien à ouvrir en plein écran",
@@ -68,6 +80,14 @@ MANUAL = (
         "montre un moment ; ⤡ ou retour les ramène",
         "Full screen: the status and navigation bars hide, a swipe from an edge shows them for a moment; "
         "⤡ or back brings them back",
+    ),
+    (
+        "↻ : chaque appui tourne l'image d'un quart de tour horaire, zoom et glissement compris ; l'image "
+        "suivante, ou la visionneuse rouverte, repart droite ; ⋮ › Rotation automatique décochée, une photo "
+        "paysage reste couchée",
+        "↻: each press turns the image a quarter clockwise, zoom and swipe included; the next image, or the "
+        "viewer opened again, starts upright; ⋮ › Rotation automatique unchecked, a landscape photo stays "
+        "on its side",
     ),
 )
 
@@ -126,7 +146,7 @@ def open_viewer(d) -> list[Node]:
 
 
 def check_menu(ctx) -> None:
-    """The ⋮ menu lists « Recevoir des photos par le réseau » above Debug; it opens the drop screen on the photo album."""
+    """The ⋮ menu lists « Recevoir des photos par le réseau », then the checkable « Rotation automatique », above Debug; « Recevoir » opens the drop screen on the photo album."""
     d = ctx.device
     applications.open_applications(d)
     d.tap(d.wait_for(timeout=10, desc=GALLERY_LINK))
@@ -134,8 +154,22 @@ def check_menu(ctx) -> None:
     d.tap(d.wait_for(timeout=10, desc=MENU))
     nodes = d.wait_dump(timeout=10, resource_id=RECEIVE_ID)
     labels = menu_labels(nodes)
-    if labels != [RECEIVE, DEBUG]:
+    if labels != [RECEIVE, AUTO_ROTATE, DEBUG]:
         raise UiError(tr(f"menu ⋮ : {labels}", f"⋮ menu: {labels}"))
+    rotate = find_all(nodes, resource_id=AUTO_ROTATE_ID)[0]
+    if not rotate.checkable:
+        raise UiError(
+            tr(
+                "⋮ › Rotation automatique : pas lue comme une case à cocher (menuitemcheckbox)",
+                "⋮ › Rotation automatique: not read as a checkbox (menuitemcheckbox)",
+            )
+        )
+    ctx.log(
+        tr(
+            f"⋮ › Rotation automatique : cochable={rotate.checkable}, cochée={rotate.checked}",
+            f"⋮ › Rotation automatique: checkable={rotate.checkable}, checked={rotate.checked}",
+        )
+    )
     d.tap(find_all(nodes, resource_id=RECEIVE_ID)[0])
     d.wait_dump(timeout=10, resource_id=PHOTOS_NOTE_ID)
     ctx.log(tr("⋮ › Recevoir des photos : écran de dépôt sur l'album photo", "⋮ › Receive photos: drop screen on the photo album"))
@@ -195,9 +229,39 @@ def check_back(ctx) -> None:
         close_viewer(d)
 
 
+def counter(nodes: list[Node]) -> str | None:
+    """The viewer's counter « n / total », None when none reads."""
+    found = find_all(nodes, regex=COUNTER_RE)
+    return found[0].label if found else None
+
+
+def check_rotate(ctx) -> None:
+    """↻ pressed twice keeps the viewer open on the same image, the button's name unchanged."""
+    d = ctx.device
+    try:
+        nodes = open_viewer(d)
+        before = counter(nodes)
+        for _ in range(2):
+            buttons = find_all(nodes, desc=ROTATE)
+            if not buttons:
+                raise UiError(tr(f"visionneuse : pas de bouton « {ROTATE} »", f"viewer: no « {ROTATE} » button"))
+            d.tap(buttons[0])
+            nodes = wait_state(d, {"viewer"})
+        if not find_all(nodes, desc=ROTATE):
+            raise UiError(tr("après ↻ : le bouton change de nom", "after ↻: the button changes its name"))
+        if counter(nodes) != before:
+            raise UiError(
+                tr(f"après ↻ : image {counter(nodes)} au lieu de {before}", f"after ↻: image {counter(nodes)} instead of {before}")
+            )
+        ctx.log(tr("↻ deux fois : visionneuse ouverte sur la même image", "↻ twice: viewer open on the same image"))
+    finally:
+        close_viewer(d)
+
+
 def run(ctx) -> None:
     ctx.check("menu_page", lambda: check_menu(ctx))
     ctx.check("plein_ecran", lambda: check_fullscreen(ctx))
     ctx.check("retour_quitte_le_plein_ecran", lambda: check_back(ctx))
+    ctx.check("tourner_90", lambda: check_rotate(ctx))
     for item in MANUAL:
         ctx.manual(tr(*item))

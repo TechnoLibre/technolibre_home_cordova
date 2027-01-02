@@ -32,7 +32,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the page's own actions above « Debug », which stays last. Media and an
   album's page offer « Receive through the internal web server » there.
   The menu works from the keyboard and with a screen reader: the first item
-  takes the focus, the arrows move, Escape closes it.
+  takes the focus, the arrows move, Escape closes it. An action can show an
+  icon before its label, and a setting a check mark while it is on, read as
+  a checkbox by a screen reader.
 - **Voice calls ring with the app closed** — once the app's screen is
   closed (Back, or Android reclaiming it), Android's side listens to each
   voice account's Odoo bus itself and rings its call invitations, silent
@@ -1878,6 +1880,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   4.5:1 in the eight themes with each accent
 
 ### Fixed
+- **Gallery: ↻ turns the image** — in Applications › Gallery, the viewer's
+  ↻ button (« Rotate 90° ») turns the shown image a quarter clockwise per
+  press, on screen only: the file is not changed, and the next image, or
+  the viewer opened again, starts from its own orientation. Zoom, pan,
+  swipe, double tap and full screen work on the turned image. It used to
+  switch auto-rotation, so on an image already matching the screen it only
+  changed colour. Auto-rotation stays on by default and moves to ⋮ ›
+  « Auto-rotate », a checked item; ↻'s turns add to it.
 - **Stream Deck presses no longer replay at unlock** — with the screen
   off for about a minute, Android's WebView suspends the app's page, and
   the deck presses made meanwhile all ran at once when the phone was

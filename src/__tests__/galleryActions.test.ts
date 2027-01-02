@@ -43,6 +43,7 @@ async function mountGallery(): Promise<void> {
 
 beforeEach(() => {
     urls = [];
+    localStorage.removeItem("gallery.autoRotate");
     heading.last = null;
     root = document.createElement("div");
     document.body.appendChild(root);
@@ -56,20 +57,52 @@ afterEach(() => {
 });
 
 describe("Gallery ⋮ menu", () => {
+    const actions = () => heading.last!.props.actions ?? [];
+
     it("offers « Recevoir des photos par le réseau », which opens the drop page on the photo album", async () => {
         vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android");
         await mountGallery();
-        const actions = heading.last!.props.actions ?? [];
-        expect(actions.map((a) => [a.id, a.label])).toEqual([["gallery-receive", t("media.drop.photos_title")]]);
-        actions[0].onSelect();
+        expect(actions().map((a) => [a.id, a.label])).toEqual([
+            ["gallery-receive", t("media.drop.photos_title")],
+            ["gallery-auto-rotate", t("gallery.auto_rotate")],
+        ]);
+        actions()[0].onSelect();
         expect(urls).toEqual([DROP_PHOTOS_ROUTE]);
         expect(DROP_PHOTOS_ROUTE).toBe("/media/drop/photos");
         expect(fr["media.drop.photos_title"]).toBe("Recevoir des photos par le réseau");
     });
 
-    it("offers nothing off Android, where the drop page does not exist", async () => {
+    it("each item has its icon; « Rotation automatique » is a setting, « Recevoir » is not", async () => {
+        vi.spyOn(Capacitor, "getPlatform").mockReturnValue("android");
+        await mountGallery();
+        const [receive, rotate] = actions();
+        expect(receive.icon).toBe("receive");
+        expect(receive.checked).toBeUndefined();
+        expect(rotate.icon).toBe("autoRotate");
+        expect(rotate.checked).toBe(true);
+        expect(fr["gallery.auto_rotate"]).toBe("Rotation automatique");
+    });
+
+    it("offers only « Rotation automatique » off Android, where the drop page does not exist", async () => {
         vi.spyOn(Capacitor, "getPlatform").mockReturnValue("web");
         await mountGallery();
-        expect(heading.last!.props.actions ?? []).toEqual([]);
+        expect(actions().map((a) => a.id)).toEqual(["gallery-auto-rotate"]);
+    });
+
+    it("« Rotation automatique » is on by default, and its choice is kept for the next visit", async () => {
+        await mountGallery();
+        expect(actions()[0].checked).toBe(true);
+        actions()[0].onSelect();
+        await settle();
+        expect(actions()[0].checked).toBe(false);
+        expect(localStorage.getItem("gallery.autoRotate")).toBe("false");
+        owlApp!.destroy();
+        owlApp = null;
+        await mountGallery();
+        expect(actions()[0].checked).toBe(false);
+        actions()[0].onSelect();
+        await settle();
+        expect(actions()[0].checked).toBe(true);
+        expect(localStorage.getItem("gallery.autoRotate")).toBe("true");
     });
 });

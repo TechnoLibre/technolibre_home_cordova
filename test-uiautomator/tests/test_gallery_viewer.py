@@ -39,9 +39,10 @@ def page(*texts: str, descs: tuple[str, ...] = ()):
 MOSAIC = (gallery_viewer.HEADING,), ("Ouvrir : Chantier", "Ouvrir : Sans titre")
 VIEWER = (gallery_viewer.HEADING, "Chantier", "1 / 2"), (
     gallery_viewer.FULLSCREEN_ON,
+    gallery_viewer.ROTATE,
     gallery_viewer.CLOSE,
 )
-FULL = ("Chantier", "1 / 2"), (gallery_viewer.FULLSCREEN_OFF, gallery_viewer.CLOSE)
+FULL = ("Chantier", "1 / 2"), (gallery_viewer.FULLSCREEN_OFF, gallery_viewer.ROTATE, gallery_viewer.CLOSE)
 
 
 class GalleryDevice:
@@ -88,6 +89,12 @@ class ConstantsTest(unittest.TestCase):
         self.assertEqual(gallery_viewer.RECEIVE, fr_value("media.drop.photos_title"))
         self.assertEqual(gallery_viewer.DEBUG, fr_value("button.debug"))
         self.assertIn('id: "gallery-receive"', GALLERY)
+        self.assertEqual(gallery_viewer.AUTO_ROTATE, fr_value("gallery.auto_rotate"))
+        self.assertEqual(gallery_viewer.AUTO_ROTATE_ID, "heading-action-" + "gallery-auto-rotate")
+        self.assertIn('id: "gallery-auto-rotate"', GALLERY)
+        self.assertEqual(gallery_viewer.ROTATE, fr_value("aria.gallery_rotate"))
+        self.assertIn("t-att-aria-label=\"t('aria.gallery_rotate')\"", GALLERY)
+        self.assertTrue(gallery_viewer.COUNTER_RE.match("12 / 40"))
         heading = (SRC / "components/heading/heading_component.ts").read_text(encoding="utf-8")
         self.assertIn("t-att-id=\"'heading-action-' + action.id\"", heading)
         drop = (SRC / "components/media/drop/media_drop_component.ts").read_text(encoding="utf-8")
@@ -183,7 +190,13 @@ class MenuDevice(GalleryDevice):
 
 class MenuTest(unittest.TestCase):
     RECEIVE = node(text=gallery_viewer.RECEIVE, rid=gallery_viewer.RECEIVE_ID, bounds="[0,100][300,150]")
-    DEBUG = node(text=gallery_viewer.DEBUG, bounds="[0,150][300,200]")
+    ROTATE = node(
+        text=gallery_viewer.AUTO_ROTATE,
+        rid=gallery_viewer.AUTO_ROTATE_ID,
+        bounds="[0,150][300,200]",
+        extra='checkable="true" checked="true"',
+    )
+    DEBUG = node(text=gallery_viewer.DEBUG, bounds="[0,200][300,250]")
 
     def setUp(self):
         from uia import applications
@@ -196,18 +209,92 @@ class MenuTest(unittest.TestCase):
         self.applications.open_applications = self._open
 
     def test_menu_labels_read_top_to_bottom(self):
-        nodes = parse_dump(dump(self.DEBUG, self.RECEIVE, node(text="Autre")))
-        self.assertEqual(gallery_viewer.menu_labels(nodes), [gallery_viewer.RECEIVE, gallery_viewer.DEBUG])
+        nodes = parse_dump(dump(self.DEBUG, self.ROTATE, self.RECEIVE, node(text="Autre")))
+        self.assertEqual(
+            gallery_viewer.menu_labels(nodes),
+            [gallery_viewer.RECEIVE, gallery_viewer.AUTO_ROTATE, gallery_viewer.DEBUG],
+        )
 
-    def test_the_page_action_above_debug_opens_the_drop_screen_then_back(self):
-        d = MenuDevice((self.RECEIVE, self.DEBUG), MOSAIC)
-        gallery_viewer.check_menu(Ctx(d))
+    def test_the_page_actions_above_debug_then_the_drop_screen_then_back(self):
+        d = MenuDevice((self.RECEIVE, self.ROTATE, self.DEBUG), MOSAIC)
+        ctx = Ctx(d)
+        gallery_viewer.check_menu(ctx)
         self.assertEqual(d.taps[-1], gallery_viewer.RECEIVE)
         self.assertIn(gallery_viewer.PHOTOS_NOTE_ID, d.waited)
         self.assertEqual(d.backs, 1)
+        self.assertIn("cochable=True, cochée=True", ctx.lines[0])
+
+    def test_a_menu_without_the_auto_rotate_setting_fails(self):
+        d = MenuDevice((self.RECEIVE, self.DEBUG), MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_menu(Ctx(d))
+
+    def test_an_auto_rotate_item_not_checkable_fails(self):
+        plain = node(text=gallery_viewer.AUTO_ROTATE, rid=gallery_viewer.AUTO_ROTATE_ID, bounds="[0,150][300,200]")
+        d = MenuDevice((self.RECEIVE, plain, self.DEBUG), MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_menu(Ctx(d))
+        self.assertNotIn(gallery_viewer.RECEIVE, d.taps)
+
+    def test_an_unchecked_auto_rotate_item_passes_its_state_logged(self):
+        off = node(
+            text=gallery_viewer.AUTO_ROTATE,
+            rid=gallery_viewer.AUTO_ROTATE_ID,
+            bounds="[0,150][300,200]",
+            extra='checkable="true" checked="false"',
+        )
+        d = MenuDevice((self.RECEIVE, off, self.DEBUG), MOSAIC)
+        ctx = Ctx(d)
+        gallery_viewer.check_menu(ctx)
+        self.assertIn("cochée=False", ctx.lines[0])
 
     def test_debug_above_the_action_fails(self):
         low_debug = node(text=gallery_viewer.DEBUG, bounds="[0,50][300,90]")
-        d = MenuDevice((self.RECEIVE, low_debug), MOSAIC)
+        d = MenuDevice((self.RECEIVE, self.ROTATE, low_debug), MOSAIC)
         with self.assertRaises(UiError):
             gallery_viewer.check_menu(Ctx(d))
+
+
+class RotateTest(unittest.TestCase):
+    def setUp(self):
+        from uia import applications
+
+        self.applications = applications
+        self._open = applications.open_applications
+        applications.open_applications = lambda d: None
+
+    def tearDown(self):
+        self.applications.open_applications = self._open
+
+    def test_two_presses_keep_the_viewer_on_the_same_image(self):
+        d = GalleryDevice(MOSAIC, VIEWER, VIEWER, VIEWER, VIEWER, MOSAIC)
+        ctx = Ctx(d)
+        gallery_viewer.check_rotate(ctx)
+        self.assertEqual(
+            d.taps,
+            [
+                gallery_viewer.GALLERY_LINK,
+                "Ouvrir : Chantier",
+                gallery_viewer.ROTATE,
+                gallery_viewer.ROTATE,
+                gallery_viewer.CLOSE,
+            ],
+        )
+        self.assertEqual(len(ctx.lines), 1)
+
+    def test_a_button_that_renames_itself_fails(self):
+        renamed = (VIEWER[0], (gallery_viewer.FULLSCREEN_ON, "Auto-rotation désactivée", gallery_viewer.CLOSE))
+        d = GalleryDevice(MOSAIC, VIEWER, renamed, renamed, MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_rotate(Ctx(d))
+        self.assertEqual(d.taps[-1], gallery_viewer.CLOSE)
+
+    def test_a_press_that_pages_fails(self):
+        paged = ((gallery_viewer.HEADING, "Chantier", "2 / 2"), VIEWER[1])
+        d = GalleryDevice(MOSAIC, VIEWER, paged, paged, paged, MOSAIC)
+        with self.assertRaises(UiError):
+            gallery_viewer.check_rotate(Ctx(d))
+
+    def test_the_counter_reads_n_of_total(self):
+        self.assertEqual(gallery_viewer.counter(page(*VIEWER[0], descs=VIEWER[1])), "1 / 2")
+        self.assertIsNone(gallery_viewer.counter(page(gallery_viewer.HEADING)))

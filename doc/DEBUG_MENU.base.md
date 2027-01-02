@@ -48,16 +48,20 @@ sub-page identity is captured by the route and breadcrumb trail.
 
 A page that uses `HeadingComponent` hands its own actions to the ⋮ menu
 through the `actions` prop: a list of `HeadingAction` (`id`, `label`,
-`onSelect`, optional `disabled`) from `heading_actions.ts`. They are listed
-in order above **🐛 Debug**, which stays last; each item's DOM id is
-`heading-action-<id>`. The menu is a real menu: opening focuses its first
+`onSelect`, optional `disabled`, `icon`, `checked`) from `heading_actions.ts`.
+They are listed in order above **🐛 Debug**, which stays last and keeps its
+look; each item's DOM id is `heading-action-<id>`. `icon` names a stroke
+glyph of `HEADING_ICONS`, drawn before the label and hidden from screen
+readers. An action with `checked` is a setting: its item is a
+`menuitemcheckbox` whose `aria-checked` follows `checked`, with a check mark
+after the label while it is on. The menu is a real menu: opening focuses its first
 item, the arrows, Home and End move between the items, Escape closes it and
 gives the focus back to ⋮, and a touch outside closes it. A disabled action
 stays listed with `aria-disabled` and does nothing.
 
 | Page | Action |
 |------|--------|
-| Applications › Gallery | Receive photos over the network |
+| Applications › Gallery | Receive photos over the network (Android); Auto-rotate, a checked setting |
 | Media | Receive through the internal web server |
 | An album of the media library | Receive through the internal web server |
 
@@ -73,7 +77,7 @@ the context directly into a conversation with Claude Code.
 |------|------|
 | `src/utils/debugUtils.ts` | Pure `buildViewPath(crumbs, title)` helper |
 | `src/components/heading/heading_component.ts` | ⋮ menu + debug dialog for all HeadingComponent pages |
-| `src/components/heading/heading_actions.ts` | `HeadingAction` and the menu's arrow-key rule |
+| `src/components/heading/heading_actions.ts` | `HeadingAction`, its icons and the menu's arrow-key rule |
 | `src/components/note/note_component.ts` | ⋮ menu + debug dialog for the note editor |
 | `src/components/note_list/note_list_component.ts` | ⋮ menu + debug dialog for the note list |
 | `src/components/tags/tag_notes_component.ts` | ⋮ menu + debug dialog for the tag view |
@@ -110,9 +114,14 @@ fil d'Ariane.
 
 Une page qui utilise `HeadingComponent` donne ses propres actions au menu ⋮
 par la propriété `actions` : une liste de `HeadingAction` (`id`, `label`,
-`onSelect`, `disabled` facultatif) de `heading_actions.ts`. Elles sont
-listées dans l'ordre au-dessus de **🐛 Debug**, qui reste le dernier ;
-l'id DOM de chaque élément est `heading-action-<id>`. Le menu est un vrai
+`onSelect`, `disabled`, `icon` et `checked` facultatifs) de
+`heading_actions.ts`. Elles sont listées dans l'ordre au-dessus de
+**🐛 Debug**, qui reste le dernier et garde son allure ; l'id DOM de chaque
+élément est `heading-action-<id>`. `icon` nomme un pictogramme au trait de
+`HEADING_ICONS`, dessiné avant le libellé et caché aux lecteurs d'écran.
+Une action avec `checked` est un réglage : son élément est un
+`menuitemcheckbox` dont `aria-checked` suit `checked`, avec une coche après
+le libellé tant qu'il est actif. Le menu est un vrai
 menu : l'ouvrir met le focus sur son premier élément, les flèches, Début et
 Fin passent d'un élément à l'autre, Échap le ferme et rend le focus à ⋮, et
 une touche en dehors le ferme. Une action désactivée reste listée avec
@@ -120,7 +129,7 @@ une touche en dehors le ferme. Une action désactivée reste listée avec
 
 | Page | Action |
 |------|--------|
-| Applications › Galerie | Recevoir des photos par le réseau |
+| Applications › Galerie | Recevoir des photos par le réseau (Android) ; Rotation automatique, un réglage coché |
 | Médias | Recevoir par serveur web interne |
 | Un album de la médiathèque | Recevoir par serveur web interne |
 
@@ -136,7 +145,7 @@ contexte directement dans une conversation avec Claude Code.
 |---------|------|
 | `src/utils/debugUtils.ts` | Fonction pure `buildViewPath(crumbs, title)` |
 | `src/components/heading/heading_component.ts` | Menu ⋮ + dialogue de débogage pour toutes les pages HeadingComponent |
-| `src/components/heading/heading_actions.ts` | `HeadingAction` et la règle des flèches du menu |
+| `src/components/heading/heading_actions.ts` | `HeadingAction`, ses pictogrammes et la règle des flèches du menu |
 | `src/components/note/note_component.ts` | Menu ⋮ + dialogue de débogage pour l'éditeur de note |
 | `src/components/note_list/note_list_component.ts` | Menu ⋮ + dialogue de débogage pour la liste de notes |
 | `src/components/tags/tag_notes_component.ts` | Menu ⋮ + dialogue de débogage pour la vue par tag |
