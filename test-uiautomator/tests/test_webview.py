@@ -373,6 +373,7 @@ class CheckboxStateTest(unittest.TestCase):
             params = fake.requests[0]["params"]
             self.assertEqual(params["expression"], webview.read_expression(bench_setup.APPLY_OTHERS_LABEL))
             self.assertTrue(params["returnByValue"])
+            self.assertTrue(params["awaitPromise"])
             self.assertEqual(fake.pongs, 1)
 
     def test_no_app_or_no_socket_is_none_without_forward(self):

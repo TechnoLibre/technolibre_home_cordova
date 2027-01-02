@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 # The messages these tests read are the French ones, whatever UIA_LANG the shell exports.
 os.environ["UIA_LANG"] = "fr"
 
-from scenarios import SCENARIOS  # noqa: E402
+from scenarios import DEFAULT, SCENARIOS  # noqa: E402
 from scenarios.migration_history import SYNC_FIRST, SYNC_LAST, source_migrations  # noqa: E402
 from uia import app  # noqa: E402
 from uia.config import load_config, parse_env_file  # noqa: E402
@@ -28,6 +28,24 @@ from uia.nodes import find_all, parse_bounds, parse_dump  # noqa: E402
 from uia.textinput import UnsupportedText, escape_input_text  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+#: The call scenarios, in the order the bench lists them (mobile_bench.CALL_SCENARIOS).
+CALL_SCENARIOS = (
+    "call_out_voice",
+    "call_in_voice_foreground",
+    "call_in_voice_background",
+    "call_decline",
+    "call_missed",
+    "call_cancelled",
+    "call_in_muted",
+    "call_kicked",
+    "call_screen_off",
+    "call_hold",
+    "call_reconnect",
+    "call_group_mesh3",
+    "call_channel_join",
+    "call_sfu_refused",
+)
 
 
 def fixture(name: str) -> str:
@@ -368,6 +386,7 @@ class ScenarioRegistryTest(unittest.TestCase):
                 "media_nfc",
                 "media_import",
                 "media_odoo",
+                *CALL_SCENARIOS,
                 "security",
                 "graphic",
             ],
@@ -377,6 +396,14 @@ class ScenarioRegistryTest(unittest.TestCase):
             self.assertTrue(module.TITLE)
             self.assertTrue(callable(module.run))
             self.assertTrue(module.__doc__)
+
+    def test_call_scenarios_run_by_default_and_name_their_checks(self):
+        for name in CALL_SCENARIOS:
+            module = SCENARIOS[name]
+            self.assertIn(name, DEFAULT)
+            self.assertIsInstance(module.CHECKS, tuple)
+            self.assertTrue(module.CHECKS)
+            self.assertEqual(len(set(module.CHECKS)), len(module.CHECKS))
 
 
 if __name__ == "__main__":
