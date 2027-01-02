@@ -100,7 +100,14 @@ that declares no licence. A Maven artifact under MIT or BSD terms takes its
 own LICENSE, copyright notice included, from
 `src/assets/licenses/maven/<groupId>.<artifactId>.txt`: the test also fails
 for a new one until that file is copied from the artifact's jar, or from
-its repository at that version when the jar carries none.
+its repository at that version when the jar carries none. Each library
+links to its registry page, built from its name alone
+(`src/services/licences/registryLinks.ts`): npm for a Capacitor plugin,
+Maven Central for a Maven artifact, Google's Maven repository for the
+groups only Google publishes, JitPack for the artifacts Gradle takes from
+jitpack.io. A `com.github` group does not say which: each JitPack artifact
+is listed by its coordinate, and a test fails for a new `com.github`
+artifact until its registry is decided.
 
 ### Build identity
 

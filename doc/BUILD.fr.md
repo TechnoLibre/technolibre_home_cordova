@@ -106,6 +106,14 @@ prend sa propre LICENSE, mention de copyright comprise, dans
 `src/assets/licenses/maven/<groupId>.<artifactId>.txt` : le test échoue
 aussi pour un nouvel artefact tant que ce fichier n'est pas copié depuis
 son jar, ou depuis son dépôt à cette version quand le jar n'en porte pas.
+Chaque bibliothèque renvoie à sa page sur son registre, construite à
+partir de son seul nom (`src/services/licences/registryLinks.ts`) : npm
+pour un greffon Capacitor, Maven Central pour un artefact Maven, le dépôt
+Maven de Google pour les groupes que seul Google publie, JitPack pour les
+artefacts que Gradle prend sur jitpack.io. Un groupe `com.github` ne dit
+pas lequel : chaque artefact de JitPack est listé par sa coordonnée, et un
+test échoue pour un nouvel artefact `com.github` tant que son registre
+n'est pas décidé.
 
 ### Identité de la construction
 

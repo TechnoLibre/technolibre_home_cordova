@@ -16,6 +16,8 @@ import {
     nativeGroupSlug,
     paragraphsOf,
 } from "./options_licenses_component";
+import { nativeRegistryLink, type RegistryLink } from "../../../services/licences/registryLinks";
+import { openInBrowser } from "../../../services/openInBrowser";
 
 /** The tabs a native page can show: the group's libraries, a library's own licence, the licence family text. */
 export type NativeLicenseTab = "libraries" | "own" | "license";
@@ -34,12 +36,13 @@ const PARAGRAPHS = new Map<string, string[]>();
  * /options/licenses/native/:slug is a licence group: a card with the
  * licence, the number of libraries and what they are, then tabs. The
  * libraries tab lists each library's name and version, a link to its
- * source when the package names one, and when the library ships its own
- * LICENSE a button to the library's page. The licence tab, present when
+ * source when the package names one, a link to its registry page
+ * (nativeRegistryLink: Maven Central, Google Maven or npm), and when the
+ * library ships its own LICENSE a button to the library's page. The licence tab, present when
  * the licence has a family text, shows it.
  *
  * /options/licenses/native/:slug/:lib is one library of the group, `lib`
- * its name: a card with name, version, licence and source link, then its
+ * its name: a card with name, version, licence, source and registry links, then its
  * own LICENSE and the family text, one tab each, as present.
  *
  * A text tab has « Copier le texte », which copies the raw text, and
@@ -62,6 +65,9 @@ export class OptionsNativeLicenseReaderComponent extends EnhancedComponent {
               </p>
               <p t-if="library.url"><a t-att-href="library.url" target="_blank" rel="noreferrer noopener"
                     t-att-aria-label="t('options.licenses_source') + ' ' + library.url"><t t-esc="t('options.licenses_source_link')"/> <span aria-hidden="true">↗</span></a></p>
+              <t t-set="registry" t-value="registryOf(library)"/>
+              <p t-if="registry"><a t-att-href="registry.url" class="license-reader__registry"
+                    t-on-click.prevent="() => this.openExternal(registry.url)"><t t-esc="t('options.licenses_registry_link', {registry: registry.registry})"/> <span aria-hidden="true">↗</span></a></p>
             </t>
             <t t-else="">
               <p class="license-reader__name" t-esc="label"/>
@@ -87,6 +93,10 @@ export class OptionsNativeLicenseReaderComponent extends EnhancedComponent {
                 </p>
                 <p t-if="lib.url"><a t-att-href="lib.url" target="_blank" rel="noreferrer noopener"
                       t-att-aria-label="t('options.licenses_source') + ' ' + lib.url"><t t-esc="t('options.licenses_source_link')"/> <span aria-hidden="true">↗</span></a></p>
+                <t t-set="libRegistry" t-value="registryOf(lib)"/>
+                <p t-if="libRegistry"><a t-att-href="libRegistry.url" class="license-reader__registry"
+                      t-att-aria-describedby="'native-licenses__name-' + lib_index"
+                      t-on-click.prevent="() => this.openExternal(libRegistry.url)"><t t-esc="t('options.licenses_registry_link', {registry: libRegistry.registry})"/> <span aria-hidden="true">↗</span></a></p>
                 <button t-if="lib.text" type="button" class="native-licenses__open"
                         t-att-aria-describedby="'native-licenses__name-' + lib_index"
                         t-on-click="() => this.openLibrary(lib.name)">
@@ -95,6 +105,7 @@ export class OptionsNativeLicenseReaderComponent extends EnhancedComponent {
                 </button>
               </li>
             </ul>
+            <p class="license-reader__status" role="status" t-esc="state.status"/>
           </div>
           <t t-elif="text()">
             <div class="license-reader__actions">
@@ -223,6 +234,20 @@ export class OptionsNativeLicenseReaderComponent extends EnhancedComponent {
     selectTab(key: NativeLicenseTab): void {
         this.state.tab = key;
         this.state.status = "";
+    }
+
+    /** The registry page of a library: Maven for a Maven artifact, npm for a Capacitor plugin, null for C++ code. */
+    registryOf(notice: NativeNotice): RegistryLink | null {
+        return nativeRegistryLink(notice);
+    }
+
+    /** Opens `url` in the system browser, never in the app's WebView; the status line says when no browser took it. */
+    async openExternal(url: string): Promise<void> {
+        try {
+            await openInBrowser(url);
+        } catch {
+            this.state.status = this.t("options.licenses_open_failed");
+        }
     }
 
     /** Opens the page of library `name` of this group; Back returns to the group's page. */

@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Registry pages in the licenses** — Options › Third-party licenses links
+  each library to its page on its registry, opened in the system browser:
+  npm for the web libraries published there (the MP3 encoder, qrcode,
+  dijkstrajs) and for the Capacitor plugins, scoped names kept
+  (« @capacitor/app »); Maven Central for a Maven artifact, Google's Maven
+  repository for the groups only Google publishes (AndroidX, Google Play
+  services, ML Kit, Firebase), and JitPack for the artifacts it builds from
+  GitHub (the video recorder's camera). Emoji data, fonts and C++ code have
+  no such page. The license texts are unchanged.
 - **Software status from the home page's clock** — tapping the start time
   and uptime at the bottom of the home page, now a button named « Software
   status », opens a page with the app's version (name and code), the build

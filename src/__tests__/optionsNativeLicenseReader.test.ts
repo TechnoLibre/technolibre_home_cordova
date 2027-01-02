@@ -79,7 +79,8 @@ describe("native licence group page", () => {
         for (const [i, n] of apache.notices.entries()) {
             expect(items[i].textContent).toContain(n.name);
             expect(items[i].textContent).toContain(n.version);
-            const link = items[i].querySelector<HTMLAnchorElement>("a");
+            // The source link; the registry link beside it is licenceRegistryLinks.test.ts's
+            const link = items[i].querySelector<HTMLAnchorElement>("a:not(.license-reader__registry)");
             if (n.url) {
                 expect(link!.getAttribute("href")).toBe(n.url);
                 expect(link!.getAttribute("target")).toBe("_blank");

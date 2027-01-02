@@ -105,7 +105,14 @@ that declares no licence. A Maven artifact under MIT or BSD terms takes its
 own LICENSE, copyright notice included, from
 `src/assets/licenses/maven/<groupId>.<artifactId>.txt`: the test also fails
 for a new one until that file is copied from the artifact's jar, or from
-its repository at that version when the jar carries none.
+its repository at that version when the jar carries none. Each library
+links to its registry page, built from its name alone
+(`src/services/licences/registryLinks.ts`): npm for a Capacitor plugin,
+Maven Central for a Maven artifact, Google's Maven repository for the
+groups only Google publishes, JitPack for the artifacts Gradle takes from
+jitpack.io. A `com.github` group does not say which: each JitPack artifact
+is listed by its coordinate, and a test fails for a new `com.github`
+artifact until its registry is decided.
 
 ### Build identity
 
@@ -233,6 +240,14 @@ prend sa propre LICENSE, mention de copyright comprise, dans
 `src/assets/licenses/maven/<groupId>.<artifactId>.txt` : le test échoue
 aussi pour un nouvel artefact tant que ce fichier n'est pas copié depuis
 son jar, ou depuis son dépôt à cette version quand le jar n'en porte pas.
+Chaque bibliothèque renvoie à sa page sur son registre, construite à
+partir de son seul nom (`src/services/licences/registryLinks.ts`) : npm
+pour un greffon Capacitor, Maven Central pour un artefact Maven, le dépôt
+Maven de Google pour les groupes que seul Google publie, JitPack pour les
+artefacts que Gradle prend sur jitpack.io. Un groupe `com.github` ne dit
+pas lequel : chaque artefact de JitPack est listé par sa coordonnée, et un
+test échoue pour un nouvel artefact `com.github` tant que son registre
+n'est pas décidé.
 
 ### Identité de la construction
 

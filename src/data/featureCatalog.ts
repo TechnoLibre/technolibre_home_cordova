@@ -8876,8 +8876,8 @@ export const FEATURE_TREE: FeatureNode[] = [
                 id: "meta.licenses",
                 label: { en: "Third-party licenses", fr: "Licences tierces" },
                 description: {
-                    en: "Names the bundled libraries whose license asks for a notice, with the license text and a link to the source.",
-                    fr: "Nomme les bibliothèques embarquées dont la licence exige une mention, avec le texte de la licence et un lien vers le code source.",
+                    en: "Names the bundled libraries whose license asks for a notice, with the license text, a link to the source and one to the library's npm or Maven page.",
+                    fr: "Nomme les bibliothèques embarquées dont la licence exige une mention, avec le texte de la licence, un lien vers le code source et un vers la page npm ou Maven de la bibliothèque.",
                 },
                 status: "stable",
                 howItWorks: {
@@ -8909,7 +8909,12 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "/options/licenses/native/<slug>/<name>, shows its own LICENSE and the license "
                         + "text as tabs. Text tabs reflow, copy and enlarge as on the web libraries' page. "
                         + "A drift test fails when a Gradle dependency, a plugin or a native "
-                        + "tag changes without the list.",
+                        + "tag changes without the list. Each npm package (a web library's npmPackage, a "
+                        + "Capacitor plugin) links to https://www.npmjs.com/package/<name>, the scope kept, "
+                        + "and each Maven artifact to central.sonatype.com/artifact/<group>/<artifact>, or to "
+                        + "Google's Maven index for the groups only Google hosts (androidx, com.google.android, "
+                        + "mlkit, firebase); data, fonts and C++ code have none (registryLinks.ts). These links "
+                        + "go through openInBrowser, never the WebView.",
                     fr: "Une entrée dépliable des Options liste THIRD_PARTY_NOTICES en une ligne › par "
                         + "bibliothèque : l'encodeur MP3 @breezystack/lamejs (LGPL-3.0), les données "
                         + "d'émojis du clavardage (licence Unicode de CLDR, converties depuis le module web "
@@ -8944,7 +8949,12 @@ export const FEATURE_TREE: FeatureNode[] = [
                         + "licence en onglets. Les onglets de texte se remettent en paragraphes, se "
                         + "copient et s'agrandissent comme sur la page des bibliothèques web. Un test de "
                         + "dérive échoue quand une dépendance Gradle, un greffon ou une étiquette native "
-                        + "change sans la liste.",
+                        + "change sans la liste. Chaque paquet npm (le npmPackage d'une bibliothèque web, un "
+                        + "greffon Capacitor) renvoie à https://www.npmjs.com/package/<nom>, portée gardée, et "
+                        + "chaque artefact Maven à central.sonatype.com/artifact/<groupe>/<artefact>, ou à "
+                        + "l'index Maven de Google pour les groupes que seul Google héberge (androidx, "
+                        + "com.google.android, mlkit, firebase) ; données, polices et code C++ n'en ont pas "
+                        + "(registryLinks.ts). Ces liens passent par openInBrowser, jamais la WebView.",
                 },
                 demo: { kind: "options", sectionId: "licenses" },
                 files: [
@@ -8962,6 +8972,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/assets/licenses/qrcode.LICENSE.txt",
                     "src/assets/licenses/dijkstrajs.LICENSE.txt",
                     "src/services/licences/nativeLicences.ts",
+                    "src/services/licences/registryLinks.ts",
                     "scripts/native-licences.mjs",
                     "scripts/native-licences.d.mts",
                     "src/assets/licenses/native-android.json",
@@ -8978,6 +8989,7 @@ export const FEATURE_TREE: FeatureNode[] = [
                     "src/assets/licenses/lexend.OFL.txt",
                 ],
                 tests: [
+                    "src/__tests__/licenceRegistryLinks.test.ts",
                     "src/__tests__/optionsLicensesComponent.test.ts",
                     "src/__tests__/optionsLicenseReader.test.ts",
                     "src/__tests__/nativeLicencesScript.test.ts",

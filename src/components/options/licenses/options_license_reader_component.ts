@@ -4,6 +4,8 @@ import { EnhancedComponent } from "../../../js/enhancedComponent";
 import { HeadingComponent } from "../../heading/heading_component";
 import { copyText } from "../reader/readerText";
 import { noticeById, paragraphsOf, type ThirdPartyNotice } from "./options_licenses_component";
+import { npmLink, type RegistryLink } from "../../../services/licences/registryLinks";
+import { openInBrowser } from "../../../services/openInBrowser";
 
 /** The texts a library's page can show, one tab each. */
 export type LicenseTab = "license" | "authors" | "base";
@@ -17,8 +19,8 @@ const PARAGRAPHS = new Map<string, string[]>();
 
 /**
  * The reading page of one bundled library, /options/licenses/:id: a card
- * with its name, version, licence badge, what the app uses it for and its
- * source link, then its long texts behind tabs (the licence, the authors'
+ * with its name, version, licence badge, what the app uses it for, its
+ * source link and its npm page when npm publishes it, then its long texts behind tabs (the licence, the authors'
  * notice when not blank, the licence it builds on when any), shown one at a
  * time in reflowed monospace paragraphs. « Copier le texte » copies the raw
  * text of the open tab; « Agrandir le texte » toggles a larger size; a
@@ -41,6 +43,8 @@ export class OptionsLicenseReaderComponent extends EnhancedComponent {
             <p t-esc="t(notice.useKey or 'options.licenses_use', {name: notice.name, license: notice.license})"/>
             <p><a t-att-href="notice.sourceUrl" target="_blank" rel="noreferrer noopener"
                   t-att-aria-label="t('options.licenses_source') + ' ' + notice.sourceUrl"><t t-esc="t('options.licenses_source_link')"/> <span aria-hidden="true">↗</span></a></p>
+            <p t-if="registry"><a t-att-href="registry.url" class="license-reader__registry"
+                  t-on-click.prevent="() => this.openExternal(registry.url)"><t t-esc="t('options.licenses_registry_link', {registry: registry.registry})"/> <span aria-hidden="true">↗</span></a></p>
             <p t-if="notice.basedOn">
               <t t-esc="t('options.licenses_based_on', {name: notice.basedOn.name})"/>
               <t t-esc="' '"/>
@@ -80,10 +84,23 @@ export class OptionsLicenseReaderComponent extends EnhancedComponent {
 	/** The library the address names; undefined for an unknown id. */
 	notice: ThirdPartyNotice | undefined;
 
+	/** The library's npm page; null when npm does not publish it. */
+	registry: RegistryLink | null = null;
+
 	setup(): void {
 		this.state = useState({ tab: "license" as LicenseTab, large: false, status: "" });
 		const id = this.router.getRouteParams(window.location.pathname).get("id") ?? "";
 		this.notice = noticeById(id);
+		this.registry = this.notice?.npmPackage ? npmLink(this.notice.npmPackage) : null;
+	}
+
+	/** Opens `url` in the system browser, never in the app's WebView; the status line says when no browser took it. */
+	async openExternal(url: string): Promise<void> {
+		try {
+			await openInBrowser(url);
+		} catch {
+			this.state.status = this.t("options.licenses_open_failed");
+		}
 	}
 
 	get breadcrumbs(): Array<{ label: string; url: string }> {

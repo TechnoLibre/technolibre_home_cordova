@@ -62,6 +62,8 @@ export const translations: Record<string, string> = {
   "options.licenses_based_on": "It is based on {name}, the MP3 encoder whose authors ask to be acknowledged:",
   "options.licenses_authors_emoji": "Emoji data are generated from Unicode CLDR, falling under the following license:",
   "options.licenses_source_link": "Source code",
+  "options.licenses_registry_link": "Page on {registry}",
+  "options.licenses_open_failed": "Could not open the link",
   "options.licenses_base_text": "Text of the {name} it builds on",
   "options.licenses_purpose_lamejs": "MP3 encoder of voice messages",
   "options.licenses_purpose_emoji": "Chat emoji names and keywords",

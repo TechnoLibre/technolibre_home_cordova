@@ -62,6 +62,8 @@ export const translations: Record<string, string> = {
   "options.licenses_based_on": "Elle repose sur {name}, l'encodeur MP3 dont les auteurs demandent d'être mentionnés :",
   "options.licenses_authors_emoji": "Les données des émojis sont générées à partir de Unicode CLDR, qui relève de la licence suivante :",
   "options.licenses_source_link": "Code source",
+  "options.licenses_registry_link": "Page sur {registry}",
+  "options.licenses_open_failed": "Impossible d'ouvrir le lien",
   "options.licenses_base_text": "Texte de la {name}, sur laquelle elle repose",
   "options.licenses_purpose_lamejs": "Encodeur MP3 des messages vocaux",
   "options.licenses_purpose_emoji": "Noms et mots-clés des émojis du clavardage",

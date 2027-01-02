@@ -8,6 +8,17 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Non publié]
 
 ### Ajouté
+- **Pages des registres dans les licences** — Options › Licences tierces
+  relie chaque bibliothèque à sa page sur son registre, ouverte dans le
+  navigateur du système : npm pour les bibliothèques web qui y sont
+  publiées (l'encodeur MP3, qrcode, dijkstrajs) et pour les greffons
+  Capacitor, noms à portée gardés (« @capacitor/app ») ; Maven Central pour
+  un artefact Maven, le dépôt Maven de Google pour les groupes que seul
+  Google publie (AndroidX, services Google Play, ML Kit, Firebase), et
+  JitPack pour les artefacts qu'il construit depuis GitHub (la caméra de
+  l'enregistreur vidéo). Les
+  données d'émojis, les polices et le code C++ n'ont pas de telle page. Les
+  textes des licences sont inchangés.
 - **État du logiciel depuis l'heure de l'accueil** — toucher l'heure
   d'ouverture et la durée au bas de l'accueil, devenues un bouton nommé
   « État du logiciel », ouvre une page avec la version de l'app (nom et
